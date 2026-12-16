@@ -2,7 +2,10 @@
 import { Head } from '@inertiajs/vue3';
 import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
+import { useTranslate } from '@/composables/useTranslate';
 import { edit } from '@/routes/appearance';
+
+const { t } = useTranslate();
 
 defineOptions({
     layout: {
@@ -17,15 +20,15 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Appearance settings" />
+    <Head :title="t('Appearance settings')" />
 
-    <h1 class="sr-only">Appearance settings</h1>
+    <h1 class="sr-only">{{ t('Appearance settings') }}</h1>
 
     <div class="space-y-6">
         <Heading
             variant="small"
-            title="Appearance settings"
-            description="Update the appearance settings for your account"
+            :title="t('Appearance settings')"
+            :description="t('Update the appearance settings for your account')"
         />
         <AppearanceTabs />
     </div>

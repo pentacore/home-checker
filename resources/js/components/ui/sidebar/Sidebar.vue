@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTranslate } from "@/composables/useTranslate"
 import type { SidebarProps } from "."
 import { cn } from "@/lib/utils"
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -18,6 +19,8 @@ const props = withDefaults(defineProps<SidebarProps>(), {
 })
 
 const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+const { t } = useTranslate()
 </script>
 
 <template>
@@ -42,8 +45,8 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
       }"
     >
       <SheetHeader class="sr-only">
-        <SheetTitle>Sidebar</SheetTitle>
-        <SheetDescription>Displays the mobile sidebar.</SheetDescription>
+        <SheetTitle>{{ t("Sidebar") }}</SheetTitle>
+        <SheetDescription>{{ t("Displays the mobile sidebar.") }}</SheetDescription>
       </SheetHeader>
       <div class="flex h-full w-full flex-col">
         <slot />

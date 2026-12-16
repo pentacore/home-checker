@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { useTranslate } from '@/composables/useTranslate';
 import { home } from '@/routes';
+
+const { t } = useTranslate();
 
 const page = usePage();
 const name = page.props.name;
@@ -34,10 +37,10 @@ defineProps<{
             >
                 <div class="flex flex-col space-y-2 text-center">
                     <h1 class="text-xl font-medium tracking-tight" v-if="title">
-                        {{ title }}
+                        {{ t(title) }}
                     </h1>
                     <p class="text-sm text-muted-foreground" v-if="description">
-                        {{ description }}
+                        {{ t(description) }}
                     </p>
                 </div>
                 <slot />

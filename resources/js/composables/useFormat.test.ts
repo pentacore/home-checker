@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { formatDate, formatMoney } from '@/composables/useFormat';
+
+const plainSpaces = (value: string): string => value.replace(/[  ]/g, ' ');
+
+describe('formatMoney', () => {
+    it('formats Swedish kronor the Swedish way', () => {
+        expect(
+            plainSpaces(formatMoney({ minor: 123450, currency: 'SEK' }, 'sv')),
+        ).toBe('1 234,50 kr');
+    });
+
+    it('formats Swedish kronor the English way', () => {
+        expect(formatMoney({ minor: 123450, currency: 'SEK' }, 'en')).toContain(
+            '1,234.50',
+        );
+    });
+
+    it('shows no decimals for a currency without minor units', () => {
+        const formatted = plainSpaces(
+            formatMoney({ minor: 1234, currency: 'JPY' }, 'en'),
+        );
+
+        expect(formatted).toContain('1,234');
+        expect(formatted).not.toContain('.');
+    });
+
+    it('formats a negative amount', () => {
+        expect(formatMoney({ minor: -50, currency: 'SEK' }, 'en')).toContain(
+            '0.50',
+        );
+    });
+});
+
+describe('formatDate', () => {
+    it('formats a date in Swedish', () => {
+        expect(formatDate('2026-12-16', 'sv')).toBe('16 december 2026');
+    });
+
+    it('formats a date in English', () => {
+        expect(formatDate('2026-12-16', 'en')).toBe('December 16, 2026');
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it('does not shift a date-only string by the timezone', () => {
+        // UTC+14 and UTC-11: the local calendar day differs from UTC's here.
+        for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+            vi.stubEnv('TZ', zone);
+
+            expect(formatDate('2026-01-01', 'en')).toBe('January 1, 2026');
+            expect(formatDate('2026-12-31', 'en')).toBe('December 31, 2026');
+        }
+    });
+});

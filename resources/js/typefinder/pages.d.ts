@@ -8,6 +8,8 @@ export type SharedPageProps = {
   errors: Record<string, string>;
   name: unknown;
   auth: unknown;
+  locale: string;
+  translations: Record<string, string>;
   sidebarOpen: boolean;
 };
 

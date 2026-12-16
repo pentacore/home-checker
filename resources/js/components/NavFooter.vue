@@ -6,8 +6,11 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { useTranslate } from '@/composables/useTranslate';
 import { toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
+
+const { t } = useTranslate();
 
 type Props = {
     items: NavItem[];
@@ -34,7 +37,7 @@ defineProps<Props>();
                             rel="noopener noreferrer"
                         >
                             <component :is="item.icon" />
-                            <span>{{ item.title }}</span>
+                            <span>{{ t(item.title) }}</span>
                         </a>
                     </SidebarMenuButton>
                 </SidebarMenuItem>

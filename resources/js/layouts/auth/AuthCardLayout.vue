@@ -8,7 +8,10 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { useTranslate } from '@/composables/useTranslate';
 import { home } from '@/routes';
+
+const { t } = useTranslate();
 
 defineProps<{
     title?: string;
@@ -35,9 +38,11 @@ defineProps<{
             <div class="flex flex-col gap-6">
                 <Card class="rounded-xl">
                     <CardHeader class="px-10 pt-8 pb-0 text-center">
-                        <CardTitle class="text-xl">{{ title }}</CardTitle>
+                        <CardTitle class="text-xl">{{
+                            title ? t(title) : ''
+                        }}</CardTitle>
                         <CardDescription>
-                            {{ description }}
+                            {{ description ? t(description) : '' }}
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="px-10 py-8">

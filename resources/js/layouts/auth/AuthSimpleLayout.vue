@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { useTranslate } from '@/composables/useTranslate';
 import { home } from '@/routes';
+
+const { t } = useTranslate();
 
 defineProps<{
     title?: string;
@@ -27,12 +30,14 @@ defineProps<{
                                 class="size-9 fill-current text-[var(--foreground)] dark:text-white"
                             />
                         </div>
-                        <span class="sr-only">{{ title }}</span>
+                        <span class="sr-only">{{ title ? t(title) : '' }}</span>
                     </Link>
                     <div class="space-y-2 text-center">
-                        <h1 class="text-xl font-medium">{{ title }}</h1>
+                        <h1 class="text-xl font-medium">
+                            {{ title ? t(title) : '' }}
+                        </h1>
                         <p class="text-center text-sm text-muted-foreground">
-                            {{ description }}
+                            {{ description ? t(description) : '' }}
                         </p>
                     </div>
                 </div>

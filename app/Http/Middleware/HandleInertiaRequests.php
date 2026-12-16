@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\App;
 use Inertia\Middleware;
 use Override;
 
@@ -41,6 +42,8 @@ class HandleInertiaRequests extends Middleware
      *     name: mixed,
      *     auth: mixed,
      *     sidebarOpen: bool,
+     *     locale: string,
+     *     translations: array<string, string>,
      * }
      */
     public function share(Request $request): array
@@ -51,7 +54,20 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'locale' => App::getLocale(),
+            'translations' => $this->translations(...),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
+    }
+
+    /**
+     * The JSON translations of the current locale, keyed by their English text.
+     *
+     * @return array<string, string>
+     */
+    private function translations(): array
+    {
+        /** @var array<string, string> */
+        return resolve('translator')->getLoader()->load(App::getLocale(), '*', '*');
     }
 }

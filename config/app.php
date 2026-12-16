@@ -80,7 +80,11 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    'locale' => env('APP_LOCALE', 'sv'),
+
+    // Laravel overwrites `locale` on every setLocale() call, so SetLocale reads the locale for
+    // guests and for unsupported stored values from this key, which nothing overwrites.
+    'default_locale' => env('APP_LOCALE', 'sv'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
