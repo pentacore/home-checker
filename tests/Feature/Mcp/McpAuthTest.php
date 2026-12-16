@@ -243,7 +243,7 @@ it('keeps a member of another household out of reach', function (): void {
         ->and(resultText($response))->toContain('404');
 });
 
-it('does not answer to a remember-me cookie, with or without a bearer token', function (string $method, array $params): void {
+it('does not answer to a remember-me cookie', function (string $method, array $params): void {
     // The "remember me" cookie of the web guard is plain `id|token|hash`; /mcp has no cookie decryption, so a
     // hand-made one is the strongest form of it. Sanctum's `web` guard would accept it as a user.
     $this->sam->setRememberToken('remember-token');
@@ -253,7 +253,7 @@ it('does not answer to a remember-me cookie, with or without a bearer token', fu
     $name = $guard->getRecallerName();
     $value = $this->sam->id.'|remember-token|'.$guard->hashPasswordForCookie($this->sam->getAuthPassword());
 
-    $this->withUnencryptedCookie($name, $value)
+    $this->withUnencryptedCookie($name, $value)->withCredentials()
         ->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params])
         ->assertUnauthorized()
         ->assertExactJson(['message' => 'Unauthenticated.']);
