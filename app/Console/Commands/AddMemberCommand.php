@@ -66,12 +66,15 @@ class AddMemberCommand extends Command
                 $isFirst = false;
             }
 
-            $user = User::query()->create([
+            // Registration is closed, so an account made here is trusted: verified at creation,
+            // or the `verified` middleware would lock the member out of every page.
+            $user = new User([
                 'name' => $input['name'],
                 'email' => $input['email'],
                 'password' => $plain,
                 'household_id' => $household->id,
             ]);
+            $user->forceFill(['email_verified_at' => now()])->save();
 
             if ($isFirst) {
                 $household->update(['payer_id' => $user->id]);

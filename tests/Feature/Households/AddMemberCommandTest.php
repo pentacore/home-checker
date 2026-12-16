@@ -79,3 +79,15 @@ it('refuses an email that is already taken and creates no household', function (
 
     expect(Household::query()->count())->toBe(0);
 });
+
+it('creates a member whose email is already verified and who can reach the dashboard', function (): void {
+    $this->artisan('homechecker:add-member', ['name' => 'Sam', 'email' => 'sam@example.test'])
+        ->expectsQuestion('Password', 'correct-horse-battery')
+        ->assertSuccessful();
+
+    $user = User::query()->where('email', 'sam@example.test')->firstOrFail();
+
+    expect($user->hasVerifiedEmail())->toBeTrue();
+
+    $this->actingAs($user)->get('/dashboard')->assertOk();
+});
