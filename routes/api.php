@@ -17,12 +17,12 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
     Route::get('household', [HouseholdController::class, 'show'])->middleware('ability:read')->name('household.show');
     Route::patch('household', [HouseholdController::class, 'update'])->middleware('ability:update')->name('household.update');
 
-    Route::get('members/{user}/incomes', [MemberIncomeController::class, 'index'])
-        ->whereNumber('user')
+    Route::get('members/{member}/incomes', [MemberIncomeController::class, 'index'])
+        ->where('member', '[0-9]{1,18}')
         ->middleware('ability:read')
         ->name('member-incomes.index');
-    Route::post('members/{user}/incomes', [MemberIncomeController::class, 'store'])
-        ->whereNumber('user')
+    Route::post('members/{member}/incomes', [MemberIncomeController::class, 'store'])
+        ->where('member', '[0-9]{1,18}')
         ->middleware('ability:create')
         ->name('member-incomes.store');
 });

@@ -103,7 +103,7 @@ it('keeps the api docs closed outside the local environment', function (): void 
 it('refuses a wildcard token on every route, since only the four named abilities count', function (string $method, string $uri, array $payload): void {
     $token = $this->user->createToken('t', ['*'])->plainTextToken;
 
-    $response = $this->withToken($token)->json($method, str_replace('{user}', (string) $this->user->id, $uri), $payload)
+    $response = $this->withToken($token)->json($method, str_replace('{member}', (string) $this->user->id, $uri), $payload)
         ->assertForbidden();
 
     expect(array_keys($response->json()))->toBe(['message'])
@@ -113,7 +113,7 @@ it('refuses a wildcard token on every route, since only the four named abilities
 })->with([
     'read' => ['GET', '/api/v1/me', []],
     'update' => ['PATCH', '/api/v1/household', ['partner_rounding_minor' => 5000]],
-    'create' => ['POST', '/api/v1/members/{user}/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
+    'create' => ['POST', '/api/v1/members/{member}/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
 ]);
 
 it('refuses a token that only carries an unknown ability', function (): void {

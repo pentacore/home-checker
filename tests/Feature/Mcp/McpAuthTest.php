@@ -90,7 +90,7 @@ it('answers a read tool through the api', function (): void {
 
 it('refuses a read token on a write tool with the status of the api', function (): void {
     $response = callTool(tokenFor($this->sam, 'read'), 'homechecker_member_incomes_create', [
-        'user' => (string) $this->sam->id,
+        'member' => (string) $this->sam->id,
         'body' => incomeBody(),
     ]);
 
@@ -101,7 +101,7 @@ it('refuses a read token on a write tool with the status of the api', function (
 
 it('creates through a write tool with a token that carries the ability', function (): void {
     $response = callTool(tokenFor($this->sam, 'create'), 'homechecker_member_incomes_create', [
-        'user' => (string) $this->sam->id,
+        'member' => (string) $this->sam->id,
         'body' => incomeBody(),
     ]);
 
@@ -111,7 +111,7 @@ it('creates through a write tool with a token that carries the ability', functio
 
 it('returns the validation errors of the api as a tool error', function (): void {
     $response = callTool(tokenFor($this->sam, 'create'), 'homechecker_member_incomes_create', [
-        'user' => (string) $this->sam->id,
+        'member' => (string) $this->sam->id,
         'body' => ['amount_minor' => -1, 'currency' => 'sek', 'valid_from' => 'not a date'],
     ]);
 
@@ -153,8 +153,8 @@ it('does not let one call hand its token to the next', function (): void {
         ->and(json_decode(resultText($third), true)['data']['name'])->toBe('Home');
 
     // The token that may create goes first, then the one that may not: the second must still be refused.
-    $created = callTool($strangerToken, 'homechecker_member_incomes_create', ['user' => (string) $this->stranger->id, 'body' => incomeBody()]);
-    $refused = callTool($readOnly, 'homechecker_member_incomes_create', ['user' => (string) $this->sam->id, 'body' => incomeBody()]);
+    $created = callTool($strangerToken, 'homechecker_member_incomes_create', ['member' => (string) $this->stranger->id, 'body' => incomeBody()]);
+    $refused = callTool($readOnly, 'homechecker_member_incomes_create', ['member' => (string) $this->sam->id, 'body' => incomeBody()]);
 
     expect($created->json('result.isError'))->toBeFalse()
         ->and($refused->json('result.isError'))->toBeTrue()
@@ -207,7 +207,7 @@ it('refuses a request from another origin', function (): void {
 it('refuses a post that is not json before it is read', function (?string $contentType): void {
     $message = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => [
         'name' => 'homechecker_member_incomes_create',
-        'arguments' => ['user' => (string) $this->sam->id, 'body' => incomeBody()],
+        'arguments' => ['member' => (string) $this->sam->id, 'body' => incomeBody()],
     ]], JSON_THROW_ON_ERROR);
 
     $this->call('POST', '/mcp', server: [
@@ -237,7 +237,7 @@ it('refuses an argument the tool does not declare', function (): void {
 });
 
 it('keeps a member of another household out of reach', function (): void {
-    $response = callTool(tokenFor($this->sam, 'read'), 'homechecker_member_incomes_list', ['user' => (string) $this->stranger->id]);
+    $response = callTool(tokenFor($this->sam, 'read'), 'homechecker_member_incomes_list', ['member' => (string) $this->stranger->id]);
 
     expect($response->json('result.isError'))->toBeTrue()
         ->and(resultText($response))->toContain('404');

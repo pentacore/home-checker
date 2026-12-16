@@ -39,12 +39,12 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{user}` in a route is a member of the caller's own household, else the route is a 404:
+     * A `{member}` in a route is a member of the caller's own household, else the route is a 404:
      * a person in another household is never revealed, nor are validation errors on their data.
      */
     protected function configureRouteBindings(): void
     {
-        Route::bind('user', function (string $id): User {
+        Route::bind('member', function (string $id): User {
             $caller = request()->user();
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 

@@ -23,13 +23,13 @@ final class MemberIncomeController extends Controller
      *
      * Returns every income version of a member of the caller's household, the one in force from the latest `valid_from` first. Either member may read the other's incomes.
      */
-    #[PathParameter('user', "The id of a member of the caller's household.", example: 1)]
+    #[PathParameter('member', "The id of a member of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The user is not a member of the caller's household.", type: 'array{message: string}')]
-    public function index(User $user): AnonymousResourceCollection
+    public function index(User $member): AnonymousResourceCollection
     {
         return MemberIncomeResource::collection(
-            $user->incomes()->orderByDesc('valid_from')->orderByDesc('id')->get(),
+            $member->incomes()->orderByDesc('valid_from')->orderByDesc('id')->get(),
         );
     }
 
@@ -38,12 +38,12 @@ final class MemberIncomeController extends Controller
      *
      * Adds an income version for a member of the caller's household, in force from `valid_from` on. A change of income is a new version; an existing version is never edited, and a member has one version per `valid_from` date. Either member may add an income for the other.
      */
-    #[PathParameter('user', "The id of a member of the caller's household.", example: 1)]
+    #[PathParameter('member', "The id of a member of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The user is not a member of the caller's household.", type: 'array{message: string}')]
-    public function store(StoreMemberIncomeRequest $request, User $user): JsonResponse
+    public function store(StoreMemberIncomeRequest $request, User $member): JsonResponse
     {
-        $income = $user->incomes()->create([
+        $income = $member->incomes()->create([
             'amount' => Money::of($request->integer('amount_minor'), $request->string('currency')->toString()),
             'valid_from' => $request->string('valid_from')->toString(),
         ]);

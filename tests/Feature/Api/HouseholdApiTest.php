@@ -263,6 +263,12 @@ it('answers 404 for a member that does not exist or is not a number', function (
         ->assertNotFound();
 })->with(['999999', 'abc']);
 
+it('answers 404 for a member id too large for a bigint', function (): void {
+    $this->withHeaders(bearer($this->sam, 'read'))
+        ->getJson('/api/v1/members/99999999999999999999/incomes')
+        ->assertNotFound();
+});
+
 it('does not list the incomes of another household', function (): void {
     MemberIncome::factory()->create(['user_id' => $this->stranger->id]);
 

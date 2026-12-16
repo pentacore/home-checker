@@ -169,7 +169,7 @@ function addIncome(): void {
     void send(
         () =>
             incomeForm.submit(
-                storeIncome({ user: Number(incomeMemberId.value) }),
+                storeIncome({ member: Number(incomeMemberId.value) }),
             ),
         () => {
             incomeAmount.value = '';

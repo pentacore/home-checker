@@ -16,7 +16,7 @@ final class StoreMemberIncomeRequest extends FormRequest
      */
     public function rules(): array
     {
-        $member = $this->route('user');
+        $member = $this->route('member');
 
         return [
             /** The monthly income in minor units (öre, cent). */

@@ -44,7 +44,7 @@ it('lists every tool with its schema, title and hints', function (): void {
     $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))->keyBy('name');
 
     expect($tools['homechecker_member_incomes_create']['title'])->toBe('Add Member Income')
-        ->and($tools['homechecker_member_incomes_create']['inputSchema']['required'])->toBe(['user', 'body'])
+        ->and($tools['homechecker_member_incomes_create']['inputSchema']['required'])->toBe(['member', 'body'])
         ->and($tools['homechecker_member_incomes_create']['inputSchema']['properties']['body']['properties'])->toHaveKey('amount_minor')
         ->and($tools['homechecker_household_show']['annotations']['readOnlyHint'])->toBeTrue()
         ->and($tools['homechecker_household_show']['inputSchema']['properties'])->toBeEmpty()

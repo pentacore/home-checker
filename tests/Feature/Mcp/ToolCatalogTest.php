@@ -91,11 +91,11 @@ it('carries what a call needs to build its api request', function (): void {
 
     expect($tool['route'])->toBe('member-incomes.store')
         ->and($tool['method'])->toBe('POST')
-        ->and($tool['uri'])->toBe('api/v1/members/{user}/incomes')
-        ->and($tool['path'])->toBe(['user'])
+        ->and($tool['uri'])->toBe('api/v1/members/{member}/incomes')
+        ->and($tool['path'])->toBe(['member'])
         ->and($tool['query'])->toBe([])
         ->and($tool['has_body'])->toBe(true)
-        ->and($tool['inputSchema']['required'])->toBe(['user', 'body'])
+        ->and($tool['inputSchema']['required'])->toBe(['member', 'body'])
         ->and($tool['inputSchema']['properties']['body']['required'])->toBe(['amount_minor', 'currency', 'valid_from'])
         ->and(generatedTool('homechecker_household_show')['has_body'])->toBe(false)
         ->and(json_encode(generatedCatalog(), JSON_THROW_ON_ERROR))->not->toContain('$ref');
