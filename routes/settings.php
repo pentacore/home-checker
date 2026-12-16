@@ -13,7 +13,10 @@ Route::middleware(['auth'])->group(function (): void {
     Route::redirect('settings', '/settings/profile');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+    // The email is the login, and it stays verified when it changes, so a change asks for the password first.
+    Route::patch('settings/profile', [ProfileController::class, 'update'])
+        ->middleware(RequirePassword::class)
+        ->name('profile.update');
 });
 
 Route::middleware(['auth', 'verified'])->group(function (): void {

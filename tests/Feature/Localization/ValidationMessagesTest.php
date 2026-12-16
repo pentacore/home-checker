@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Support\Facades\Date;
 
 it('returns validation errors in Swedish for a Swedish user', function (): void {
     $this->actingAs(User::factory()->create(['locale' => 'sv']))
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->patch('/settings/profile', ['name' => '', 'email' => 'not-an-email'])
         ->assertSessionHasErrors([
             'name' => 'Fältet namn måste fyllas i.',
@@ -15,6 +17,7 @@ it('returns validation errors in Swedish for a Swedish user', function (): void 
 
 it('returns validation errors in English for an English user', function (): void {
     $this->actingAs(User::factory()->create(['locale' => 'en']))
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->patch('/settings/profile', ['name' => '', 'email' => 'not-an-email'])
         ->assertSessionHasErrors([
             'name' => 'The name field is required.',

@@ -242,3 +242,22 @@ it('keeps a member of another household out of reach', function (): void {
     expect($response->json('result.isError'))->toBeTrue()
         ->and(resultText($response))->toContain('404');
 });
+
+it('does not answer to a remember-me cookie, with or without a bearer token', function (string $method, array $params): void {
+    // The "remember me" cookie of the web guard is plain `id|token|hash`; /mcp has no cookie decryption, so a
+    // hand-made one is the strongest form of it. Sanctum's `web` guard would accept it as a user.
+    $this->sam->setRememberToken('remember-token');
+    $this->sam->save();
+
+    $guard = resolve('auth')->guard('web');
+    $name = $guard->getRecallerName();
+    $value = $this->sam->id.'|remember-token|'.$guard->hashPasswordForCookie($this->sam->getAuthPassword());
+
+    $this->withUnencryptedCookie($name, $value)
+        ->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params])
+        ->assertUnauthorized()
+        ->assertExactJson(['message' => 'Unauthenticated.']);
+})->with([
+    'tools/list' => ['tools/list', []],
+    'tools/call' => ['tools/call', ['name' => 'homechecker_me_show', 'arguments' => new stdClass]],
+]);

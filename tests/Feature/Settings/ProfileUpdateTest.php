@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Support\Facades\Date;
 
 it('displays the profile page', function (): void {
     $this->actingAs(User::factory()->create())
@@ -14,6 +15,7 @@ it('keeps the account verified when the email address changes', function (): voi
     $user = User::factory()->create();
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->patch('/settings/profile', [
             'name' => 'Test User',
             'email' => 'changed@example.com',
@@ -28,6 +30,7 @@ it('updates the profile information', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->patch('/settings/profile', [
             'name' => 'Test User',
             'email' => 'test@example.com',
@@ -45,6 +48,7 @@ it('stores the email in lowercase so the user can still log in', function (): vo
     $user = User::factory()->create();
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->patch('/settings/profile', [
             'name' => 'Test User',
             'email' => 'Test@Example.com',
@@ -69,6 +73,7 @@ it('requires the email to be unique regardless of case', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->from('/settings/profile')
         ->patch('/settings/profile', [
             'name' => 'Test User',
@@ -82,6 +87,7 @@ it('keeps the verification status when the email address is unchanged', function
     $user = User::factory()->create();
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
         ->patch('/settings/profile', [
             'name' => 'Test User',
             'email' => $user->email,
@@ -102,4 +108,40 @@ it('has no way to delete an account', function (): void {
     $this->assertAuthenticatedAs($user);
 
     expect($user->fresh())->not->toBeNull();
+});
+
+it('asks for the password before the profile is changed', function (): void {
+    $user = User::factory()->create(['email' => 'old@example.com', 'name' => 'Old Name']);
+
+    $this->actingAs($user)
+        ->from('/settings/profile')
+        ->patch('/settings/profile', [
+            'name' => 'New Name',
+            'email' => 'new@example.com',
+        ])
+        ->assertRedirect('/user/confirm-password');
+
+    $user->refresh();
+
+    expect($user->email)->toBe('old@example.com')
+        ->and($user->name)->toBe('Old Name')
+        ->and($user->email_verified_at)->not->toBeNull();
+});
+
+it('changes the email after the password was confirmed and keeps it verified', function (): void {
+    $user = User::factory()->create(['email' => 'old@example.com']);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
+        ->patch('/settings/profile', [
+            'name' => $user->name,
+            'email' => 'new@example.com',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect('/settings/profile');
+
+    $user->refresh();
+
+    expect($user->email)->toBe('new@example.com')
+        ->and($user->email_verified_at)->not->toBeNull();
 });
