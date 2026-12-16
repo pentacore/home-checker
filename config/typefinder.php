@@ -13,7 +13,7 @@ return [
     'gitignore_generated' => false,
     // The ability enum lives in app/Api, outside the default app/Enums. A request rule that names an enum
     // the generator does not emit imports a file that does not exist, with no warning; listing the folder
-    // emits TokenAbility.
+    // emits TokenAbility. See https://github.com/pentacore/Laravel-Typefinder/issues/275
     'enums' => [
         'paths' => [app_path('Enums'), app_path('Api')],
     ],
