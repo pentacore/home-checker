@@ -1,0 +1,16 @@
+# HomeChecker architecture
+
+HomeChecker is the shared household finance app of two people (Sam and Alex): recurring monthly costs and utilities, a ledger of who owes whom, a mortgage tracker, AI invoice import and statistics. It replaces a Google Sheet.
+The full design is in `docs/superpowers/specs/2026-12-16-household-finance-design.md`; that folder is local only and never committed.
+
+- Same stack as the sibling projects Loki (`~/Development/loki`), Media-manager (`~/Development/media-manager`) and riverstream (`~/Development/riverstream`): PHP 8.5, Laravel 13, Inertia 3, Vue 3.5, TypeScript, Tailwind 4, reka-ui, Wayfinder, Typefinder, Pest 5, Pint, PostgreSQL, Valkey (Redis, used for cache, queue and session), Sail, Sanctum, `laravel/mcp`. Check a sibling before inventing a structure.
+- Money is an integer in minor units plus an ISO currency code. Never floats. The base currency is SEK.
+- Tests are Pest only: `it('<verb>s ...')`, chained `expect(...)->and(...)`, no PHPUnit class syntax, literal URLs in HTTP tests.
+- Pint runs with `declare_strict_types` and phpstan at level 7, so every PHP file starts with `declare(strict_types=1);`. `vendor/bin/sail composer test` runs lint, Rector, phpstan, the frontend check, vue-tsc, vitest and Pest, and must stay green.
+- Registration is closed: the Fortify registration feature is off and `/register` answers 404. Household members are created by hand (`artisan` or a seeder).
+- The UI must be responsive: every page, component and dialog works at any window size from 375 px wide to a wide desktop, with no sideways page scroll (wide tables scroll inside their own container).
+- No UI-only capability: each UI action is a `/api/v1` operation, and the MCP server has one tool per operation, added in the same change. The one exception is creating and revoking API tokens, which is UI only.
+- The API and MCP require a Sanctum personal access token whose abilities are exactly `read`, `create`, `update` or `delete`.
+- Domain logic lives in `app/<Domain>/` (`Money`, `Households`, `Currency`, `Mcp`); controllers are thin layers over it.
+- Design docs under `docs/superpowers/**` and `.superpowers/**` are gitignored and never committed. Commit messages carry no `Co-Authored-By` trailer and no AI attribution.
+- Anti-goals, a failure even if it works: editing an old rule silently rewrites history; the AI saves anything without a person confirming it; money in floating point, or a total that cannot be explained line by line; a capability in the UI but not in the API and MCP.
