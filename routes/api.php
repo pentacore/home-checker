@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
 
 // Prefixed `api/v1` in bootstrap/app.php. Route names are stable: each becomes an MCP tool name.
-Route::middleware('auth:sanctum')->group(function (): void {
+// SetLocale comes after authentication on purpose: it needs the user, and the `api` group runs before auth.
+Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
     Route::get('me', [MeController::class, 'show'])->middleware('ability:read')->name('me.show');
     Route::patch('me', [MeController::class, 'update'])->middleware('ability:update')->name('me.update');
 
