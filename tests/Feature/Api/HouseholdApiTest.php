@@ -226,6 +226,19 @@ it('rejects an income that does not fit in a bigint', function (): void {
         ->assertJsonValidationErrors(['amount_minor']);
 });
 
+it('rejects an income in a currency other than the household base currency', function (string $currency): void {
+    $this->withHeaders(bearer($this->alex, 'create'))
+        ->postJson('/api/v1/members/'.$this->alex->id.'/incomes', [
+            'amount_minor' => 100,
+            'currency' => $currency,
+            'valid_from' => '2026-08-01',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.currency.0', 'The selected currency is invalid.');
+
+    expect(MemberIncome::query()->count())->toBe(0);
+})->with(['USD', 'EUR']);
+
 it('rejects a malformed currency and date', function (string $currency, string $date): void {
     $this->withHeaders(bearer($this->sam, 'create'))
         ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', [

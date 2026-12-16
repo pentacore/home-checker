@@ -151,7 +151,7 @@ const incomesOf = (memberId: number): MemberIncomeResource[] =>
         ?.incomes ?? [];
 
 function addIncome(): void {
-    const currency = incomeForm.currency.trim().toUpperCase();
+    const currency = baseCurrency.value;
     const minor = parseMoneyInput(incomeAmount.value, currency);
 
     if (minor === null) {
@@ -401,7 +401,7 @@ function addIncome(): void {
                             <Input
                                 id="income-currency"
                                 v-model="incomeForm.currency"
-                                maxlength="3"
+                                readonly
                                 autocomplete="off"
                                 class="uppercase"
                             />

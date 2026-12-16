@@ -156,7 +156,7 @@
                         },
                         "currency": {
                             "type": "string",
-                            "description": "The ISO 4217 currency code in capitals.",
+                            "description": "The ISO 4217 currency code in capitals; it must be the household's base currency.",
                             "pattern": "^[A-Z]{3}$"
                         },
                         "valid_from": {
