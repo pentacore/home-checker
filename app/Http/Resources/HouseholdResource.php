@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources;
+
+use App\Households\Household;
+use App\Money\Money;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @property Household $resource
+ */
+final class HouseholdResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->resource->id,
+            'name' => $this->resource->name,
+            /** The currency totals are shown and settled in. */
+            'base_currency' => $this->resource->base_currency,
+            /** The member who pays the bills; the other member is the partner. */
+            'payer_id' => $this->resource->payer_id,
+            /** The partner's transfer is rounded up to a multiple of this amount. */
+            'partner_rounding' => MoneyResource::make(Money::of($this->resource->partner_rounding_minor, $this->resource->base_currency)),
+            /** The people with a login in the household, by id. */
+            'members' => $this->resource->members->sortBy('id')->values()->map(fn ($member): array => [
+                'id' => $member->id,
+                'name' => $member->name,
+                'locale' => $member->locale,
+            ])->all(),
+        ];
+    }
+}

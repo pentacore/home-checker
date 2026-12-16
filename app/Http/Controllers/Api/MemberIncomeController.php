@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\StoreMemberIncomeRequest;
+use App\Http\Resources\MemberIncomeResource;
+use App\Models\User;
+use App\Money\Money;
+use Dedoc\Scramble\Attributes\Group;
+use Dedoc\Scramble\Attributes\PathParameter;
+use Dedoc\Scramble\Attributes\Response as ResponseDoc;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+#[Group('Member Incomes', 'The monthly income of each member over time; it sets how income-share costs are split.')]
+final class MemberIncomeController extends Controller
+{
+    /**
+     * List Member Incomes
+     *
+     * Returns every income version of a member of the caller's household, the one in force from the latest `valid_from` first. Either member may read the other's incomes.
+     */
+    #[PathParameter('user', "The id of a member of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The user is not a member of the caller's household.", type: 'array{message: string}')]
+    public function index(User $user): AnonymousResourceCollection
+    {
+        return MemberIncomeResource::collection(
+            $user->incomes()->orderByDesc('valid_from')->orderByDesc('id')->get(),
+        );
+    }
+
+    /**
+     * Add Member Income
+     *
+     * Adds an income version for a member of the caller's household, in force from `valid_from` on. A change of income is a new version; an existing version is never edited, and a member has one version per `valid_from` date. Either member may add an income for the other.
+     */
+    #[PathParameter('user', "The id of a member of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The user is not a member of the caller's household.", type: 'array{message: string}')]
+    public function store(StoreMemberIncomeRequest $request, User $user): JsonResponse
+    {
+        $income = $user->incomes()->create([
+            'amount' => Money::of($request->integer('amount_minor'), $request->string('currency')->toString()),
+            'valid_from' => $request->string('valid_from')->toString(),
+        ]);
+
+        return MemberIncomeResource::make($income)->response()->setStatusCode(201);
+    }
+}

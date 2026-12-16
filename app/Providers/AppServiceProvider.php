@@ -6,9 +6,15 @@ namespace App\Providers;
 
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -28,6 +34,22 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureRouteBindings();
+        $this->configureApiDocs();
+    }
+
+    /**
+     * A `{user}` in a route is a member of the caller's own household, else the route is a 404:
+     * a person in another household is never revealed, nor are validation errors on their data.
+     */
+    protected function configureRouteBindings(): void
+    {
+        Route::bind('user', function (string $id): User {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->members()->findOrFail($id);
+        });
     }
 
     /**
@@ -50,5 +72,15 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised()
             : null,
         );
+    }
+
+    /**
+     * The API is called with a personal access token as a bearer token.
+     */
+    protected function configureApiDocs(): void
+    {
+        Scramble::afterOpenApiGenerated(function (OpenApi $openApi): void {
+            $openApi->secure(SecurityScheme::http('bearer'));
+        });
     }
 }
