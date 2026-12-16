@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Mcp;
+
+use App\Mcp\Resources\ToolBodySchema;
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Attributes\Version;
+use Override;
+
+/**
+ * The MCP server at `/mcp`: one tool per `/api/v1` operation, so an agent can do everything the UI and the API can. It
+ * needs the same personal access token as the API, and every call is made with it, so the token's abilities decide
+ * what a tool may do.
+ */
+#[Name('HomeChecker')]
+#[Version('1.0.0')]
+final class HomeCheckerServer extends Server
+{
+    /**
+     * What every agent is told in `initialize`.
+     */
+    #[Override]
+    protected string $instructions = <<<'MARKDOWN'
+        HomeChecker is the shared household finance app of a household of two. Money is an integer in minor units (öre, cent) plus an ISO currency code, never a decimal.
+
+        Every tool is one API operation and is named `homechecker_<group>_<verb>`. You act with your personal access token, which carries any of the abilities `read`, `create`, `update` and `delete`, none implying another: a tool the token has no ability for answers with a tool error whose `status` is 403. Everything is scoped to the token owner's household.
+
+        A tool's schema lists the fields nested inside a `body` field by name only, and long field descriptions only up to their first part: read the resource `homechecker://schema/tools/{tool}` for the full schema of a tool's body.
+        MARKDOWN;
+
+    #[Override]
+    protected array $resources = [
+        ToolBodySchema::class,
+    ];
+
+    /**
+     * Registers one tool per entry of the committed manifest. The manifest is read from disk: the OpenAPI generator is never loaded by a request.
+     */
+    #[Override]
+    protected function boot(): void
+    {
+        $this->tools = array_map(static fn (array $tool): ApiTool => new ApiTool($tool), resolve(ToolManifest::class)->load());
+    }
+}

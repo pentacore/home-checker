@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Mcp;
+
+/**
+ * The MCP tool of every `/api/v1` route: one tool per operation, named `homechecker_<group>_<verb>`.
+ *
+ * A released tool name is stable; a new API route gets an entry here and a regenerated manifest (`homechecker:generate-mcp-tools`).
+ */
+final class ToolMap
+{
+    /**
+     * Route name to tool name.
+     *
+     * @var array<string, string>
+     */
+    public const array NAMES = [
+        'me.show' => 'homechecker_me_show',
+        'me.update' => 'homechecker_me_update',
+        'household.show' => 'homechecker_household_show',
+        'household.update' => 'homechecker_household_update',
+        'member-incomes.index' => 'homechecker_member_incomes_list',
+        'member-incomes.store' => 'homechecker_member_incomes_create',
+    ];
+
+    /**
+     * Routes that change nothing although they are not GET: validations, dry runs and previews. None yet.
+     *
+     * A method and not a constant: an empty constant list makes every `in_array()` over it an error for phpstan.
+     *
+     * @return list<string>
+     */
+    public static function readOnly(): array
+    {
+        return [];
+    }
+
+    /**
+     * Routes that are not DELETE and can still delete or overwrite data the caller did not name: an import, a restore, a clear of every row. None yet; a DELETE route is destructive without being listed.
+     *
+     * @return list<string>
+     */
+    public static function destructive(): array
+    {
+        return [];
+    }
+
+    /**
+     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system. None yet: every tool only reads and writes what the application holds.
+     *
+     * @return list<string>
+     */
+    public static function openWorld(): array
+    {
+        return [];
+    }
+}

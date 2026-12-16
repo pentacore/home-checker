@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Households\Household;
+use App\Mcp\ToolCatalog;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->user = User::factory()->inHousehold(Household::factory()->create())->create();
+    $this->headers = ['Authorization' => 'Bearer '.$this->user->createToken('t', ['read'])->plainTextToken];
+});
+
+/**
+ * @param  array<string, mixed>  $params
+ * @return array<string, mixed>
+ */
+function rpc(string $method, array $params = []): array
+{
+    return ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, ...($params === [] ? [] : ['params' => $params])];
+}
+
+it('answers initialize with the server info and the instructions', function (): void {
+    $response = $this->postJson('/mcp', rpc('initialize', [
+        'protocolVersion' => '2025-06-18',
+        'capabilities' => new stdClass,
+        'clientInfo' => ['name' => 'pest', 'version' => '1.0.0'],
+    ]), $this->headers)->assertOk()
+        ->assertJsonPath('result.serverInfo.name', 'HomeChecker');
+
+    expect($response->json('result.instructions'))->toContain('homechecker_<group>_<verb>')->toContain('403');
+});
+
+it('lists the tools without ever loading the api document generator', function (): void {
+    $this->app->bind(ToolCatalog::class, fn (): never => throw new LogicException('ToolCatalog must not be resolved on a /mcp request.'));
+
+    $this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()
+        ->assertJsonCount(6, 'result.tools');
+    $this->postJson('/mcp', rpc('tools/call', ['name' => 'homechecker_me_show', 'arguments' => new stdClass]), $this->headers)->assertOk()
+        ->assertJsonPath('result.isError', false);
+});
+
+it('lists every tool with its schema, title and hints', function (): void {
+    $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))->keyBy('name');
+
+    expect($tools['homechecker_member_incomes_create']['title'])->toBe('Add Member Income')
+        ->and($tools['homechecker_member_incomes_create']['inputSchema']['required'])->toBe(['user', 'body'])
+        ->and($tools['homechecker_member_incomes_create']['inputSchema']['properties']['body']['properties'])->toHaveKey('amount_minor')
+        ->and($tools['homechecker_household_show']['annotations']['readOnlyHint'])->toBeTrue()
+        ->and($tools['homechecker_household_show']['inputSchema']['properties'])->toBeEmpty()
+        ->and($tools->every(fn (array $tool): bool => $tool['inputSchema']['additionalProperties'] === false))->toBeTrue();
+});
+
+it('serves the full body schema of a tool as a resource', function (): void {
+    $response = $this->postJson('/mcp', rpc('resources/read', ['uri' => 'homechecker://schema/tools/homechecker_member_incomes_create']), $this->headers)->assertOk();
+
+    expect(json_decode((string) $response->json('result.contents.0.text'), true)['required'])->toBe(['amount_minor', 'currency', 'valid_from']);
+
+    $this->postJson('/mcp', rpc('resources/read', ['uri' => 'homechecker://schema/tools/homechecker_household_show']), $this->headers)->assertJsonPath('error.code', -32602);
+});

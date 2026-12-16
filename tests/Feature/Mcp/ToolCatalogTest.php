@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Mcp\LeanSchema;
+use App\Mcp\ToolCatalog;
+use App\Mcp\ToolManifest;
+use App\Mcp\ToolMap;
+use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+/**
+ * The catalog generated from the application as it is now, built once for the whole file: the manifest with trimmed bodies, and the full body schema of each trimmed tool.
+ *
+ * @return array{tools: list<array<string, mixed>>, schemas: array<string, array<string, mixed>>}
+ */
+function generatedCatalog(): array
+{
+    static $catalog = null;
+
+    return $catalog ??= resolve(ToolCatalog::class)->build();
+}
+
+/**
+ * One generated tool by name.
+ *
+ * @return array<string, mixed>
+ */
+function generatedTool(string $name): array
+{
+    $tool = collect(generatedCatalog()['tools'])->firstWhere('name', $name);
+
+    expect($tool)->not->toBeNull($name.' is not in the manifest');
+
+    return $tool;
+}
+
+it('maps every v1 route to a tool and every tool to a route', function (): void {
+    $routes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (RoutingRoute $route): bool => str_starts_with($route->uri(), 'api/v1/'))
+        ->map(fn (RoutingRoute $route): string => (string) $route->getName())
+        ->values()
+        ->all();
+    $mapped = array_keys(ToolMap::NAMES);
+
+    $unmapped = array_values(array_diff($routes, $mapped));
+    $orphaned = array_values(array_diff($mapped, $routes));
+
+    expect($unmapped)->toBe([], 'Routes without a tool in ToolMap::NAMES: '.implode(', ', $unmapped))
+        ->and($orphaned)->toBe([], 'ToolMap::NAMES entries without a route: '.implode(', ', $orphaned))
+        ->and(count($routes))->toBe(count($mapped));
+});
+
+it('names the tools as the public contract says', function (): void {
+    expect(ToolMap::NAMES)->toBe([
+        'me.show' => 'homechecker_me_show',
+        'me.update' => 'homechecker_me_update',
+        'household.show' => 'homechecker_household_show',
+        'household.update' => 'homechecker_household_update',
+        'member-incomes.index' => 'homechecker_member_incomes_list',
+        'member-incomes.store' => 'homechecker_member_incomes_create',
+    ]);
+});
+
+it('gives every tool a unique name of the agreed form', function (): void {
+    $names = array_values(ToolMap::NAMES);
+
+    foreach ($names as $name) {
+        expect(preg_match('/^homechecker_[a-z0-9_]+$/', $name))->toBe(1, $name.' is not of the form homechecker_<group>_<verb>');
+    }
+
+    expect(array_values(array_unique($names)))->toBe($names)
+        ->and(array_column(generatedCatalog()['tools'], 'name'))->toEqualCanonicalizing($names);
+});
+
+it('keeps the committed manifest up to date', function (): void {
+    $manifest = resolve(ToolManifest::class);
+    $catalog = resolve(ToolCatalog::class);
+    $message = 'Run vendor/bin/sail artisan homechecker:generate-mcp-tools and commit app/Mcp/schema/tools.json and app/Mcp/schema/tool-schemas.json.';
+
+    expect(generatedCatalog()['tools'] === $manifest->load())->toBe(true, $message)
+        ->and(generatedCatalog()['schemas'] === $manifest->bodySchemas())->toBe(true, $message)
+        ->and($catalog->encode(generatedCatalog()['tools']) === file_get_contents($manifest->path()))->toBe(true, $message)
+        ->and($catalog->encode(generatedCatalog()['schemas']) === file_get_contents($manifest->schemasPath()))->toBe(true, $message);
+});
+
+it('carries what a call needs to build its api request', function (): void {
+    $tool = generatedTool('homechecker_member_incomes_create');
+
+    expect($tool['route'])->toBe('member-incomes.store')
+        ->and($tool['method'])->toBe('POST')
+        ->and($tool['uri'])->toBe('api/v1/members/{user}/incomes')
+        ->and($tool['path'])->toBe(['user'])
+        ->and($tool['query'])->toBe([])
+        ->and($tool['has_body'])->toBe(true)
+        ->and($tool['inputSchema']['required'])->toBe(['user', 'body'])
+        ->and($tool['inputSchema']['properties']['body']['required'])->toBe(['amount_minor', 'currency', 'valid_from'])
+        ->and(generatedTool('homechecker_household_show')['has_body'])->toBe(false)
+        ->and(json_encode(generatedCatalog(), JSON_THROW_ON_ERROR))->not->toContain('$ref');
+});
+
+it('marks reads, idempotent updates and creates', function (): void {
+    expect(generatedTool('homechecker_household_show')['annotations'])->toBe(['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false])
+        ->and(generatedTool('homechecker_household_update')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false])
+        ->and(generatedTool('homechecker_member_incomes_create')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false]);
+});
+
+it('hints only routes that exist, and never one as both read-only and destructive', function (): void {
+    $routes = array_keys(ToolMap::NAMES);
+
+    expect(array_values(array_diff([...ToolMap::readOnly(), ...ToolMap::destructive(), ...ToolMap::openWorld()], $routes)))->toBe([])
+        ->and(array_values(array_intersect(ToolMap::readOnly(), ToolMap::destructive())))->toBe([]);
+});
+
+it('describes every tool from the controller documentation', function (): void {
+    foreach (generatedCatalog()['tools'] as $tool) {
+        expect(mb_trim($tool['title']))->not->toBe('', $tool['name'].' has no title')
+            ->and($tool['description'])->toStartWith($tool['title'])
+            ->and(mb_strlen($tool['description']))->toBeGreaterThan(mb_strlen($tool['title']) + 20, $tool['name'].' has only its endpoint name as description')
+            ->and($tool['inputSchema']['type'])->toBe('object')
+            ->and($tool['inputSchema']['additionalProperties'] ?? null)->toBe(false, $tool['name'].' accepts undeclared arguments');
+    }
+});
+
+it('writes the manifest with the command to the path it is given', function (): void {
+    $catalog = resolve(ToolCatalog::class);
+    $manifest = resolve(ToolManifest::class);
+    $committed = file_get_contents($manifest->path());
+    $committedSchemas = file_get_contents($manifest->schemasPath());
+    $path = sys_get_temp_dir().'/homechecker-mcp-tools-'.uniqid().'.json';
+    $schemasPath = Str::replaceLast('.json', '.schemas.json', $path);
+
+    try {
+        $this->artisan('homechecker:generate-mcp-tools', ['--path' => $path])
+            ->expectsOutput(sprintf('Wrote %d tools to %s and %d full body schemas to %s.', count(ToolMap::NAMES), $path, count(generatedCatalog()['schemas']), $schemasPath))
+            ->assertSuccessful();
+
+        expect(file_get_contents($path))->toBe($catalog->encode(generatedCatalog()['tools']))
+            ->and(file_get_contents($schemasPath))->toBe($catalog->encode(generatedCatalog()['schemas']))
+            ->and(file_get_contents($manifest->path()))->toBe($committed)
+            ->and(file_get_contents($manifest->schemasPath()))->toBe($committedSchemas);
+    } finally {
+        File::delete([$path, $schemasPath]);
+    }
+});
+
+it('trims what is nested below a body field and points to the full schema', function (): void {
+    $body = [
+        'type' => 'object',
+        'properties' => [
+            'name' => ['type' => 'string'],
+            'lines' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['label' => ['type' => 'string'], 'amount' => ['type' => 'integer']], 'required' => ['label']]],
+        ],
+    ];
+
+    $lean = resolve(LeanSchema::class)->lean('homechecker_cost_create', $body);
+
+    expect($lean['properties']['name'])->toBe(['type' => 'string'])
+        ->and($lean['properties']['lines']['items'])->toBe(['type' => 'object'])
+        ->and($lean['properties']['lines']['description'])->toBe('Fields: label*, amount.')
+        ->and($lean['description'])->toContain('homechecker_cost_create')->toContain('homechecker://schema/tools/homechecker_cost_create')
+        ->and(resolve(LeanSchema::class)->lean('homechecker_me_update', ['type' => 'object', 'properties' => ['locale' => ['type' => 'string']]]))->toBe(['type' => 'object', 'properties' => ['locale' => ['type' => 'string']]]);
+});
