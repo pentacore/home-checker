@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -20,7 +21,12 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     // A page response renders the app view, which looks every page up in the Vite manifest. A feature test asserts
     // props, so it must not depend on a build of the assets (the Responsive suite is the one that needs it).
-    ->beforeEach(fn () => $this->withoutVite())
+    ->beforeEach(function (): void {
+        $this->withoutVite();
+
+        // A test fakes the HTTP calls it expects; a call it did not fake fails instead of reaching the network.
+        Http::preventStrayRequests();
+    })
     ->in('Feature');
 
 // The Responsive suite drives a real browser against the app served from this process, on the built assets.
@@ -29,19 +35,6 @@ pest()->browser()->timeout(30_000);
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Responsive');
-
-/*
-|--------------------------------------------------------------------------
-| Expectations
-|--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
-*/
-
-expect()->extend('toBeOne', fn () => $this->toBe(1));
 
 /*
 |--------------------------------------------------------------------------
@@ -81,9 +74,4 @@ function waitUntilScript(string $condition): string
 function pageRenderedScript(): string
 {
     return waitUntilScript("document.querySelector('#app')?.__vue_app__ && document.querySelector('h1')");
-}
-
-function something(): void
-{
-    // ..
 }
