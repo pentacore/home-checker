@@ -7,12 +7,14 @@ namespace App\Http\Middleware;
 use App\Api\TokenAbility;
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Lets a request through only when its token carries the ability, as in `ability:read`.
- * A first-party session user has Sanctum's transient token, which allows everything; a
- * personal access token must carry exactly that ability.
+ * A first-party session user has Sanctum's transient token, which allows everything. A
+ * personal access token must list that ability explicitly: the `*` wildcard (Sanctum's
+ * default for a token made without abilities) and unknown abilities grant nothing.
  */
 class RequireAbility
 {
@@ -25,11 +27,16 @@ class RequireAbility
     {
         $ability = TokenAbility::from($ability);
 
-        abort_unless(
-            $request->user()?->tokenCan($ability->value),
-            403,
-            sprintf('This token does not have the "%s" ability.', $ability->value),
-        );
+        $user = $request->user();
+        $token = $user?->currentAccessToken();
+
+        // Not a personal access token: the transient token of a first-party session, which
+        // allows everything, and no token at all, which allows nothing.
+        $allowed = $token instanceof PersonalAccessToken
+            ? in_array($ability->value, $token->abilities, true)
+            : $user?->tokenCan($ability->value) === true;
+
+        abort_unless($allowed, 403, sprintf('This token does not have the "%s" ability.', $ability->value));
 
         return $next($request);
     }

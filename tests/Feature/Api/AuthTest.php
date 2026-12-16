@@ -99,3 +99,36 @@ it('lets a first party session call the api without a token and write', function
 it('keeps the api docs closed outside the local environment', function (): void {
     $this->get('/docs/api')->assertForbidden();
 });
+
+it('refuses a wildcard token on every route, since only the four named abilities count', function (string $method, string $uri, array $payload): void {
+    $token = $this->user->createToken('t', ['*'])->plainTextToken;
+
+    $response = $this->withToken($token)->json($method, str_replace('{user}', (string) $this->user->id, $uri), $payload)
+        ->assertForbidden();
+
+    expect(array_keys($response->json()))->toBe(['message'])
+        ->and(MemberIncome::query()->count())->toBe(0)
+        ->and($this->household->fresh()->partner_rounding_minor)->toBe(10000)
+        ->and($this->user->fresh()->locale)->toBe('sv');
+})->with([
+    'read' => ['GET', '/api/v1/me', []],
+    'update' => ['PATCH', '/api/v1/household', ['partner_rounding_minor' => 5000]],
+    'create' => ['POST', '/api/v1/members/{user}/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
+]);
+
+it('refuses a token that only carries an unknown ability', function (): void {
+    $token = $this->user->createToken('t', ['admin'])->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/me')
+        ->assertForbidden()
+        ->assertJsonStructure(['message']);
+});
+
+it('ignores an unknown ability next to a named one', function (): void {
+    $token = $this->user->createToken('t', ['read', 'admin'])->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/me')
+        ->assertOk();
+});
