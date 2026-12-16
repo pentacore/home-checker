@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
-import PlaceholderPattern from '@/components/PlaceholderPattern.vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { House } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
 import { dashboard } from '@/routes';
+import { edit as editHousehold } from '@/routes/household-settings';
 
 const { t } = useTranslate();
 
@@ -10,7 +12,7 @@ defineOptions({
     layout: {
         breadcrumbs: [
             {
-                title: 'Dashboard',
+                title: 'Home',
                 href: dashboard(),
             },
         ],
@@ -19,32 +21,28 @@ defineOptions({
 </script>
 
 <template>
-    <Head :title="t('Dashboard')" />
+    <Head :title="t('Home')" />
 
-    <div
-        class="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4"
-    >
-        <div class="grid auto-rows-min gap-4 md:grid-cols-3">
-            <div
-                class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-            >
-                <PlaceholderPattern />
-            </div>
-            <div
-                class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-            >
-                <PlaceholderPattern />
-            </div>
-            <div
-                class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-            >
-                <PlaceholderPattern />
-            </div>
-        </div>
+    <div class="flex flex-1 items-center justify-center p-4">
         <div
-            class="relative min-h-[100vh] flex-1 rounded-xl border border-sidebar-border/70 md:min-h-min dark:border-sidebar-border"
+            class="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-dashed p-8 text-center"
         >
-            <PlaceholderPattern />
+            <House class="size-10 text-muted-foreground" aria-hidden="true" />
+            <h1 class="text-xl font-semibold tracking-tight">
+                {{ t('Nothing to show yet') }}
+            </h1>
+            <p class="text-sm text-muted-foreground">
+                {{
+                    t(
+                        'Your household overview will appear here once there are bills to follow. Start by checking the household settings.',
+                    )
+                }}
+            </p>
+            <Button as-child>
+                <Link :href="editHousehold()">
+                    {{ t('Open household settings') }}
+                </Link>
+            </Button>
         </div>
     </div>
 </template>

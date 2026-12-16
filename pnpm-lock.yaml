@@ -242,7 +242,7 @@ importers:
         version: 8.7.5(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
       '@stylistic/eslint-plugin':
         specifier: ^6.1.0
-        version: 6.1.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))))
+        version: 6.1.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))))
       '@tailwindcss/vite':
         specifier: ^4.1.11
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
@@ -261,6 +261,9 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
       typescript:
         specifier: ^5.2.2
         version: 5.9.3
@@ -269,7 +272,7 @@ importers:
         version: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))'
       vite-plus:
         specifier: 1.8.0
-        version: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))
+        version: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))
       vue-tsc:
         specifier: ^3.3.13
         version: 3.4.1(typescript@5.9.3)
@@ -1985,6 +1988,16 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.65.1:
+    resolution: {integrity: sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   pngjs@7.0.0:
     resolution: {integrity: sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==}
     engines: {node: '>=14.19.0'}
@@ -2736,7 +2749,7 @@ snapshots:
 
   '@simplewebauthn/browser@13.3.0': {}
 
-  '@stylistic/eslint-plugin@6.1.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))))':
+  '@stylistic/eslint-plugin@6.1.0(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))(oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))))':
     dependencies:
       '@eslint-community/eslint-utils': 4.10.1(eslint@10.17.0(jiti@2.7.0)(supports-color@11.0.0))
       '@typescript-eslint/types': 8.76.0
@@ -2745,7 +2758,7 @@ snapshots:
       picomatch: 4.0.7
     optionalDependencies:
       eslint: 10.17.0(jiti@2.7.0)(supports-color@11.0.0)
-      oxlint: 1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
+      oxlint: 1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
 
   '@swc/helpers@0.5.24': {}
 
@@ -3744,7 +3757,7 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  oxfmt@0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))):
+  oxfmt@0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -3767,9 +3780,9 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.79.0
       '@oxfmt/binding-win32-ia32-msvc': 0.79.0
       '@oxfmt/binding-win32-x64-msvc': 0.79.0
-      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))
+      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))
 
-  oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))):
+  oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.94.0
       '@oxlint/binding-android-arm64': 1.94.0
@@ -3790,7 +3803,7 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.94.0
       '@oxlint/binding-win32-ia32-msvc': 1.94.0
       '@oxlint/binding-win32-x64-msvc': 1.94.0
-      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))
+      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))
 
   p-limit@3.1.0:
     dependencies:
@@ -3829,6 +3842,12 @@ snapshots:
   picomatch@2.3.2: {}
 
   picomatch@4.0.7: {}
+
+  playwright-core@1.65.1: {}
+
+  playwright@1.65.1:
+    dependencies:
+      playwright-core: 1.65.1
 
   pngjs@7.0.0: {}
 
@@ -4034,7 +4053,7 @@ snapshots:
       picocolors: 1.1.1
       picomatch: 2.3.2
 
-  vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)):
+  vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)):
     dependencies:
       '@oxc-project/runtime': 0.159.0
       '@oxc-project/types': 0.159.0
@@ -4046,8 +4065,8 @@ snapshots:
       '@vitest/snapshot': 5.1.1
       '@vitest/spy': 5.1.1
       '@vitest/utils': 5.1.1
-      oxfmt: 0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
-      oxlint: 1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
+      oxfmt: 0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
+      oxlint: 1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.65.1)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))
       tsrs: 7.1.0-beta.tsrs4
       vite: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3))'
       vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(@volar/typescript@2.4.33(typescript@5.9.3))(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.4.1(typescript@5.9.3)))(jsdom@31.3.0)
@@ -4060,6 +4079,7 @@ snapshots:
       '@voidzero-dev/vite-plus-linux-x64-musl': 1.8.0
       '@voidzero-dev/vite-plus-win32-arm64-msvc': 1.8.0
       '@voidzero-dev/vite-plus-win32-x64-msvc': 1.8.0
+      playwright: 1.65.1
     transitivePeerDependencies:
       - '@arethetypeswrong/core'
       - '@astrojs/compiler-rs'

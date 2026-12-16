@@ -4,4 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { Contact, ContactCreate, ContactUpdate } from './Contact';
+export type { Household, HouseholdCreate, HouseholdUpdate } from './Household';
+export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './MemberIncome';
 export type { User, UserCreate, UserUpdate } from './User';

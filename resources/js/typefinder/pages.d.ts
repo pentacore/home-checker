@@ -4,6 +4,9 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { HouseholdResource, MeResource, MemberIncomeResource } from './resources';
+import type { WrappedResource } from './helpers';
+
 export type SharedPageProps = {
   errors: Record<string, string>;
   name: unknown;
@@ -13,6 +16,9 @@ export type SharedPageProps = {
   sidebarOpen: boolean;
 };
 
-export type PageProps = {};
+export type PageProps = {
+  'settings/ApiTokens': { tokens: { id: number; name: string; abilities: string[]; created_at: string; last_used_at: string | null }[]; abilities: string[] };
+  'settings/Household': { me: WrappedResource<MeResource>; household: WrappedResource<HouseholdResource> | null; memberIncomes: { member_id: number; incomes: MemberIncomeResource[] }[] };
+};
 
 export type PageName = keyof PageProps;

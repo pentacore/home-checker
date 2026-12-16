@@ -1,0 +1,329 @@
+<script setup lang="ts">
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Check, Copy } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import Heading from '@/components/Heading.vue';
+import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { formatDate } from '@/composables/useFormat';
+import { useTranslate } from '@/composables/useTranslate';
+import { destroy, index, store } from '@/routes/api-tokens';
+import type { TokenAbility } from '@/typefinder/enums';
+
+const { t } = useTranslate();
+
+type Token = {
+    id: number;
+    name: string;
+    abilities: string[];
+    created_at: string;
+    last_used_at: string | null;
+};
+
+type NewToken = { name: string; token: string };
+
+const props = defineProps<{
+    tokens: Token[];
+    abilities: TokenAbility[];
+}>();
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            {
+                title: 'API tokens',
+                href: index(),
+            },
+        ],
+    },
+});
+
+const abilityLabels: Record<TokenAbility, () => string> = {
+    read: () => t('Read'),
+    create: () => t('Create'),
+    update: () => t('Update'),
+    delete: () => t('Delete'),
+};
+
+const abilityHelp: Record<TokenAbility, () => string> = {
+    read: () => t('See your profile, the household and its incomes.'),
+    create: () => t('Add new entries, such as an income.'),
+    update: () => t('Change settings, such as your language or the payer.'),
+    delete: () => t('Remove entries.'),
+};
+
+const abilityLabel = (ability: string): string =>
+    abilityLabels[ability as TokenAbility]?.() ?? ability;
+
+const form = useForm<{ name: string; abilities: TokenAbility[] }>({
+    name: '',
+    abilities: [],
+});
+
+const abilitiesError = computed(
+    () =>
+        form.errors.abilities ??
+        Object.entries(form.errors).find(([key]) =>
+            key.startsWith('abilities.'),
+        )?.[1],
+);
+
+function toggleAbility(
+    ability: TokenAbility,
+    checked: boolean | 'indeterminate',
+): void {
+    const without = form.abilities.filter((chosen) => chosen !== ability);
+
+    form.abilities = checked === true ? [...without, ability] : without;
+}
+
+// The plain token comes with the one response that follows its creation and is kept here, in memory, until it is
+// dismissed or the page is left. The server cannot show it again, and it is never put in the page props.
+const page = usePage();
+const shownToken = ref<NewToken | null>(null);
+const copied = ref(false);
+
+watch(
+    () => page.flash.newToken as NewToken | undefined,
+    (value) => {
+        if (value) {
+            shownToken.value = value;
+            copied.value = false;
+        }
+    },
+    { immediate: true },
+);
+
+async function copyToken(): Promise<void> {
+    if (!shownToken.value) {
+        return;
+    }
+
+    await navigator.clipboard.writeText(shownToken.value.token);
+    copied.value = true;
+}
+
+function createToken(): void {
+    shownToken.value = null;
+
+    form.submit(store(), {
+        preserveScroll: true,
+        onSuccess: () => form.reset(),
+    });
+}
+
+const confirmingId = ref<number | null>(null);
+
+function revoke(token: Token): void {
+    shownToken.value = null;
+
+    router.delete(destroy.url(token.id), {
+        preserveScroll: true,
+        onFinish: () => {
+            confirmingId.value = null;
+        },
+    });
+}
+</script>
+
+<template>
+    <Head :title="t('API tokens')" />
+
+    <h1 class="sr-only">{{ t('API tokens') }}</h1>
+
+    <div class="space-y-12">
+        <section
+            v-if="shownToken"
+            class="space-y-3 rounded-lg border border-green-600/40 bg-green-50 p-4 dark:bg-green-950/30"
+            aria-live="polite"
+        >
+            <h2 class="text-sm font-medium break-words">
+                {{ t('Your new token ":name"', { name: shownToken.name }) }}
+            </h2>
+            <p class="text-sm text-muted-foreground">
+                {{
+                    t(
+                        'Copy it now. It is shown only once and cannot be shown again.',
+                    )
+                }}
+            </p>
+            <code
+                class="block rounded-md border bg-background p-3 text-xs break-all"
+                data-testid="new-token"
+            >
+                {{ shownToken.token }}
+            </code>
+            <div class="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" @click="copyToken">
+                    <component :is="copied ? Check : Copy" />
+                    {{ copied ? t('Copied') : t('Copy token') }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    @click="shownToken = null"
+                >
+                    {{ t('Done') }}
+                </Button>
+            </div>
+        </section>
+
+        <section class="space-y-4">
+            <Heading
+                variant="small"
+                :title="t('Create a token')"
+                :description="
+                    t(
+                        'A token lets another program, such as an AI assistant, use HomeChecker as you.',
+                    )
+                "
+            />
+
+            <form class="space-y-6" @submit.prevent="createToken">
+                <div class="grid gap-2">
+                    <Label for="token-name">{{ t('Name') }}</Label>
+                    <Input
+                        id="token-name"
+                        v-model="form.name"
+                        maxlength="100"
+                        autocomplete="off"
+                        :placeholder="t('What will use this token?')"
+                    />
+                    <InputError :message="form.errors.name" />
+                </div>
+
+                <fieldset class="grid gap-3">
+                    <legend class="mb-1 text-sm font-medium">
+                        {{ t('What the token may do') }}
+                    </legend>
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            t(
+                                'Each permission stands on its own: a token that may update cannot read unless you also tick Read.',
+                            )
+                        }}
+                    </p>
+
+                    <div
+                        v-for="ability in props.abilities"
+                        :key="ability"
+                        class="flex items-start gap-3"
+                    >
+                        <Checkbox
+                            :id="`ability-${ability}`"
+                            class="mt-0.5"
+                            :model-value="form.abilities.includes(ability)"
+                            @update:model-value="
+                                (checked) => toggleAbility(ability, checked)
+                            "
+                        />
+                        <Label
+                            :for="`ability-${ability}`"
+                            class="grid min-w-0 gap-0.5 font-normal"
+                        >
+                            <span class="font-medium">
+                                {{ abilityLabels[ability]() }}
+                            </span>
+                            <span class="text-muted-foreground">
+                                {{ abilityHelp[ability]() }}
+                            </span>
+                        </Label>
+                    </div>
+
+                    <InputError :message="abilitiesError" />
+                </fieldset>
+
+                <Button type="submit" :disabled="form.processing">
+                    {{ t('Create token') }}
+                </Button>
+            </form>
+        </section>
+
+        <section class="space-y-4">
+            <Heading
+                variant="small"
+                :title="t('Your tokens')"
+                :description="
+                    t('Revoke a token to cut off whatever uses it, at once.')
+                "
+            />
+
+            <p
+                v-if="props.tokens.length === 0"
+                class="text-sm text-muted-foreground"
+            >
+                {{ t('You have no tokens yet.') }}
+            </p>
+
+            <ul v-else class="space-y-3">
+                <li
+                    v-for="token in props.tokens"
+                    :key="token.id"
+                    class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-start sm:justify-between"
+                >
+                    <div class="min-w-0 space-y-2">
+                        <p class="font-medium break-words">{{ token.name }}</p>
+                        <div class="flex flex-wrap gap-1">
+                            <Badge
+                                v-for="ability in token.abilities"
+                                :key="ability"
+                                variant="secondary"
+                            >
+                                {{ abilityLabel(ability) }}
+                            </Badge>
+                        </div>
+                        <p class="text-xs text-muted-foreground">
+                            {{
+                                t('Created :date', {
+                                    date: formatDate(token.created_at),
+                                })
+                            }}
+                            ·
+                            {{
+                                token.last_used_at
+                                    ? t('Last used :date', {
+                                          date: formatDate(token.last_used_at),
+                                      })
+                                    : t('Never used')
+                            }}
+                        </p>
+                    </div>
+
+                    <div class="flex shrink-0 flex-wrap gap-2">
+                        <template v-if="confirmingId === token.id">
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                @click="revoke(token)"
+                            >
+                                {{ t('Yes, revoke') }}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                @click="confirmingId = null"
+                            >
+                                {{ t('Cancel') }}
+                            </Button>
+                        </template>
+                        <Button
+                            v-else
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            @click="confirmingId = token.id"
+                        >
+                            {{ t('Revoke') }}
+                        </Button>
+                    </div>
+                </li>
+            </ul>
+        </section>
+    </div>
+</template>

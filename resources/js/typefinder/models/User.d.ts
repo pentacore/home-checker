@@ -4,6 +4,9 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { Household } from './Household';
+import type { MemberIncome } from './MemberIncome';
+
 export type User = {
   id: number;
   name: string;
@@ -12,6 +15,10 @@ export type User = {
   created_at: string | null;
   updated_at: string | null;
   two_factor_confirmed_at: string | null;
+  household_id: number | null;
+  locale: string;
+  household?: Household | null;
+  incomes?: MemberIncome[];
   passkeys?: unknown[];
 };
 
@@ -19,10 +26,14 @@ export type UserCreate = {
   name: string;
   email: string;
   password: string;
+  household_id?: number | null;
+  locale?: string;
 };
 
 export type UserUpdate = {
   name?: string;
   email?: string;
   password?: string;
+  household_id?: number | null;
+  locale?: string;
 };

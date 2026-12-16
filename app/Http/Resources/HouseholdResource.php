@@ -15,7 +15,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class HouseholdResource extends JsonResource
 {
     /**
-     * @return array<string, mixed>
+     * @return array{id: int, name: string, base_currency: string, payer_id: int|null, partner_rounding: MoneyResource, members: list<array{id: int, name: string, locale: string}>}
      */
     public function toArray(Request $request): array
     {
@@ -29,11 +29,11 @@ final class HouseholdResource extends JsonResource
             /** The partner's transfer is rounded up to a multiple of this amount. */
             'partner_rounding' => MoneyResource::make(Money::of($this->resource->partner_rounding_minor, $this->resource->base_currency)),
             /** The people with a login in the household, by id. */
-            'members' => $this->resource->members->sortBy('id')->values()->map(fn ($member): array => [
+            'members' => array_values($this->resource->members->sortBy('id')->map(fn ($member): array => [
                 'id' => $member->id,
                 'name' => $member->name,
                 'locale' => $member->locale,
-            ])->all(),
+            ])->all()),
         ];
     }
 }

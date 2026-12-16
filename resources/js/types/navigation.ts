@@ -11,4 +11,6 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** The item is active on every page under this path, not just on its own. */
+    matchPrefix?: string;
 };
