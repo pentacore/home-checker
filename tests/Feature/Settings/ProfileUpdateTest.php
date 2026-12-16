@@ -10,6 +10,20 @@ it('displays the profile page', function (): void {
         ->assertOk();
 });
 
+it('keeps the account verified when the email address changes', function (): void {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->patch('/settings/profile', [
+            'name' => 'Test User',
+            'email' => 'changed@example.com',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($user->refresh()->email)->toBe('changed@example.com')
+        ->and($user->email_verified_at)->not->toBeNull();
+});
+
 it('updates the profile information', function (): void {
     $user = User::factory()->create();
 
@@ -24,8 +38,7 @@ it('updates the profile information', function (): void {
     $user->refresh();
 
     expect($user->name)->toBe('Test User')
-        ->and($user->email)->toBe('test@example.com')
-        ->and($user->email_verified_at)->toBeNull();
+        ->and($user->email)->toBe('test@example.com');
 });
 
 it('stores the email in lowercase so the user can still log in', function (): void {
@@ -79,27 +92,14 @@ it('keeps the verification status when the email address is unchanged', function
     expect($user->refresh()->email_verified_at)->not->toBeNull();
 });
 
-it('lets a user delete their account', function (): void {
+it('has no way to delete an account', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->delete('/settings/profile', ['password' => 'password'])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect('/');
+        ->assertStatus(405);
 
-    $this->assertGuest();
-
-    expect($user->fresh())->toBeNull();
-});
-
-it('requires the correct password to delete an account', function (): void {
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->from('/settings/profile')
-        ->delete('/settings/profile', ['password' => 'wrong-password'])
-        ->assertSessionHasErrors('password')
-        ->assertRedirect('/settings/profile');
+    $this->assertAuthenticatedAs($user);
 
     expect($user->fresh())->not->toBeNull();
 });

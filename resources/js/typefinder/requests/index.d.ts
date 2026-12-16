@@ -5,7 +5,6 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
-export type { ProfileDeleteRequest } from './ProfileDeleteRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
 export type { StoreMemberIncomeRequest } from './StoreMemberIncomeRequest';
