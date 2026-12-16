@@ -6,7 +6,6 @@
     "packageManager": "pnpm@12.29.0",
     "scripts": {
         "build": "vp build",
-        "build:ssr": "vp build && vp build --ssr",
         "dev": "vp dev",
         "check": "vp check",
         "check:fix": "vp check --fix",
