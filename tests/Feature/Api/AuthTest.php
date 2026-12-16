@@ -142,3 +142,16 @@ it('refuses a token whose abilities are null instead of failing', function (): v
         ->assertForbidden()
         ->assertJsonStructure(['message']);
 });
+
+it('refuses a first party session write without the csrf token', function (): void {
+    // The framework skips the CSRF check in the `testing` environment; pretend to be a real one for this request.
+    app()->detectEnvironment(fn (): string => 'local');
+
+    $this->actingAs($this->user)
+        ->withSession(['_token' => 'csrf-token'])
+        ->withHeaders(['Origin' => 'http://localhost', 'Referer' => 'http://localhost/dashboard'])
+        ->patchJson('/api/v1/me', ['locale' => 'en'])
+        ->assertStatus(419);
+
+    expect($this->user->fresh()->locale)->toBe('sv');
+});
