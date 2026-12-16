@@ -33,7 +33,7 @@ class RequireAbility
         // Not a personal access token: the transient token of a first-party session, which
         // allows everything, and no token at all, which allows nothing.
         $allowed = $token instanceof PersonalAccessToken
-            ? in_array($ability->value, $token->abilities, true)
+            ? in_array($ability->value, $token->abilities ?? [], true)
             : $user?->tokenCan($ability->value) === true;
 
         abort_unless($allowed, 403, sprintf('This token does not have the "%s" ability.', $ability->value));

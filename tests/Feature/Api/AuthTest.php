@@ -132,3 +132,13 @@ it('ignores an unknown ability next to a named one', function (): void {
         ->getJson('/api/v1/me')
         ->assertOk();
 });
+
+it('refuses a token whose abilities are null instead of failing', function (): void {
+    $plain = $this->user->createToken('t', ['read'])->plainTextToken;
+    $this->user->tokens()->update(['abilities' => null]);
+
+    $this->withToken($plain)
+        ->getJson('/api/v1/me')
+        ->assertForbidden()
+        ->assertJsonStructure(['message']);
+});
