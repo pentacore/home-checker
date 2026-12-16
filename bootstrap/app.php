@@ -6,11 +6,15 @@ use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -29,6 +33,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['ability' => RequireAbility::class]);
 
+        // Route binding runs before an unlisted route middleware, so a 404 from a `{member}` binding would be in the
+        // default locale. Authentication is earlier in the list, so the user is known by then.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetLocale::class);
+
         $middleware->web(append: [
             HandleAppearance::class,
             SetLocale::class,
@@ -40,4 +48,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request): bool => $request->is('api/*', 'mcp') || $request->expectsJson(),
         );
+
+        // The API and MCP answer a missing record with one plain message: the default text names the model class.
+        $exceptions->render(function (ModelNotFoundException|NotFoundHttpException $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => __('Not found.')], 404);
+            }
+        });
+
+        // Validation rejects a duplicate first; this is the race where a second request wins the unique index.
+        $exceptions->render(function (UniqueConstraintViolationException $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => __('This entry already exists.')], 409);
+            }
+        });
     })->create();

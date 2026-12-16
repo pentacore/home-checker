@@ -6,6 +6,7 @@ use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     $this->household = Household::factory()->create(['name' => 'Home']);
@@ -294,4 +295,57 @@ it('does not list the incomes of another household', function (): void {
         ->getJson('/api/v1/members/'.$this->sam->id.'/incomes')
         ->assertOk()
         ->assertJsonCount(0, 'data');
+});
+
+it('answers an unknown member with a plain not found message and no class name', function (): void {
+    $response = $this->withHeaders(bearer($this->alex, 'read'))
+        ->getJson('/api/v1/members/999999/incomes')
+        ->assertNotFound()
+        ->assertExactJson(['message' => 'Not found.']);
+
+    expect($response->getContent())->not->toContain('App\\')->not->toContain('No query results');
+});
+
+it('answers an unknown api path and a member of another household with the same message', function (): void {
+    $this->withHeaders(bearer($this->alex, 'read'))
+        ->getJson('/api/v1/nothing-here')
+        ->assertNotFound()
+        ->assertExactJson(['message' => 'Not found.']);
+
+    $this->withHeaders(bearer($this->alex, 'read'))
+        ->getJson('/api/v1/members/'.$this->stranger->id.'/incomes')
+        ->assertNotFound()
+        ->assertExactJson(['message' => 'Not found.']);
+});
+
+it('translates the not found message for the user', function (): void {
+    $this->withHeaders(bearer($this->sam, 'read'))
+        ->getJson('/api/v1/members/999999/incomes')
+        ->assertNotFound()
+        ->assertExactJson(['message' => 'Hittades inte.']);
+});
+
+it('answers 409 when an income is inserted by a concurrent request after validation', function (): void {
+    // The validation rule passes; a second request then wins the unique index (user_id, valid_from) before the insert.
+    MemberIncome::creating(function (MemberIncome $income): void {
+        DB::table('member_incomes')->insert([
+            'user_id' => $income->user_id,
+            'valid_from' => '2026-08-01',
+            'amount_minor' => 1,
+            'currency' => 'SEK',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
+
+    $response = $this->withHeaders(bearer($this->alex, 'create'))
+        ->postJson('/api/v1/members/'.$this->alex->id.'/incomes', [
+            'amount_minor' => 3800000,
+            'currency' => 'SEK',
+            'valid_from' => '2026-08-01',
+        ])
+        ->assertStatus(409)
+        ->assertExactJson(['message' => 'This entry already exists.']);
+
+    expect($response->getContent())->not->toContain('SQLSTATE')->not->toContain('member_incomes');
 });
