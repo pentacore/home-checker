@@ -12,6 +12,7 @@ use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -97,6 +98,88 @@ it('reports the earlier date the source used for a weekend', function (): void {
 
     expect($again->rateDate->toDateString())->toBe('2026-12-04')
         ->and($again->converted->minor)->toBe(22000);
+
+    Http::assertSentCount(1);
+});
+
+it('does not store an earlier rate for today because the ECB may not have published yet', function (): void {
+    // Monday morning in Berlin: the fixing for the day comes around 16:00 CET.
+    Date::setTestNow(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Berlin'));
+    Http::fake(['api.frankfurter.dev/*' => Http::sequence()
+        ->push(frankfurterBody('EUR', 'SEK', '11.0', '2026-12-04'))
+        ->push(frankfurterBody('EUR', 'SEK', '11.5', '2026-12-07')),
+    ]);
+
+    $first = converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-07'));
+
+    expect($first->converted->minor)->toBe(11000)
+        ->and($first->rateDate->toDateString())->toBe('2026-12-04')
+        ->and($first->overridden)->toBeFalse()
+        ->and(DB::table('exchange_rates')->count())->toBe(0);
+
+    $second = converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-07'));
+
+    expect($second->converted->minor)->toBe(11500)
+        ->and($second->rateDate->toDateString())->toBe('2026-12-07')
+        ->and(DB::table('exchange_rates')->count())->toBe(1);
+
+    Http::assertSentCount(2);
+});
+
+it('fetches again for today until the source has a rate for the day', function (): void {
+    Date::setTestNow(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Berlin'));
+    Http::fake(['api.frankfurter.dev/*' => Http::response(frankfurterBody('EUR', 'SEK', '11.0', '2026-12-04'))]);
+
+    converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-07'));
+    converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-07'));
+
+    expect(DB::table('exchange_rates')->count())->toBe(0);
+
+    Http::assertSentCount(2);
+});
+
+it('converts a future date at the latest rate without storing it', function (): void {
+    Date::setTestNow(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Berlin'));
+    Http::fake(['api.frankfurter.dev/*' => Http::response(frankfurterBody('EUR', 'SEK', '11.0', '2026-12-04'))]);
+
+    $first = converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2027-01-15'));
+    $second = converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2027-01-15'));
+
+    expect($first->converted->minor)->toBe(11000)
+        ->and($first->rateDate->toDateString())->toBe('2026-12-04')
+        ->and($second->converted->minor)->toBe(11000)
+        ->and(DB::table('exchange_rates')->count())->toBe(0);
+
+    Http::assertSentCount(2);
+});
+
+it('stores a weekend rate once the weekend is in the past', function (): void {
+    // Saturday 2026-12-05 is over on Monday morning in Berlin.
+    Date::setTestNow(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Berlin'));
+    Http::fake(['api.frankfurter.dev/*' => Http::response(frankfurterBody('EUR', 'SEK', '11.0', '2026-12-04'))]);
+
+    converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-05'));
+    $second = converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-05'));
+
+    $row = DB::table('exchange_rates')->first();
+
+    expect($row->date)->toBe('2026-12-05')
+        ->and($row->source_date)->toBe('2026-12-04')
+        ->and($second->rateDate->toDateString())->toBe('2026-12-04');
+
+    Http::assertSentCount(1);
+});
+
+it('stores the rate for today when the source reports today', function (): void {
+    Date::setTestNow(CarbonImmutable::parse('2026-12-07 17:00:00', 'Europe/Berlin'));
+    Http::fake(['api.frankfurter.dev/*' => Http::response(frankfurterBody('EUR', 'SEK', '11.2', '2026-12-07'))]);
+
+    converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-07'));
+    $second = converter()->convert(Money::of(1000, 'EUR'), 'SEK', CarbonImmutable::parse('2026-12-07'));
+
+    expect($second->converted->minor)->toBe(11200)
+        ->and(DB::table('exchange_rates')->value('date'))->toBe('2026-12-07')
+        ->and(DB::table('exchange_rates')->value('source_date'))->toBe('2026-12-07');
 
     Http::assertSentCount(1);
 });

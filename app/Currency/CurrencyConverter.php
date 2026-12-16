@@ -62,6 +62,10 @@ final readonly class CurrencyConverter
 
         $quote = $this->source->rate($from, $to, $requested);
 
+        if (! $this->mayStore($quote, $requested)) {
+            return [$this->normalise($quote->rate), $quote->sourceDate];
+        }
+
         DB::table('exchange_rates')->insertOrIgnore([
             'date' => $requested->toDateString(),
             'base' => $from,
@@ -75,6 +79,18 @@ final readonly class CurrencyConverter
         // Read it back: if another request stored the day first, its row stands.
         return $this->find($from, $to, $requested)
             ?? throw new RateUnavailable('The exchange rate could not be stored.');
+    }
+
+    /**
+     * An earlier fixing may stand in for a day that is over (a weekend, a holiday), but
+     * not for today or the future: the ECB publishes around 16:00 CET, so the real rate
+     * for that day may still come and a stored stand-in would freeze the wrong one.
+     */
+    private function mayStore(RateQuote $quote, CarbonImmutable $requested): bool
+    {
+        // Y-m-d strings order like dates.
+        return $quote->sourceDate->toDateString() === $requested->toDateString()
+            || $requested->toDateString() < CarbonImmutable::today('Europe/Berlin')->toDateString();
     }
 
     /**
