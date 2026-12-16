@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Households\Household;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -27,6 +28,8 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            'household_id' => null,
+            'locale' => 'sv',
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
@@ -36,6 +39,16 @@ class UserFactory extends Factory
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
         ];
+    }
+
+    /**
+     * Place the user in a household.
+     */
+    public function inHousehold(Household $household): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'household_id' => $household->id,
+        ]);
     }
 
     /**

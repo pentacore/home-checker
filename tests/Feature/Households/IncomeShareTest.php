@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Households\Household;
+use App\Households\IncomeShare;
+use App\Households\IncomeShareUnavailable;
+use App\Households\MemberIncome;
+use App\Models\User;
+use App\Money\CurrencyMismatch;
+use App\Money\Money;
+use Illuminate\Support\Facades\Date;
+
+/**
+ * @return array{household: Household, payer: User, partner: User}
+ */
+function householdWithIncomes(int $payerMinor = 3800000, int $partnerMinor = 2100000, string $from = '2026-08-01'): array
+{
+    $household = Household::factory()->create();
+    $payer = User::factory()->create(['household_id' => $household->id]);
+    $partner = User::factory()->create(['household_id' => $household->id]);
+    $household->update(['payer_id' => $payer->id]);
+
+    MemberIncome::factory()->for($payer)->create(['amount' => Money::of($payerMinor, 'SEK'), 'valid_from' => $from]);
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of($partnerMinor, 'SEK'), 'valid_from' => $from]);
+
+    return ['household' => $household, 'payer' => $payer, 'partner' => $partner];
+}
+
+it('splits 38000 kr and 21000 kr into 64.4 and 35.6 percent', function (): void {
+    ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
+
+    $share = IncomeShare::forMonth($household, Date::parse('2026-10-01'));
+
+    expect($share)->toBe([
+        $payer->id => '0.6440677966',
+        $partner->id => '0.3559322034',
+    ]);
+});
+
+it('uses the income in force on the first day of the month', function (): void {
+    ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(4200000, 'SEK'), 'valid_from' => '2026-11-01']);
+
+    $beforeRaise = IncomeShare::forMonth($household, Date::parse('2026-10-31'));
+    $afterRaise = IncomeShare::forMonth($household, Date::parse('2026-11-01'));
+
+    expect($beforeRaise)->toBe([$payer->id => '0.6440677966', $partner->id => '0.3559322034'])
+        ->and($afterRaise)->toBe([$payer->id => '0.4750000000', $partner->id => '0.5250000000']);
+});
+
+it('treats any day of a month as that month', function (): void {
+    ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(4200000, 'SEK'), 'valid_from' => '2026-11-01']);
+
+    expect(IncomeShare::forMonth($household, Date::parse('2026-11-30')))
+        ->toBe([$payer->id => '0.4750000000', $partner->id => '0.5250000000']);
+});
+
+it('gives the last member the remainder so the ratios sum to exactly one', function (): void {
+    ['household' => $household] = householdWithIncomes(payerMinor: 100, partnerMinor: 200);
+
+    $share = IncomeShare::forMonth($household, Date::parse('2026-09-01'));
+
+    expect(array_values($share))->toBe(['0.3333333333', '0.6666666667'])
+        ->and(array_reduce($share, fn (string $sum, string $ratio): string => bcadd($sum, $ratio, 10), '0'))
+        ->toBe('1.0000000000');
+});
+
+it('gives a lone member the whole share', function (): void {
+    $household = Household::factory()->create();
+    $member = User::factory()->create(['household_id' => $household->id]);
+    MemberIncome::factory()->for($member)->create(['valid_from' => '2026-08-01']);
+
+    expect(IncomeShare::forMonth($household, Date::parse('2026-08-01')))->toBe([$member->id => '1.0000000000']);
+});
+
+it('refuses to mix currencies', function (): void {
+    ['household' => $household, 'partner' => $partner] = householdWithIncomes();
+    $partner->incomes()->update(['currency' => 'EUR']);
+
+    IncomeShare::forMonth($household, Date::parse('2026-10-01'));
+})->throws(CurrencyMismatch::class);
+
+it('refuses a month before a member has any income', function (): void {
+    ['household' => $household] = householdWithIncomes(from: '2026-08-01');
+
+    IncomeShare::forMonth($household, Date::parse('2026-07-31'));
+})->throws(IncomeShareUnavailable::class, 'has no income');
+
+it('refuses a month where every income is zero', function (): void {
+    ['household' => $household] = householdWithIncomes(payerMinor: 0, partnerMinor: 0);
+
+    IncomeShare::forMonth($household, Date::parse('2026-10-01'));
+})->throws(IncomeShareUnavailable::class, 'zero');
+
+it('picks the latest income per member, not per household', function (): void {
+    ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
+    MemberIncome::factory()->for($payer)->create(['amount' => Money::of(5700000, 'SEK'), 'valid_from' => '2026-09-01']);
+
+    $effective = MemberIncome::query()->effectiveOn(Date::parse('2026-10-01'))->orderBy('user_id')->get();
+
+    expect($effective)->toHaveCount(2)
+        ->and($effective->pluck('amount.minor', 'user_id')->all())->toBe([$payer->id => 5700000, $partner->id => 2100000])
+        ->and(IncomeShare::forMonth($household, Date::parse('2026-10-01')))
+        ->toBe([$payer->id => '0.7307692308', $partner->id => '0.2692307692']);
+});

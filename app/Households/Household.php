@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Households;
+
+use App\Models\User;
+use Database\Factories\HouseholdFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $base_currency
+ * @property int|null $payer_id
+ * @property int $partner_rounding_minor
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['name', 'base_currency', 'payer_id', 'partner_rounding_minor'])]
+#[UseFactory(HouseholdFactory::class)]
+class Household extends Model
+{
+    /** @use HasFactory<HouseholdFactory> */
+    use HasFactory;
+
+    /**
+     * Who pays the bills; the other member is the partner.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function payer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'payer_id');
+    }
+
+    /**
+     * @return HasMany<User, $this>
+     */
+    public function members(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /**
+     * People without a login, used in the ledger.
+     *
+     * @return HasMany<Contact, $this>
+     */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(Contact::class);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'partner_rounding_minor' => 'integer',
+        ];
+    }
+}
