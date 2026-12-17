@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\MortgageProjectionController;
 use App\Http\Controllers\Api\MortgageScenarioController;
 use App\Http\Controllers\Api\PropertyController;
 use App\Http\Controllers\Api\PropertyValuationController;
+use App\Http\Controllers\Api\StatisticsController;
 use App\Http\Controllers\Api\UtilityReadingController;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
@@ -255,6 +256,14 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
     Route::get('amortisation/status', [AmortisationStatusController::class, 'show'])->middleware('ability:read')->name('amortisation-status.show');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
+
+    // What the household spent, read from its closed months (and the mortgage's projection for the interest): reads only.
+    Route::get('statistics/overview', [StatisticsController::class, 'overview'])->middleware('ability:read')->name('statistics.overview');
+    Route::get('statistics/items', [StatisticsController::class, 'items'])->middleware('ability:read')->name('statistics.items');
+    Route::get('statistics/changes', [StatisticsController::class, 'changes'])->middleware('ability:read')->name('statistics.changes');
+    Route::get('statistics/year-over-year', [StatisticsController::class, 'yearOverYear'])->middleware('ability:read')->name('statistics.year-over-year');
+    Route::get('statistics/utilities', [StatisticsController::class, 'utilities'])->middleware('ability:read')->name('statistics.utilities');
+    Route::get('statistics/interest', [StatisticsController::class, 'interest'])->middleware('ability:read')->name('statistics.interest');
 
     Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });

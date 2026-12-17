@@ -90,6 +90,12 @@ final class ToolMap
         'amortisation-rules.destroy' => 'homechecker_amortisation_rules_delete',
         'amortisation-status.show' => 'homechecker_amortisation_status_show',
         'forecast.show' => 'homechecker_forecast_show',
+        'statistics.overview' => 'homechecker_statistics_overview',
+        'statistics.items' => 'homechecker_statistics_items',
+        'statistics.changes' => 'homechecker_statistics_changes',
+        'statistics.year-over-year' => 'homechecker_statistics_year_over_year',
+        'statistics.utilities' => 'homechecker_statistics_utilities',
+        'statistics.interest' => 'homechecker_statistics_interest',
         'audit.index' => 'homechecker_audit_list',
     ];
 

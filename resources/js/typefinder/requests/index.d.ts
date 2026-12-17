@@ -4,15 +4,19 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { ChangesRequest, ChangesRequestQuery } from './ChangesRequest';
 export type { CompareMortgageProjectionRequest, CompareMortgageProjectionRequestQuery } from './CompareMortgageProjectionRequest';
 export type { ConfirmInvoiceImportRequest } from './ConfirmInvoiceImportRequest';
 export type { ForecastRequest, ForecastRequestQuery } from './ForecastRequest';
+export type { InterestStatisticsRequest, InterestStatisticsRequestQuery } from './InterestStatisticsRequest';
+export type { ItemsStatisticsRequest, ItemsStatisticsRequestQuery } from './ItemsStatisticsRequest';
 export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
 export type { ListInvoiceImportsRequest, ListInvoiceImportsRequestQuery } from './ListInvoiceImportsRequest';
 export type { ListLedgerEntriesRequest, ListLedgerEntriesRequestQuery } from './ListLedgerEntriesRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { ShowMortgageProjectionRequest, ShowMortgageProjectionRequestQuery } from './ShowMortgageProjectionRequest';
+export type { StatisticsRangeRequest, StatisticsRangeRequestQuery } from './StatisticsRangeRequest';
 export type { StoreAmortisationRuleRequest } from './StoreAmortisationRuleRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
 export type { StoreContactRequest } from './StoreContactRequest';
@@ -43,3 +47,4 @@ export type { UpdateMortgageRequest } from './UpdateMortgageRequest';
 export type { UpdateMortgageScenarioRequest } from './UpdateMortgageScenarioRequest';
 export type { UpdatePropertyRequest } from './UpdatePropertyRequest';
 export type { UpdateUtilityReadingRequest } from './UpdateUtilityReadingRequest';
+export type { YearOverYearRequest, YearOverYearRequestQuery } from './YearOverYearRequest';

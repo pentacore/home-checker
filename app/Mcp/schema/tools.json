@@ -3353,6 +3353,220 @@
         }
     },
     {
+        "name": "homechecker_statistics_changes",
+        "title": "Get Changes Since a Month",
+        "description": "Get Changes Since a Month. Compares each item's base amount in the closed month `since` (`YYYY-MM`, required) with the latest closed month, the months in between ignored; the token needs the `read` ability. Items are told apart by the item and group names the lines froze. A row has `before`, `after`, `change`, `change_percent` (a string, null when `before` is 0) and a `status`: `increased`, `decreased` or `unchanged` for an item in both months, `new` for one only in the latest month, `ended` for one only in `since`. An item in both months whose amount in its own currency is the same but whose base amount moved because of the exchange rate is `increased` or `decreased` with `rate_only` true. Rows are sorted by the size of the change, the largest first, and the total change is what the rows add up to. A `since` that is not a month the household closed is refused.",
+        "route": "statistics.changes",
+        "method": "GET",
+        "uri": "api/v1/statistics/changes",
+        "path": [],
+        "query": [
+            "since"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "since": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The month to compare the latest closed month with, `YYYY-MM`: a month the household has closed."
+                }
+            },
+            "required": [
+                "since"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_statistics_interest",
+        "title": "Get Interest Statistics",
+        "description": "Get Interest Statistics. Returns the mortgage's interest and amortisation month by month from `from` to `to` (`YYYY-MM`; 12 months before to 12 months after the current month when both are left out; at most 240 months), in total and per loan part; the token needs the `read` ability. A month and part the bank reported figures for uses them and is flagged `actual`; any other month is the baseline projection's. Unlike the other statistics it reaches into the future. A month in which every part is paid off or not yet open is not listed, and a household without a mortgage gets empty lists. Nothing is stored: the baseline is read, never made.",
+        "route": "statistics.interest",
+        "method": "GET",
+        "uri": "api/v1/statistics/interest",
+        "path": [],
+        "query": [
+            "from",
+            "to"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month, `YYYY-MM`, 1900 to 2100. With `to` left out: 12 months before the current month, or when only `from` is given, 24 months before the end of the range. At most 240 months."
+                },
+                "to": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last month, `YYYY-MM`, 1900 to 2100, in the future too. With `from` left out: 12 months after the current month, or when only `to` is given, 24 months after the start of the range. At most 240 months."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_statistics_items",
+        "title": "Get Item Statistics",
+        "description": "Get Item Statistics. Returns each cost item's base amount month by month over the closed months from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months), the largest total first; the token needs the `read` ability. Items are told apart by the item name and group name each line froze when its month closed, so an item that was renamed or moved is one series under its old names and another under its new ones, and a one-off line is an item under its own name. A series is sparse: only months with a line are in it. Each item has its first and last month and amount, the `change` between them, `change_percent` (a string, null when the first amount is 0) and the `months` it was built from. `group` keeps one cost group only. At most 500 items are listed; `truncated` says when the smallest were left out. Only closed months count.",
+        "route": "statistics.items",
+        "method": "GET",
+        "uri": "api/v1/statistics/items",
+        "path": [],
+        "query": [
+            "from",
+            "to",
+            "group"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first closed month to read, `YYYY-MM`, 1900 to 2100. With `to` left out too: the latest 12 closed months; with only `from`: up to the latest closed month. At most 240 months."
+                },
+                "to": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last closed month to read, `YYYY-MM`, 1900 to 2100. With `from` left out: the 12 latest closed months up to it. At most 240 months from `from`."
+                },
+                "group": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": "Only the items of the cost group with exactly this name, as the months froze it; every group when left out."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_statistics_overview",
+        "title": "Get Statistics Overview",
+        "description": "Get Statistics Overview. Returns the household's closed months, the earliest first, from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. Each month has its `total` (the sum of its lines), `from_savings` (the part paid from savings), `shared` (what was split), its `groups` (the totals per cost group name as the lines froze it), `payer_part` and `partner_part`, and the `transfer` the partner made: the transfer set by hand when `transfer_overridden` is true, with its reason, else the calculated one. Only closed months count, and only months that were closed appear: a month without a closed month is not made up. `totals` adds the range up and lists the month keys it was built from; the household's `payer_id` and `partner_id` are given too. A household without closed months gets empty lists.",
+        "route": "statistics.overview",
+        "method": "GET",
+        "uri": "api/v1/statistics/overview",
+        "path": [],
+        "query": [
+            "from",
+            "to"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first closed month to read, `YYYY-MM`, 1900 to 2100. With `to` left out too: the latest 12 closed months; with only `from`: up to the latest closed month. At most 240 months."
+                },
+                "to": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last closed month to read, `YYYY-MM`, 1900 to 2100. With `from` left out: the 12 latest closed months up to it. At most 240 months from `from`."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_statistics_utilities",
+        "title": "Get Utility Statistics",
+        "description": "Get Utility Statistics. Returns, for each utility item (electricity, water and the like), its readings and the amounts its closed months' lines counted, month by month over the closed months from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. A reading has the month's `inputs` (for electricity the prices, `kwh` and the grid fee; for a metered utility the unit price and `quantity`) and the `total` computed when it was saved; the readings of months that are not closed do not count. Each item also has the average of its closed amounts and of its readings' totals over the range, rounded half up to a whole minor unit. A series is sparse: only months with a reading or a line are in it.",
+        "route": "statistics.utilities",
+        "method": "GET",
+        "uri": "api/v1/statistics/utilities",
+        "path": [],
+        "query": [
+            "from",
+            "to"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first closed month to read, `YYYY-MM`, 1900 to 2100. With `to` left out too: the latest 12 closed months; with only `from`: up to the latest closed month. At most 240 months."
+                },
+                "to": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last closed month to read, `YYYY-MM`, 1900 to 2100. With `from` left out: the 12 latest closed months up to it. At most 240 months from `from`."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_statistics_year_over_year",
+        "title": "Get Year over Year",
+        "description": "Get Year over Year. Compares the calendar year `year` (1900 to 2100; the year of the latest closed month when left out) with the year before it, month by month, over the months closed in both years; the token needs the `read` ability. A month closed in only one of the years is left out of every figure and `months_compared` says how many months were compared. Each compared month has both years' totals, the difference and `change_percent` (a string, null when the earlier total is 0); `groups` has the same per cost group name as the lines froze it, summed over the compared months, so the group differences add up to the difference of the totals. Only closed months count. A household with no closed month gets a null `year`.",
+        "route": "statistics.year-over-year",
+        "method": "GET",
+        "uri": "api/v1/statistics/year-over-year",
+        "path": [],
+        "query": [
+            "year"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "year": {
+                    "type": "integer",
+                    "minimum": 1900,
+                    "maximum": 2100,
+                    "description": "The calendar year, 1900 to 2100, compared with the year before it; the year of the latest closed month when left out."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_utility_readings_list",
         "title": "List Utility Readings",
         "description": "List Utility Readings. Returns every reading of a cost item of the caller's household, the latest month first.",
