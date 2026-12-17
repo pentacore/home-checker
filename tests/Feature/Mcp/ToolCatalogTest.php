@@ -73,6 +73,8 @@ it('names the tools as the public contract says', function (): void {
         'cost-item-versions.index' => 'homechecker_cost_item_versions_list',
         'cost-item-versions.store' => 'homechecker_cost_item_versions_create',
         'cost-item-versions.destroy' => 'homechecker_cost_item_versions_delete',
+        'utility-readings.index' => 'homechecker_utility_readings_list',
+        'utility-readings.update' => 'homechecker_utility_readings_update',
         'audit.index' => 'homechecker_audit_list',
     ]);
 });

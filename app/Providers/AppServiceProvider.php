@@ -13,6 +13,7 @@ use App\Currency\RateSource;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
+use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
@@ -98,6 +99,7 @@ class AppServiceProvider extends ServiceProvider
             'cost_group' => CostGroup::class,
             'cost_item' => CostItem::class,
             'cost_item_version' => CostItemVersion::class,
+            'utility_reading' => UtilityReading::class,
         ]);
     }
 

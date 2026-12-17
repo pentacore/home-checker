@@ -8,6 +8,7 @@ import type { CostGroup } from './CostGroup';
 import type { CostItemVersion } from './CostItemVersion';
 import type { Household } from './Household';
 import type { UtilityKind } from '../enums';
+import type { UtilityReading } from './UtilityReading';
 
 export type CostItem = {
   id: number;
@@ -23,6 +24,7 @@ export type CostItem = {
   household?: Household | null;
   group?: CostGroup | null;
   versions?: CostItemVersion[];
+  readings?: UtilityReading[];
 };
 
 export type CostItemCreate = {

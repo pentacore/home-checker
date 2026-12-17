@@ -18,9 +18,9 @@ return [
     'enums' => [
         'paths' => [app_path('Enums'), app_path('Api'), app_path('Audit'), app_path('Costs'), app_path('Utilities')],
     ],
-    // The household and cost models live in app/Households and app/Costs; User's relations to them are typed instead of unknown.
+    // The household, cost and utility models live in app/Households, app/Costs and app/Utilities; User's relations to them are typed instead of unknown.
     'models' => [
-        'paths' => [app_path('Models'), app_path('Households'), app_path('Costs')],
+        'paths' => [app_path('Models'), app_path('Households'), app_path('Costs'), app_path('Utilities')],
     ],
     // Enabled for SharedPageProps, the typed shape of the shared Inertia props
     // (HandleInertiaRequests::share()).

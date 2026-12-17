@@ -8,6 +8,7 @@ use App\Audit\Audited;
 use App\Costs\Events\CostRulesChanged;
 use App\Households\Household;
 use App\Utilities\UtilityKind;
+use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Database\Factories\CostItemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -49,12 +50,16 @@ class CostItem extends Model
      * A change of the last month announces itself: the months after the earlier of the old and the new last month now
      * plan differently.
      *
-     * Deleting an item deletes its versions through their model first, so each writes its own audit row; the database
-     * cascade is only a backstop. The versions' deletion announces itself once, from the earliest `valid_from`.
+     * Deleting an item deletes its versions and readings through their model first, so each writes its own audit row;
+     * the database cascade is only a backstop. The versions' deletion announces itself once, from the earliest `valid_from`.
      */
     protected static function booted(): void
     {
         static::deleting(static function (self $item): void {
+            foreach ($item->readings()->get() as $reading) {
+                $reading->delete();
+            }
+
             $versions = $item->versions()->orderBy('valid_from')->get();
 
             foreach ($versions as $version) {
@@ -121,6 +126,16 @@ class CostItem extends Model
     public function versions(): HasMany
     {
         return $this->hasMany(CostItemVersion::class);
+    }
+
+    /**
+     * The utility readings of the item, one per month. Only a utility item has any.
+     *
+     * @return HasMany<UtilityReading, $this>
+     */
+    public function readings(): HasMany
+    {
+        return $this->hasMany(UtilityReading::class);
     }
 
     /**

@@ -12,3 +12,4 @@ export type { HouseholdResource } from './HouseholdResource';
 export type { MeResource } from './MeResource';
 export type { MemberIncomeResource } from './MemberIncomeResource';
 export type { MoneyResource } from './MoneyResource';
+export type { UtilityReadingResource } from './UtilityReadingResource';

@@ -853,5 +853,98 @@
             "idempotentHint": false,
             "openWorldHint": false
         }
+    },
+    {
+        "name": "homechecker_utility_readings_list",
+        "title": "List Utility Readings",
+        "description": "List Utility Readings. Returns every reading of a cost item of the caller's household, the latest month first.",
+        "route": "utility-readings.index",
+        "method": "GET",
+        "uri": "api/v1/cost-items/{item}/readings",
+        "path": [
+            "item"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "type": "integer",
+                    "description": "The id of a cost item of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "item"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_utility_readings_update",
+        "title": "Save Utility Reading",
+        "description": "Save Utility Reading. Saves the reading of a utility cost item for a month, `month` being `YYYY-MM`: it creates the month's reading, or replaces it when the month already has one, since a reading is the month's input and not a rule. The answer is 201 when created and 200 when replaced. The `inputs` follow the kind of the item: `spot_ore`, `variable_ore`, `markup_ore` (öre per kWh), `kwh` and `grid_fee_minor` for electricity; `unit_price_minor` and `quantity` for a metered supply. Prices and usage are decimal strings. The total is computed from the inputs when the reading is saved and kept as it was. An item that is not a utility, a month that has not begun and inputs of the wrong kind are refused.",
+        "route": "utility-readings.update",
+        "method": "PUT",
+        "uri": "api/v1/cost-items/{item}/readings/{month}",
+        "path": [
+            "item",
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "type": "integer",
+                    "description": "The id of a cost item of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-08"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "inputs": {
+                            "type": "object",
+                            "description": "The month's inputs, by the kind of the item: `spot_ore`, `variable_ore`, `markup_ore`, `kwh` and `grid_fee_minor` for `electricity`; `unit_price_minor` and `quantity` for `metered`. Fields: spot_ore, variable_ore, markup_ore, kwh, grid_fee_minor, unit_price_minor, quantity."
+                        }
+                    },
+                    "required": [
+                        "inputs"
+                    ],
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_utility_readings_update`."
+                }
+            },
+            "required": [
+                "item",
+                "month",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
     }
 ]

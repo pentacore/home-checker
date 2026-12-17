@@ -17,3 +17,4 @@ export type { UpdateCostGroupRequest } from './UpdateCostGroupRequest';
 export type { UpdateCostItemRequest } from './UpdateCostItemRequest';
 export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
+export type { UpdateUtilityReadingRequest } from './UpdateUtilityReadingRequest';

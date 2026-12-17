@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Api;
+
+use App\Costs\CostItem;
+use App\Utilities\UtilityKind;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+final class UpdateUtilityReadingRequest extends FormRequest
+{
+    /**
+     * The first day of the month of the `{month}` route parameter, a `YYYY-MM` string the route has already checked.
+     *
+     * A local reading of the key until the month feature brings its own month type.
+     */
+    public function month(): CarbonImmutable
+    {
+        $key = $this->route('month');
+
+        return CarbonImmutable::createFromFormat('!Y-m-d', (is_string($key) ? $key : '').'-01', 'UTC') ?: CarbonImmutable::now('UTC')->startOfMonth();
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        $item = $this->route('item');
+        $kind = $item instanceof CostItem ? $item->utility_kind : null;
+        $electricity = $kind === UtilityKind::Electricity;
+        $metered = $kind === UtilityKind::Metered;
+
+        return [
+            /** The month's inputs, by the kind of the item: `spot_ore`, `variable_ore`, `markup_ore`, `kwh` and `grid_fee_minor` for `electricity`; `unit_price_minor` and `quantity` for `metered`. */
+            'inputs' => ['required', 'array'],
+            /** Electricity: the spot price in öre per kWh, a non-negative decimal string with up to 4 decimals. */
+            'inputs.spot_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/'],
+            /** Electricity: the variable price in öre per kWh, a non-negative decimal string with up to 4 decimals. */
+            'inputs.variable_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/'],
+            /** Electricity: the supplier's markup in öre per kWh, a non-negative decimal string with up to 4 decimals. */
+            'inputs.markup_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/'],
+            /** Electricity: the kWh used in the month, a non-negative decimal string with up to 9 digits and 3 decimals. */
+            'inputs.kwh' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,9}(\.\d{1,3})?$/'],
+            /** Electricity: the month's grid fee in minor units, in the currency of the item. */
+            'inputs.grid_fee_minor' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'integer', 'min:0', 'max:1000000000000'],
+            /** Metered supply: the price of one unit in minor units, in the currency of the item. */
+            'inputs.unit_price_minor' => [Rule::requiredIf($metered), Rule::prohibitedIf(! $metered), 'integer', 'min:0', 'max:1000000000'],
+            /** Metered supply: the quantity used in the month in the unit of the item, a non-negative decimal string with up to 9 digits and 3 decimals. */
+            'inputs.quantity' => [Rule::requiredIf($metered), Rule::prohibitedIf(! $metered), 'string', 'regex:/^\d{1,9}(\.\d{1,3})?$/'],
+        ];
+    }
+
+    /**
+     * A reading belongs to a utility item, and to a month that has begun.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $item = $this->route('item');
+
+                if ($item instanceof CostItem && $item->utility_kind === null) {
+                    $validator->errors()->add('inputs', __('This cost is not a utility, so it takes no readings.'));
+                }
+
+                if ($this->month()->toDateString() > now()->startOfMonth()->toDateString()) {
+                    $validator->errors()->add('month', __('A reading cannot be for a month that has not begun.'));
+                }
+            },
+        ];
+    }
+}

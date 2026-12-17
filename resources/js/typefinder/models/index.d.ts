@@ -11,3 +11,4 @@ export type { CostItemVersion, CostItemVersionCreate, CostItemVersionUpdate } fr
 export type { Household, HouseholdCreate, HouseholdUpdate } from './Household';
 export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './MemberIncome';
 export type { User, UserCreate, UserUpdate } from './User';
+export type { UtilityReading, UtilityReadingCreate, UtilityReadingUpdate } from './UtilityReading';

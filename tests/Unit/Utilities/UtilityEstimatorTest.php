@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Households\Household;
+use App\Utilities\UtilityEstimator;
+use App\Utilities\UtilityReading;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+uses(TestCase::class, RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $household = Household::factory()->create();
+    $group = CostGroup::factory()->for($household)->create();
+    $this->item = CostItem::factory()->for($household)->for($group, 'group')->electricity()->create();
+});
+
+function readingOf(CostItem $item, string $month, int $total): void
+{
+    UtilityReading::factory()->for($item, 'item')->totalling($total)->create(['month' => $month]);
+}
+
+it('averages the last three readings before the month', function (): void {
+    readingOf($this->item, '2026-05-01', 1_000_000);
+    readingOf($this->item, '2026-06-01', 40000);
+    readingOf($this->item, '2026-07-01', 44400);
+    readingOf($this->item, '2026-08-01', 81400);
+
+    $estimate = UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-01'));
+
+    // (40000 + 44400 + 81400) / 3 = 55266.67, the oldest reading is ignored.
+    expect($estimate?->minor)->toBe(55267)
+        ->and($estimate?->currency)->toBe('SEK');
+});
+
+it('averages fewer readings when there are fewer', function (): void {
+    readingOf($this->item, '2026-07-01', 44400);
+    readingOf($this->item, '2026-08-01', 81400);
+
+    // (44400 + 81400) / 2 = 62900.
+    expect(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-01'))?->minor)->toBe(62900);
+
+    $other = CostItem::factory()->for($this->item->household)->for($this->item->group, 'group')->electricity()->create();
+    readingOf($other, '2026-07-01', 1);
+    readingOf($other, '2026-08-01', 2);
+
+    // (1 + 2) / 2 = 1.5, a half rounds up.
+    expect(UtilityEstimator::estimate($other, CarbonImmutable::parse('2026-09-01'))?->minor)->toBe(2);
+});
+
+it('returns null without readings', function (): void {
+    expect(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-01')))->toBeNull();
+});
+
+it('ignores readings in or after the month', function (): void {
+    readingOf($this->item, '2026-08-01', 40000);
+    readingOf($this->item, '2026-09-01', 99999999);
+    readingOf($this->item, '2026-10-01', 99999999);
+
+    expect(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-01'))?->minor)->toBe(40000)
+        // Any day of the month counts as the month.
+        ->and(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-17'))?->minor)->toBe(40000)
+        ->and(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-08-01')))->toBeNull();
+});
+
+it('ignores the readings of another item', function (): void {
+    $other = CostItem::factory()->for($this->item->household)->for($this->item->group, 'group')->electricity()->create();
+    readingOf($other, '2026-08-01', 777);
+
+    expect(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-01')))->toBeNull();
+});

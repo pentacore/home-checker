@@ -125,6 +125,8 @@ it('refuses a token without an explicit ability on every tool', function (string
     $tool = resolve(ToolManifest::class)->tool($name);
     $arguments = [
         ...array_fill_keys($tool['path'], (string) $this->sam->id),
+        // A month in a path is a `YYYY-MM`; any other value is a 404 before the ability is checked.
+        ...(in_array('month', $tool['path'], true) ? ['month' => '2026-08'] : []),
         ...($tool['has_body'] ? ['body' => incomeBody()] : []),
     ];
 

@@ -70,5 +70,57 @@
             "valid_from"
         ],
         "description": "The JSON request body."
+    },
+    "homechecker_utility_readings_update": {
+        "type": "object",
+        "properties": {
+            "inputs": {
+                "type": "object",
+                "description": "The month's inputs, by the kind of the item: `spot_ore`, `variable_ore`, `markup_ore`, `kwh` and `grid_fee_minor` for `electricity`; `unit_price_minor` and `quantity` for `metered`.",
+                "properties": {
+                    "spot_ore": {
+                        "type": "string",
+                        "description": "Electricity: the spot price in öre per kWh, a non-negative decimal string with up to 4 decimals.",
+                        "pattern": "^\\d{1,6}(\\.\\d{1,4})?$"
+                    },
+                    "variable_ore": {
+                        "type": "string",
+                        "description": "Electricity: the variable price in öre per kWh, a non-negative decimal string with up to 4 decimals.",
+                        "pattern": "^\\d{1,6}(\\.\\d{1,4})?$"
+                    },
+                    "markup_ore": {
+                        "type": "string",
+                        "description": "Electricity: the supplier's markup in öre per kWh, a non-negative decimal string with up to 4 decimals.",
+                        "pattern": "^\\d{1,6}(\\.\\d{1,4})?$"
+                    },
+                    "kwh": {
+                        "type": "string",
+                        "description": "Electricity: the kWh used in the month, a non-negative decimal string with up to 9 digits and 3 decimals.",
+                        "pattern": "^\\d{1,9}(\\.\\d{1,3})?$"
+                    },
+                    "grid_fee_minor": {
+                        "type": "integer",
+                        "description": "Electricity: the month's grid fee in minor units, in the currency of the item.",
+                        "minimum": 0,
+                        "maximum": 1000000000000
+                    },
+                    "unit_price_minor": {
+                        "type": "integer",
+                        "description": "Metered supply: the price of one unit in minor units, in the currency of the item.",
+                        "minimum": 0,
+                        "maximum": 1000000000
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "description": "Metered supply: the quantity used in the month in the unit of the item, a non-negative decimal string with up to 9 digits and 3 decimals.",
+                        "pattern": "^\\d{1,9}(\\.\\d{1,3})?$"
+                    }
+                }
+            }
+        },
+        "required": [
+            "inputs"
+        ],
+        "description": "The JSON request body."
     }
 }

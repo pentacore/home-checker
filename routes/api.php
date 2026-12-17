@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\CostItemVersionController;
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
+use App\Http\Controllers\Api\UtilityReadingController;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
 
@@ -68,6 +69,16 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where(['item' => '[0-9]{1,18}', 'version' => '[0-9]{1,18}'])
         ->middleware('ability:delete')
         ->name('cost-item-versions.destroy');
+
+    Route::get('cost-items/{item}/readings', [UtilityReadingController::class, 'index'])
+        ->where('item', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('utility-readings.index');
+    // `{month}` is a `YYYY-MM`; anything else is a 404.
+    Route::put('cost-items/{item}/readings/{month}', [UtilityReadingController::class, 'update'])
+        ->where(['item' => '[0-9]{1,18}', 'month' => '[1-9][0-9]{3}-(?:0[1-9]|1[0-2])'])
+        ->middleware('ability:update')
+        ->name('utility-readings.update');
 
     Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });
