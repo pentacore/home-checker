@@ -143,6 +143,20 @@ it('runs once on the default queue with a timeout above the provider timeout', f
         ->and($job->queue)->toBe('default');
 });
 
+it('keeps the job timeout inside the retry window of every queue connection', function (): void {
+    $timeout = new ReflectionClass(ExtractInvoiceJob::class)->getAttributes(Timeout::class)[0]->newInstance()->timeout;
+    $windows = collect(config('queue.connections'))->filter(fn (mixed $connection): bool => is_array($connection) && isset($connection['retry_after']));
+
+    // A job reserved for longer than `retry_after` is handed to a second worker, which with one try fails it while the
+    // first is still working: a correct, slow extraction would be thrown away. So retry_after > job timeout > provider timeout.
+    expect($windows->keys()->all())->toContain('redis', 'database')
+        ->and($timeout)->toBeGreaterThan((int) config('invoices.timeout'));
+
+    foreach ($windows as $name => $connection) {
+        expect($connection['retry_after'])->toBeGreaterThan($timeout, "retry_after of the {$name} queue connection");
+    }
+});
+
 it('does not touch any month, line or item', function (): void {
     $this->household->update(['payer_id' => $this->sam->id]);
     User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);

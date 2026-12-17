@@ -7,6 +7,7 @@ use App\Invoices\InvoiceImport;
 use App\Invoices\InvoiceImportStatus;
 use App\Invoices\Jobs\ExtractInvoiceJob;
 use App\Models\User;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -281,4 +282,45 @@ it('names the file of a refused upload safely', function (): void {
         ->assertUnprocessable();
 
     expect(uploadErrorOf($response, 'files.0'))->toBe('"notes.txt" is not a PDF.');
+});
+
+it('survives a queue that is down: the import is kept and marked failed', function (): void {
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('redis down, password sk-secret'));
+
+    $response = $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create'))
+        ->postJson('/api/v1/invoice-imports', ['files' => [uploadedJsonFile('a.pdf', InvoiceFixtures::pdf('down'))]])
+        ->assertStatus(202)
+        ->assertJsonPath('data.0.status', 'failed');
+
+    $import = InvoiceImport::query()->sole();
+
+    expect($import->status)->toBe(InvoiceImportStatus::Failed)
+        ->and($import->error)->toBe('The invoice was stored but could not be queued for reading. Discard it and upload it again.')
+        ->and($import->error)->not->toContain('sk-secret')
+        ->and($response->json('data.0.error'))->toBe($import->error);
+
+    // The file stays, so that the person can see the import and discard it.
+    Storage::disk('local')->assertExists($import->path);
+});
+
+it('reads no file of a request that has too many, so no payload is decoded for it', function (): void {
+    config(['invoices.max_files' => 2]);
+
+    $response = $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create'))
+        ->postJson('/api/v1/invoice-imports', ['files' => [uploadedJsonFile('a.txt', 'x'), uploadedJsonFile('b.txt', 'y'), uploadedJsonFile('c.txt', 'z')]])
+        ->assertUnprocessable();
+
+    // Not one file is judged (a text file would be "not a PDF"); the list is refused as a whole. With the count capped and each
+    // base64 string measured before it is decoded, the whole request is bounded by max_files x max_file_kb.
+    expect(array_keys($response->json('errors')))->toBe(['files']);
+});
+
+it('takes as many files at the size limit as max_files allows', function (): void {
+    config(['invoices.max_files' => 2, 'invoices.max_file_kb' => 1]);
+    $filler = fn (string $marker): string => str_pad(InvoiceFixtures::pdf($marker), 1024, 'x');
+
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create'))
+        ->postJson('/api/v1/invoice-imports', ['files' => [uploadedJsonFile('a.pdf', $filler('a')), uploadedJsonFile('b.pdf', $filler('b'))]])
+        ->assertStatus(202)
+        ->assertJsonCount(2, 'data');
 });

@@ -458,6 +458,7 @@
     "The incomes in force for :month add up to zero, so there is no income share to split by. Give a member an income above zero.": "The incomes in force for :month add up to zero, so there is no income share to split by. Give a member an income above zero.",
     "The invoice could not be read.": "The invoice could not be read.",
     "The invoice file could not be read.": "The invoice file could not be read.",
+    "The invoice was stored but could not be queued for reading. Discard it and upload it again.": "The invoice was stored but could not be queued for reading. Discard it and upload it again.",
     "The language of the app for you. The other member chooses their own.": "The language of the app for you. The other member chooses their own.",
     "the login page": "the login page",
     "The month :month cannot be closed: no exchange rate is available right now for :lines. Try again later or type a rate by hand.": "The month :month cannot be closed: no exchange rate is available right now for :lines. Try again later or type a rate by hand.",

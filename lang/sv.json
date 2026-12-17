@@ -458,6 +458,7 @@
     "The incomes in force for :month add up to zero, so there is no income share to split by. Give a member an income above zero.": "Inkomsterna som gäller för :month summerar till noll, så det finns ingen inkomstandel att dela efter. Ge en medlem en inkomst över noll.",
     "The invoice could not be read.": "Fakturan kunde inte läsas.",
     "The invoice file could not be read.": "Fakturafilen kunde inte läsas.",
+    "The invoice was stored but could not be queued for reading. Discard it and upload it again.": "Fakturan sparades men kunde inte köas för läsning. Kassera den och ladda upp den igen.",
     "The language of the app for you. The other member chooses their own.": "Appens språk för dig. Den andra medlemmen väljer sitt eget.",
     "the login page": "inloggningssidan",
     "The month :month cannot be closed: no exchange rate is available right now for :lines. Try again later or type a rate by hand.": "Månaden :month kan inte stängas: det finns ingen växelkurs just nu för :lines. Försök igen senare eller skriv in en kurs för hand.",

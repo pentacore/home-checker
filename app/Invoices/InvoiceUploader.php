@@ -8,6 +8,7 @@ use App\Households\Household;
 use App\Invoices\Jobs\ExtractInvoiceJob;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -79,7 +80,20 @@ final readonly class InvoiceUploader
             throw $throwable;
         }
 
-        dispatch(new ExtractInvoiceJob($import->id))->afterCommit();
+        try {
+            dispatch(new ExtractInvoiceJob($import->id))->afterCommit();
+        } catch (Throwable $throwable) {
+            // A queue that is down must not turn an upload that is stored into a 500 and an import nobody will read. The
+            // import is marked failed with a fixed message (the exception's own text stays out of the row) and its file is
+            // kept, so the person sees it and can discard it and upload again.
+            Log::warning('An invoice could not be queued for extraction.', ['import' => $import->id, 'exception' => $throwable::class]);
+
+            $import->refresh();
+
+            if ($import->status === InvoiceImportStatus::Queued) {
+                $import->update(['status' => InvoiceImportStatus::Failed, 'error' => (string) __('The invoice was stored but could not be queued for reading. Discard it and upload it again.')]);
+            }
+        }
 
         return $import;
     }

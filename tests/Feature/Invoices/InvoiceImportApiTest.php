@@ -10,6 +10,8 @@ use App\Invoices\Jobs\ExtractInvoiceJob;
 use App\Mcp\ToolManifest;
 use App\Mcp\ToolMap;
 use App\Models\User;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeInvoiceExtractor;
@@ -236,7 +238,8 @@ it('streams the pdf and returns json with base64 on request', function (): void 
         ->and($streamed->headers->get('X-Content-Type-Options'))->toBe('nosniff')
         ->and($streamed->headers->get('Content-Disposition'))->toStartWith('inline;')
         ->and($streamed->headers->get('Content-Disposition'))->toContain("filename*=utf-8''R%C3%A4kning%20mars.pdf")
-        ->and($streamed->headers->get('Cache-Control'))->toContain('private');
+        ->and($streamed->headers->get('Cache-Control'))->toContain('private')
+        ->and($streamed->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; sandbox");
 
     $json = $this->withHeaders([...$headers, 'Accept' => 'application/json'])->get('/api/v1/invoice-imports/'.$import->id.'/file')->assertOk();
 
@@ -380,4 +383,44 @@ it('is exposed as mcp tools', function (): void {
         ->and($text($forbidden)['status'])->toBe(403)
         ->and($text($discarded)['data']['status'])->toBe('discarded')
         ->and(Audit::query()->where('auditable_type', 'invoice_import')->where('auditable_id', $id)->where('event', 'created')->sole()->tool)->toBe('homechecker_invoice_imports_upload');
+});
+
+it('lists with a constant number of queries', function (): void {
+    $queries = function (): int {
+        resolve('auth')->forgetGuards();
+        $headers = InvoiceFixtures::bearer($this->sam, 'read');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->withHeaders($headers)->getJson('/api/v1/invoice-imports')->assertOk();
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
+    };
+
+    InvoiceFixtures::import($this->household, ['status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice()->toArray()]);
+    $withOne = $queries();
+
+    InvoiceImport::factory()->for($this->household)->count(19)->create(['status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice()->toArray()]);
+
+    expect(InvoiceImport::query()->count())->toBe(20)
+        ->and($queries())->toBe($withOne);
+});
+
+it('deletes the file only after the discard is committed', function (): void {
+    $import = InvoiceFixtures::import($this->household);
+    $seen = [];
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('delete')->once()->andReturnUsing(function (string $path) use ($import, &$seen): bool {
+        // The test's own transaction is level 1: a higher level would mean the discard is not committed yet.
+        $seen = ['level' => DB::transactionLevel(), 'status' => DB::table('invoice_imports')->where('id', $import->id)->value('status'), 'path' => $path];
+
+        return true;
+    });
+    Storage::set('local', $disk);
+
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'delete'))->deleteJson('/api/v1/invoice-imports/'.$import->id)->assertOk();
+
+    expect($seen)->toBe(['level' => 1, 'status' => 'discarded', 'path' => $import->path]);
 });

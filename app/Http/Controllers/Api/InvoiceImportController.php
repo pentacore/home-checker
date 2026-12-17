@@ -136,7 +136,8 @@ final class InvoiceImportController extends Controller
         abort_if($import->status === InvoiceImportStatus::Discarded || ! $disk->exists($import->path), 404);
 
         $name = InvoiceUploader::cleanName($import->original_name);
-        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'];
+        // The CSP sandboxes the document: whatever a file that passed for a PDF holds, it runs no script and loads nothing.
+        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "default-src 'none'; sandbox"];
 
         if ($request->wantsJson()) {
             return response()->json(['filename' => $name, 'content_base64' => base64_encode((string) $disk->get($import->path))], 200, $headers);
