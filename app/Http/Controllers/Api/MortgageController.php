@@ -52,6 +52,7 @@ final class MortgageController extends Controller
             $mortgage = $household->mortgage()->first();
 
             if ($mortgage instanceof Mortgage) {
+                $mortgage->ensureBaseline();
                 $mortgage->update($attributes);
 
                 return [$mortgage, false];

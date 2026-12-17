@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Audit\Audit;
 use App\Households\Household;
+use App\Http\Rules\AssumptionRules;
 use App\Mcp\ToolManifest;
 use App\Models\User;
 use App\Mortgage\Mortgage;
@@ -11,6 +12,8 @@ use App\Mortgage\MortgagePart;
 use App\Mortgage\MortgageScenario;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->household = Household::factory()->create(['name' => 'Home', 'base_currency' => 'SEK']);
@@ -36,6 +39,22 @@ function scenarioBearer(User $user, string ...$abilities): array
     resolve('auth')->forgetGuards();
 
     return ['Authorization' => 'Bearer '.$user->createToken('t', array_values($abilities))->plainTextToken];
+}
+
+/**
+ * A JSON request whose body keeps `5.0` as `5.0` (the test client's own encoder writes it as `5`, which would hide a float).
+ *
+ * @param  array<string, mixed>  $body
+ */
+function scenarioRawJson(string $method, string $uri, array $body, User $user, string $ability): TestResponse
+{
+    resolve('auth')->forgetGuards();
+
+    return test()->call($method, $uri, server: [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_ACCEPT' => 'application/json',
+        'HTTP_AUTHORIZATION' => 'Bearer '.$user->createToken('t', [$ability])->plainTextToken,
+    ], content: json_encode($body, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
 }
 
 it('creates the baseline with the mortgage and refuses to delete it', function (): void {
@@ -86,19 +105,39 @@ it('has one baseline per mortgage whichever way a mortgage is made', function ()
     expect(fn () => $this->mortgage->baseline()->delete())->toThrow(LogicException::class);
 });
 
-it('makes a missing baseline when it is asked for, under a free name', function (): void {
+it('never writes on a read, and makes a missing baseline when a write needs it, under a free name', function (): void {
     DB::table('mortgage_scenarios')->where('mortgage_id', $this->mortgage->id)->delete();
     MortgageScenario::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Baseline']);
+    $scenarios = DB::table('mortgage_scenarios')->count();
+    $audits = Audit::query()->count();
 
+    // A token that can only read gets answers, and nothing is written for it.
     $this->withHeaders(scenarioBearer($this->sam, 'read'))
         ->getJson('/api/v1/mortgage/scenarios')
         ->assertOk()
-        ->assertJsonPath('data.0.is_baseline', true)
-        ->assertJsonPath('data.0.name', 'Baseline 2')
-        ->assertJsonPath('data.1.name', 'Baseline')
-        ->assertJsonPath('data.1.is_baseline', false);
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.is_baseline', false);
+    $this->withHeaders(scenarioBearer($this->sam, 'read'))
+        ->getJson('/api/v1/mortgage/projection?until=2026-10')
+        ->assertOk()
+        ->assertJsonPath('data.scenario.id', null)
+        ->assertJsonPath('data.scenario.name', 'Baseline')
+        ->assertJsonPath('data.scenario.is_baseline', true);
+    $this->withHeaders(scenarioBearer($this->sam, 'read'))->getJson('/api/v1/mortgage')->assertOk();
 
-    expect($this->mortgage->scenarios()->where('is_baseline', true)->count())->toBe(1);
+    expect(DB::table('mortgage_scenarios')->count())->toBe($scenarios)
+        ->and(Audit::query()->count())->toBe($audits);
+
+    // A write that needs the row makes it, under the first free name, and it is audited.
+    $this->withHeaders(scenarioBearer($this->sam, 'create'))
+        ->postJson('/api/v1/mortgage/scenarios', ['name' => 'Next'])
+        ->assertCreated();
+
+    $baseline = $this->mortgage->scenarios()->where('is_baseline', true)->sole();
+
+    expect($baseline->name)->toBe('Baseline 2')
+        ->and($this->mortgage->scenarios()->count())->toBe(3)
+        ->and(Audit::query()->where('auditable_type', 'mortgage_scenario')->where('auditable_id', $baseline->id)->where('event', 'created')->exists())->toBeTrue();
 });
 
 it('lists the baseline first and shows nothing of another household', function (): void {
@@ -157,8 +196,7 @@ it('creates a scenario with its assumptions in the shapes they are stored in', f
 });
 
 it('validates assumptions per type and part ownership', function (): void {
-    $post = fn (array $assumption) => $this->withHeaders(scenarioBearer($this->sam, 'create'))
-        ->postJson('/api/v1/mortgage/scenarios', ['name' => 'X', 'assumptions' => [$assumption]]);
+    $post = fn (array $assumption): TestResponse => scenarioRawJson('POST', '/api/v1/mortgage/scenarios', ['name' => 'X', 'assumptions' => [$assumption]], $this->sam, 'create');
     $part = $this->part->id;
 
     $bad = [
@@ -193,6 +231,9 @@ it('validates assumptions per type and part ownership', function (): void {
         'lump sum without amount' => [['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01'], 'assumptions.0.amount_minor'],
         'lump sum of zero' => [['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01', 'amount_minor' => 0], 'assumptions.0.amount_minor'],
         'lump sum above the cap' => [['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01', 'amount_minor' => PHP_INT_MAX], 'assumptions.0.amount_minor'],
+        'lump sum amount as a float' => [['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01', 'amount_minor' => 5.0], 'assumptions.0.amount_minor'],
+        'lump sum amount with a plus' => [['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01', 'amount_minor' => '+5'], 'assumptions.0.amount_minor'],
+        'lump sum part with a plus' => [['type' => 'lump_sum', 'part_id' => '+'.$part, 'month' => '2027-01-01', 'amount_minor' => 5], 'assumptions.0.part_id'],
         'lump sum for a foreign part' => [['type' => 'lump_sum', 'part_id' => $this->foreignPart->id, 'month' => '2027-01-01', 'amount_minor' => 5], 'assumptions.0.part_id'],
         'valuation with neither' => [['type' => 'valuation', 'from_month' => '2027-01-01'], 'assumptions.0.amount_minor'],
         'valuation with both' => [['type' => 'valuation', 'from_month' => '2027-01-01', 'amount_minor' => 5, 'annual_growth_percent' => '1'], 'assumptions.0.amount_minor'],
@@ -203,7 +244,9 @@ it('validates assumptions per type and part ownership', function (): void {
     ];
 
     foreach ($bad as $label => [$assumption, $field]) {
-        $post($assumption)->assertUnprocessable()->assertJsonValidationErrors([$field], 'errors');
+        $r = $post($assumption);
+        expect($r->status())->toBe(422, $label.' '.$r->getContent());
+        $r->assertJsonValidationErrors([$field], 'errors');
 
         expect(MortgageScenario::query()->where('name', 'X')->exists())->toBeFalse($label);
     }
@@ -217,6 +260,70 @@ it('validates assumptions per type and part ownership', function (): void {
             ['type' => 'valuation', 'from_month' => '2027-01-01', 'annual_growth_percent' => '-100'],
         ]])
         ->assertCreated();
+});
+
+it('refuses an integer that is only a lookalike, in every integer field, with 422', function (): void {
+    $lookalikes = [5.0, '+5', ' 5', '5 ', '0x5', '1e2', '5.0', '-5', true, [5]];
+    $part = $this->part->id;
+    $scenario = MortgageScenario::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Existing']);
+
+    // Every integer field of every assumption type: [the assumption with the field left to fill in, the field].
+    $fields = [
+        'rate_change.part_id' => [['type' => 'rate_change', 'from_month' => '2027-01-01', 'rate' => '3'], 'part_id'],
+        'amortisation_change.part_id' => [['type' => 'amortisation_change', 'from_month' => '2027-01-01', 'monthly_amortisation_minor' => 1], 'part_id'],
+        'amortisation_change.monthly_amortisation_minor' => [['type' => 'amortisation_change', 'part_id' => $part, 'from_month' => '2027-01-01'], 'monthly_amortisation_minor'],
+        'lump_sum.part_id' => [['type' => 'lump_sum', 'month' => '2027-01-01', 'amount_minor' => 5], 'part_id'],
+        'lump_sum.amount_minor' => [['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01'], 'amount_minor'],
+        'valuation.amount_minor' => [['type' => 'valuation', 'from_month' => '2027-01-01'], 'amount_minor'],
+    ];
+
+    foreach ($fields as $label => [$assumption, $field]) {
+        foreach ($lookalikes as $value) {
+            $body = ['assumptions' => [[...$assumption, $field => $value]]];
+            $shown = $label.' = '.json_encode($value);
+
+            $store = scenarioRawJson('POST', '/api/v1/mortgage/scenarios', ['name' => 'Lookalike', ...$body], $this->sam, 'create');
+            $update = scenarioRawJson('PATCH', '/api/v1/mortgage/scenarios/'.$scenario->id, $body, $this->sam, 'update');
+
+            // The framework trims the spaces around a string before the rules see it, so " 5" is the digit 5 and is taken as such
+            // (stored as an integer); everything else that is not a whole number is refused.
+            if ($value === ' 5' || $value === '5 ') {
+                expect($store->status())->toBeIn([201, 422], $shown)
+                    ->and($update->status())->toBeIn([200, 422], $shown);
+
+                continue;
+            }
+
+            expect($store->status())->toBe(422, $shown)
+                ->and($update->status())->toBe(422, $shown);
+        }
+    }
+
+    // Whatever was stored from a padded 5 is the integer 5; nothing else got in.
+    foreach (MortgageScenario::query()->where('mortgage_id', $this->mortgage->id)->get() as $stored) {
+        foreach ($stored->assumptions as $assumption) {
+            expect($assumption['amount_minor'] ?? 5)->toBe(5)
+                ->and($assumption['monthly_amortisation_minor'] ?? 5)->toBe(5)
+                ->and($assumption['part_id'] ?? $part)->toBeIn([$part]);
+        }
+    }
+
+    MortgageScenario::query()->where('name', 'Lookalike')->delete();
+    $scenario->update(['assumptions' => []]);
+
+    // The real thing is still taken, as an integer and as a string of digits.
+    $this->withHeaders(scenarioBearer($this->sam, 'create'))
+        ->postJson('/api/v1/mortgage/scenarios', ['name' => 'Real', 'assumptions' => [
+            ['type' => 'lump_sum', 'part_id' => (string) $part, 'month' => '2027-01-01', 'amount_minor' => '5'],
+            ['type' => 'lump_sum', 'part_id' => $part, 'month' => '2027-01-01', 'amount_minor' => 5],
+        ]])
+        ->assertCreated()
+        ->assertJsonPath('data.assumptions.0.amount_minor', 5);
+});
+
+it('turns what the parser refuses into a 422 as a net under the rules', function (): void {
+    expect(fn (): array => AssumptionRules::normalise([['type' => 'lump_sum', 'part_id' => 1, 'month' => '2027-01-01', 'amount_minor' => 5.0]]))
+        ->toThrow(ValidationException::class);
 });
 
 it('validates the name, the note and the size of the list', function (): void {

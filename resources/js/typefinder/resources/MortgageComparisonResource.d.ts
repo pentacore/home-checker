@@ -8,6 +8,6 @@ import type { MoneyResource } from './MoneyResource';
 
 export type MortgageComparisonResource = {
   currency: string;
-  scenarios: { scenario: { id: number; name: string; is_baseline: boolean }; months: { month: string; balance: MoneyResource; payment: MoneyResource }[]; payoff_month: string | null; total_interest: MoneyResource; interest_difference: MoneyResource; payoff_difference_months: number | null }[];
+  scenarios: { scenario: { id: number | null; name: string; is_baseline: boolean }; months: { month: string; balance: MoneyResource; payment: MoneyResource }[]; payoff_month: string | null; total_interest: MoneyResource; interest_difference: MoneyResource; payoff_difference_months: number | null }[];
   next_from: string | null;
 };

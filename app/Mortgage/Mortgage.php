@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Override;
 
@@ -98,8 +97,10 @@ class Mortgage extends Model
     }
 
     /**
-     * The baseline scenario, which every mortgage has. A mortgage is made with one; should it be missing (it cannot be
-     * deleted), it is made here, under a free name, so that no mortgage is ever without one.
+     * The baseline scenario, which every mortgage has. It is made with the mortgage (and by the migration for one that
+     * existed before), so this only reads. Should the row be missing, which nothing in the application can cause, the answer
+     * is an unsaved baseline (no id, no assumptions, the default name) so that a read never writes; a write that needs the
+     * row calls `ensureBaseline()`.
      */
     public function baseline(): MortgageScenario
     {
@@ -109,19 +110,37 @@ class Mortgage extends Model
             return $existing;
         }
 
-        $taken = $this->scenarios()->pluck('name')->all();
-        $name = MortgageScenario::BASELINE_NAME;
+        $baseline = new MortgageScenario(['name' => MortgageScenario::BASELINE_NAME, 'assumptions' => []]);
+        $baseline->is_baseline = true;
+        $baseline->mortgage_id = $this->id;
 
-        for ($number = 2; in_array($name, $taken, true); $number++) {
-            $name = MortgageScenario::BASELINE_NAME.' '.$number;
-        }
+        return $baseline;
+    }
 
-        try {
+    /**
+     * The saved baseline scenario: made, under the first free name, when the row is missing. Takes the lock of the mortgage,
+     * so call it inside the transaction of the write that needs it.
+     */
+    public function ensureBaseline(): MortgageScenario
+    {
+        return DB::transaction(function (): MortgageScenario {
+            self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+
+            $existing = $this->scenarios()->where('is_baseline', true)->first();
+
+            if ($existing instanceof MortgageScenario) {
+                return $existing;
+            }
+
+            $taken = $this->scenarios()->pluck('name')->all();
+            $name = MortgageScenario::BASELINE_NAME;
+
+            for ($number = 2; in_array($name, $taken, true); $number++) {
+                $name = MortgageScenario::BASELINE_NAME.' '.$number;
+            }
+
             return $this->makeBaseline($name);
-        } catch (UniqueConstraintViolationException) {
-            // Another request made it at the same moment (the database allows one baseline): use that one.
-            return $this->scenarios()->where('is_baseline', true)->firstOrFail();
-        }
+        });
     }
 
     /**

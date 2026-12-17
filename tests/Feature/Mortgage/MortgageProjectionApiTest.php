@@ -171,7 +171,7 @@ it('validates the query and never answers 500', function (): void {
         $get($query)->assertUnprocessable();
     }
 
-    foreach (['scenario=abc', 'scenario=0', 'scenario=-1', 'scenario=1.5', 'scenario[]=1', 'scenario=99999999999999999999', 'parts=maybe'] as $query) {
+    foreach (['scenario=abc', 'scenario=0', 'scenario=-1', 'scenario=1.5', 'scenario[]=1', 'scenario=99999999999999999999', 'scenario=%2B5', 'scenario=0x5', 'scenario=1e2', 'scenario=5.0', 'parts=maybe'] as $query) {
         $get($query)->assertUnprocessable();
     }
 
@@ -241,6 +241,9 @@ it('rejects fewer than two or more than six scenarios', function (): void {
     $compare(array_slice($ids, 0, 7))->assertUnprocessable()->assertJsonValidationErrors(['scenarios']);
     $compare([$ids[0], $ids[0]])->assertUnprocessable();
     $compare([$ids[0], '+'.$ids[0]])->assertUnprocessable();
+    foreach (['0x5', '1e2', '5.0', '+5', '-5'] as $lookalike) {
+        $compare([$ids[0], $lookalike])->assertUnprocessable()->assertJsonValidationErrors(['scenarios.1']);
+    }
     $compare([$ids[0], 'abc'])->assertUnprocessable()->assertJsonValidationErrors(['scenarios.1']);
     $compare([$ids[0], 0])->assertUnprocessable()->assertJsonValidationErrors(['scenarios.1']);
     $compare([$ids[0], [5]])->assertUnprocessable();

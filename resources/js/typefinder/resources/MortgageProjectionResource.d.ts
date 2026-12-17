@@ -7,7 +7,7 @@
 import type { MoneyResource } from './MoneyResource';
 
 export type MortgageProjectionResource = {
-  scenario: { id: number; name: string; is_baseline: boolean };
+  scenario: { id: number | null; name: string; is_baseline: boolean };
   currency: string;
   months: { month: string; balance: MoneyResource; lump_sum: MoneyResource; interest: MoneyResource; amortisation: MoneyResource; payment: MoneyResource; parts?: { part_id: number; balance_start: MoneyResource; lump_sum: MoneyResource; interest: MoneyResource; amortisation: MoneyResource; balance_end: MoneyResource; rate: string; actual: boolean }[] }[];
   next_from: string | null;

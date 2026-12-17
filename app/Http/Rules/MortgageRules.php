@@ -49,11 +49,27 @@ final class MortgageRules
     /**
      * A whole number of minor units from `$min` to the largest amount the mortgage holds.
      *
-     * @return list<string>
+     * @return list<string|Closure(string, mixed, Closure(string): mixed): void>
      */
     public static function minor(int $min = 0): array
     {
-        return ['integer', 'min:'.$min, 'max:'.MortgageLimits::MAX_MINOR];
+        return ['integer', self::wholeNumber(), 'min:'.$min, 'max:'.MortgageLimits::MAX_MINOR];
+    }
+
+    /**
+     * A whole number written as one: a JSON integer or a string of digits. Laravel's `integer` rule also lets through `5.0`,
+     * `"+5"`, `" 5"` and `"5 "`, which the code that reads the value afterwards (`Assumption::fromArray()`) does not take,
+     * so this rule says the same as that code. Use it next to `integer`, `min` and `max`, which say what is left of it.
+     *
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    public static function wholeNumber(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_int($value) && (! is_string($value) || preg_match('/^\d{1,18}$/D', $value) !== 1)) {
+                $fail(__('validation.integer', ['attribute' => $attribute]));
+            }
+        };
     }
 
     /**

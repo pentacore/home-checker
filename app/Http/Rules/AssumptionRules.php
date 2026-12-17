@@ -8,7 +8,9 @@ use App\Mortgage\Assumption;
 use App\Mortgage\AssumptionType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
+use InvalidArgumentException;
 
 /**
  * The validation of a scenario's assumption list, shared by the requests that take one: the bounds of every field are
@@ -46,7 +48,7 @@ final class AssumptionRules
             /** `rate_change`, `amortisation_change`, `lump_sum` or `valuation`. */
             'assumptions.*.type' => ['required', Rule::enum(AssumptionType::class)],
             /** The id of a part of the mortgage; null in a `rate_change` means every part. */
-            'assumptions.*.part_id' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999999999999999', Rule::exists('mortgage_parts', 'id')->where('mortgage_id', $mortgageId)],
+            'assumptions.*.part_id' => ['sometimes', 'nullable', 'integer', MortgageRules::wholeNumber(), 'min:1', 'max:999999999999999999', Rule::exists('mortgage_parts', 'id')->where('mortgage_id', $mortgageId)],
             /** The first day of the month the change starts in, `Y-m-d`. */
             'assumptions.*.from_month' => ['sometimes', ...MortgageRules::firstOfMonth()],
             /** The first day of the month the lump sum is paid in, `Y-m-d`. */
@@ -114,6 +116,11 @@ final class AssumptionRules
      */
     public static function normalise(array $assumptions): array
     {
-        return array_map(fn (array $entry): array => Assumption::fromArray($entry)->toArray(), $assumptions);
+        try {
+            return array_map(fn (array $entry): array => Assumption::fromArray($entry)->toArray(), $assumptions);
+        } catch (InvalidArgumentException) {
+            // The rules above say what `Assumption::fromArray()` takes, so this is a net under them, not a way to validate.
+            throw ValidationException::withMessages(['assumptions' => __('An assumption is not valid.')]);
+        }
     }
 }

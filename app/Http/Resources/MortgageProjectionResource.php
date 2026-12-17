@@ -17,7 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class MortgageProjectionResource extends JsonResource
 {
     /**
-     * @return array{scenario: array{id: int, name: string, is_baseline: bool}, currency: string, months: list<array{month: string, balance: MoneyResource, lump_sum: MoneyResource, interest: MoneyResource, amortisation: MoneyResource, payment: MoneyResource, parts?: list<array{part_id: int, balance_start: MoneyResource, lump_sum: MoneyResource, interest: MoneyResource, amortisation: MoneyResource, balance_end: MoneyResource, rate: string, actual: bool}>}>, next_from: string|null, payoff_month: string|null, total_interest: MoneyResource}
+     * @return array{scenario: array{id: int|null, name: string, is_baseline: bool}, currency: string, months: list<array{month: string, balance: MoneyResource, lump_sum: MoneyResource, interest: MoneyResource, amortisation: MoneyResource, payment: MoneyResource, parts?: list<array{part_id: int, balance_start: MoneyResource, lump_sum: MoneyResource, interest: MoneyResource, amortisation: MoneyResource, balance_end: MoneyResource, rate: string, actual: bool}>}>, next_from: string|null, payoff_month: string|null, total_interest: MoneyResource}
      */
     public function toArray(Request $request): array
     {
@@ -26,6 +26,7 @@ final class MortgageProjectionResource extends JsonResource
         $payoff = $view->projection->payoffMonth();
 
         return [
+            /** The scenario projected. Its `id` is null only for a baseline that has no stored row, which the application never leaves behind. */
             'scenario' => ['id' => $view->scenario->id, 'name' => $view->scenario->name, 'is_baseline' => $view->scenario->is_baseline],
             'currency' => $view->projection->currency,
             /** The listed months, at most 600 (120 with the parts' rows): each month's figures added up over the parts, the balance being the balance at the end of the month, the payment the interest plus the amortisation. */

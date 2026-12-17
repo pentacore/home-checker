@@ -2628,7 +2628,7 @@
     {
         "name": "homechecker_mortgage_scenarios_create",
         "title": "Add Mortgage Scenario",
-        "description": "Add Mortgage Scenario. Adds a scenario to the caller's mortgage: a name (unique in the mortgage), a note and up to 100 assumptions, each of one of the types `rate_change`, `amortisation_change`, `lump_sum` and `valuation` with the fields of its type. Every part id must be a part of the mortgage and every month the first day of a month. A mortgage has at most 50 scenarios.",
+        "description": "Add Mortgage Scenario. Adds a scenario to the caller's mortgage: a name (unique in the mortgage), a note and up to 100 assumptions, each of one of the types `rate_change`, `amortisation_change`, `lump_sum` and `valuation` with the fields of its type. Every part id must be a part of the mortgage and every month the first day of a month. A mortgage has at most 50 scenarios. A `rate_change` overrides every later bank term from its month on: a `rate` replaces the rate in force (also after a later real term), a `delta` is added to it, and the result is held to 0 to 100 percent.",
         "route": "mortgage-scenarios.store",
         "method": "POST",
         "uri": "api/v1/mortgage/scenarios",
@@ -2740,7 +2740,7 @@
     {
         "name": "homechecker_mortgage_scenarios_update",
         "title": "Update Mortgage Scenario",
-        "description": "Update Mortgage Scenario. Changes the name, the note or the assumptions of a scenario of the caller's mortgage; a key left out stays as it is, and `assumptions` replaces the whole list. The baseline can be changed too: its assumptions are what the forecast then follows.",
+        "description": "Update Mortgage Scenario. Changes the name, the note or the assumptions of a scenario of the caller's mortgage; a key left out stays as it is, and `assumptions` replaces the whole list. The baseline can be changed too: its assumptions are what the forecast then follows. A `rate_change` overrides every later bank term from its month on: a `rate` replaces the rate in force (also after a later real term), a `delta` is added to it, and the result is held to 0 to 100 percent.",
         "route": "mortgage-scenarios.update",
         "method": "PATCH",
         "uri": "api/v1/mortgage/scenarios/{scenario}",

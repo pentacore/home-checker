@@ -380,12 +380,216 @@ it('is deterministic and runs no queries after loading', function (): void {
     expect(MortgageProjector::for($this->mortgage)->project($scenario)->months)->toEqual($first->months);
 });
 
-it('makes a missing baseline when loading', function (): void {
+it('answers an unsaved baseline for a mortgage that has none, and writes nothing', function (): void {
     projectedPart($this->mortgage, 1000000, '3.0500', 400000);
     DB::table('mortgage_scenarios')->where('mortgage_id', $this->mortgage->id)->delete();
 
     $projector = MortgageProjector::for($this->mortgage->fresh());
 
     expect($projector->baseline()->is_baseline)->toBeTrue()
-        ->and($projector->project()->months)->toHaveCount(3);
+        ->and($projector->baseline()->exists)->toBeFalse()
+        ->and($projector->baseline()->id)->toBeNull()
+        ->and($projector->baseline()->name)->toBe('Baseline')
+        ->and($projector->project()->months)->toHaveCount(3)
+        ->and(DB::table('mortgage_scenarios')->count())->toBe(0);
+
+    // A write that needs the row makes it, once.
+    $made = $this->mortgage->fresh()->ensureBaseline();
+
+    expect($made->exists)->toBeTrue()
+        ->and($made->is_baseline)->toBeTrue()
+        ->and($this->mortgage->fresh()->ensureBaseline()->id)->toBe($made->id)
+        ->and(DB::table('mortgage_scenarios')->count())->toBe(1);
+});
+
+/**
+ * The rules of the projector written out the slow way, with integers only (ten thousandths of a percent, minor units): every
+ * month looks at every assumption. Returns the rows as strings to compare.
+ *
+ * @param  list<array{id: int, opening: string, balance: int, terms: list<array{from: string, rate: int, amortisation: int}>}>  $parts
+ * @param  list<array<string, int|string|null>>  $assumptions
+ * @return list<string>
+ */
+function referenceRows(array $parts, array $assumptions, string $until): array
+{
+    $known = array_column($parts, 'id');
+    $assumptions = array_values(array_filter($assumptions, fn (array $a): bool => ! isset($a['part_id']) || in_array($a['part_id'], $known, true)));
+    usort($assumptions, fn (array $a, array $b): int => strcmp((string) ($a['from_month'] ?? $a['month']), (string) ($b['from_month'] ?? $b['month'])));
+    $rows = [];
+
+    foreach ($parts as $order => $part) {
+        $balance = $part['balance'];
+        $first = $part['terms'][0]['from'];
+        $start = CarbonImmutable::parse(max($part['opening'], $first));
+
+        for ($i = 0; $i < 1200 && $balance > 0; $i++) {
+            $month = $start->addMonthsNoOverflow($i);
+
+            if ($month->toDateString() > $until) {
+                break;
+            }
+
+            $date = $month->toDateString();
+            $term = null;
+
+            foreach ($part['terms'] as $candidate) {
+                if ($candidate['from'] <= $date) {
+                    $term = $candidate;
+                }
+            }
+
+            $rate = $term['rate'];
+            $planned = $term['amortisation'];
+            $lump = 0;
+
+            foreach ($assumptions as $a) {
+                $applies = ! isset($a['part_id']) || $a['part_id'] === $part['id'];
+
+                if ($a['type'] === 'rate_change' && $applies && $a['from_month'] <= $date) {
+                    $rate = $a['rate'] !== null ? (int) round((float) $a['rate'] * 10000) : $rate + (int) round((float) $a['delta'] * 10000);
+                }
+
+                if ($a['type'] === 'amortisation_change' && $applies && $a['from_month'] <= $date) {
+                    $planned = $a['monthly_amortisation_minor'];
+                }
+
+                if ($a['type'] === 'lump_sum' && $applies && $a['month'] === $date) {
+                    $lump += $a['amount_minor'];
+                }
+            }
+
+            $rate = max(0, min(1000000, $rate));
+            $lump = min($lump, $balance);
+            $after = $balance - $lump;
+            $interest = intdiv(2 * $after * $rate + 12000000, 24000000);
+            $amortisation = min($planned, $after);
+            $end = $after - $amortisation;
+            $rows[] = implode('|', [$date, $order, $balance, $lump, $interest, $amortisation, $end, sprintf('%d.%04d', intdiv($rate, 10000), $rate % 10000)]);
+            $balance = $end;
+        }
+    }
+
+    usort($rows, fn (string $a, string $b): int => [substr($a, 0, 10), (int) explode('|', $a)[1]] <=> [substr($b, 0, 10), (int) explode('|', $b)[1]]);
+
+    return $rows;
+}
+
+it('gives the same rows as the rules written out the slow way, over many random scenarios', function (): void {
+    $a = projectedPart($this->mortgage, 230000000, '3.0500', 400000, '2026-08-01', 'A');
+    MortgagePartTerm::factory()->for($a, 'part')->create(['valid_from' => '2027-03-01', 'rate' => '4.1000', 'monthly_amortisation_minor' => 500000]);
+    $b = projectedPart($this->mortgage, 100000000, '2.5000', 200000, '2026-10-01', 'B');
+    $c = projectedPart($this->mortgage, 5000000, '1.0000', 300000, '2027-01-01', 'C');
+    $parts = [
+        ['id' => $a->id, 'opening' => '2026-08-01', 'balance' => 230000000, 'terms' => [['from' => '2026-08-01', 'rate' => 30500, 'amortisation' => 400000], ['from' => '2027-03-01', 'rate' => 41000, 'amortisation' => 500000]]],
+        ['id' => $b->id, 'opening' => '2026-10-01', 'balance' => 100000000, 'terms' => [['from' => '2026-10-01', 'rate' => 25000, 'amortisation' => 200000]]],
+        ['id' => $c->id, 'opening' => '2027-01-01', 'balance' => 5000000, 'terms' => [['from' => '2027-01-01', 'rate' => 10000, 'amortisation' => 300000]]],
+    ];
+    $projector = MortgageProjector::for($this->mortgage);
+    $until = '2031-12-01';
+    mt_srand(20261217);
+    $ids = [null, $a->id, $b->id, $c->id, 987654];
+    $month = fn (): string => CarbonImmutable::parse('2026-06-01')->addMonthsNoOverflow(mt_rand(0, 48))->toDateString();
+    $percent = fn (int $min, int $max): string => bcadd(bcdiv((string) mt_rand($min, $max), '10000', 4), '0', 4);
+    $checked = 0;
+
+    for ($round = 0; $round < 300; $round++) {
+        $assumptions = [];
+
+        for ($n = mt_rand(0, 14); $n > 0; $n--) {
+            $assumptions[] = match (mt_rand(0, 3)) {
+                0 => ['type' => 'rate_change', 'part_id' => $ids[mt_rand(0, 4)], 'from_month' => $month(), 'rate' => $percent(0, 150000), 'delta' => null],
+                1 => ['type' => 'rate_change', 'part_id' => $ids[mt_rand(0, 4)], 'from_month' => $month(), 'rate' => null, 'delta' => $percent(0, 60000) === '0.0000' ? '0.0000' : bcmul($percent(0, 60000), mt_rand(0, 1) === 0 ? '-1' : '1', 4)],
+                2 => ['type' => 'amortisation_change', 'part_id' => $ids[mt_rand(1, 4)], 'from_month' => $month(), 'monthly_amortisation_minor' => mt_rand(0, 900000)],
+                default => ['type' => 'lump_sum', 'part_id' => $ids[mt_rand(1, 4)], 'month' => $month(), 'amount_minor' => mt_rand(1, 150000000)],
+            };
+        }
+
+        $rows = array_map(
+            fn (ProjectedMonth $row): string => implode('|', [$row->month->toDateString(), array_search($row->partId, array_column($parts, 'id'), true), $row->balanceStart->minor, $row->lumpSum->minor, $row->interest->minor, $row->amortisation->minor, $row->balanceEnd->minor, $row->rate]),
+            $projector->project(MortgageScenario::make(['assumptions' => $assumptions]), CarbonImmutable::parse($until))->months,
+        );
+
+        expect($rows)->toBe(referenceRows($parts, $assumptions, $until), 'round '.$round.': '.json_encode($assumptions));
+        $checked += count($rows);
+    }
+
+    expect($checked)->toBeGreaterThan(5000);
+});
+
+it('stays quick with many assumptions on many scenarios', function (): void {
+    $parts = [];
+
+    foreach ([1 => '2026-08-01', 2 => '2026-10-01', 3 => '2027-01-01'] as $number => $opening) {
+        $parts[] = projectedPart($this->mortgage, 100000000 * $number, '3.0000', 0, $opening, 'P'.$number);
+    }
+
+    mt_srand(7);
+    $scenarios = [];
+
+    for ($s = 0; $s < 6; $s++) {
+        $assumptions = [];
+
+        for ($n = 0; $n < 100; $n++) {
+            $when = CarbonImmutable::parse('2026-08-01')->addMonthsNoOverflow(mt_rand(0, 600))->toDateString();
+            $assumptions[] = match ($n % 4) {
+                0 => ['type' => 'rate_change', 'part_id' => null, 'from_month' => $when, 'rate' => null, 'delta' => '0.0100'],
+                1 => ['type' => 'rate_change', 'part_id' => $parts[$n % 3]->id, 'from_month' => $when, 'rate' => '2.5000', 'delta' => null],
+                2 => ['type' => 'amortisation_change', 'part_id' => $parts[$n % 3]->id, 'from_month' => $when, 'monthly_amortisation_minor' => 0],
+                default => ['type' => 'lump_sum', 'part_id' => $parts[$n % 3]->id, 'month' => $when, 'amount_minor' => 1000],
+            };
+        }
+
+        $scenarios[] = MortgageScenario::make(['assumptions' => $assumptions]);
+    }
+
+    $projector = MortgageProjector::for($this->mortgage);
+    $started = microtime(true);
+    $rows = 0;
+
+    foreach ($scenarios as $scenario) {
+        $rows += count($projector->project($scenario)->months);
+    }
+
+    $seconds = microtime(true) - $started;
+
+    // 6 scenarios x 3 parts that never pay off: about 20 000 rows. Generous: it takes a fraction of this.
+    expect($rows)->toBeGreaterThan(20000)
+        ->and($seconds)->toBeLessThan(5.0);
+});
+
+it('answers the value of the home for every month of a hundred years quickly, and the same in any order', function (): void {
+    $property = Property::factory()->for($this->household)->create();
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2026-08-15', 'amount_minor' => 500000000, 'kind' => 'purchase']);
+    $scenario = projectedScenario($this->mortgage, [
+        ['type' => 'valuation', 'from_month' => '2027-01-01', 'amount_minor' => null, 'annual_growth_percent' => '3.25'],
+        ['type' => 'valuation', 'from_month' => '2060-01-01', 'amount_minor' => null, 'annual_growth_percent' => '-1.5'],
+    ]);
+    $projector = MortgageProjector::for($this->mortgage);
+    $months = [];
+
+    for ($i = 0; $i < 1200; $i++) {
+        $months[] = CarbonImmutable::parse('2026-08-01')->addMonthsNoOverflow($i);
+    }
+
+    $started = microtime(true);
+    $path = $projector->project($scenario);
+    $forward = array_map(fn (CarbonImmutable $month): ?int => $path->valuationAt($month)?->minor, $months);
+    $seconds = microtime(true) - $started;
+
+    $other = $projector->project($scenario);
+    $backward = [];
+
+    foreach (array_reverse($months, true) as $i => $month) {
+        $backward[$i] = $other->valuationAt($month)?->minor;
+    }
+
+    ksort($backward);
+
+    expect($seconds)->toBeLessThan(3.0)
+        ->and($forward[0])->toBe(500000000)
+        // January 2027 (index 5) starts the growth: a month later it is 5 000 000 kr x (1 + 3.25 / 1200), rounded half up.
+        ->and($forward[5])->toBe(500000000)
+        ->and($forward[6])->toBe(501354167)
+        ->and(array_values($backward))->toBe($forward)
+        ->and($path->valuationAt($months[0])?->minor)->toBe(500000000);
 });

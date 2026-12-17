@@ -186,6 +186,16 @@ final class MortgageProjector
         $rows = [];
         $current = 0;
 
+        // The changes are sorted by month, so each is passed once: the state they leave is the latest `rate` (null while the
+        // term's rate is used), the `delta`s added since it, and the latest amortisation change.
+        $nextRate = 0;
+        $nextAmortisation = 0;
+        /** @var numeric-string|null $rateOverride */
+        $rateOverride = null;
+        /** @var numeric-string $deltaSum */
+        $deltaSum = '0';
+        $plannedOverride = null;
+
         for ($index = 0; $index < self::MAX_MONTHS && bccomp($balance, '0', 0) > 0; $index++) {
             $month = $start->addMonthsNoOverflow($index);
 
@@ -193,29 +203,32 @@ final class MortgageProjector
                 break;
             }
 
-            while (isset($terms[$current + 1]) && $terms[$current + 1]['from']->lessThanOrEqualTo($month)) {
+            $day = $month->toDateString();
+
+            while (isset($terms[$current + 1]) && $terms[$current + 1]['from']->toDateString() <= $day) {
                 $current++;
             }
 
-            $rate = $terms[$current]['rate'];
-            $planned = (string) $terms[$current]['amortisation'];
+            while (isset($rateChanges[$nextRate]) && $rateChanges[$nextRate]->month->toDateString() <= $day) {
+                $change = $rateChanges[$nextRate++];
 
-            foreach ($rateChanges as $change) {
-                if ($change->month->lessThanOrEqualTo($month)) {
-                    $rate = $change->rate ?? bcadd($rate, $change->delta ?? '0', 4);
+                if ($change->rate !== null) {
+                    $rateOverride = $change->rate;
+                    $deltaSum = '0';
+                } else {
+                    $deltaSum = bcadd($deltaSum, $change->delta ?? '0', 4);
                 }
             }
 
-            $rate = $this->clamp($rate);
-
-            foreach ($amortisationChanges as $change) {
-                if ($change->month->lessThanOrEqualTo($month)) {
-                    $planned = (string) ($change->monthlyAmortisationMinor ?? 0);
-                }
+            while (isset($amortisationChanges[$nextAmortisation]) && $amortisationChanges[$nextAmortisation]->month->toDateString() <= $day) {
+                $plannedOverride = (string) ($amortisationChanges[$nextAmortisation++]->monthlyAmortisationMinor ?? 0);
             }
+
+            $rate = $this->clamp(bcadd($rateOverride ?? $terms[$current]['rate'], $deltaSum, 4));
+            $planned = $plannedOverride ?? (string) $terms[$current]['amortisation'];
 
             $actual = $this->actuals[$part->id.'|'.$month->format('Y-m')] ?? null;
-            $lump = $actual instanceof ProjectedActual ? '0' : $this->least($lumpSums[$month->toDateString()] ?? '0', $balance);
+            $lump = $actual instanceof ProjectedActual ? '0' : $this->least($lumpSums[$day] ?? '0', $balance);
             $afterLump = bcsub($balance, $lump, 0);
 
             if ($actual instanceof ProjectedActual) {

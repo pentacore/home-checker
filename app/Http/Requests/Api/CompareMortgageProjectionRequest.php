@@ -67,7 +67,7 @@ final class CompareMortgageProjectionRequest extends FormRequest
              *
              * @query
              */
-            'scenarios.*' => ['required', 'integer', 'min:1', 'max:999999999999999999', 'distinct'],
+            'scenarios.*' => ['required', 'integer', MortgageRules::wholeNumber(), 'min:1', 'max:999999999999999999', 'distinct'],
             /**
              * The last month to project, `YYYY-MM`, 1900 to 2100; until every scenario is paid off (100 years at most) when left out.
              *

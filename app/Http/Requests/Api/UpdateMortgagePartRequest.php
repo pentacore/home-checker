@@ -42,7 +42,7 @@ final class UpdateMortgagePartRequest extends FormRequest
                 'after_or_equal:'.($part instanceof MortgagePart ? $part->opening_month->toDateString() : MortgageLimits::EARLIEST_DATE),
             ],
             /** Where the part is listed among the others, lowest first. */
-            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:'.MortgageLimits::MAX_SORT_ORDER],
+            'sort_order' => ['sometimes', 'integer', MortgageRules::wholeNumber(), 'min:0', 'max:'.MortgageLimits::MAX_SORT_ORDER],
         ];
     }
 

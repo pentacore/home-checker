@@ -17,7 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class MortgageComparisonResource extends JsonResource
 {
     /**
-     * @return array{currency: string, scenarios: list<array{scenario: array{id: int, name: string, is_baseline: bool}, months: list<array{month: string, balance: MoneyResource, payment: MoneyResource}>, payoff_month: string|null, total_interest: MoneyResource, interest_difference: MoneyResource, payoff_difference_months: int|null}>, next_from: string|null}
+     * @return array{currency: string, scenarios: list<array{scenario: array{id: int|null, name: string, is_baseline: bool}, months: list<array{month: string, balance: MoneyResource, payment: MoneyResource}>, payoff_month: string|null, total_interest: MoneyResource, interest_difference: MoneyResource, payoff_difference_months: int|null}>, next_from: string|null}
      */
     public function toArray(Request $request): array
     {

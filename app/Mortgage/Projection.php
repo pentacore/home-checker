@@ -59,6 +59,9 @@ final readonly class Projection
      */
     public function payoffMonth(): ?CarbonImmutable
     {
+        // A part with no term or no balance has no rows (the projector leaves it out), so it is not in `$last` and cannot keep
+        // a payoff from being reported: only parts that were projected count. A mortgage of such parts alone has no rows
+        // and no payoff.
         $last = [];
 
         foreach ($this->months as $row) {

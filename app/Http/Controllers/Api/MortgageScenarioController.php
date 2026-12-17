@@ -33,17 +33,13 @@ final class MortgageScenarioController extends Controller
     {
         $mortgage = $request->user()->householdOrFail()->mortgage()->first();
 
-        if ($mortgage instanceof Mortgage) {
-            $mortgage->baseline();
-        }
-
         return MortgageScenarioResource::collection($mortgage instanceof Mortgage ? $mortgage->scenarios()->get() : []);
     }
 
     /**
      * Add Mortgage Scenario
      *
-     * Adds a scenario to the caller's mortgage: a name (unique in the mortgage), a note and up to 100 assumptions, each of one of the types `rate_change`, `amortisation_change`, `lump_sum` and `valuation` with the fields of its type. Every part id must be a part of the mortgage and every month the first day of a month. A mortgage has at most 50 scenarios.
+     * Adds a scenario to the caller's mortgage: a name (unique in the mortgage), a note and up to 100 assumptions, each of one of the types `rate_change`, `amortisation_change`, `lump_sum` and `valuation` with the fields of its type. Every part id must be a part of the mortgage and every month the first day of a month. A mortgage has at most 50 scenarios. A `rate_change` overrides every later bank term from its month on: a `rate` replaces the rate in force (also after a later real term), a `delta` is added to it, and the result is held to 0 to 100 percent.
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(409, 'The household has no mortgage yet, or a scenario with this name was made at the same moment.', type: 'array{message: string}')]
@@ -59,6 +55,7 @@ final class MortgageScenarioController extends Controller
         $scenario = DB::transaction(function () use ($mortgage, $request): ?MortgageScenario {
             // The mortgage is locked so that the count of scenarios cannot be passed by two requests at once.
             Mortgage::query()->whereKey($mortgage->id)->lockForUpdate()->firstOrFail();
+            $mortgage->ensureBaseline();
 
             if ($mortgage->scenarios()->count() >= MortgageScenario::MAX_PER_MORTGAGE) {
                 return null;
@@ -81,7 +78,7 @@ final class MortgageScenarioController extends Controller
     /**
      * Update Mortgage Scenario
      *
-     * Changes the name, the note or the assumptions of a scenario of the caller's mortgage; a key left out stays as it is, and `assumptions` replaces the whole list. The baseline can be changed too: its assumptions are what the forecast then follows.
+     * Changes the name, the note or the assumptions of a scenario of the caller's mortgage; a key left out stays as it is, and `assumptions` replaces the whole list. The baseline can be changed too: its assumptions are what the forecast then follows. A `rate_change` overrides every later bank term from its month on: a `rate` replaces the rate in force (also after a later real term), a `delta` is added to it, and the result is held to 0 to 100 percent.
      */
     #[PathParameter('scenario', "The id of a scenario of the caller's mortgage.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]

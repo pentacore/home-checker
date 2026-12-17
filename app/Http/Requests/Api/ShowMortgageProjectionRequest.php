@@ -43,7 +43,7 @@ final class ShowMortgageProjectionRequest extends FormRequest
              *
              * @query
              */
-            'scenario' => ['sometimes', 'integer', 'min:1', 'max:999999999999999999'],
+            'scenario' => ['sometimes', 'integer', MortgageRules::wholeNumber(), 'min:1', 'max:999999999999999999'],
             /**
              * The last month to project, `YYYY-MM`, 1900 to 2100; until the loan is paid off (100 years at most) when left out.
              *

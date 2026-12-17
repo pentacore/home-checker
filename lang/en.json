@@ -97,6 +97,7 @@
     "Amount (:currency)": "Amount (:currency)",
     "Amount for each": "Amount for each",
     "An amount could be read in more than one way and was left out.": "An amount could be read in more than one way and was left out.",
+    "An assumption is not valid.": "An assumption is not valid.",
     "An entry needs at least one share.": "An entry needs at least one share.",
     "An expense needs someone besides the payer who holds a share.": "An expense needs someone besides the payer who holds a share.",
     "An invoice PDF you upload is sent to the AI provider this installation is configured with, so that an AI can read it, and to no other. An invoice can hold names, addresses and customer numbers.": "An invoice PDF you upload is sent to the AI provider this installation is configured with, so that an AI can read it, and to no other. An invoice can hold names, addresses and customer numbers.",
