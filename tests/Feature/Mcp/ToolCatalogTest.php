@@ -132,6 +132,17 @@ it('marks reads, idempotent updates and creates', function (): void {
         ->and(generatedTool('homechecker_member_incomes_create')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false]);
 });
 
+it('marks the tools that can reach the exchange rate source as open world', function (): void {
+    $openWorld = ['homechecker_months_open', 'homechecker_months_close', 'homechecker_month_lines_create', 'homechecker_month_lines_update'];
+
+    foreach ($openWorld as $name) {
+        expect(generatedTool($name)['annotations']['openWorldHint'])->toBe(true, $name.' can call the rate source');
+    }
+
+    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update'])
+        ->and(generatedTool('homechecker_month_lines_delete')['annotations']['openWorldHint'])->toBe(false);
+});
+
 it('hints only routes that exist, and never one as both read-only and destructive', function (): void {
     $routes = array_keys(ToolMap::NAMES);
 

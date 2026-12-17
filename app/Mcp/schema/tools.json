@@ -992,7 +992,7 @@
             "readOnlyHint": false,
             "destructiveHint": false,
             "idempotentHint": false,
-            "openWorldHint": false
+            "openWorldHint": true
         }
     },
     {
@@ -1135,7 +1135,7 @@
             "readOnlyHint": false,
             "destructiveHint": false,
             "idempotentHint": true,
-            "openWorldHint": false
+            "openWorldHint": true
         }
     },
     {
@@ -1170,7 +1170,7 @@
             "readOnlyHint": false,
             "destructiveHint": false,
             "idempotentHint": false,
-            "openWorldHint": false
+            "openWorldHint": true
         }
     },
     {
@@ -1231,7 +1231,7 @@
             "readOnlyHint": false,
             "destructiveHint": false,
             "idempotentHint": false,
-            "openWorldHint": false
+            "openWorldHint": true
         }
     },
     {

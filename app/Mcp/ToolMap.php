@@ -73,12 +73,12 @@ final class ToolMap
     }
 
     /**
-     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system. None yet: every tool only reads and writes what the application holds.
+     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month and adding or changing a month line fetch the exchange rate of a foreign currency from the rate source.
      *
      * @return list<string>
      */
     public static function openWorld(): array
     {
-        return [];
+        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update'];
     }
 }
