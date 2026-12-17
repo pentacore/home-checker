@@ -80,7 +80,7 @@ final class CostItemController extends Controller
     /**
      * Update Cost Item
      *
-     * Changes the cost item fields that are sent: its name, its group and `last_month`, the first day of the last month it makes a line in (null takes the end away). The currency and the utility kind cannot be changed.
+     * Changes the cost item fields that are sent: its name, its group, `last_month`, the first day of the last month it makes a line in (null takes the end away), and `mortgage_id`, the id of the household's mortgage, which makes the cost the Loan line: in every month the mortgage has data for, its planned amount is the mortgage's baseline payment (the interest plus the amortisation of all parts), and a bank actual for every active part sets the open month's line. Before the mortgage starts and after it is paid off the cost's own versions plan the amount. A null `mortgage_id` unlinks it and the versions plan every month again; linking or unlinking changes no version, only the planned amounts of open months without an actual, never a closed month or a line that has an actual. The cost must not be a utility and must be in the household's base currency, and a mortgage has one Loan line. The currency and the utility kind cannot be changed.
      */
     #[PathParameter('item', "The id of a cost item of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]

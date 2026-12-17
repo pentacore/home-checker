@@ -18,7 +18,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class MonthLineResource extends JsonResource
 {
     /**
-     * @return array{id: int|null, item_id: int|null, name: string, group: string, source: 'rule'|'manual'|'sheet'|'import', split_rule: SplitRule, planned: MoneyResource, actual: MoneyResource|null, original: MoneyResource, base: MoneyResource|null, rate: string|null, rate_date: string|null, rate_overridden: bool, occurred_on: string|null, from_savings: MoneyResource, note: string|null, shared: MoneyResource, partner_part: MoneyResource, payer_part: MoneyResource, basis: 'rule'|'estimate'|'no_data', invoice: array{id: int, original_name: string|null}|null}
+     * @return array{id: int|null, item_id: int|null, name: string, group: string, source: 'rule'|'manual'|'sheet'|'import', split_rule: SplitRule, planned: MoneyResource, actual: MoneyResource|null, original: MoneyResource, base: MoneyResource|null, rate: string|null, rate_date: string|null, rate_overridden: bool, occurred_on: string|null, from_savings: MoneyResource, note: string|null, shared: MoneyResource, partner_part: MoneyResource, payer_part: MoneyResource, basis: 'rule'|'estimate'|'no_data'|'mortgage', invoice: array{id: int, original_name: string|null}|null}
      */
     public function toArray(Request $request): array
     {
@@ -63,7 +63,7 @@ final class MonthLineResource extends JsonResource
             'partner_part' => MoneyResource::make($line->share->partnerPart),
             /** The payer's part: what is left of the shared amount. */
             'payer_part' => MoneyResource::make($line->share->payerPart),
-            /** Where the amount comes from: `rule` (the cost's version, the month's reading or an amount that was paid), `estimate` (a utility estimated from earlier readings) or `no_data` (a utility with nothing to go on, counted as zero). */
+            /** Where the amount comes from: `rule` (the cost's version, the month's reading or an amount that was paid), `estimate` (a utility estimated from earlier readings), `mortgage` (the payment the mortgage's baseline projection has for the month, for the cost linked to the mortgage) or `no_data` (a utility with nothing to go on, counted as zero). */
             'basis' => $line->basis,
             /** The invoice import the actual amount was confirmed from (`id` is that of `invoice-imports/{id}`, `original_name` the name its PDF was uploaded under); null when no invoice was put on the line, or its import is gone. */
             'invoice' => $line->invoiceId === null ? null : ['id' => $line->invoiceId, 'original_name' => $line->invoiceName],

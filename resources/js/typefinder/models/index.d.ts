@@ -16,6 +16,7 @@ export type { LedgerEntry, LedgerEntryCreate, LedgerEntryUpdate } from './Ledger
 export type { LedgerShare, LedgerShareCreate, LedgerShareUpdate } from './LedgerShare';
 export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './MemberIncome';
 export type { Mortgage, MortgageCreate, MortgageUpdate } from './Mortgage';
+export type { MortgageActual, MortgageActualCreate, MortgageActualUpdate } from './MortgageActual';
 export type { MortgagePart, MortgagePartCreate, MortgagePartUpdate } from './MortgagePart';
 export type { MortgagePartTerm, MortgagePartTermCreate, MortgagePartTermUpdate } from './MortgagePartTerm';
 export type { MortgageScenario, MortgageScenarioCreate, MortgageScenarioUpdate } from './MortgageScenario';

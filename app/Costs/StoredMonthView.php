@@ -167,14 +167,24 @@ final class StoredMonthView
     }
 
     /**
-     * Where the amount comes from. A line that was paid, and any line that is not a utility, goes by its rule; a utility
-     * line still at its planned amount is an estimate, or nothing at all when that amount is zero.
+     * Where the amount comes from. A line that was paid goes by its rule; a line still at the amount the mortgage's baseline
+     * projection had for the month is `mortgage` (the line remembers it, so a month that closed on it, or an item that was
+     * unlinked since, still says so); any other line that is not a utility goes by its rule; a utility line still at its planned
+     * amount is an estimate, or nothing at all when that amount is zero.
      *
-     * @return 'rule'|'estimate'|'no_data'
+     * @return 'rule'|'estimate'|'no_data'|'mortgage'
      */
     private static function basis(CostMonthLine $line): string
     {
-        if ($line->actual_minor !== null || $line->item?->utility_kind === null) {
+        if ($line->actual_minor !== null) {
+            return 'rule';
+        }
+
+        if ($line->planned_from_mortgage) {
+            return 'mortgage';
+        }
+
+        if ($line->item?->utility_kind === null) {
             return 'rule';
         }
 

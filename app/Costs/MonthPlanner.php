@@ -106,7 +106,7 @@ final class MonthPlanner
     /**
      * The amount in the household's base currency, with the rate it was converted at when it had to be.
      *
-     * @param  'rule'|'estimate'|'no_data'  $basis
+     * @param  'rule'|'estimate'|'no_data'|'mortgage'  $basis
      * @return array{0: Money, 1: array{rate: string, date: CarbonImmutable}|null}
      */
     private function inBaseCurrency(Money $original, string $basis): array

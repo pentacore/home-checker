@@ -110,6 +110,12 @@ const columns = computed(() => (props.editable ? 7 : 6));
                                 {{ t('Estimate') }}
                             </Badge>
                             <Badge
+                                v-if="line.basis === 'mortgage'"
+                                variant="outline"
+                            >
+                                {{ t('From the mortgage') }}
+                            </Badge>
+                            <Badge
                                 v-if="line.basis === 'no_data'"
                                 variant="outline"
                             >

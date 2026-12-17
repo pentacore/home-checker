@@ -8,6 +8,7 @@ import type { CostGroup } from './CostGroup';
 import type { CostItemVersion } from './CostItemVersion';
 import type { CostMonthLine } from './CostMonthLine';
 import type { Household } from './Household';
+import type { Mortgage } from './Mortgage';
 import type { SupplierMatch } from './SupplierMatch';
 import type { UtilityKind } from '../enums';
 import type { UtilityReading } from './UtilityReading';
@@ -23,7 +24,9 @@ export type CostItem = {
   last_month: string | null;
   created_at: string | null;
   updated_at: string | null;
+  mortgage_id: number | null;
   household?: Household | null;
+  mortgage?: Mortgage | null;
   group?: CostGroup | null;
   versions?: CostItemVersion[];
   readings?: UtilityReading[];
@@ -38,6 +41,7 @@ export type CostItemCreate = {
   utility_kind?: UtilityKind | null;
   utility_unit?: string | null;
   last_month?: string | null;
+  mortgage_id?: number | null;
 };
 
 export type CostItemUpdate = {
@@ -47,4 +51,5 @@ export type CostItemUpdate = {
   utility_kind?: UtilityKind | null;
   utility_unit?: string | null;
   last_month?: string | null;
+  mortgage_id?: number | null;
 };

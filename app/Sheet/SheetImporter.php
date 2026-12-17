@@ -16,6 +16,7 @@ use App\Costs\Exceptions\MonthInFuture;
 use App\Costs\HouseholdDefaults;
 use App\Costs\LineConverter;
 use App\Costs\LineSource;
+use App\Costs\MonthAmounts;
 use App\Costs\MonthCloser;
 use App\Costs\MonthEditor;
 use App\Costs\MonthKey;
@@ -367,8 +368,10 @@ final readonly class SheetImporter
             ->orderBy('month')
             ->get();
 
+        $amounts = $months->isEmpty() ? null : MonthAmounts::for($household);
+
         foreach ($months as $month) {
-            $this->refresher->refresh($month);
+            $this->refresher->refresh($month, $amounts);
         }
     }
 

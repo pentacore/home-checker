@@ -50,17 +50,22 @@ final readonly class MonthOpener
         $stored->household_id = $household->id;
         $stored->setRelation('household', $household);
 
-        $lines = [];
-
-        foreach (MonthAmounts::for($household)->forMonth($first) as $position => $amount) {
-            $line = CostMonthLine::forPlannedAmount($amount, $first, $position);
-            $line->setRelation('month', $stored);
-            $this->converter->convert($line);
-            $lines[] = $line;
-        }
+        $amounts = MonthAmounts::for($household)->forMonth($first);
+        $lines = $this->linesOf($amounts, $stored, $first);
 
         try {
-            DB::transaction(function () use ($stored, $lines): void {
+            DB::transaction(function () use ($household, $stored, $first, $amounts, &$lines): void {
+                // A rule that is deleted at this moment (a cost version, a mortgage term) is deleted under the household's lock,
+                // after it has seen that no stored month rests on it. Taking a shared lock first makes this month either
+                // visible to that check or built on the rules as they stand once the delete is done: the lines are worked out
+                // again when the rules are not what the first look found. Only a delete takes the lock this one waits for.
+                Household::query()->whereKey($household->id)->lock('for key share')->firstOrFail();
+                $current = MonthAmounts::for($household)->forMonth($first);
+
+                if ($this->signature($current) !== $this->signature($amounts)) {
+                    $lines = $this->linesOf($current, $stored, $first);
+                }
+
                 $stored->save();
                 $stored->lines()->saveMany($lines);
             });
@@ -69,5 +74,39 @@ final readonly class MonthOpener
         }
 
         return $stored->load('lines');
+    }
+
+    /**
+     * The lines a month opens with: one for each amount, converted to the base currency.
+     *
+     * @param  list<PlannedAmount>  $amounts
+     * @return list<CostMonthLine>
+     */
+    private function linesOf(array $amounts, CostMonth $stored, CarbonImmutable $first): array
+    {
+        $lines = [];
+
+        foreach ($amounts as $position => $amount) {
+            $line = CostMonthLine::forPlannedAmount($amount, $first, $position);
+            $line->setRelation('month', $stored);
+            $this->converter->convert($line);
+            $lines[] = $line;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * What a month's lines are made of, to tell whether the rules changed between two looks.
+     *
+     * @param  list<PlannedAmount>  $amounts
+     * @return list<array{int, int, string, string, string, int|null}>
+     */
+    private function signature(array $amounts): array
+    {
+        return array_map(
+            fn (PlannedAmount $amount): array => [$amount->item->id, $amount->original->minor, $amount->original->currency, $amount->splitRule->value, $amount->basis, $amount->actual?->minor],
+            $amounts,
+        );
     }
 }

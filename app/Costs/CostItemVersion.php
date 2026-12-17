@@ -108,6 +108,19 @@ class CostItemVersion extends Model
     }
 
     /**
+     * Deletes the version unless a month rests on it, deciding that again under the household's lock (see
+     * `CostMonth::deleteRuleUnderLock`).
+     *
+     * @return bool whether the version was deleted
+     */
+    public function deleteIfDeletable(): bool
+    {
+        $householdId = $this->item()->value('household_id');
+
+        return CostMonth::deleteRuleUnderLock(is_numeric($householdId) ? (int) $householdId : 0, $this->valid_from, fn (): ?bool => $this->delete());
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

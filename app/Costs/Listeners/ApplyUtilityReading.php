@@ -7,6 +7,7 @@ namespace App\Costs\Listeners;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
 use App\Costs\LineConverter;
+use App\Costs\MonthAmounts;
 use App\Costs\MonthLock;
 use App\Costs\MonthRefresher;
 use App\Costs\MonthStatus;
@@ -46,8 +47,14 @@ final readonly class ApplyUtilityReading
             ->orderBy('month')
             ->get();
 
+        if ($months->isEmpty()) {
+            return;
+        }
+
+        $amounts = MonthAmounts::for($reading->item->household);
+
         foreach ($months as $month) {
-            $this->refresher->refresh($month);
+            $this->refresher->refresh($month, $amounts);
         }
     }
 

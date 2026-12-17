@@ -8,6 +8,8 @@ use App\Audit\Audited;
 use App\Costs\Events\CostRulesChanged;
 use App\Households\Household;
 use App\Invoices\SupplierMatch;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgagePart;
 use App\Utilities\UtilityKind;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -23,7 +25,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A recurring cost of the household, such as the rent or the electricity. Its amounts arrive as versions; the item
  * itself only says what it is. Its currency and utility kind are fixed when it is made.
  *
- * `last_month` is the first day of the last month the item makes a line in; it makes none after it.
+ * `last_month` is the first day of the last month the item makes a line in; it makes none after it. `mortgage_id` links the
+ * item to the household's mortgage, which makes it the Loan line: its planned amount in a month the mortgage has data for is
+ * the mortgage's payment. A mortgage has at most one linked item. Linking changes no version of the item.
  *
  * @property int $id
  * @property int $household_id
@@ -33,10 +37,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property UtilityKind|null $utility_kind
  * @property string|null $utility_unit
  * @property CarbonImmutable|null $last_month
+ * @property int|null $mortgage_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'last_month'])]
+#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'last_month', 'mortgage_id'])]
 #[UseFactory(CostItemFactory::class)]
 class CostItem extends Model
 {
@@ -77,6 +82,22 @@ class CostItem extends Model
             }
         });
 
+        // Linking an item to the mortgage or unlinking it changes what the months from the first month of the mortgage plan.
+        static::updated(static function (self $item): void {
+            if (! $item->wasChanged('mortgage_id')) {
+                return;
+            }
+
+            $rawFirst = MortgagePart::query()
+                ->whereIn('mortgage_id', Mortgage::query()->where('household_id', $item->household_id)->select('id'))
+                ->min('opening_month');
+
+            // A mortgage with no part has no month the link could change.
+            if ($rawFirst !== null) {
+                event(new CostRulesChanged($item->household, CarbonImmutable::parse((string) $rawFirst)->startOfMonth()));
+            }
+        });
+
         static::updated(static function (self $item): void {
             if (! $item->wasChanged('last_month')) {
                 return;
@@ -112,6 +133,16 @@ class CostItem extends Model
     public function household(): BelongsTo
     {
         return $this->belongsTo(Household::class);
+    }
+
+    /**
+     * The mortgage the item is the Loan line of, when it is linked to one.
+     *
+     * @return BelongsTo<Mortgage, $this>
+     */
+    public function mortgage(): BelongsTo
+    {
+        return $this->belongsTo(Mortgage::class);
     }
 
     /**
@@ -178,6 +209,7 @@ class CostItem extends Model
         return [
             'utility_kind' => UtilityKind::class,
             'last_month' => 'immutable_date',
+            'mortgage_id' => 'integer',
         ];
     }
 }

@@ -104,6 +104,21 @@ class MortgagePartTerm extends Model
     }
 
     /**
+     * Deletes the term unless it is the part's first or a month rests on it, deciding the second again under the household's
+     * lock (see `CostMonth::deleteRuleUnderLock`).
+     *
+     * @return bool whether the term was deleted
+     */
+    public function deleteIfDeletable(): bool
+    {
+        if ($this->valid_from->toDateString() <= $this->part->opening_month->toDateString()) {
+            return false;
+        }
+
+        return CostMonth::deleteRuleUnderLock($this->part->owningHousehold()->id, $this->valid_from, fn (): ?bool => $this->delete());
+    }
+
+    /**
      * @return BelongsTo<MortgagePart, $this>
      */
     public function part(): BelongsTo

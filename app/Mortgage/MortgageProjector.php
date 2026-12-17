@@ -75,12 +75,11 @@ final class MortgageProjector
 
         $projector = new self($parts, array_values($valuations), $scenarios, $household->base_currency);
 
-        return $projector->withActuals(self::loadActuals());
+        return $projector->withActuals(self::loadActuals($parts));
     }
 
     /**
-     * The same projector with these actuals, which replace the ones it has. The seam bank actuals arrive through: `for()`
-     * loads them with `loadActuals()`, once.
+     * The same projector with these actuals, which replace the ones it has (`for()` loads the stored ones, once).
      *
      * @param  iterable<ProjectedActual>  $actuals
      */
@@ -140,14 +139,18 @@ final class MortgageProjector
     }
 
     /**
-     * The bank's actuals of the mortgage's parts, keyed by the caller. None are stored yet: a later change loads them here
-     * with one query.
+     * The bank's actuals of the mortgage's parts, in one query.
      *
+     * @param  Collection<int, MortgagePart>  $parts
      * @return list<ProjectedActual>
      */
-    private static function loadActuals(): array
+    private static function loadActuals(Collection $parts): array
     {
-        return [];
+        $actuals = MortgageActual::query()
+            ->whereIn('mortgage_part_id', $parts->map(fn (MortgagePart $part): int => $part->id)->all())
+            ->get();
+
+        return array_values($actuals->map(fn (MortgageActual $actual): ProjectedActual => $actual->projected())->all());
     }
 
     /**

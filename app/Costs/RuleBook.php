@@ -55,6 +55,20 @@ final readonly class RuleBook
     }
 
     /**
+     * The mortgage a cost of the household is linked to, if one is.
+     */
+    public function linkedMortgageId(): ?int
+    {
+        foreach ($this->items as $item) {
+            if ($item->mortgage_id !== null && $item->utility_kind === null) {
+                return $item->mortgage_id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The items that make a line in a month, in name order.
      *
      * @return list<CostItem>

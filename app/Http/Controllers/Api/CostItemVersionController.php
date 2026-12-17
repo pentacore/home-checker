@@ -67,11 +67,9 @@ final class CostItemVersionController extends Controller
     #[ResponseDoc(409, 'A stored month rests on the version.', type: 'array{message: string}')]
     public function destroy(CostItem $item, CostItemVersion $version): JsonResponse|Response
     {
-        if (! $version->isDeletable()) {
+        if (! $version->deleteIfDeletable()) {
             return response()->json(['message' => __('A cost version that a stored month rests on cannot be deleted.')], 409);
         }
-
-        $version->delete();
 
         return response()->noContent();
     }

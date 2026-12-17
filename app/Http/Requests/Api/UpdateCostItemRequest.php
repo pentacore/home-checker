@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api;
 
 use App\Costs\CostItem;
+use App\Http\Rules\MortgageRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 final class UpdateCostItemRequest extends FormRequest
 {
@@ -42,6 +44,40 @@ final class UpdateCostItemRequest extends FormRequest
             ],
             /** The first day of the last month the cost makes a line in, `Y-m-d`; null takes the end away. */
             'last_month' => ['sometimes', 'nullable', 'string', 'date_format:Y-m-d', 'regex:/^[1-9]\d{3}-\d{2}-01$/D'],
+            /** The id of the household's mortgage, which makes this cost the Loan line: its planned amount follows the mortgage's payment for every month the mortgage has data for. Null unlinks it, and its own versions plan the amounts again. The cost must not be a utility and must be in the household's base currency; a mortgage has one Loan line. */
+            'mortgage_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                MortgageRules::wholeNumber(),
+                Rule::exists('mortgages', 'id')->where('household_id', $householdId),
+                Rule::unique('cost_items', 'mortgage_id')->ignore($item instanceof CostItem ? $item->id : null),
+            ],
+        ];
+    }
+
+    /**
+     * Only a cost in the base currency that is not a utility can be the Loan line: the mortgage's payment is a plain amount
+     * in the base currency.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $item = $this->route('item');
+
+                if (! $item instanceof CostItem || $this->input('mortgage_id') === null) {
+                    return;
+                }
+
+                if ($item->utility_kind !== null) {
+                    $validator->errors()->add('mortgage_id', __('A utility cannot be the loan line: its amount follows readings.'));
+                } elseif ($item->currency !== $this->user()?->householdOrFail()->base_currency) {
+                    $validator->errors()->add('mortgage_id', __('Only a cost in :currency can be the loan line.', ['currency' => (string) $this->user()?->householdOrFail()->base_currency]));
+                }
+            },
         ];
     }
 }

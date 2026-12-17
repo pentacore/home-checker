@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { Mortgage } from './Mortgage';
+import type { MortgageActual } from './MortgageActual';
 import type { MortgagePartTerm } from './MortgagePartTerm';
 import type { RateType } from '../enums';
 
@@ -20,6 +21,7 @@ export type MortgagePart = {
   created_at: string | null;
   updated_at: string | null;
   mortgage?: Mortgage | null;
+  actuals?: MortgageActual[];
   terms?: MortgagePartTerm[];
 };
 

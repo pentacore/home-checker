@@ -69,11 +69,9 @@ final class MortgagePartTermController extends Controller
     {
         $term->setRelation('part', $part);
 
-        if (! $term->isDeletable()) {
+        if (! $term->deleteIfDeletable()) {
             return response()->json(['message' => __('A term that a stored month rests on, or the first term of a part, cannot be deleted.')], 409);
         }
-
-        $term->delete();
 
         return response()->noContent();
     }

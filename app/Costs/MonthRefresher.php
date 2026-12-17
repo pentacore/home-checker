@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\DB;
  * effective in: lines without an actual take the planned amount and split rule of the version in force, an item that
  * has come into force gets a line, and an untouched rule line whose item is no longer in force goes.
  *
+ * A cost linked to the mortgage is planned at the mortgage's payment for the month where the mortgage has one, and at its
+ * version otherwise; the line remembers which (`planned_from_mortgage`).
+ *
  * A line with an actual and a line that is not a rule line are never touched, nor is a closed month. A line a person
  * has put a note, a part from savings or a rate of their own on is not untouched either: it stays even when its item
  * has ended. Names and the group stay as they were when the line was made.
@@ -21,10 +24,14 @@ final readonly class MonthRefresher
 
     /**
      * Refreshes the month in one transaction, on the month as it is stored now: a month that has been closed since is left alone.
+     *
+     * A caller that refreshes several months of one household passes the `MonthAmounts` it built once, so that the household's
+     * rules, readings and mortgage projection are not loaded again for each month; they must have been built after the change
+     * that made the refresh necessary.
      */
-    public function refresh(CostMonth $month): void
+    public function refresh(CostMonth $month, ?MonthAmounts $shared = null): void
     {
-        DB::transaction(function () use ($month): void {
+        DB::transaction(function () use ($month, $shared): void {
             $locked = CostMonth::query()->with('household')->whereKey($month->id)->lockForUpdate()->first();
 
             if (! $locked instanceof CostMonth || $locked->status !== MonthStatus::Open) {
@@ -32,7 +39,7 @@ final readonly class MonthRefresher
             }
 
             $amounts = [];
-            foreach (MonthAmounts::for($locked->household)->forMonth($locked->month) as $position => $amount) {
+            foreach (($shared ?? MonthAmounts::for($locked->household))->forMonth($locked->month) as $position => $amount) {
                 $amounts[$amount->item->id] = [$position, $amount];
             }
 
@@ -53,6 +60,7 @@ final readonly class MonthRefresher
 
                 $amount = $amounts[$line->cost_item_id][1];
                 $line->planned_minor = $amount->original->minor;
+                $line->planned_from_mortgage = $amount->basis === 'mortgage';
                 $line->split_rule = $amount->splitRule;
 
                 // A line still waiting for its conversion gets another try.

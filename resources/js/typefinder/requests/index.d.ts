@@ -36,6 +36,7 @@ export type { UpdateLedgerEntryRequest } from './UpdateLedgerEntryRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
 export type { UpdateMonthLineRequest } from './UpdateMonthLineRequest';
 export type { UpdateMonthRequest } from './UpdateMonthRequest';
+export type { UpdateMortgageActualRequest } from './UpdateMortgageActualRequest';
 export type { UpdateMortgagePartRequest } from './UpdateMortgagePartRequest';
 export type { UpdateMortgageRequest } from './UpdateMortgageRequest';
 export type { UpdateMortgageScenarioRequest } from './UpdateMortgageScenarioRequest';

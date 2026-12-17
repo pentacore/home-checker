@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
 use App\Http\Controllers\Api\MonthLineController;
+use App\Http\Controllers\Api\MortgageActualController;
 use App\Http\Controllers\Api\MortgageController;
 use App\Http\Controllers\Api\MortgagePartController;
 use App\Http\Controllers\Api\MortgagePartTermController;
@@ -213,6 +214,20 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where(['part' => '[0-9]{1,18}', 'term' => '[0-9]{1,18}'])
         ->middleware('ability:delete')
         ->name('mortgage-part-terms.destroy');
+
+    Route::get('mortgage/parts/{part}/actuals', [MortgageActualController::class, 'index'])
+        ->where('part', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('mortgage-actuals.index');
+    // `{month}` is a `YYYY-MM`, bound to the first day of the month in AppServiceProvider; anything else is a 404.
+    Route::put('mortgage/parts/{part}/actuals/{month}', [MortgageActualController::class, 'update'])
+        ->where(['part' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
+        ->middleware('ability:update')
+        ->name('mortgage-actuals.update');
+    Route::delete('mortgage/parts/{part}/actuals/{month}', [MortgageActualController::class, 'destroy'])
+        ->where(['part' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
+        ->middleware('ability:delete')
+        ->name('mortgage-actuals.destroy');
 
     Route::get('mortgage/scenarios', [MortgageScenarioController::class, 'index'])->middleware('ability:read')->name('mortgage-scenarios.index');
     Route::post('mortgage/scenarios', [MortgageScenarioController::class, 'store'])->middleware('ability:create')->name('mortgage-scenarios.store');

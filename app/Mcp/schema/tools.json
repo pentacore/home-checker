@@ -718,7 +718,7 @@
     {
         "name": "homechecker_cost_items_update",
         "title": "Update Cost Item",
-        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group and `last_month`, the first day of the last month it makes a line in (null takes the end away). The currency and the utility kind cannot be changed.",
+        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group, `last_month`, the first day of the last month it makes a line in (null takes the end away), and `mortgage_id`, the id of the household's mortgage, which makes the cost the Loan line: in every month the mortgage has data for, its planned amount is the mortgage's baseline payment (the interest plus the amortisation of all parts), and a bank actual for every active part sets the open month's line. Before the mortgage starts and after it is paid off the cost's own versions plan the amount. A null `mortgage_id` unlinks it and the versions plan every month again; linking or unlinking changes no version, only the planned amounts of open months without an actual, never a closed month or a line that has an actual. The cost must not be a utility and must be in the household's base currency, and a mortgage has one Loan line. The currency and the utility kind cannot be changed.",
         "route": "cost-items.update",
         "method": "PATCH",
         "uri": "api/v1/cost-items/{item}",
@@ -757,6 +757,13 @@
                             "format": "date",
                             "description": "The first day of the last month the cost makes a line in, `Y-m-d`; null takes the end away.",
                             "pattern": "^[1-9]\\d{3}-\\d{2}-01$"
+                        },
+                        "mortgage_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "The id of the household's mortgage, which makes this cost the Loan line: its planned amount follows the mortgage's payment for every month the mortgage has data for. Null unlinks it, and its own versions plan the amounts again. The cost must not be a utility and must be in the household's base currency; a mortgage has one Loan line."
                         }
                     },
                     "description": "The JSON request body."
@@ -2177,6 +2184,160 @@
             },
             "required": [
                 "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_actuals_delete",
+        "title": "Delete Mortgage Actual",
+        "description": "Delete Mortgage Actual. Deletes the actual of a loan part for a month, `month` being `YYYY-MM`: the projection calculates that month again, and the Loan line of the open months from it on is planned again. A line that already counts the bank's amount as paid keeps it. The token needs the `delete` ability.",
+        "route": "mortgage-actuals.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/mortgage/parts/{part}/actuals/{month}",
+        "path": [
+            "part",
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-08"
+                    ]
+                }
+            },
+            "required": [
+                "part",
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_actuals_list",
+        "title": "List Mortgage Actuals",
+        "description": "List Mortgage Actuals. Returns every actual of a loan part of the caller's mortgage, the latest month first.",
+        "route": "mortgage-actuals.index",
+        "method": "GET",
+        "uri": "api/v1/mortgage/parts/{part}/actuals",
+        "path": [
+            "part"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "part"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_actuals_update",
+        "title": "Save Mortgage Actual",
+        "description": "Save Mortgage Actual. Saves what the bank reported for a loan part in a month, `month` being `YYYY-MM`: `interest_minor` and `amortisation_minor` in minor units of the household's base currency, and an optional `note`. It creates the month's actual (201) or replaces it (200). The month is from the part's opening month to the current month. The actual replaces the calculated interest and amortisation of that month in every projection and the balance carries on from it, so the Loan line (the cost linked to the mortgage) of the open months from this month on is planned again; when every part that is active in the month has an actual, the Loan line of that open month counts their sum as paid, unless the line already has an actual of its own or an invoice. A closed month's stored line is never touched: saving or replacing an actual for a closed month changes the mortgage data only. The token needs the `update` ability.",
+        "route": "mortgage-actuals.update",
+        "method": "PUT",
+        "uri": "api/v1/mortgage/parts/{part}/actuals/{month}",
+        "path": [
+            "part",
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-08"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "interest_minor": {
+                            "type": "integer",
+                            "description": "The interest the bank charged for the month, in minor units (öre) of the household's base currency; 0 up to 1 000 000 000 000.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "amortisation_minor": {
+                            "type": "integer",
+                            "description": "The amount amortised in the month, in minor units (öre) of the household's base currency; 0 up to 1 000 000 000 000.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A free note, for example where the figures come from; null or left out clears it.",
+                            "maxLength": 1000
+                        }
+                    },
+                    "required": [
+                        "interest_minor",
+                        "amortisation_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "part",
+                "month",
+                "body"
             ],
             "additionalProperties": false
         },

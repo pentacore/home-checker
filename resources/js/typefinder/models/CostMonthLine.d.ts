@@ -33,6 +33,7 @@ export type CostMonthLine = {
   created_at: string | null;
   updated_at: string | null;
   invoice_import_id: number | null;
+  planned_from_mortgage: boolean;
   month?: CostMonth | null;
   item?: CostItem | null;
   invoice_import?: InvoiceImport | null;
@@ -58,6 +59,7 @@ export type CostMonthLineCreate = {
   partner_part_minor?: number | null;
   sort_order?: number;
   invoice_import_id?: number | null;
+  planned_from_mortgage?: boolean;
 };
 
 export type CostMonthLineUpdate = {
@@ -80,4 +82,5 @@ export type CostMonthLineUpdate = {
   partner_part_minor?: number | null;
   sort_order?: number;
   invoice_import_id?: number | null;
+  planned_from_mortgage?: boolean;
 };

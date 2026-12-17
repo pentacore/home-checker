@@ -9,6 +9,7 @@ use App\Costs\Exceptions\MonthNotOpened;
 use App\Households\Household;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
 use Database\Factories\CostMonthFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A month of the household that is stored: open while its lines take amounts, closed when it is frozen. A month that
@@ -73,6 +75,31 @@ class CostMonth extends Model
         $latest = self::query()->where('household_id', $householdId)->max('month');
 
         return $latest === null || $from->toDateString() > CarbonImmutable::parse((string) $latest)->toDateString();
+    }
+
+    /**
+     * Deletes a rule that starts on `$from`, the first day of a month, only if no stored month rests on it, deciding that
+     * under a lock on the household's row. Without it a month could open between the check and the delete and rest on a rule
+     * that is gone: opening a month takes a shared lock on the same row (`MonthOpener`), so the two wait for each other. Of a
+     * delete and a month that opens at the same moment, either the month is stored first and the delete is refused, or the
+     * rule is gone first and the month is built on what is left.
+     *
+     * @param  Closure(): mixed  $delete  Deletes the rule; runs inside the locked transaction.
+     * @return bool whether the rule was deleted
+     */
+    public static function deleteRuleUnderLock(int $householdId, CarbonImmutable $from, Closure $delete): bool
+    {
+        return DB::transaction(function () use ($householdId, $from, $delete): bool {
+            Household::query()->whereKey($householdId)->lockForUpdate()->firstOrFail();
+
+            if (! self::startsAfterLatestStored($householdId, $from)) {
+                return false;
+            }
+
+            $delete();
+
+            return true;
+        });
     }
 
     /**

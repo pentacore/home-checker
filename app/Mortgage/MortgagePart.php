@@ -73,12 +73,12 @@ class MortgagePart extends Model
     }
 
     /**
-     * Whether the bank has reported an actual for the part, which it can then no longer be deleted over. There are no
-     * actuals yet: the actuals arrive with a later change, which completes this.
+     * Whether the bank has reported an actual for the part, which it can then no longer be deleted over: the actuals are
+     * the history of the loan, and a part deleted under them would take it along.
      */
     public function hasActuals(): bool
     {
-        return false;
+        return $this->actuals()->exists();
     }
 
     /**
@@ -115,6 +115,16 @@ class MortgagePart extends Model
     public function mortgage(): BelongsTo
     {
         return $this->belongsTo(Mortgage::class);
+    }
+
+    /**
+     * What the bank reported for the part, the latest month first.
+     *
+     * @return HasMany<MortgageActual, $this>
+     */
+    public function actuals(): HasMany
+    {
+        return $this->hasMany(MortgageActual::class)->orderByDesc('month')->chaperone('part');
     }
 
     /**

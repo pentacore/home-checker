@@ -26,7 +26,10 @@ use App\Invoices\SupplierMatch;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
 use App\Models\User;
+use App\Mortgage\Events\MortgageActualSaved;
+use App\Mortgage\Listeners\ApplyMortgageActual;
 use App\Mortgage\Mortgage;
+use App\Mortgage\MortgageActual;
 use App\Mortgage\MortgagePart;
 use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgageScenario;
@@ -192,14 +195,15 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A change of the cost rules reaches the open months it is effective in, and a saved utility reading reaches the line of
-     * its utility in the open month it is for. The listeners are not discovered: they live with the costs, outside
+     * A change of the cost rules reaches the open months it is effective in, a saved utility reading reaches the line of
+     * its utility in the open month it is for, and the bank's saved figures for the mortgage reach the Loan line likewise. The listeners are not discovered: they live with the costs, outside
      * `app/Listeners`.
      */
     protected function configureEventListeners(): void
     {
         Event::listen(CostRulesChanged::class, RefreshOpenMonths::class);
         Event::listen(UtilityReadingSaved::class, ApplyUtilityReading::class);
+        Event::listen(MortgageActualSaved::class, ApplyMortgageActual::class);
     }
 
     /**
@@ -229,6 +233,7 @@ class AppServiceProvider extends ServiceProvider
             'mortgage_part' => MortgagePart::class,
             'mortgage_part_term' => MortgagePartTerm::class,
             'mortgage_scenario' => MortgageScenario::class,
+            'mortgage_actual' => MortgageActual::class,
         ]);
     }
 

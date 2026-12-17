@@ -11,13 +11,15 @@ use App\Money\Money;
  * currency, the rule it splits by, and where the amount comes from.
  *
  * `basis` is `rule` for the item's version or the month's own reading, `estimate` for a utility estimated from earlier
- * readings, `no_data` for a utility with nothing to go on, which is zero. `reading` is the month's own reading total, if
- * the month has one.
+ * readings, `no_data` for a utility with nothing to go on, which is zero, `mortgage` for the amount the mortgage's baseline
+ * projection has for the month (the item is linked to the mortgage). `actual` is what the month's line already counts as
+ * paid: the month's own reading total, or what the bank was paid when every part of the mortgage has reported, if the month
+ * has either.
  */
 final readonly class PlannedAmount
 {
     /**
-     * @param  'rule'|'estimate'|'no_data'  $basis
+     * @param  'rule'|'estimate'|'no_data'|'mortgage'  $basis
      */
     public function __construct(
         public CostItem $item,
@@ -25,6 +27,6 @@ final readonly class PlannedAmount
         public SplitRule $splitRule,
         public Money $original,
         public string $basis,
-        public ?Money $reading,
+        public ?Money $actual,
     ) {}
 }

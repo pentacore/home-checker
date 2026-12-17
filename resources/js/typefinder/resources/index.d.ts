@@ -20,6 +20,7 @@ export type { MoneyResource } from './MoneyResource';
 export type { MonthLineResource } from './MonthLineResource';
 export type { MonthResource } from './MonthResource';
 export type { MonthTotalsResource } from './MonthTotalsResource';
+export type { MortgageActualResource } from './MortgageActualResource';
 export type { MortgageComparisonResource } from './MortgageComparisonResource';
 export type { MortgagePartResource } from './MortgagePartResource';
 export type { MortgagePartTermResource } from './MortgagePartTermResource';

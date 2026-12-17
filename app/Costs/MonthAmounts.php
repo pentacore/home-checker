@@ -6,6 +6,8 @@ namespace App\Costs;
 
 use App\Households\Household;
 use App\Money\Money;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgagePayments;
 use App\Utilities\UtilityEstimator;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -16,7 +18,9 @@ use Carbon\CarbonInterface;
  * split or stored, and no member needs to exist, so it works for a household that cannot be planned.
  *
  * `for()` loads the rules, the group names and the readings, a handful of queries however many months follow, and
- * `forMonth()` then works in memory.
+ * `forMonth()` then works in memory. When a cost is linked to the household's mortgage `for()` also projects the mortgage's
+ * baseline once, so that every month asked about afterwards finds the payment ready; a household with no linked cost reads
+ * nothing of the mortgage.
  */
 final readonly class MonthAmounts
 {
@@ -30,6 +34,9 @@ final readonly class MonthAmounts
         private array $groupNames,
         private array $readings,
         private array $readingsByMonth,
+        private string $baseCurrency,
+        private ?int $mortgageId,
+        private ?MortgagePayments $payments,
     ) {}
 
     public static function for(Household $household): self
@@ -42,11 +49,21 @@ final readonly class MonthAmounts
             $readingsByMonth[$reading->cost_item_id][$reading->month->toDateString()] = $reading;
         }
 
+        $rules = RuleBook::forHousehold($household);
+        $mortgage = $rules->linkedMortgageId() === null ? null : $household->mortgage()->first();
+
+        if ($mortgage instanceof Mortgage) {
+            $mortgage->setRelation('household', $household);
+        }
+
         return new self(
-            RuleBook::forHousehold($household),
+            $rules,
             $household->costGroups()->pluck('name', 'id')->all(),
             $readings,
             $readingsByMonth,
+            $household->base_currency,
+            $mortgage?->id,
+            $mortgage instanceof Mortgage ? MortgagePayments::forMortgage($mortgage) : null,
         );
     }
 
@@ -62,7 +79,7 @@ final readonly class MonthAmounts
 
         foreach ($this->rules->itemsActiveIn($first) as $item) {
             $version = $this->rules->versionFor($item, $first);
-            [$original, $basis, $reading] = $this->amountOf($item, $version, $first);
+            [$original, $basis, $actual] = $this->amountOf($item, $version, $first);
 
             $amounts[] = new PlannedAmount(
                 item: $item,
@@ -70,7 +87,7 @@ final readonly class MonthAmounts
                 splitRule: $version instanceof CostItemVersion ? $version->split_rule : SplitRule::Equal,
                 original: $original,
                 basis: $basis,
-                reading: $reading,
+                actual: $actual,
             );
         }
 
@@ -78,13 +95,34 @@ final readonly class MonthAmounts
     }
 
     /**
-     * What the item costs in the month, in its own currency, where that comes from, and the month's own reading total.
+     * The mortgage's payment in the month, when the item is linked to the household's mortgage, is a cost in the base
+     * currency and the mortgage has a part active in the month. Null otherwise: before the mortgage starts and after it is
+     * paid off the item's own version plans the amount.
+     */
+    private function mortgagePaymentOf(CostItem $item, CarbonImmutable $first): ?Money
+    {
+        if ($item->mortgage_id === null || $item->mortgage_id !== $this->mortgageId || $item->currency !== $this->baseCurrency) {
+            return null;
+        }
+
+        return $this->payments?->plannedIn($first);
+    }
+
+    /**
+     * What the item costs in the month, in its own currency, where that comes from, and what the month already counts as paid:
+     * the month's own reading total, or the bank's figure for a month every part of the mortgage has reported.
      *
-     * @return array{0: Money, 1: 'rule'|'estimate'|'no_data', 2: Money|null}
+     * @return array{0: Money, 1: 'rule'|'estimate'|'no_data'|'mortgage', 2: Money|null}
      */
     private function amountOf(CostItem $item, ?CostItemVersion $version, CarbonImmutable $first): array
     {
         if ($item->utility_kind === null) {
+            $payment = $this->mortgagePaymentOf($item, $first);
+
+            if ($payment instanceof Money) {
+                return [$payment, 'mortgage', $this->payments?->actualIn($first)];
+            }
+
             $amount = $version?->amount;
 
             return $amount instanceof Money ? [$amount, 'rule', null] : [Money::zero($item->currency), 'no_data', null];

@@ -21,6 +21,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * `item_name`, `group_name` and `split_rule` are snapshots, so renaming an item never rewrites a month. The amounts are
  * in `currency`, the item's; `base_minor` is the counted amount in the household's base currency at `rate`, null while
  * the conversion is pending. `partner_ratio` and `partner_part_minor` are frozen when the month closes.
+ * `planned_from_mortgage` says the planned amount is what the mortgage's baseline projection had for the month and not the
+ * cost's version.
  *
  * @property int $id
  * @property int $cost_month_id
@@ -33,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $currency
  * @property int $planned_minor
  * @property int|null $actual_minor
+ * @property bool $planned_from_mortgage
  * @property CarbonImmutable $occurred_on
  * @property string|null $rate
  * @property CarbonImmutable|null $rate_date
@@ -46,7 +49,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
+#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
 #[UseFactory(CostMonthLineFactory::class)]
 class CostMonthLine extends Model
 {
@@ -72,7 +75,8 @@ class CostMonthLine extends Model
             'split_rule' => $amount->splitRule,
             'currency' => $amount->original->currency,
             'planned_minor' => $amount->original->minor,
-            'actual_minor' => $amount->reading?->minor,
+            'actual_minor' => $amount->actual?->minor,
+            'planned_from_mortgage' => $amount->basis === 'mortgage',
             'occurred_on' => $month,
             'rate_overridden' => false,
             'from_savings_minor' => 0,
@@ -137,6 +141,7 @@ class CostMonthLine extends Model
             'rate_date' => 'immutable_date',
             'rate_overridden' => 'boolean',
             'planned_minor' => 'integer',
+            'planned_from_mortgage' => 'boolean',
             'actual_minor' => 'integer',
             'base_minor' => 'integer',
             'from_savings_minor' => 'integer',
