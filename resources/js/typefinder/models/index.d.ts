@@ -15,6 +15,11 @@ export type { InvoiceImport, InvoiceImportCreate, InvoiceImportUpdate } from './
 export type { LedgerEntry, LedgerEntryCreate, LedgerEntryUpdate } from './LedgerEntry';
 export type { LedgerShare, LedgerShareCreate, LedgerShareUpdate } from './LedgerShare';
 export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './MemberIncome';
+export type { Mortgage, MortgageCreate, MortgageUpdate } from './Mortgage';
+export type { MortgagePart, MortgagePartCreate, MortgagePartUpdate } from './MortgagePart';
+export type { MortgagePartTerm, MortgagePartTermCreate, MortgagePartTermUpdate } from './MortgagePartTerm';
+export type { Property, PropertyCreate, PropertyUpdate } from './Property';
+export type { PropertyValuation, PropertyValuationCreate, PropertyValuationUpdate } from './PropertyValuation';
 export type { SupplierMatch, SupplierMatchCreate, SupplierMatchUpdate } from './SupplierMatch';
 export type { User, UserCreate, UserUpdate } from './User';
 export type { UtilityReading, UtilityReadingCreate, UtilityReadingUpdate } from './UtilityReading';

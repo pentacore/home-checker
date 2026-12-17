@@ -2188,6 +2188,600 @@
         }
     },
     {
+        "name": "homechecker_mortgage_part_terms_create",
+        "title": "Add Mortgage Part Term",
+        "description": "Add Mortgage Part Term. Adds a term to a loan part of the caller's mortgage, in force from `valid_from`, the first day of a month not before the part's opening month, until the part's next term: `rate` (a percent string from 0 to 100 with up to four decimals) and `monthly_amortisation_minor`. A change of rate or amortisation is a new term; an existing term is never edited, and a part has one term per month. Cost items linked to the mortgage plan the months from `valid_from` on again.",
+        "route": "mortgage-part-terms.store",
+        "method": "POST",
+        "uri": "api/v1/mortgage/parts/{part}/terms",
+        "path": [
+            "part"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "valid_from": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The first day of the month the term starts in, `Y-m-d`, not before the part's opening month; a part has one term per month.",
+                            "pattern": "^\\d{4}-\\d{2}-01$"
+                        },
+                        "rate": {
+                            "type": "string",
+                            "description": "The interest rate, a percent string from `0` to `100` with up to four decimals, for example `\"2.7500\"`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "monthly_amortisation_minor": {
+                            "type": "integer",
+                            "description": "The monthly amortisation in minor units (öre) of the household's base currency; 0 up to 1 000 000 000 000.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "valid_from",
+                        "rate",
+                        "monthly_amortisation_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "part",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_part_terms_delete",
+        "title": "Delete Mortgage Part Term",
+        "description": "Delete Mortgage Part Term. Deletes a term of a loan part that no month rests on: only a term that starts after the latest stored month of the household can be deleted, and never the part's first term (delete the part instead). The months before it keep their history.",
+        "route": "mortgage-part-terms.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/mortgage/parts/{part}/terms/{term}",
+        "path": [
+            "part",
+            "term"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "term": {
+                    "type": "integer",
+                    "description": "The id of a term of that part.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "part",
+                "term"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_part_terms_list",
+        "title": "List Mortgage Part Terms",
+        "description": "List Mortgage Part Terms. Returns every term of a loan part of the caller's mortgage, the one that starts latest first.",
+        "route": "mortgage-part-terms.index",
+        "method": "GET",
+        "uri": "api/v1/mortgage/parts/{part}/terms",
+        "path": [
+            "part"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "part"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_parts_create",
+        "title": "Add Mortgage Part",
+        "description": "Add Mortgage Part. Adds a loan part to the caller's mortgage together with its first term, in force from the part's `opening_month`: `rate` (a percent string with up to four decimals) and `monthly_amortisation_minor`. The balance is the balance at the start of the opening month, in the household's base currency. A fixed part may have a `rate_binding_ends_on`; a variable part may not. The name is unique in the mortgage.",
+        "route": "mortgage-parts.store",
+        "method": "POST",
+        "uri": "api/v1/mortgage/parts",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the loan part, unique in the mortgage.",
+                            "maxLength": 255
+                        },
+                        "opening_month": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The first day of the month the part opens in, `Y-m-d`: the balance below is the balance at the start of that month.",
+                            "pattern": "^\\d{4}-\\d{2}-01$"
+                        },
+                        "opening_balance_minor": {
+                            "type": "integer",
+                            "description": "The balance at the start of the opening month, in minor units (öre) of the household's base currency; 0 up to 1 000 000 000 000.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "rate_type": {
+                            "type": "string",
+                            "description": "`fixed` for a rate bound until a date, `variable` for one the bank can change.",
+                            "enum": [
+                                "fixed",
+                                "variable"
+                            ]
+                        },
+                        "rate_binding_ends_on": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date",
+                            "description": "The last day the rate is bound, `Y-m-d`, not before the opening month. Only for a `fixed` part; null or left out otherwise.",
+                            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$"
+                        },
+                        "sort_order": {
+                            "type": "integer",
+                            "description": "Where the part is listed among the others, lowest first; the last when left out.",
+                            "minimum": 0,
+                            "maximum": 1000000
+                        },
+                        "rate": {
+                            "type": "string",
+                            "description": "The interest rate of the first term, a percent string from `0` to `100` with up to four decimals, for example `\"3.0500\"`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "monthly_amortisation_minor": {
+                            "type": "integer",
+                            "description": "The monthly amortisation of the first term in minor units (öre) of the household's base currency; 0 up to 1 000 000 000 000.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "opening_month",
+                        "opening_balance_minor",
+                        "rate_type",
+                        "rate",
+                        "monthly_amortisation_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_parts_delete",
+        "title": "Delete Mortgage Part",
+        "description": "Delete Mortgage Part. Deletes a loan part of the caller's mortgage together with its terms, which is kept in the audit trail. A part the bank has reported actuals for cannot be deleted.",
+        "route": "mortgage-parts.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/mortgage/parts/{part}",
+        "path": [
+            "part"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "part"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_parts_update",
+        "title": "Update Mortgage Part",
+        "description": "Update Mortgage Part. Changes the name, the rate type, the end of the rate binding or the place in the list of a loan part of the caller's mortgage. The opening month and the opening balance are fixed when the part is made: to correct them, delete the part and add it again. A part that becomes variable must have no binding end (send `rate_binding_ends_on` as null). The rate and the amortisation are changed by adding a term.",
+        "route": "mortgage-parts.update",
+        "method": "PATCH",
+        "uri": "api/v1/mortgage/parts/{part}",
+        "path": [
+            "part"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "part": {
+                    "type": "integer",
+                    "description": "The id of a part of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the loan part, unique in the mortgage.",
+                            "maxLength": 255
+                        },
+                        "rate_type": {
+                            "type": "string",
+                            "description": "`fixed` or `variable`. A part that becomes `variable` must have no binding end: send `rate_binding_ends_on` as null with it.",
+                            "enum": [
+                                "fixed",
+                                "variable"
+                            ]
+                        },
+                        "rate_binding_ends_on": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date",
+                            "description": "The last day the rate is bound, `Y-m-d`, not before the opening month. Only for a `fixed` part; null clears it.",
+                            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$"
+                        },
+                        "sort_order": {
+                            "type": "integer",
+                            "description": "Where the part is listed among the others, lowest first.",
+                            "minimum": 0,
+                            "maximum": 1000000
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "part"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_show",
+        "title": "Show Mortgage",
+        "description": "Show Mortgage. Returns the mortgage of the caller's household with its loan parts, each with the term in force this month and its whole term history, and the base currency every amount is in; `{\"data\": null}` when none has been made yet.",
+        "route": "mortgage.show",
+        "method": "GET",
+        "uri": "api/v1/mortgage",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_update",
+        "title": "Update Mortgage",
+        "description": "Update Mortgage. Creates the mortgage of the caller's household, or changes its name, its exemption from the amortisation requirement and its note; a key left out stays as it is. A household has one mortgage, so this is the only way to make it; it answers 201 when it made the mortgage and 200 when it changed it.",
+        "route": "mortgage.update",
+        "method": "PUT",
+        "uri": "api/v1/mortgage",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the mortgage.",
+                            "maxLength": 255
+                        },
+                        "exempt_from_requirement": {
+                            "type": "boolean",
+                            "description": "Whether the loan is exempt from the amortisation requirement, which hides the requirement. Left as it is when left out; false for a new mortgage."
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A free note; null clears it. Left as it is when left out.",
+                            "maxLength": 1000
+                        }
+                    },
+                    "required": [
+                        "name"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_property_show",
+        "title": "Show Property",
+        "description": "Show Property. Returns the property of the caller's household, or `{\"data\": null}` when none has been made yet.",
+        "route": "property.show",
+        "method": "GET",
+        "uri": "api/v1/property",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_property_update",
+        "title": "Update Property",
+        "description": "Update Property. Creates the property of the caller's household, or replaces its name. A household has one property, so this is the only way to make it; it answers 201 when it made the property and 200 when it replaced the name.",
+        "route": "property.update",
+        "method": "PUT",
+        "uri": "api/v1/property",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the home, for example the address or what the family calls it.",
+                            "maxLength": 255
+                        }
+                    },
+                    "required": [
+                        "name"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_property_valuations_create",
+        "title": "Add Property Valuation",
+        "description": "Add Property Valuation. Adds a valuation to the caller's property: its day, its value in minor units and its kind (`purchase`, `revaluation` or `estimate`). The currency is always the household's base currency. The property has one valuation of each kind per day.",
+        "route": "property-valuations.store",
+        "method": "POST",
+        "uri": "api/v1/property/valuations",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "valued_on": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The day the value was set, `Y-m-d`, from 1900 to 2100. The property has one valuation of each kind per day.",
+                            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$"
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The value in minor units (öre) of the household's base currency, from 1 up to 1 000 000 000 000. The currency is always the household's base currency.",
+                            "minimum": 1,
+                            "maximum": 1000000000000
+                        },
+                        "kind": {
+                            "type": "string",
+                            "description": "What the valuation is: `purchase` (the price paid), `revaluation` (a bank or valuer) or `estimate` (a guess, which never changes the amortisation requirement).",
+                            "enum": [
+                                "purchase",
+                                "revaluation",
+                                "estimate"
+                            ]
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on where the value comes from.",
+                            "maxLength": 1000
+                        }
+                    },
+                    "required": [
+                        "valued_on",
+                        "amount_minor",
+                        "kind"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_property_valuations_delete",
+        "title": "Delete Property Valuation",
+        "description": "Delete Property Valuation. Deletes a valuation of the caller's property, for example one entered by mistake. The deletion is kept in the audit trail.",
+        "route": "property-valuations.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/property/valuations/{valuation}",
+        "path": [
+            "valuation"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "valuation": {
+                    "type": "integer",
+                    "description": "The id of a valuation of the caller's property.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "valuation"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_property_valuations_list",
+        "title": "List Property Valuations",
+        "description": "List Property Valuations. Returns the valuations of the caller's property, the latest day first; an empty list when the household has no property yet.",
+        "route": "property-valuations.index",
+        "method": "GET",
+        "uri": "api/v1/property/valuations",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_utility_readings_list",
         "title": "List Utility Readings",
         "description": "List Utility Readings. Returns every reading of a cost item of the caller's household, the latest month first.",

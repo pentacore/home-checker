@@ -18,6 +18,11 @@ use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
 use App\Http\Controllers\Api\MonthLineController;
+use App\Http\Controllers\Api\MortgageController;
+use App\Http\Controllers\Api\MortgagePartController;
+use App\Http\Controllers\Api\MortgagePartTermController;
+use App\Http\Controllers\Api\PropertyController;
+use App\Http\Controllers\Api\PropertyValuationController;
 use App\Http\Controllers\Api\UtilityReadingController;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
@@ -169,6 +174,43 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('import', '[0-9]{1,18}')
         ->middleware('ability:delete')
         ->name('invoice-imports.destroy');
+
+    // One property and one mortgage per household: there is no route to delete either.
+    Route::get('property', [PropertyController::class, 'show'])->middleware('ability:read')->name('property.show');
+    Route::put('property', [PropertyController::class, 'update'])->middleware('ability:update')->name('property.update');
+
+    Route::get('property/valuations', [PropertyValuationController::class, 'index'])->middleware('ability:read')->name('property-valuations.index');
+    Route::post('property/valuations', [PropertyValuationController::class, 'store'])->middleware('ability:create')->name('property-valuations.store');
+    Route::delete('property/valuations/{valuation}', [PropertyValuationController::class, 'destroy'])
+        ->where('valuation', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('property-valuations.destroy');
+
+    Route::get('mortgage', [MortgageController::class, 'show'])->middleware('ability:read')->name('mortgage.show');
+    Route::put('mortgage', [MortgageController::class, 'update'])->middleware('ability:update')->name('mortgage.update');
+
+    Route::post('mortgage/parts', [MortgagePartController::class, 'store'])->middleware('ability:create')->name('mortgage-parts.store');
+    Route::patch('mortgage/parts/{part}', [MortgagePartController::class, 'update'])
+        ->where('part', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('mortgage-parts.update');
+    Route::delete('mortgage/parts/{part}', [MortgagePartController::class, 'destroy'])
+        ->where('part', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('mortgage-parts.destroy');
+
+    Route::get('mortgage/parts/{part}/terms', [MortgagePartTermController::class, 'index'])
+        ->where('part', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('mortgage-part-terms.index');
+    Route::post('mortgage/parts/{part}/terms', [MortgagePartTermController::class, 'store'])
+        ->where('part', '[0-9]{1,18}')
+        ->middleware('ability:create')
+        ->name('mortgage-part-terms.store');
+    Route::delete('mortgage/parts/{part}/terms/{term}', [MortgagePartTermController::class, 'destroy'])
+        ->where(['part' => '[0-9]{1,18}', 'term' => '[0-9]{1,18}'])
+        ->middleware('ability:delete')
+        ->name('mortgage-part-terms.destroy');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 

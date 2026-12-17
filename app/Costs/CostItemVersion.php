@@ -98,13 +98,13 @@ class CostItemVersion extends Model
     /**
      * Whether the version can be deleted: no month may rest on it. A version is only safe to delete when it starts
      * after the latest month the household has stored; a household with no stored month can delete any version. This
-     * is the one place that rule is decided.
+     * is decided by `CostMonth::startsAfterLatestStored`, the one place that rule lives.
      */
     public function isDeletable(): bool
     {
-        $latest = CostMonth::query()->where('household_id', $this->item()->value('household_id'))->max('month');
+        $householdId = $this->item()->value('household_id');
 
-        return $latest === null || $this->valid_from->toDateString() > CarbonImmutable::parse((string) $latest)->toDateString();
+        return CostMonth::startsAfterLatestStored(is_numeric($householdId) ? (int) $householdId : 0, $this->valid_from);
     }
 
     /**

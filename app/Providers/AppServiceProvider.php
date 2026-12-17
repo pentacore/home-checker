@@ -26,6 +26,11 @@ use App\Invoices\SupplierMatch;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
 use App\Models\User;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgagePart;
+use App\Mortgage\MortgagePartTerm;
+use App\Mortgage\Property;
+use App\Mortgage\PropertyValuation;
 use App\Sheet\OpenSpoutWorkbookReader;
 use App\Sheet\WorkbookReader;
 use App\Utilities\Events\UtilityReadingSaved;
@@ -71,7 +76,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}` or `{term}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -128,6 +133,34 @@ class AppServiceProvider extends ServiceProvider
             return $item->versions()->findOrFail($id);
         });
 
+        // A valuation is one of the household's property, a part one of its mortgage and a term one of the part of the same
+        // route, which is bound before it: a household without a property or mortgage finds none, and nothing of another
+        // household or another part is ever found.
+        Route::bind('valuation', function (string $id): PropertyValuation {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+            $property = $caller->householdOrFail()->property()->first();
+            throw_unless($property instanceof Property, ModelNotFoundException::class);
+
+            return $property->valuations()->findOrFail($id);
+        });
+
+        Route::bind('part', function (string $id): MortgagePart {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+            $mortgage = $caller->householdOrFail()->mortgage()->first();
+            throw_unless($mortgage instanceof Mortgage, ModelNotFoundException::class);
+
+            return $mortgage->parts()->findOrFail($id);
+        });
+
+        Route::bind('term', function (string $id, RoutingRoute $route): MortgagePartTerm {
+            $part = $route->parameter('part');
+            throw_unless($part instanceof MortgagePart, ModelNotFoundException::class);
+
+            return $part->terms()->findOrFail($id);
+        });
+
         // A line is looked up through the month of the same route, which is bound before it, and the household of the
         // caller: a line of another month or household is a 404 too.
         Route::bind('line', function (string $id, RoutingRoute $route): CostMonthLine {
@@ -180,6 +213,11 @@ class AppServiceProvider extends ServiceProvider
             'ledger_share' => LedgerShare::class,
             'invoice_import' => InvoiceImport::class,
             'supplier_match' => SupplierMatch::class,
+            'property' => Property::class,
+            'property_valuation' => PropertyValuation::class,
+            'mortgage' => Mortgage::class,
+            'mortgage_part' => MortgagePart::class,
+            'mortgage_part_term' => MortgagePartTerm::class,
         ]);
     }
 

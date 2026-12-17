@@ -12,6 +12,8 @@ use App\Invoices\InvoiceImport;
 use App\Invoices\SupplierMatch;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
+use App\Mortgage\Mortgage;
+use App\Mortgage\Property;
 use Database\Factories\HouseholdFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -19,6 +21,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -133,6 +136,26 @@ class Household extends Model
     public function supplierMatches(): HasMany
     {
         return $this->hasMany(SupplierMatch::class)->chaperone('household');
+    }
+
+    /**
+     * The home the household's mortgage is on: one per household.
+     *
+     * @return HasOne<Property, $this>
+     */
+    public function property(): HasOne
+    {
+        return $this->hasOne(Property::class);
+    }
+
+    /**
+     * The household's mortgage: one per household.
+     *
+     * @return HasOne<Mortgage, $this>
+     */
+    public function mortgage(): HasOne
+    {
+        return $this->hasOne(Mortgage::class);
     }
 
     /**

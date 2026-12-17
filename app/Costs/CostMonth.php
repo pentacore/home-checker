@@ -64,6 +64,18 @@ class CostMonth extends Model
     }
 
     /**
+     * Whether a rule that starts on `$from`, the first day of a month, can still be deleted: no stored month of the household
+     * may rest on it, so it must start after the latest month the household has stored. A household with no stored month can
+     * delete any rule. This is the one place that rule is decided, for cost versions and mortgage terms alike.
+     */
+    public static function startsAfterLatestStored(int $householdId, CarbonImmutable $from): bool
+    {
+        $latest = self::query()->where('household_id', $householdId)->max('month');
+
+        return $latest === null || $from->toDateString() > CarbonImmutable::parse((string) $latest)->toDateString();
+    }
+
+    /**
      * A month's changes belong to its household.
      */
     public function auditHouseholdId(): ?int
