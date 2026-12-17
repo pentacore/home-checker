@@ -14,6 +14,7 @@ use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
+use App\Ledger\Exceptions\InvalidLedgerEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
@@ -66,10 +67,10 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // A month that cannot be planned says what the household lacks, and an exchange rate that cannot be had is a
-        // service that is not there: both answer in the caller's language, as `{"message": ...}`. The rate source's
-        // own reason stays in the exception, for the logs.
-        $exceptions->render(function (MonthCannotBePlanned $e, Request $request) {
+        // A month that cannot be planned says what the household lacks, a ledger entry that is not valid says why, and an
+        // exchange rate that cannot be had is a service that is not there: all answer in the caller's language, as
+        // `{"message": ...}`. The rate source's own reason stays in the exception, for the logs.
+        $exceptions->render(function (MonthCannotBePlanned|InvalidLedgerEntry $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => $e->getMessage()], 422);
             }

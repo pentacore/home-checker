@@ -19,6 +19,8 @@ use App\Currency\RateSource;
 use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberIncome;
+use App\Ledger\LedgerEntry;
+use App\Ledger\LedgerShare;
 use App\Models\User;
 use App\Sheet\OpenSpoutWorkbookReader;
 use App\Sheet\WorkbookReader;
@@ -155,6 +157,8 @@ class AppServiceProvider extends ServiceProvider
             'utility_reading' => UtilityReading::class,
             'cost_month' => CostMonth::class,
             'cost_month_line' => CostMonthLine::class,
+            'ledger_entry' => LedgerEntry::class,
+            'ledger_share' => LedgerShare::class,
         ]);
     }
 

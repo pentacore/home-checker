@@ -8,6 +8,7 @@ use App\Audit\Audited;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
+use App\Ledger\LedgerEntry;
 use App\Models\User;
 use Database\Factories\HouseholdFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -100,6 +101,16 @@ class Household extends Model
     public function costMonths(): HasMany
     {
         return $this->hasMany(CostMonth::class)->chaperone('household');
+    }
+
+    /**
+     * Who paid what for whom: the household's expenses, debts and payments.
+     *
+     * @return HasMany<LedgerEntry, $this>
+     */
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(LedgerEntry::class)->chaperone('household');
     }
 
     /**

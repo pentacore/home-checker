@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Audit\Audited;
+use App\Ledger\LedgerEntry;
+use App\Ledger\LedgerShare;
+use App\Ledger\PartyType;
 use Database\Factories\ContactFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -41,12 +44,12 @@ class Contact extends Model
 
     /**
      * Whether the contact is a party of a ledger entry, as its payer or in one of its shares. Such a contact cannot be
-     * deleted, or the history of who owes whom would lose a person. The ledger completes this; until it exists nothing
-     * uses a contact.
+     * deleted, or the history of who owes whom would lose a person.
      */
     public function isInUse(): bool
     {
-        return false;
+        return LedgerEntry::query()->where('payer_type', PartyType::Contact->value)->where('payer_id', $this->id)->exists()
+            || LedgerShare::query()->where('party_type', PartyType::Contact->value)->where('party_id', $this->id)->exists();
     }
 
     /**
