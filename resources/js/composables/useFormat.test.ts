@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     formatDate,
+    formatDateTime,
     formatMonth,
     formatMoney,
     formatRate,
@@ -58,6 +59,33 @@ describe('formatDate', () => {
             expect(formatDate('2026-01-01', 'en')).toBe('January 1, 2026');
             expect(formatDate('2026-12-31', 'en')).toBe('December 31, 2026');
         }
+    });
+});
+
+describe('formatDateTime', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it('shows the moment in Stockholm time, winter and summer', () => {
+        expect(formatDateTime('2026-12-17T09:04:05+00:00', 'sv')).toContain(
+            '10:04:05',
+        );
+        expect(formatDateTime('2026-07-01T10:00:00+00:00', 'sv')).toContain(
+            '12:00:00',
+        );
+    });
+
+    it('does not move with the timezone of the viewer', () => {
+        vi.stubEnv('TZ', 'Pacific/Pago_Pago');
+
+        expect(formatDateTime('2026-12-17T23:30:00+01:00', 'en')).toContain(
+            '11:30:00',
+        );
+    });
+
+    it('gives back text that is no moment', () => {
+        expect(formatDateTime('never', 'en')).toBe('never');
     });
 });
 

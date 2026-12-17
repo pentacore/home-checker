@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Costs\MonthKey;
+use App\Http\Controllers\Web\AuditController;
 use App\Http\Controllers\Web\CostController;
 use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\ForecastController;
 use App\Http\Controllers\Web\MonthController;
 use App\Http\Controllers\Web\UtilityController;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +27,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // The API owns the names `cost-*` and `utility-readings.*`, so the pages are `cost-pages.*` and `utility-pages.*`.
     Route::get('costs', [CostController::class, 'index'])->name('cost-pages.index');
     Route::get('utilities', [UtilityController::class, 'index'])->name('utility-pages.index');
+
+    // The API owns the names `forecast.*` and `audit.*`, so the pages are `forecast-pages.*` and `history-pages.*`.
+    Route::get('forecast', [ForecastController::class, 'index'])->name('forecast-pages.index');
+    Route::get('history', [AuditController::class, 'index'])->name('history-pages.index');
 });
 
 require __DIR__.'/settings.php';

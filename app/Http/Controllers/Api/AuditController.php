@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
-use App\Audit\Audit;
+use App\Audit\AuditTrail;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ListAuditRequest;
 use App\Http\Resources\AuditResource;
@@ -26,17 +26,7 @@ final class AuditController extends Controller
     {
         $household = $request->user()->householdOrFail();
 
-        $audits = Audit::query()
-            ->where('household_id', $household->id)
-            ->latest()
-            ->orderByDesc('id')
-            ->when($request->filled('auditable_type'), fn ($query) => $query->where('auditable_type', $request->string('auditable_type')->toString()))
-            ->when($request->filled('auditable_id'), fn ($query) => $query->where('auditable_id', $request->integer('auditable_id')))
-            ->when($request->filled('channel'), fn ($query) => $query->where('channel', $request->string('channel')->toString()))
-            ->when($request->filled('from'), fn ($query) => $query->where('created_at', '>=', $request->date('from', 'Y-m-d')?->startOfDay()))
-            ->when($request->filled('to'), fn ($query) => $query->where('created_at', '<=', $request->date('to', 'Y-m-d')?->endOfDay()))
-            ->cursorPaginate(50)
-            ->withQueryString();
+        $audits = AuditTrail::page($household, $request->validated());
 
         return AuditResource::collection($audits);
     }

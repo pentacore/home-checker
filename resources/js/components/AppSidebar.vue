@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { CalendarDays, House, Receipt, Settings, Zap } from '@lucide/vue';
+import {
+    CalendarDays,
+    History,
+    House,
+    Receipt,
+    Settings,
+    TrendingUp,
+    Zap,
+} from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -15,6 +23,8 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as costPages } from '@/routes/cost-pages';
+import { index as forecastPages } from '@/routes/forecast-pages';
+import { index as historyPages } from '@/routes/history-pages';
 import { index as monthPages } from '@/routes/month-pages';
 import { edit as editProfile } from '@/routes/profile';
 import { index as utilityPages } from '@/routes/utility-pages';
@@ -43,6 +53,18 @@ const mainNavItems: NavItem[] = [
         href: utilityPages(),
         icon: Zap,
         matchPrefix: '/utilities',
+    },
+    {
+        title: 'Forecast',
+        href: forecastPages(),
+        icon: TrendingUp,
+        matchPrefix: '/forecast',
+    },
+    {
+        title: 'History',
+        href: historyPages(),
+        icon: History,
+        matchPrefix: '/history',
     },
     {
         title: 'Settings',

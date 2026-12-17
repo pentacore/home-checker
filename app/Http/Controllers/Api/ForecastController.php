@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
-use App\Costs\CostMonth;
-use App\Costs\MonthPlanner;
-use App\Costs\MonthView;
-use App\Costs\StoredMonthView;
-use App\Households\MemberIncome;
+use App\Costs\Forecast;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ForecastRequest;
 use App\Http\Resources\MonthResource;
@@ -30,34 +26,7 @@ final class ForecastController extends Controller
     #[ResponseDoc(503, 'An exchange rate needed for a foreign amount is not available.', type: 'array{message: string}')]
     public function show(ForecastRequest $request): AnonymousResourceCollection
     {
-        $household = $request->user()->householdOrFail();
-        $first = $request->firstMonth();
-        $last = $first->addMonthsNoOverflow($request->monthCount() - 1);
-
-        // The months the household has opened stand in for the planned ones; only the others are planned, and the
-        // household need only be ready for planning when there is one.
-        $stored = $household->costMonths()
-            ->with(['payer', 'partner', 'lines.item'])
-            ->whereBetween('month', [$first->toDateString(), $last->toDateString()])
-            ->get()
-            ->keyBy(fn (CostMonth $month): string => $month->month->toDateString());
-        $incomes = $stored->isEmpty() ? null : MemberIncome::query()->whereIn('user_id', $household->members()->select('id'))->get();
-        $planner = null;
-        $months = [];
-
-        foreach (range(0, $request->monthCount() - 1) as $offset) {
-            $month = $first->addMonthsNoOverflow($offset);
-            $storedMonth = $stored->get($month->toDateString());
-
-            if ($storedMonth instanceof CostMonth) {
-                $months[] = StoredMonthView::of($storedMonth, $incomes);
-
-                continue;
-            }
-
-            $planner ??= MonthPlanner::for($household);
-            $months[] = MonthView::fromPlanned($planner->plan($month));
-        }
+        $months = Forecast::months($request->user()->householdOrFail(), $request->firstMonth(), $request->monthCount());
 
         return MonthResource::collection($months);
     }

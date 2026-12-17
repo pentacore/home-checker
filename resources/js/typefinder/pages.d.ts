@@ -4,9 +4,9 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, UtilityReadingResource } from './resources';
+import type { AuditResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, UtilityReadingResource } from './resources';
+import type { CursorPaginatedResourceCollection, WrappedResource } from './helpers';
 import type { SplitRule } from './enums';
-import type { WrappedResource } from './helpers';
 
 export type SharedPageProps = {
   errors: Record<string, string>;
@@ -20,6 +20,8 @@ export type SharedPageProps = {
 export type PageProps = {
   'Dashboard': { month: WrappedResource<MonthResource> | null; previous: WrappedResource<MonthResource> | null; currentMonth: string; members: { id: number; name: string }[]; problem: string | null };
   'costs/Index': { groups: CostGroupResource[]; items: (CostItemResource & { current: CostItemVersionResource | null; versions: CostItemVersionResource[] })[]; splitRules: SplitRule[]; currentMonth: string; baseCurrency: string };
+  'forecast/Index': { months: MonthResource[]; estimates: { month: string; estimated: number; no_data: number; foreign: number }[]; from: string; count: number; horizons: number[]; problem: string | null };
+  'history/Index': { audits: CursorPaginatedResourceCollection<AuditResource>; filters: { auditable_type: string | null; auditable_id: number | null; channel: string | null; from: string | null; to: string | null }; types: string[]; channels: string[]; members: { id: number; name: string }[]; tokens: { id: number; name: string }[]; baseCurrency: string };
   'months/Index': { months: MonthResource[]; currentMonth: string; problem: string | null };
   'months/Show': { monthKey: string; month: WrappedResource<MonthResource> | null; groups: { id: number; name: string }[]; members: { id: number; name: string }[]; currentMonth: string; problem: string | null };
   'settings/ApiTokens': { tokens: { id: number; name: string; abilities: string[]; created_at: string; last_used_at: string | null }[]; abilities: string[] };

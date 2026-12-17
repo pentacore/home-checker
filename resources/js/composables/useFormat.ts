@@ -40,6 +40,24 @@ export function formatDate(iso: string, locale?: string): string {
 }
 
 /**
+ * Formats a moment (an ISO 8601 timestamp) in the household's own time,
+ * Europe/Stockholm, whatever the viewer's timezone: "17 dec. 2026 11:04:05".
+ */
+export function formatDateTime(iso: string, locale?: string): string {
+    const date = new Date(iso);
+
+    if (Number.isNaN(date.getTime())) {
+        return iso;
+    }
+
+    return new Intl.DateTimeFormat(locale ?? currentLocale(), {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+        timeZone: 'Europe/Stockholm',
+    }).format(date);
+}
+
+/**
  * Formats a month key (YYYY-MM) as its month and year, "augusti 2026" in
  * Swedish and "August 2026" in English. Read as UTC, like formatDate.
  */
