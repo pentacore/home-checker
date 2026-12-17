@@ -36,17 +36,17 @@ final class ListAuditRequest extends FormRequest
              */
             'channel' => ['sometimes', Rule::enum(AuditChannel::class)],
             /**
-             * Only changes made on or after this day, `Y-m-d`.
+             * Only changes made on or after this day, `Y-m-d`, 2000-01-01 or later.
              *
              * @query
              */
-            'from' => ['sometimes', 'date_format:Y-m-d'],
+            'from' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             /**
-             * Only changes made on or before this day, `Y-m-d`.
+             * Only changes made on or before this day, `Y-m-d`, 2000-01-01 or later.
              *
              * @query
              */
-            'to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'after_or_equal:from'],
             /**
              * The `next_cursor` of the previous page.
              *

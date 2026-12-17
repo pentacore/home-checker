@@ -135,3 +135,12 @@ it('is exposed as an mcp tool', function (): void {
     expect($call->json('result.isError'))->toBeFalse()
         ->and($payload['data'][0]['id'])->toBe($row->id);
 });
+
+it('answers 422, not 500, to a day that is before 2000 or has no year', function (string $parameter): void {
+    $this->withHeaders(auditBearer($this->sam, 'read'))
+        ->getJson('/api/v1/audit?'.$parameter.'=0000-01-01')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$parameter]);
+
+    $this->actingAs($this->sam)->get('/history?'.$parameter.'=0000-01-01')->assertRedirect('/history');
+})->with(['from', 'to']);

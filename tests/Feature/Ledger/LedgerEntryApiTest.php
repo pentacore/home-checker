@@ -741,3 +741,35 @@ it('refuses a duplicate party in an entry with 422', function (): void {
 
     expect(LedgerEntry::query()->count())->toBe(0);
 });
+
+it('answers 422, not 500, to a list day that is before 2000 or has no year', function (string $parameter, string $day): void {
+    $this->withHeaders(ledgerBearer($this->sam, 'read'))
+        ->getJson('/api/v1/ledger/entries?'.$parameter.'='.$day)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$parameter]);
+
+    $call = $this->postJson('/mcp', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'homechecker_ledger_entries_list', 'arguments' => [$parameter => $day]],
+    ], ledgerBearer($this->sam, 'read'))->assertOk();
+
+    expect($call->json('result.isError'))->toBeTrue()
+        ->and((string) $call->json('result.content.0.text'))->toContain('422');
+
+    $this->actingAs($this->sam)->get('/ledger?'.$parameter.'='.$day)->assertRedirect('/ledger');
+})->with([
+    'from in year 0' => ['from', '0000-01-01'],
+    'to in year 0' => ['to', '0000-01-01'],
+    'from in 1999' => ['from', '1999-12-31'],
+]);
+
+it('still lists from the first day of 2000', function (): void {
+    ledgerRecord(['occurred_on' => '2000-01-01']);
+
+    $this->withHeaders(ledgerBearer($this->sam, 'read'))
+        ->getJson('/api/v1/ledger/entries?from=2000-01-01&to=2000-01-01')
+        ->assertOk()
+        ->assertJsonCount(1, 'data');
+});

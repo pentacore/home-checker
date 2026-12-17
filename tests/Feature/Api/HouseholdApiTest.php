@@ -362,3 +362,12 @@ it('answers 409 when an income is inserted by a concurrent request after validat
 
     expect($response->getContent())->not->toContain('SQLSTATE')->not->toContain('member_incomes');
 });
+
+it('answers 422, not 500, to an income that starts in year 0', function (): void {
+    $this->withHeaders(bearer($this->sam, 'create'))
+        ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '0000-01-01'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['valid_from']);
+
+    expect(MemberIncome::query()->count())->toBe(0);
+});

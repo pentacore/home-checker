@@ -43,12 +43,12 @@
                 "from": {
                     "type": "string",
                     "format": "date",
-                    "description": "Only changes made on or after this day, `Y-m-d`."
+                    "description": "Only changes made on or after this day, `Y-m-d`, 2000-01-01 or later."
                 },
                 "to": {
                     "type": "string",
                     "format": "date",
-                    "description": "Only changes made on or before this day, `Y-m-d`."
+                    "description": "Only changes made on or before this day, `Y-m-d`, 2000-01-01 or later."
                 },
                 "cursor": {
                     "type": "string",
@@ -1078,12 +1078,12 @@
                 "from": {
                     "type": "string",
                     "format": "date",
-                    "description": "Only entries from this day, `Y-m-d`."
+                    "description": "Only entries from this day, `Y-m-d`, 2000-01-01 or later."
                 },
                 "to": {
                     "type": "string",
                     "format": "date",
-                    "description": "Only entries up to and including this day, `Y-m-d`."
+                    "description": "Only entries up to and including this day, `Y-m-d`, 2000-01-01 or later."
                 },
                 "cursor": {
                     "type": "string",
@@ -1378,7 +1378,8 @@
                         "valid_from": {
                             "type": "string",
                             "format": "date",
-                            "description": "The first day this income is in force, `Y-m-d`; a member has one income per date."
+                            "description": "The first day this income is in force, `Y-m-d`; a member has one income per date.",
+                            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$"
                         }
                     },
                     "required": [

@@ -68,17 +68,17 @@ final class ListLedgerEntriesRequest extends FormRequest
              */
             'with' => ['sometimes', 'string', 'different:party', 'regex:/^(?:member|contact):[1-9]\d{0,17}$/D'],
             /**
-             * Only entries from this day, `Y-m-d`.
+             * Only entries from this day, `Y-m-d`, 2000-01-01 or later.
              *
              * @query
              */
-            'from' => ['sometimes', 'date_format:Y-m-d'],
+            'from' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             /**
-             * Only entries up to and including this day, `Y-m-d`.
+             * Only entries up to and including this day, `Y-m-d`, 2000-01-01 or later.
              *
              * @query
              */
-            'to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'after_or_equal:from'],
             /**
              * The `next_cursor` of the previous page.
              *

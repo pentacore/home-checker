@@ -33,7 +33,9 @@ final class StoreMemberIncomeRequest extends FormRequest
             /** The first day this income is in force, `Y-m-d`; a member has one income per date. */
             'valid_from' => [
                 'required',
+                'string',
                 'date_format:Y-m-d',
+                'regex:/^[1-9]\d{3}-\d{2}-\d{2}$/D',
                 Rule::unique('member_incomes', 'valid_from')->where('user_id', $member instanceof User ? $member->id : null),
             ],
         ];
