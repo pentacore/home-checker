@@ -50,9 +50,9 @@ export function humanizeColumn(column: string): string {
 }
 
 /**
- * The currency an amount column is in on one side: the `currency` of that side, else the one the other side carries
- * (only changed columns are recorded, so an unchanged currency is on neither or on one), else the base currency for a
- * column that is always in it, else unknown.
+ * The currency an amount column is in on one side: the base currency for a column that is always in it (whatever
+ * `currency` the entry carries, since that is the currency of the record's own amounts), else the `currency` of that
+ * side, else the one the other side carries (only changed columns are recorded), else unknown.
  */
 function currencyOf(
     column: string,
@@ -60,6 +60,10 @@ function currencyOf(
     other: Record<string, unknown>,
     baseCurrency: string,
 ): string | null {
+    if (baseCurrencyColumns.has(column)) {
+        return baseCurrency;
+    }
+
     for (const side of [own, other]) {
         const currency = side.currency;
 
@@ -68,7 +72,7 @@ function currencyOf(
         }
     }
 
-    return baseCurrencyColumns.has(column) ? baseCurrency : null;
+    return null;
 }
 
 function valueOf(

@@ -63,6 +63,32 @@ describe('changeRows', () => {
         });
     });
 
+    it('keeps the base columns of a foreign-currency line in the base currency', () => {
+        const rows = changeRows(
+            {},
+            {
+                currency: 'EUR',
+                planned_minor: 1299,
+                actual_minor: 1300,
+                base_minor: 14937,
+                from_savings_minor: 100,
+                partner_part_minor: 7468,
+            },
+            'SEK',
+        );
+        const currencyOfColumn = (column: string) => {
+            const value = rows.find((row) => row.column === column)?.after;
+
+            return value?.kind === 'money' ? value.money.currency : null;
+        };
+
+        expect(currencyOfColumn('planned_minor')).toBe('EUR');
+        expect(currencyOfColumn('actual_minor')).toBe('EUR');
+        expect(currencyOfColumn('base_minor')).toBe('SEK');
+        expect(currencyOfColumn('from_savings_minor')).toBe('SEK');
+        expect(currencyOfColumn('partner_part_minor')).toBe('SEK');
+    });
+
     it('keeps an amount of unknown currency as a plain number', () => {
         const [row] = changeRows(
             { planned_minor: 100 },
