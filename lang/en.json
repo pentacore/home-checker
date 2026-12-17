@@ -70,6 +70,7 @@
     "A utility costs what its readings say. Save a reading each month; a month with no reading yet is planned from the last three. A closed month keeps its reading.": "A utility costs what its readings say. Save a reading each month; a month with no reading yet is planned from the last three. A closed month keeps its reading.",
     "A variable rate has no binding end: send it as null.": "A variable rate has no binding end: send it as null.",
     "A version that a stored month rests on cannot be deleted. Only a version that starts after the latest stored month can.": "A version that a stored month rests on cannot be deleted. Only a version that starts after the latest stored month can.",
+    "The amortisation rules in force are incomplete, so nothing is required: add the missing bands.": "The amortisation rules in force are incomplete, so nothing is required: add the missing bands.",
     "above.": "above.",
     "Actions": "Actions",
     "Add": "Add",

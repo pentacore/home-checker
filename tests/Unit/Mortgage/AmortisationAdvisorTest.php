@@ -291,16 +291,43 @@ it('only warns about a crossing within the coming year', function (): void {
         ->and($status->warnings)->not->toContain('crossing_ahead');
 });
 
-it('follows the valuations of the baseline in the crossings', function (): void {
-    homeValue($this->property, 500000000);
-    loanPart($this->mortgage, 300000000, '2026-12-01');
-    $this->mortgage->baseline()->update(['assumptions' => [['type' => 'valuation', 'from_month' => '2027-03-01', 'amount_minor' => 400000000, 'annual_growth_percent' => null]]]);
+it('does not let an assumed value move the crossings', function (): void {
+    homeValue($this->property, 500000000, '2020-01-01');
+    loanPart($this->mortgage, 360000000, '2026-12-01');
+    $this->mortgage->baseline()->update(['assumptions' => [
+        // A growth anchored in the past would lift the value by about a fifth by 2027, and a drop later would push it up again.
+        ['type' => 'valuation', 'from_month' => '2020-01-01', 'amount_minor' => null, 'annual_growth_percent' => '3'],
+        ['type' => 'valuation', 'from_month' => '2027-03-01', 'amount_minor' => 300000000, 'annual_growth_percent' => null],
+    ]]);
 
     $status = adviceOn($this->mortgage);
 
-    // A fall of the value to 4 000 000 kr puts 3 000 000 kr at 75 %: two percent from March 2027.
-    expect($status->requiredPercent)->toBe('1.00')
-        ->and($status->crossings)->toBe([['month' => '2027-03', 'threshold' => '70.00', 'new_required_percent' => '2.00']]);
+    // The credit does not change and the valuation is the stored one: 72 %, two percent, no crossing, nothing to warn about.
+    expect($status->ltvPercent)->toBe('72.00')
+        ->and($status->requiredPercent)->toBe('2.00')
+        ->and($status->crossings)->toBe([])
+        ->and($status->warnings)->not->toContain('crossing_ahead');
+});
+
+it('follows the lump sums and amortisation of the baseline in the crossings', function (): void {
+    homeValue($this->property, 500000000);
+    $part = loanPart($this->mortgage, 360000000, '2026-12-01');
+    $this->mortgage->baseline()->update(['assumptions' => [
+        ['type' => 'lump_sum', 'part_id' => $part->id, 'month' => '2027-03-01', 'amount_minor' => 20000000],
+    ]]);
+
+    // 3 600 000 kr less a lump sum of 200 000 kr in March: 68 % from April.
+    expect(adviceOn($this->mortgage)->crossings)->toBe([['month' => '2027-04', 'threshold' => '70.00', 'new_required_percent' => '1.00']]);
+});
+
+it('is no crossing when the next band requires the same percent', function (): void {
+    AmortisationRule::query()->where('household_id', $this->household->id)->get()->each->delete();
+    ruleGeneration($this->household, '2026-04-01', ['0' => '0', '50' => '2', '70' => '2']);
+    homeValue($this->property, 500000000);
+    loanPart($this->mortgage, 360000000, '2026-12-01', 5000000);
+
+    // 70 % is passed in February 2027 with two percent on both sides: no crossing. 50 % is passed in October 2028.
+    expect(adviceOn($this->mortgage)->crossings)->toBe([['month' => '2028-10', 'threshold' => '50.00', 'new_required_percent' => '0.00']]);
 });
 
 it('picks the rule generation in force on the date', function (): void {
@@ -343,14 +370,62 @@ it('requires nothing and says so when no rule is in force', function (): void {
         ->and($status->warnings)->toBe(['no_rule']);
 });
 
-it('requires nothing in a gap between the bands', function (): void {
+it('requires nothing and flags it when no band covers the loan to value', function (): void {
     AmortisationRule::query()->where('household_id', $this->household->id)->get()->each->delete();
     ruleGeneration($this->household, '2026-04-01', ['50' => '1', '70' => '2']);
     homeValue($this->property, 500000000);
     loanPart($this->mortgage, 200000000, '2026-12-01');
 
-    // 40 % is below the lowest band, and no row of zero covers it: nothing is required, and nothing is invented.
-    expect(adviceOn($this->mortgage)->requiredPercent)->toBe('0.00');
+    $status = adviceOn($this->mortgage);
+
+    // 40 % is below the lowest band, and no row of zero covers it: nothing is required, which is said and not silent.
+    expect($status->requiredPercent)->toBe('0.00')
+        ->and($status->warnings)->toBe(['no_band']);
+});
+
+it('flags a generation of only one band as incomplete', function (): void {
+    AmortisationRule::query()->where('household_id', $this->household->id)->get()->each->delete();
+    ruleGeneration($this->household, '2026-04-01', ['0' => '0', '50' => '1', '70' => '2']);
+    // A change posted band by band: so far only the 70 band of 2026-12-01 is there, and it replaces the whole generation.
+    ruleGeneration($this->household, '2026-12-01', ['70' => '3']);
+    homeValue($this->property, 500000000);
+    loanPart($this->mortgage, 300000000, '2026-12-01');
+
+    $status = adviceOn($this->mortgage);
+
+    // 60 % was one percent; the incomplete generation says 0, and flags it.
+    expect($status->ltvPercent)->toBe('60.00')
+        ->and($status->requiredPercent)->toBe('0.00')
+        ->and($status->warnings)->toBe(['no_band']);
+});
+
+it('flags a generation with no band from zero even when the loan to value is covered', function (): void {
+    AmortisationRule::query()->where('household_id', $this->household->id)->get()->each->delete();
+    ruleGeneration($this->household, '2026-04-01', ['50' => '1', '70' => '2']);
+    homeValue($this->property, 500000000);
+    loanPart($this->mortgage, 400000000, '2026-12-01', 700000);
+
+    $status = adviceOn($this->mortgage);
+
+    expect($status->requiredPercent)->toBe('2.00')
+        ->and($status->warnings)->toBe(['no_band']);
+});
+
+it('does not flag a complete generation', function (): void {
+    homeValue($this->property, 500000000);
+
+    foreach (['250000000', '300000000', '400000000'] as $balance) {
+        $this->mortgage->parts()->delete();
+        loanPart($this->mortgage, (int) $balance, '2026-12-01', 1000000);
+
+        expect(adviceOn($this->mortgage)->warnings)->not->toContain('no_band');
+    }
+
+    // Nor a generation of its own that has the band from zero.
+    AmortisationRule::query()->where('household_id', $this->household->id)->get()->each->delete();
+    ruleGeneration($this->household, '2026-04-01', ['0' => '1', '80' => '3']);
+
+    expect(adviceOn($this->mortgage)->warnings)->not->toContain('no_band');
 });
 
 it('lets the band of edge zero cover a loan to value of zero', function (): void {
@@ -377,6 +452,13 @@ it('warns when there is no valuation', function (): void {
         ->and($status->requiredYearly->minor)->toBe(0)
         ->and($status->crossings)->toBe([])
         ->and($status->warnings)->toBe(['no_valuation']);
+});
+
+it('says there is no rule together with there being no valuation', function (): void {
+    AmortisationRule::query()->where('household_id', $this->household->id)->get()->each->delete();
+    loanPart($this->mortgage, 400000000, '2026-12-01');
+
+    expect(adviceOn($this->mortgage)->warnings)->toBe(['no_valuation', 'no_rule']);
 });
 
 it('ignores a valuation that lies in the future', function (): void {

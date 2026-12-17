@@ -70,6 +70,7 @@
     "A utility costs what its readings say. Save a reading each month; a month with no reading yet is planned from the last three. A closed month keeps its reading.": "En förbrukningskostnad kostar det avläsningarna säger. Spara en avläsning varje månad; en månad utan avläsning planeras från de tre senaste. En stängd månad behåller sin avläsning.",
     "A variable rate has no binding end: send it as null.": "En rörlig ränta har inget bindningsslut: skicka det som null.",
     "A version that a stored month rests on cannot be deleted. Only a version that starts after the latest stored month can.": "En version som en sparad månad bygger på kan inte tas bort. Bara en version som börjar efter den senaste sparade månaden kan tas bort.",
+    "The amortisation rules in force are incomplete, so nothing is required: add the missing bands.": "Amorteringsreglerna som gäller är ofullständiga, så inget krav visas: lägg till de band som saknas.",
     "above.": "ovan.",
     "Actions": "Åtgärder",
     "Add": "Lägg till",

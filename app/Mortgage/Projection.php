@@ -20,7 +20,6 @@ final readonly class Projection
         public array $months,
         public string $currency,
         private ValuationPath $valuations,
-        private ValuationPath $amortisationValuations,
     ) {}
 
     /**
@@ -103,13 +102,11 @@ final readonly class Projection
     }
 
     /**
-     * What the home is worth in a month under the scenario, or null when nothing says. With `$amortisationOnly` only the
-     * valuations the amortisation requirement is measured against count (a purchase and a revaluation, never an estimate); the
-     * scenario's own `valuation` assumptions apply either way.
+     * What the home is worth in a month under the scenario, or null when nothing says.
      */
-    public function valuationAt(CarbonImmutable $month, bool $amortisationOnly = false): ?Money
+    public function valuationAt(CarbonImmutable $month): ?Money
     {
-        return ($amortisationOnly ? $this->amortisationValuations : $this->valuations)->at($month->startOfMonth());
+        return $this->valuations->at($month->startOfMonth());
     }
 
     private function add(int $a, int $b): int

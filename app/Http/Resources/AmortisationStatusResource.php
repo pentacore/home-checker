@@ -41,9 +41,9 @@ final class AmortisationStatusResource extends JsonResource
             'planned_yearly' => MoneyResource::make($status->plannedYearly),
             /** The required amount less the planned one, never below zero. */
             'shortfall_yearly' => MoneyResource::make($status->shortfallYearly),
-            /** The months ahead in which the loan to value of the baseline passes the edge of a band: the month `YYYY-MM`, the edge passed (`"70.00"`) and the percent required from then on. At most 24, soonest first. */
+            /** The months ahead in which the baseline's credit falls through the edge of a band, against the unchanged valuation above (an assumed or grown value never moves a crossing, and a revaluation is not predicted): the month `YYYY-MM`, the edge passed (`"70.00"`) and the percent required from then on. At most 24, soonest first. */
             'crossings' => $status->crossings,
-            /** What to look at, as machine keys: `no_valuation` (no purchase or revaluation yet), `no_rule` (no rule is in force today), `below_requirement` (the planned amortisation is below the required), `crossing_ahead` (a band is passed within twelve months) and `valuation_old` (the valuation is five years old, so a revaluation is allowed). */
+            /** What to look at, as machine keys: `no_valuation` (no purchase or revaluation yet), `no_rule` (no rule is in force today), `no_band` (the rules in force are incomplete: no band covers the loan to value, or none starts at zero; nothing is required then, which is flagged, not a real zero), `below_requirement` (the planned amortisation is below the required), `crossing_ahead` (a band is passed within twelve months) and `valuation_old` (the valuation is five years old, so a revaluation is allowed). */
             'warnings' => $status->warnings,
         ];
     }

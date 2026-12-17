@@ -371,6 +371,34 @@ it('applies a rule added for a later day from that day only', function (): void 
         ->and($status()->json('data.required_yearly.minor'))->toBe(16000000);
 });
 
+it('flags a generation that was posted one band at a time', function (): void {
+    $property = Property::factory()->for($this->household)->create();
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2024-03-01', 'amount_minor' => 500000000, 'kind' => 'purchase']);
+    $mortgage = Mortgage::factory()->for($this->household)->create();
+    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['opening_month' => '2026-12-01', 'opening_balance_minor' => 300000000]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-12-01', 'rate' => '3.0000', 'monthly_amortisation_minor' => 300000]);
+    $status = fn () => $this->withHeaders(amortisationBearer($this->sam, 'read'))->getJson('/api/v1/amortisation/status')->assertOk();
+
+    expect($status()->json('data.required_percent'))->toBe('1.00')
+        ->and($status()->json('data.warnings'))->toBe([]);
+
+    $this->withHeaders(amortisationBearer($this->sam, 'create'))
+        ->postJson('/api/v1/amortisation/rules', ['valid_from' => '2026-12-01', 'ltv_over_percent' => '70', 'required_percent' => '3', 'source' => 'Half done'])
+        ->assertCreated();
+
+    expect($status()->json('data.required_percent'))->toBe('0.00')
+        ->and($status()->json('data.warnings'))->toBe(['no_band']);
+
+    foreach ([['0', '0'], ['50', '2']] as [$edge, $percent]) {
+        $this->withHeaders(amortisationBearer($this->sam, 'create'))
+            ->postJson('/api/v1/amortisation/rules', ['valid_from' => '2026-12-01', 'ltv_over_percent' => $edge, 'required_percent' => $percent, 'source' => 'Done'])
+            ->assertCreated();
+    }
+
+    expect($status()->json('data.required_percent'))->toBe('2.00')
+        ->and($status()->json('data.warnings'))->not->toContain('no_band');
+});
+
 it('requires the matching ability', function (): void {
     $rule = $this->household->amortisationRules()->firstOrFail();
     Mortgage::factory()->for($this->household)->create();
