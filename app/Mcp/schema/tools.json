@@ -1,5 +1,71 @@
 [
     {
+        "name": "homechecker_audit_list",
+        "title": "List Audit Trail",
+        "description": "List Audit Trail. Returns the changes made to the caller's household data, newest first, 50 to a page; the token needs the `read` ability. Each entry says what happened to which record, who did it, through which channel and, for an MCP call, with which tool, and the changed columns before and after. Filter by record, channel and day; follow `meta.next_cursor` for the next page. Entries are never edited or removed.",
+        "route": "audit.index",
+        "method": "GET",
+        "uri": "api/v1/audit",
+        "path": [],
+        "query": [
+            "auditable_type",
+            "auditable_id",
+            "channel",
+            "from",
+            "to",
+            "cursor"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "auditable_type": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z_]{0,63}$",
+                    "description": "Only changes to this kind of record, such as `household` or `member_income`."
+                },
+                "auditable_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9.223372036854776e+18,
+                    "description": "Only changes to the record with this id; usually sent together with `auditable_type`."
+                },
+                "channel": {
+                    "type": "string",
+                    "description": "Only changes that came in through this channel.\n\n- `web`: A signed-in browser session.\n- `api`: A direct API call with a personal access token.\n- `mcp`: An MCP tool call.\n- `cli`: A console command or anything else without a request user.",
+                    "enum": [
+                        "web",
+                        "api",
+                        "mcp",
+                        "cli"
+                    ]
+                },
+                "from": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Only changes made on or after this day, `Y-m-d`."
+                },
+                "to": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Only changes made on or before this day, `Y-m-d`."
+                },
+                "cursor": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "The `next_cursor` of the previous page."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_household_show",
         "title": "Get Household",
         "description": "Get Household. Returns the signed-in person's household with its members, who pays the bills and how the partner's transfer is rounded. Only the caller's own household is ever shown.",

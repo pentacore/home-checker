@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Households;
 
+use App\Audit\Audited;
 use App\Households\Concerns\HasValidFrom;
 use App\Models\User;
 use App\Money\AsMoney;
@@ -33,10 +34,22 @@ use Illuminate\Support\Carbon;
 #[UseFactory(MemberIncomeFactory::class)]
 class MemberIncome extends Model
 {
+    use Audited;
+
     /** @use HasFactory<MemberIncomeFactory> */
     use HasFactory;
 
     use HasValidFrom;
+
+    /**
+     * An income belongs to the household of its member.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        $householdId = $this->user()->value('household_id');
+
+        return is_numeric($householdId) ? (int) $householdId : null;
+    }
 
     /**
      * @return BelongsTo<User, $this>

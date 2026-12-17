@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';

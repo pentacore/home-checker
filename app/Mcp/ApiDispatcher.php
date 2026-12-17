@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp;
 
+use App\Audit\AuditContext;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\JsonResponse;
@@ -11,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -23,12 +25,12 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  */
 final readonly class ApiDispatcher
 {
-    public function __construct(private Router $router, private Kernel $kernel, private AuthManager $auth) {}
+    public function __construct(private Router $router, private Kernel $kernel, private AuthManager $auth, private AuditContext $audit) {}
 
     /**
      * Sends the API request of `$tool` and returns the API's response.
      *
-     * The request runs through the HTTP kernel with the whole `api` middleware group. The authentication guards are forgotten before it, so the API resolves the caller from the request's own `Authorization` header and not from a user the guards remember from the MCP request or from an earlier call, and again after it, so no call leaves its user behind for the next one; afterwards the MCP request is the container's request again. Nothing here limits how long the request may take.
+     * The request runs through the HTTP kernel with the whole `api` middleware group. The authentication guards are forgotten before it, so the API resolves the caller from the request's own `Authorization` header and not from a user the guards remember from the MCP request or from an earlier call, and again after it, so no call leaves its user behind for the next one. Every change the call writes is audited as that tool's, under one call id, and the audit context is cleared again; afterwards the MCP request is the container's request again. Nothing here limits how long the request may take.
      *
      * @param  Tool  $tool  One manifest entry.
      * @param  array<string, mixed>  $arguments  The tool call's arguments: path and query arguments by name, the JSON body as `body`.
@@ -51,10 +53,12 @@ final readonly class ApiDispatcher
         $this->ensureRequestReachesTool($tool, $path, $request);
 
         $this->auth->forgetGuards();
+        $this->audit->forTool($tool['name'], (string) Str::uuid());
 
         try {
             return $this->kernel->handle($request);
         } finally {
+            $this->audit->clear();
             app()->instance('request', $outer);
             Facade::clearResolvedInstance('request');
             $this->auth->forgetGuards();

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
@@ -25,4 +26,6 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('member', '[0-9]{1,18}')
         ->middleware('ability:create')
         ->name('member-incomes.store');
+
+    Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });

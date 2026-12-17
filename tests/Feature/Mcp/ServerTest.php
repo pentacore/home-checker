@@ -35,7 +35,7 @@ it('lists the tools without ever loading the api document generator', function (
     $this->app->bind(ToolCatalog::class, fn (): never => throw new LogicException('ToolCatalog must not be resolved on a /mcp request.'));
 
     $this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()
-        ->assertJsonCount(6, 'result.tools');
+        ->assertJsonCount(7, 'result.tools');
     $this->postJson('/mcp', rpc('tools/call', ['name' => 'homechecker_me_show', 'arguments' => new stdClass]), $this->headers)->assertOk()
         ->assertJsonPath('result.isError', false);
 });

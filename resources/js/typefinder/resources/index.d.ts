@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { AuditResource } from './AuditResource';
 export type { HouseholdResource } from './HouseholdResource';
 export type { MeResource } from './MeResource';
 export type { MemberIncomeResource } from './MemberIncomeResource';

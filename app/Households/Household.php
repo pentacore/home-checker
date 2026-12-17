@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Households;
 
+use App\Audit\Audited;
 use App\Models\User;
 use Database\Factories\HouseholdFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,8 +28,18 @@ use Illuminate\Support\Carbon;
 #[UseFactory(HouseholdFactory::class)]
 class Household extends Model
 {
+    use Audited;
+
     /** @use HasFactory<HouseholdFactory> */
     use HasFactory;
+
+    /**
+     * A household's changes belong to itself.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        return $this->id;
+    }
 
     /**
      * Who pays the bills; the other member is the partner.

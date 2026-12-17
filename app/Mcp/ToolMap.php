@@ -23,6 +23,7 @@ final class ToolMap
         'household.update' => 'homechecker_household_update',
         'member-incomes.index' => 'homechecker_member_incomes_list',
         'member-incomes.store' => 'homechecker_member_incomes_create',
+        'audit.index' => 'homechecker_audit_list',
     ];
 
     /**

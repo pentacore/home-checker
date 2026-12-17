@@ -15,7 +15,7 @@ return [
     // the generator does not emit imports a file that does not exist, with no warning; listing the folder
     // emits TokenAbility. See https://github.com/pentacore/Laravel-Typefinder/issues/275
     'enums' => [
-        'paths' => [app_path('Enums'), app_path('Api')],
+        'paths' => [app_path('Enums'), app_path('Api'), app_path('Audit')],
     ],
     // The household models live in app/Households; User's relations to them are typed instead of unknown.
     'models' => [

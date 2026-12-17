@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Audit\AuditContext;
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
+use App\Households\Household;
+use App\Households\MemberIncome;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(RateSource::class, FrankfurterRateSource::class);
+        $this->app->scoped(AuditContext::class);
     }
 
     /**
@@ -35,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureRouteBindings();
+        $this->configureMorphMap();
         $this->configureApiDocs();
     }
 
@@ -50,6 +56,19 @@ class AppServiceProvider extends ServiceProvider
 
             return $caller->householdOrFail()->members()->findOrFail($id);
         });
+    }
+
+    /**
+     * Audit rows and Sanctum tokens point at their record by a stable alias, never by class name, and a class
+     * without an alias is an error: a renamed class must not orphan the trail. Each audited model adds its alias here.
+     */
+    protected function configureMorphMap(): void
+    {
+        Relation::enforceMorphMap([
+            'user' => User::class,
+            'household' => Household::class,
+            'member_income' => MemberIncome::class,
+        ]);
     }
 
     /**

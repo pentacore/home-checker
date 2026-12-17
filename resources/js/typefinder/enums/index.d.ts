@@ -4,4 +4,5 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { AuditChannel } from './AuditChannel';
 export type { TokenAbility } from './TokenAbility';
