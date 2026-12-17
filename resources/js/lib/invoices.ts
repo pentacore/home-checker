@@ -31,6 +31,10 @@ export const NO_GROUP = 'none';
 
 const MONTH = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 
+/** Whether a three-letter code is a currency the browser knows (ISO 4217), as the API's own check will be. */
+export const isKnownCurrency = (code: string): boolean =>
+    Intl.supportedValuesOf('currency').includes(code);
+
 /** Whether the text is a month key, `YYYY-MM`. */
 export const isMonthKey = (text: string): boolean => MONTH.test(text);
 
@@ -213,15 +217,27 @@ export function confirmBody(
         errors.month = t('Enter the month as year and month, like 2026-11.');
     }
 
-    if (!/^[A-Z]{3}$/.test(currency)) {
+    const shaped = /^[A-Z]{3}$/.test(currency);
+    const known = shaped && isKnownCurrency(currency);
+
+    if (!shaped) {
         errors.currency = t('Enter a three-letter currency code.');
+    } else if (!known) {
+        errors.currency = t('":currency" is not a currency code.', {
+            currency,
+        });
     }
 
-    const amount = /^[A-Z]{3}$/.test(currency)
-        ? parseMoneyInput(state.amountText, currency)
-        : null;
+    const amount = known ? parseMoneyInput(state.amountText, currency) : null;
 
-    if (state.amountText.trim() === '' || amount === null) {
+    // An amount cannot be read without a currency it can be checked against, so only a known one asks for decimals.
+    if (known && (state.amountText.trim() === '' || amount === null)) {
+        errors.amount_minor = t(
+            'Enter an amount like 1 234,50, with at most the decimals the currency has.',
+        );
+    }
+
+    if (!shaped && state.amountText.trim() === '') {
         errors.amount_minor = t(
             'Enter an amount like 1 234,50, with at most the decimals the currency has.',
         );

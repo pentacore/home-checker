@@ -13,7 +13,12 @@ defineProps<{
 </script>
 
 <template>
-    <Alert v-if="message" variant="destructive" role="alert">
+    <Alert
+        v-if="message"
+        variant="destructive"
+        role="alert"
+        data-testid="api-action-alert"
+    >
         <AlertCircle />
         <AlertDescription class="break-words">
             <p>{{ message }}</p>

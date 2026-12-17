@@ -18,7 +18,6 @@ use App\Invoices\InvoiceImportStatus;
 use App\Models\User;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeInvoiceExtractor;
 use Tests\Support\InvoiceFixtures;
@@ -146,8 +145,9 @@ it('fits the invoice pages on a wide screen with the pdf beside the form', funct
 it('uploads a pdf and confirms it in the browser', function (): void {
     // The extractor is a fake: the upload runs the (sync) job in this process, which never reaches a provider.
     $fake = FakeInvoiceExtractor::bind();
-    $pdf = tempnam(sys_get_temp_dir(), 'invoice').'.pdf';
-    file_put_contents($pdf, InvoiceFixtures::pdf('browser'));
+    // The file to choose lives on the faked disk, which is emptied by the next test that fakes it.
+    Storage::disk('local')->put('uploads/browser-invoice.pdf', InvoiceFixtures::pdf('browser'));
+    $pdf = Storage::disk('local')->path('uploads/browser-invoice.pdf');
 
     $page = visit('/invoices')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());
@@ -178,7 +178,7 @@ it('uploads a pdf and confirms it in the browser', function (): void {
 
     expect($served['status'])->toBe(200)
         ->and($served['type'])->toBe('application/pdf')
-        ->and($served['csp'])->toContain("default-src 'none'")->toContain("frame-ancestors 'self'")
+        ->and($served['csp'])->toContain("frame-ancestors 'self'")
         ->and($served['size'])->toBeGreaterThan(0);
 
     // What the AI read is filled in, and the cost it matches is chosen but only as a suggestion.
@@ -208,17 +208,15 @@ it('uploads a pdf and confirms it in the browser', function (): void {
     $month = visit('/months/2026-11')->on()->mobile()->assertNoSmoke();
     $month->script(pageRenderedScript());
     $month->assertScript("document.querySelector('[data-line=\"Elbolaget Exempel\"] [data-testid=\"line-invoice\"]').getAttribute('href')", "/api/v1/invoice-imports/{$import->id}/file");
-
-    File::delete($pdf);
 });
 
 it('says what is wrong with a file before and after it is sent', function (): void {
     FakeInvoiceExtractor::bind();
-    $text = tempnam(sys_get_temp_dir(), 'notes').'.txt';
-    file_put_contents($text, 'not a pdf');
+    Storage::disk('local')->put('uploads/notes.txt', 'not a pdf');
     // Named like a PDF but not one: only the API can tell, and it names the file.
-    $fake = sys_get_temp_dir().'/disguised-'.uniqid().'.pdf';
-    file_put_contents($fake, 'this is plain text');
+    Storage::disk('local')->put('uploads/disguised.pdf', 'this is plain text');
+    $text = Storage::disk('local')->path('uploads/notes.txt');
+    $fake = Storage::disk('local')->path('uploads/disguised.pdf');
 
     $page = visit('/invoices')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());
@@ -232,9 +230,6 @@ it('says what is wrong with a file before and after it is sent', function (): vo
     $page->assertSee('is not a PDF.')->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
 
     expect(InvoiceImport::query()->count())->toBe(0);
-
-    File::delete($text);
-    File::delete($fake);
 });
 
 it('shows a failed import with its message and discards it', function (): void {
@@ -289,7 +284,11 @@ it('asks before a closed month is reopened and reopens it only when told to', fu
 
     // Not ticked: the API refuses with its own message, shown in the form, and nothing changes.
     $page->click('[data-testid="confirm-import"]');
-    $page->script(waitUntilScript("document.querySelector('[role=\"alert\"]')?.textContent.includes('is closed')"));
+    // The API's own message, in the form's alert (the notice about the closed month is another element and says it differently).
+    $page->script(waitUntilScript("[...document.querySelectorAll('[data-testid=\"api-action-alert\"]')].some((alert) => alert.textContent.includes('Confirm with reopen set to reopen it for this invoice.'))"));
+    $page->script(waitUntilScript("!document.querySelector('[data-testid=\"confirm-import\"]').disabled"));
+    // The reopen options are still there after the refusal.
+    $page->assertScript("document.querySelector('[data-testid=\"reopen\"]') !== null");
 
     expect($import->fresh()->status)->toBe(InvoiceImportStatus::Extracted)
         ->and($this->november->fresh()->status)->toBe(MonthStatus::Closed);
@@ -341,4 +340,90 @@ it('puts a one-off line on the month when no cost matches', function (): void {
         ->and($line->invoice_import_id)->toBe($import->id)
         ->and($line->cost_item_id)->toBeNull()
         ->and(CostMonth::query()->count())->toBe(1);
+});
+
+it('confirms once however many times Confirm is pressed', function (): void {
+    $import = invoiceImport('twice.pdf');
+
+    $page = visit("/invoices/{$import->id}")->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"confirm-import\"]')"));
+
+    // Two clicks and an Enter in the same moment, before the page could disable the button.
+    $page->script(<<<'JS'
+        (() => {
+            const button = document.querySelector('[data-testid="confirm-import"]');
+            button.click();
+            button.click();
+            document.querySelector('[data-testid="confirm-form"]').requestSubmit();
+        })()
+        JS);
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"confirmed-note\"]')"));
+
+    // One request went to the confirm route, not three, and nobody was told it was "already confirmed".
+    $page->assertScript("performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/confirm')).length", 1);
+    $page->assertScript("document.body.innerText.includes('already been confirmed')", false);
+
+    $line = $this->electricityLine->fresh();
+
+    expect($import->fresh()->status)->toBe(InvoiceImportStatus::Confirmed)
+        ->and(InvoiceImport::query()->where('status', InvoiceImportStatus::Confirmed)->count())->toBe(1)
+        ->and($line->actual_minor)->toBe(123450)
+        // The note is appended once.
+        ->and($line->note)->toBe('Invoice F-1001');
+});
+
+it('warns about a duplicate and books it only when allowed', function (): void {
+    // The same supplier, number and period were confirmed before.
+    invoiceImport('first.pdf', InvoiceImportStatus::Confirmed, ['cost_month_line_id' => $this->electricityLine->id, 'confirmed_at' => now()]);
+    $second = invoiceImport('again.pdf');
+
+    $page = visit("/invoices/{$second->id}")->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"duplicate-warning\"]')"));
+    $page->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+
+    // Not allowed: the API refuses with its own message, shown in the form.
+    $page->click('[data-testid="confirm-import"]');
+    $page->script(waitUntilScript("[...document.querySelectorAll('[data-testid=\"api-action-alert\"]')].some((alert) => alert.textContent.includes('Confirm with allow_duplicate set to book it anyway.'))"));
+
+    expect($second->fresh()->status)->toBe(InvoiceImportStatus::Extracted)
+        ->and($this->electricityLine->fresh()->actual_minor)->toBeNull();
+
+    $page->script(waitUntilScript("!document.querySelector('[data-testid=\"confirm-import\"]').disabled"));
+    $page->click('[data-testid="allow-duplicate"]');
+    $page->click('[data-testid="confirm-import"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"confirmed-note\"]')"));
+
+    expect($second->fresh()->status)->toBe(InvoiceImportStatus::Confirmed)
+        ->and($this->electricityLine->fresh()->actual_minor)->toBe(123450);
+});
+
+it('needs the amount to be typed when the AI read no total', function (): void {
+    $import = invoiceImport('no total.pdf', invoice: ['total' => null, 'vat' => null, 'grid_fee' => null]);
+
+    $page = visit("/invoices/{$import->id}")->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"no-total-hint\"]')"));
+    $page->assertScript("document.querySelector('#confirm-amount').value", '');
+
+    // Nothing typed: refused in the form, before any request.
+    $page->click('[data-testid="confirm-import"]');
+    $page->script(waitUntilScript("document.body.innerText.includes('Enter an amount like 1 234,50')"));
+    $page->assertScript("performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/confirm')).length", 0);
+
+    expect($import->fresh()->status)->toBe(InvoiceImportStatus::Extracted);
+
+    // An unknown currency is called unknown, not blamed on the decimals.
+    $page->type('#confirm-amount', '500')->type('#confirm-currency', 'ZZZ');
+    $page->click('[data-testid="confirm-import"]');
+    $page->script(waitUntilScript("document.body.innerText.includes('is not a currency code.')"));
+    $page->assertScript("document.body.innerText.includes('Enter an amount like 1 234,50')", false);
+
+    $page->type('#confirm-currency', 'SEK');
+    $page->click('[data-testid="confirm-import"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"confirmed-note\"]')"));
+
+    expect($import->fresh()->status)->toBe(InvoiceImportStatus::Confirmed)
+        ->and($this->electricityLine->fresh()->actual_minor)->toBe(50000);
 });

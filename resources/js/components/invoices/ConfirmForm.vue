@@ -177,11 +177,31 @@ const errorOf = (field: string): string | undefined =>
     localErrors.value[field] ??
     (form.errors as Record<string, string | undefined>)[field];
 
-function submit(): void {
+/** The fields this form shows an error under, for the target in force; an error on any other reaches the alert. */
+const shownFields = (): string[] => [
+    'month',
+    'amount_minor',
+    'currency',
+    'occurred_on',
+    'target',
+    ...(state.targetType === 'item' ? ['target.item_id'] : []),
+    ...(state.targetType === 'line' ? ['target.line_id'] : []),
+    ...(state.targetType === 'new_item' || state.targetType === 'one_off'
+        ? ['target.name', 'target.cost_group_id', 'target.split_rule']
+        : []),
+];
+
+/** Whether a confirmation is on its way, the page's reload after it included: a second click or Enter does nothing. */
+const submitting = ref(false);
+
+async function submit(): Promise<void> {
+    if (submitting.value) {
+        return;
+    }
+
     clear();
     form.clearErrors();
     localErrors.value = {};
-    sawRefusal.value = false;
 
     const built = confirmBody(state, t);
 
@@ -192,26 +212,25 @@ function submit(): void {
     }
 
     pending = built.body;
+    submitting.value = true;
 
-    void run(() => form.submit(confirm({ import: props.invoice.id })), {
-        fields: [
-            'month',
-            'amount_minor',
-            'currency',
-            'occurred_on',
-            'target',
-            'target.line_id',
-            'target.item_id',
-            'target.name',
-            'target.cost_group_id',
-            'target.split_rule',
-        ],
-        onSuccess: () => {
-            router.reload();
-        },
-    }).then((saved) => {
+    try {
+        const saved = await run(
+            () => form.submit(confirm({ import: props.invoice.id })),
+            { fields: shownFields() },
+        );
+
+        // The reopen block stays for a refusal, so it is not gone while a ticked box is still sent.
         sawRefusal.value = !saved;
-    });
+
+        if (saved) {
+            await new Promise<void>((resolve) => {
+                router.reload({ onFinish: () => resolve() });
+            });
+        }
+    } finally {
+        submitting.value = false;
+    }
 }
 </script>
 
@@ -250,19 +269,20 @@ function submit(): void {
             </AlertDescription>
         </Alert>
 
-        <Alert v-if="review?.deviation_percent" data-testid="deviation-warning">
+        <Alert
+            v-if="review?.deviation_percent && review.previous_amount"
+            data-testid="deviation-warning"
+        >
             <TriangleAlert />
             <AlertDescription class="break-words">
                 {{
-                    review.previous_amount
-                        ? t(
-                              'The total is :percent % from what this cost counted the month before (:previous). Check the amount.',
-                              {
-                                  percent: review.deviation_percent,
-                                  previous: formatMoney(review.previous_amount),
-                              },
-                          )
-                        : ''
+                    t(
+                        'The total is :percent % from what this cost counted the month before (:previous). Check the amount.',
+                        {
+                            percent: review.deviation_percent,
+                            previous: formatMoney(review.previous_amount),
+                        },
+                    )
                 }}
             </AlertDescription>
         </Alert>
@@ -520,6 +540,7 @@ function submit(): void {
                         <InputError :message="errorOf('target.split_rule')" />
                     </div>
                 </div>
+                <InputError :message="errorOf('target')" />
                 <p
                     v-if="state.targetType === 'new_item'"
                     class="text-xs text-muted-foreground"
@@ -601,7 +622,7 @@ function submit(): void {
         <div class="flex flex-wrap gap-2">
             <Button
                 type="submit"
-                :disabled="form.processing || future"
+                :disabled="submitting || future"
                 data-testid="confirm-import"
             >
                 {{ t('Confirm') }}

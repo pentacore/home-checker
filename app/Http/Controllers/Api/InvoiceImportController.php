@@ -145,9 +145,9 @@ final class InvoiceImportController extends Controller
         abort_if($import->status === InvoiceImportStatus::Discarded || ! $disk->exists($import->path), 404);
 
         $name = InvoiceUploader::cleanName($import->original_name);
-        // No `sandbox` policy: it made Chrome's PDF viewer refuse to show the file in a frame. `default-src 'none'` leaves the viewer working (checked in Chrome)
-        // and forbids everything but the document itself; with `nosniff` and the `%PDF-` check at upload, only this site may frame it.
-        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'self'"];
+        // No `sandbox` policy: it made Chrome's PDF viewer refuse to show the file in a frame. The file is protected by its type,
+        // `nosniff` and the `%PDF-` check at upload; only this site may frame it.
+        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "frame-ancestors 'self'"];
 
         if ($request->wantsJson()) {
             return response()->json(['filename' => $name, 'content_base64' => base64_encode((string) $disk->get($import->path))], 200, $headers);

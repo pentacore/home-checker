@@ -230,4 +230,12 @@ describe('confirmBody', () => {
             errors: { currency: 'Enter a three-letter currency code.' },
         });
     });
+
+    it('says an unknown currency is unknown, not that the decimals are wrong', () => {
+        const result = confirmBody(state({ currency: 'zzz' }), t);
+
+        expect(result).toEqual({
+            errors: { currency: '":currency" is not a currency code.' },
+        });
+    });
 });

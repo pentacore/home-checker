@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
 import { FileUp } from '@lucide/vue';
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
@@ -59,8 +59,45 @@ function choose(event: Event): void {
 
 function drop(event: DragEvent): void {
     dragging.value = false;
+
+    // A drop while files are on their way is ignored, so the same files are not sent twice.
+    if (form.processing) {
+        return;
+    }
+
     upload(Array.from(event.dataTransfer?.files ?? []));
 }
+
+/** The area is left only when the pointer goes outside it, not when it moves onto something inside it. */
+function leave(event: DragEvent): void {
+    const area = event.currentTarget as Node;
+
+    if (
+        !(
+            event.relatedTarget instanceof Node &&
+            area.contains(event.relatedTarget)
+        )
+    ) {
+        dragging.value = false;
+    }
+}
+
+/** Files dropped beside the area would make the browser open them in place of the page, so they are ignored. */
+const ignoreStrayFiles = (event: DragEvent): void => {
+    if (event.dataTransfer?.types.includes('Files')) {
+        event.preventDefault();
+    }
+};
+
+onMounted(() => {
+    window.addEventListener('dragover', ignoreStrayFiles);
+    window.addEventListener('drop', ignoreStrayFiles);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('dragover', ignoreStrayFiles);
+    window.removeEventListener('drop', ignoreStrayFiles);
+});
 
 /** What the API refused, one line each, as it worded them. */
 const refusals = (): string[] =>
@@ -81,7 +118,7 @@ const refusals = (): string[] =>
             data-testid="drop-zone"
             @dragenter.prevent="dragging = true"
             @dragover.prevent="dragging = true"
-            @dragleave.prevent="dragging = false"
+            @dragleave.prevent="leave"
             @drop.prevent="drop"
         >
             <FileUp class="size-8 text-muted-foreground" aria-hidden="true" />
