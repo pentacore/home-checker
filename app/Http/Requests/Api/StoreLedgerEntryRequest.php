@@ -22,7 +22,9 @@ class StoreLedgerEntryRequest extends FormRequest
      */
     public function entry(): array
     {
-        /** @var array{kind: string, occurred_on: string, description: string, payer: array{type: string, id: int}, total_minor: int, currency: string, rate?: string|int|float|null, split?: string|null, parts: list<array{party: array{type: string, id: int}, amount_minor?: int, percent?: string|int|float}>} $validated */
+        // The `integer` rule also accepts a numeric string such as "5" and a whole float such as 5.0, and the limits of the
+        // rules keep every one of them far below PHP_INT_MAX, so the cast is exact. The recorder takes integers only.
+        /** @var array{kind: string, occurred_on: string, description: string, payer: array{type: string, id: int|string|float}, total_minor: int|string|float, currency: string, rate?: string|int|float|null, split?: string|null, parts: list<array{party: array{type: string, id: int|string|float}, amount_minor?: int|string|float, percent?: string|int|float}>} $validated */
         $validated = $this->validated();
 
         $parts = [];
@@ -30,7 +32,7 @@ class StoreLedgerEntryRequest extends FormRequest
         foreach ($validated['parts'] as $part) {
             $parts[] = [
                 'party' => $this->party($part['party']),
-                ...(isset($part['amount_minor']) ? ['amount_minor' => $part['amount_minor']] : []),
+                ...(isset($part['amount_minor']) ? ['amount_minor' => (int) $part['amount_minor']] : []),
                 ...(isset($part['percent']) ? ['percent' => (string) $part['percent']] : []),
             ];
         }
@@ -40,7 +42,7 @@ class StoreLedgerEntryRequest extends FormRequest
             'occurred_on' => $validated['occurred_on'],
             'description' => $validated['description'],
             'payer' => $this->party($validated['payer']),
-            'total_minor' => $validated['total_minor'],
+            'total_minor' => (int) $validated['total_minor'],
             'currency' => $validated['currency'],
             'rate' => isset($validated['rate']) ? (string) $validated['rate'] : null,
             // A debt or a payment has one holder of the whole total, whatever the split says.
@@ -101,10 +103,10 @@ class StoreLedgerEntryRequest extends FormRequest
     }
 
     /**
-     * @param  array{type: string, id: int}  $party
+     * @param  array{type: string, id: int|string|float}  $party
      */
     private function party(array $party): Party
     {
-        return Party::of(PartyType::from($party['type']), $party['id']);
+        return Party::of(PartyType::from($party['type']), (int) $party['id']);
     }
 }

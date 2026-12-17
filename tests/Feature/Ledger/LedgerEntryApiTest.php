@@ -328,6 +328,15 @@ it('validates the body', function (array $overrides, string $field): void {
     'a negative total' => [['total_minor' => -5], 'total_minor'],
     'a total above the limit' => [['total_minor' => 100000000000], 'total_minor'],
     'a total with decimals' => [['total_minor' => 100.5], 'total_minor'],
+    'a total as a string with decimals' => [['total_minor' => '100.5'], 'total_minor'],
+    'a total as an exponent string' => [['total_minor' => '1e3'], 'total_minor'],
+    'a total as a huge float' => [['total_minor' => 1.0e30], 'total_minor'],
+    'a total as a huge string' => [['total_minor' => '99999999999999999999'], 'total_minor'],
+    'a total as a string above the limit' => [['total_minor' => '100000000000'], 'total_minor'],
+    'a party id as a huge float' => [['payer' => ['type' => 'member', 'id' => 1.0e30]], 'payer.id'],
+    'a party id as a huge string' => [['payer' => ['type' => 'member', 'id' => '99999999999999999999']], 'payer.id'],
+    'a party id above the limit' => [['payer' => ['type' => 'member', 'id' => '1000000000000000000']], 'payer.id'],
+    'an amount as a huge float' => [['split' => 'amounts', 'parts' => [['party' => ['type' => 'member', 'id' => 1], 'amount_minor' => 1.0e30]]], 'parts.0.amount_minor'],
     'a lowercase currency' => [['currency' => 'sek'], 'currency'],
     'a rate that is not a number' => [['currency' => 'EUR', 'rate' => 'abc'], 'rate'],
     'a rate of zero' => [['currency' => 'EUR', 'rate' => '0.00'], 'rate'],
@@ -343,6 +352,37 @@ it('validates the body', function (array $overrides, string $field): void {
     'a negative amount' => [['split' => 'amounts', 'parts' => [['party' => ['type' => 'member', 'id' => 1], 'amount_minor' => -1]]], 'parts.0.amount_minor'],
     'a percentage that is not a number' => [['split' => 'percentages', 'parts' => [['party' => ['type' => 'member', 'id' => 1], 'percent' => 'half']]], 'parts.0.percent'],
 ]);
+
+it('reads ids and amounts sent as numeric strings or whole floats as integers', function (): void {
+    $response = $this->withHeaders(ledgerBearer($this->alex, 'create'))
+        ->postJson('/api/v1/ledger/entries', ledgerBody([
+            'payer' => ['type' => 'member', 'id' => (string) $this->alex->id],
+            'total_minor' => '10000',
+            'split' => 'amounts',
+            'parts' => [
+                ['party' => ['type' => 'member', 'id' => (string) $this->sam->id], 'amount_minor' => '4000'],
+                ['party' => ['type' => 'contact', 'id' => (float) $this->mormor->id], 'amount_minor' => 6000.0],
+            ],
+        ]))
+        ->assertCreated();
+
+    expect($response->json('data.payer.id'))->toBe($this->alex->id)
+        ->and($response->json('data.total'))->toBe(['minor' => 10000, 'currency' => 'SEK'])
+        ->and(collect($response->json('data.shares'))->map(fn (array $share): array => [$share['party']['type'], $share['party']['id'], $share['amount']['minor']])->all())
+        ->toBe([['member', $this->sam->id, 4000], ['contact', $this->mormor->id, 6000]]);
+
+    // A percentage stays the string it was sent as.
+    $this->withHeaders(ledgerBearer($this->alex, 'create'))
+        ->postJson('/api/v1/ledger/entries', ledgerBody([
+            'split' => 'percentages',
+            'parts' => [
+                ['party' => ledgerParty($this->sam), 'percent' => '33.5'],
+                ['party' => ledgerParty($this->alex), 'percent' => '66.5'],
+            ],
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('data.shares.0.amount.minor', 3350);
+});
 
 it('accepts the first and the last day a date may have', function (string $day): void {
     $this->withHeaders(ledgerBearer($this->sam, 'create'))
