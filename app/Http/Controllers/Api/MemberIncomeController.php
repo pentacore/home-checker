@@ -40,7 +40,7 @@ final class MemberIncomeController extends Controller
     /**
      * Add Member Income
      *
-     * Adds an income version for a member of the caller's household, in force from `valid_from` on. A change of income is a new version; an existing version is never edited, and a member has one version per `valid_from` date. Either member may add an income for the other.
+     * Adds an income version for a member of the caller's household, in force from `valid_from` on. A change of income is a new version; an existing version is never edited, and a member has one version per `valid_from` date. The open months from its month on are planned again; closed months keep the incomes they closed with. Either member may add an income for the other.
      */
     #[PathParameter('member', "The id of a member of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
@@ -51,6 +51,10 @@ final class MemberIncomeController extends Controller
             'amount' => Money::of($request->integer('amount_minor'), $request->string('currency')->toString()),
             'valid_from' => $request->string('valid_from')->toString(),
         ]);
+
+        // As for a deletion: the open months from the income's month are planned again. Their split already reads the
+        // incomes as they stand; the event keeps every rule change on one path. No lock is held here.
+        event(new CostRulesChanged($member->householdOrFail(), CarbonImmutable::parse($income->valid_from)->startOfMonth()));
 
         return MemberIncomeResource::make($income)->response()->setStatusCode(201);
     }

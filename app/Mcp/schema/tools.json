@@ -1772,7 +1772,7 @@
     {
         "name": "homechecker_member_incomes_create",
         "title": "Add Member Income",
-        "description": "Add Member Income. Adds an income version for a member of the caller's household, in force from `valid_from` on. A change of income is a new version; an existing version is never edited, and a member has one version per `valid_from` date. Either member may add an income for the other.",
+        "description": "Add Member Income. Adds an income version for a member of the caller's household, in force from `valid_from` on. A change of income is a new version; an existing version is never edited, and a member has one version per `valid_from` date. The open months from its month on are planned again; closed months keep the incomes they closed with. Either member may add an income for the other.",
         "route": "member-incomes.store",
         "method": "POST",
         "uri": "api/v1/members/{member}/incomes",
