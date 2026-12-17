@@ -139,8 +139,11 @@ final class MortgageScenarioController extends Controller
     }
 
     /**
-     * The earliest month of an assumption that was added, removed or changed: the old and the new list are compared entry by
-     * entry. A valuation moves no payment, so it is no reason for a month to plan again.
+     * The earliest month of an assumption that was added, removed or changed. The old and the new list are compared as
+     * multisets: each assumption counts as often as it occurs, so a second identical lump sum (which pays as much again) is a
+     * change, and so is taking one of two away; the order of the list is not. Only the valid assumptions are compared
+     * (`Assumption::listFrom`, as the projector reads them), so an entry stored before a rule changed is no 500. A valuation
+     * moves no payment, so it is no reason for a month to plan again.
      *
      * @param  list<array<string, int|string|null>>  $before
      * @param  list<array<string, int|string|null>>  $after
@@ -148,22 +151,23 @@ final class MortgageScenarioController extends Controller
     private function firstChangedPaymentMonth(array $before, array $after): ?CarbonImmutable
     {
         // Each entry is read as an assumption and written back, so the same assumption compares equal however it was stored.
-        $keyed = function (array $list): array {
-            $keyed = [];
+        $counted = function (array $list): array {
+            $counted = [];
 
-            foreach ($list as $entry) {
-                $assumption = Assumption::fromArray($entry);
-                $keyed[json_encode($assumption->toArray(), JSON_THROW_ON_ERROR)] = $assumption;
+            foreach (Assumption::listFrom($list) as $assumption) {
+                $key = json_encode($assumption->toArray(), JSON_THROW_ON_ERROR);
+                $counted[$key] ??= ['assumption' => $assumption, 'count' => 0];
+                $counted[$key]['count']++;
             }
 
-            return $keyed;
+            return $counted;
         };
-        $old = $keyed($before);
-        $new = $keyed($after);
+        $old = $counted($before);
+        $new = $counted($after);
         $months = [];
 
-        foreach ([...array_diff_key($old, $new), ...array_diff_key($new, $old)] as $assumption) {
-            if ($assumption->type !== AssumptionType::Valuation) {
+        foreach ([...$old, ...$new] as $key => ['assumption' => $assumption]) {
+            if (($old[$key]['count'] ?? 0) !== ($new[$key]['count'] ?? 0) && $assumption->type !== AssumptionType::Valuation) {
                 $months[] = $assumption->month;
             }
         }

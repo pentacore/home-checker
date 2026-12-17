@@ -10,7 +10,7 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { generationsOf, isStatusWarning } from '@/lib/mortgage';
+import { crossingLowers, generationsOf, isStatusWarning } from '@/lib/mortgage';
 import type { StatusWarning } from '@/lib/mortgage';
 import type {
     AmortisationRuleResource,
@@ -68,11 +68,11 @@ const sentence = (key: StatusWarning): string => {
             );
         case 'crossing_ahead':
             return t(
-                'The loan to value passes the edge of a band within the next twelve months, which changes the requirement from then on.',
+                'The loan to value passes the edge of a band within the next twelve months; from then on the requirement can change.',
             );
         case 'valuation_old':
             return t(
-                'The valuation is five years old, so a new revaluation is allowed. A new value can change the loan to value and with it the requirement.',
+                'The valuation is five years old, so a new revaluation may be allowed: five years after the purchase or after the last revaluation that changed the amortisation, and earlier only after a considerable change in market value. Ask your bank. A new value can change the loan to value and with it the requirement.',
             );
     }
 };
@@ -81,6 +81,39 @@ const sentence = (key: StatusWarning): string => {
 const warnings = computed<StatusWarning[]>(() =>
     (props.status?.warnings ?? []).filter(isStatusWarning),
 );
+
+/**
+ * The sentence for a crossing. Entering a band that requires less is a requirement that can be lowered, not one that drops by
+ * itself (the lender adjusts it); entering one that requires more is a requirement that can apply.
+ */
+const crossingSentence = (index: number): string => {
+    const status = props.status;
+    const crossing = status?.crossings[index];
+
+    if (!status || !crossing) {
+        return '';
+    }
+
+    const previous =
+        index === 0
+            ? status.required_percent
+            : status.crossings[index - 1].new_required_percent;
+    const replacements = {
+        month: formatMonth(crossing.month),
+        threshold: formatDecimal(crossing.threshold),
+        percent: formatDecimal(crossing.new_required_percent),
+    };
+
+    return crossingLowers(previous, crossing.new_required_percent)
+        ? t(
+              'From :month the loan to value is at most :threshold %. The requirement can then be lowered to :percent % of the highest credit a year.',
+              replacements,
+          )
+        : t(
+              'From :month the loan to value is above :threshold %. :percent % of the highest credit a year can then be required.',
+              replacements,
+          );
+};
 
 const isAdvice = (key: StatusWarning): boolean =>
     key === 'below_requirement' ||
@@ -230,23 +263,10 @@ const isAdvice = (key: StatusWarning): boolean =>
                 <h3 class="text-sm font-medium">{{ t('Bands passed') }}</h3>
                 <ul class="space-y-1 text-sm">
                     <li
-                        v-for="crossing in status.crossings"
+                        v-for="(crossing, index) in status.crossings"
                         :key="crossing.month"
                     >
-                        {{
-                            t(
-                                'From :month the loan to value passes :threshold %. From then on :percent % of the highest credit is required each year.',
-                                {
-                                    month: formatMonth(crossing.month),
-                                    threshold: formatDecimal(
-                                        crossing.threshold,
-                                    ),
-                                    percent: formatDecimal(
-                                        crossing.new_required_percent,
-                                    ),
-                                },
-                            )
-                        }}
+                        {{ crossingSentence(index) }}
                     </li>
                 </ul>
             </div>

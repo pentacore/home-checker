@@ -18,7 +18,9 @@ use App\Http\Middleware\StripNullBytes;
 use App\Invoices\Exceptions\CannotConfirm;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Money\AmountTooLarge;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -132,6 +134,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (UniqueConstraintViolationException $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => __('This entry already exists.')], 409);
+            }
+        });
+
+        // What is left of a race after the lock order (DECISIONS.md, "Lock order"): a deadlock (40P01) or a serialization
+        // failure (40001) rolled the request back whole, so the client can send it again. Any other database error stays a 500.
+        $exceptions->render(function (QueryException|DeadlockException $e, Request $request) {
+            $concurrent = $e instanceof DeadlockException || in_array((string) $e->getCode(), ['40001', '40P01'], true);
+
+            if ($concurrent && $request->is('api/*', 'mcp')) {
+                return response()->json(['message' => __('Another change was saved at the same moment. Try again.')], 409);
             }
         });
     })->create();

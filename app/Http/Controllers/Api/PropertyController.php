@@ -43,7 +43,7 @@ final class PropertyController extends Controller
 
         // The household is locked so that two first requests make one property, not one and a failure.
         [$property, $created] = DB::transaction(function () use ($household, $request): array {
-            Household::query()->whereKey($household->id)->lockForUpdate()->firstOrFail();
+            Household::lockForWrites($household->id);
             $property = $household->property()->first();
 
             if ($property instanceof Property) {

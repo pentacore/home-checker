@@ -66,7 +66,9 @@ function loanBearer(User $user, string ...$abilities): array
 
 function loanMonth(string $month): CostMonth
 {
-    return resolve(MonthOpener::class)->open(Household::query()->firstOrFail(), CarbonImmutable::parse($month.'-01'));
+    // The test's own household by key: `first()` without an order may return the other household (no payer), depending on
+    // where the rows landed in the table, which made this file fail now and then in a parallel run.
+    return resolve(MonthOpener::class)->open(Household::query()->findOrFail(test()->household->id), CarbonImmutable::parse($month.'-01'));
 }
 
 function loanLine(CostMonth $month, string $name = 'Lån'): CostMonthLine
@@ -735,4 +737,42 @@ it('announces a baseline change from the earliest month of the old and new assum
     $update($other, ['assumptions' => [['type' => 'rate_change', 'from_month' => '2026-02-01', 'rate' => '1']]])->assertOk();
 
     Event::assertDispatchedTimes(CostRulesChanged::class, 1);
+});
+
+it('counts a repeated assumption: a second identical lump sum, and taking it away again, plan the months from its month', function (): void {
+    $baseline = $this->mortgage->baseline();
+    $lumpSum = ['type' => 'lump_sum', 'part_id' => $this->part->id, 'month' => '2026-11-01', 'amount_minor' => 1000000];
+    $rate = ['type' => 'rate_change', 'from_month' => '2026-10-01', 'rate' => '4.0000'];
+    $update = fn (array $assumptions) => $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/mortgage/scenarios/'.$baseline->id, ['assumptions' => $assumptions]);
+    $update([$rate, $lumpSum])->assertOk();
+    Event::fake([CostRulesChanged::class]);
+
+    // A second lump sum like the first pays as much again, so the months from November plan differently.
+    $update([$rate, $lumpSum, $lumpSum])->assertOk();
+
+    Event::assertDispatchedTimes(CostRulesChanged::class, 1);
+    Event::assertDispatched(fn (CostRulesChanged $event): bool => $event->fromMonth->toDateString() === '2026-11-01');
+
+    $update([$rate, $lumpSum])->assertOk();
+
+    Event::assertDispatchedTimes(CostRulesChanged::class, 2);
+
+    // The same list in another order is no change.
+    $update([$lumpSum, $rate])->assertOk();
+
+    Event::assertDispatchedTimes(CostRulesChanged::class, 2);
+});
+
+it('compares only the valid stored assumptions, and a stored one that is not valid any more is no 500', function (): void {
+    $baseline = $this->mortgage->baseline();
+    $lumpSum = ['type' => 'lump_sum', 'part_id' => $this->part->id, 'month' => '2026-11-01', 'amount_minor' => 1000000];
+    DB::table('mortgage_scenarios')->where('id', $baseline->id)->update(['assumptions' => json_encode([['type' => 'nonsense', 'month' => 'never'], $lumpSum])]);
+    Event::fake([CostRulesChanged::class]);
+
+    // The garbage entry is dropped, as the projector drops it; the lump sum is the same, so nothing plans again.
+    $this->withHeaders(loanBearer($this->sam, 'update'))
+        ->patchJson('/api/v1/mortgage/scenarios/'.$baseline->id, ['assumptions' => [$lumpSum]])
+        ->assertOk();
+
+    Event::assertNotDispatched(CostRulesChanged::class);
 });

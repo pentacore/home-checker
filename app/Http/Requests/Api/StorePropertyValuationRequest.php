@@ -26,7 +26,7 @@ final class StorePropertyValuationRequest extends FormRequest
                 ...MortgageRules::date(),
                 Rule::unique('property_valuations', 'valued_on')
                     ->where('property_id', $property?->id)
-                    ->where('kind', is_string($this->input('kind')) ? $this->input('kind') : null),
+                    ->where('kind', $this->kindForUniqueness()),
             ],
             /** The value in minor units (öre) of the household's base currency, from 1 up to 1 000 000 000 000. The currency is always the household's base currency. */
             'amount_minor' => ['required', ...MortgageRules::minor(1)],
@@ -35,5 +35,17 @@ final class StorePropertyValuationRequest extends FormRequest
             /** A note on where the value comes from. */
             'note' => ['sometimes', 'nullable', ...MortgageRules::note()],
         ];
+    }
+
+    /**
+     * The kind the body names, or null when it is not a string (an array would break the query). Kept out of `rules()`:
+     * Typefinder warns about any branch on request state there, even one that only feeds a rule's argument and cannot change
+     * the type (https://github.com/pentacore/Laravel-Typefinder/issues/277).
+     */
+    private function kindForUniqueness(): ?string
+    {
+        $kind = $this->input('kind');
+
+        return is_string($kind) ? $kind : null;
     }
 }

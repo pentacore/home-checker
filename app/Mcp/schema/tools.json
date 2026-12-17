@@ -61,7 +61,7 @@
     {
         "name": "homechecker_amortisation_rules_delete",
         "title": "Delete Amortisation Rule",
-        "description": "Delete Amortisation Rule. Deletes one band of the caller's rules, for example one entered by mistake. The generation in force is worked out from the rows that are left: deleting the only row of the latest day makes the day before apply again, and with no row left nothing is required (the status then says `no_rule`). The deletion is kept in the audit trail.",
+        "description": "Delete Amortisation Rule. Deletes one band of the caller's rules, for example one entered by mistake. The generation in force is worked out from the rows that are left: deleting the only row of the latest day makes the day before apply again, and with no row left nothing is required (the status then says `no_rule`). Deleting one band of a generation leaves it incomplete: the status then says `no_band` when the band from 0 is gone, and nothing is required where a band is missing. The deletion is kept in the audit trail.",
         "route": "amortisation-rules.destroy",
         "method": "DELETE",
         "uri": "api/v1/amortisation/rules/{rule}",
@@ -2487,7 +2487,7 @@
     {
         "name": "homechecker_mortgage_part_terms_create",
         "title": "Add Mortgage Part Term",
-        "description": "Add Mortgage Part Term. Adds a term to a loan part of the caller's mortgage, in force from `valid_from`, the first day of a month not before the part's opening month, until the part's next term: `rate` (a percent string from 0 to 100 with up to four decimals) and `monthly_amortisation_minor`. A change of rate or amortisation is a new term; an existing term is never edited, and a part has one term per month. Cost items linked to the mortgage plan the months from `valid_from` on again.",
+        "description": "Add Mortgage Part Term. Adds a term to a loan part of the caller's mortgage, in force from `valid_from`, the first day of a month not before the part's opening month, until the part's next term: `rate` (a percent string from 0 to 100 with up to four decimals) and `monthly_amortisation_minor`. A change of rate or amortisation is a new term; an existing term is never edited, and a part has one term per month and at most 100 terms. Cost items linked to the mortgage plan the months from `valid_from` on again.",
         "route": "mortgage-part-terms.store",
         "method": "POST",
         "uri": "api/v1/mortgage/parts/{part}/terms",
@@ -2630,7 +2630,7 @@
     {
         "name": "homechecker_mortgage_parts_create",
         "title": "Add Mortgage Part",
-        "description": "Add Mortgage Part. Adds a loan part to the caller's mortgage together with its first term, in force from the part's `opening_month`: `rate` (a percent string with up to four decimals) and `monthly_amortisation_minor`. The balance is the balance at the start of the opening month, in the household's base currency. A fixed part may have a `rate_binding_ends_on`; a variable part may not. The name is unique in the mortgage.",
+        "description": "Add Mortgage Part. Adds a loan part to the caller's mortgage together with its first term, in force from the part's `opening_month`: `rate` (a percent string with up to four decimals) and `monthly_amortisation_minor`. The balance is the balance at the start of the opening month, in the household's base currency. A fixed part may have a `rate_binding_ends_on`; a variable part may not. The name is unique in the mortgage, and a mortgage has at most 20 parts.",
         "route": "mortgage-parts.store",
         "method": "POST",
         "uri": "api/v1/mortgage/parts",
@@ -3233,7 +3233,7 @@
     {
         "name": "homechecker_property_valuations_create",
         "title": "Add Property Valuation",
-        "description": "Add Property Valuation. Adds a valuation to the caller's property: its day, its value in minor units and its kind (`purchase`, `revaluation` or `estimate`). The currency is always the household's base currency. The property has one valuation of each kind per day.",
+        "description": "Add Property Valuation. Adds a valuation to the caller's property: its day, its value in minor units and its kind (`purchase`, `revaluation` or `estimate`). The currency is always the household's base currency. The property has one valuation of each kind per day, and at most 100 valuations.",
         "route": "property-valuations.store",
         "method": "POST",
         "uri": "api/v1/property/valuations",

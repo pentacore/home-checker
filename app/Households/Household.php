@@ -52,6 +52,17 @@ class Household extends Model
     }
 
     /**
+     * Locks the household's row for a write that must not run twice at once (making the one mortgage or property, counting
+     * rows against a cap, deleting a part or a cost with its rules), as the first lock of the transaction (DECISIONS.md,
+     * "Lock order"). `FOR NO KEY UPDATE` waits for another such lock and for a rule delete's `FOR UPDATE`, but not for the
+     * `FOR KEY SHARE` every audited insert takes through its foreign key, so it never deadlocks against an audited write.
+     */
+    public static function lockForWrites(int $id): self
+    {
+        return self::query()->whereKey($id)->lock('for no key update')->firstOrFail();
+    }
+
+    /**
      * Who pays the bills; the other member is the partner.
      *
      * @return BelongsTo<User, $this>

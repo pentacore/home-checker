@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Households\Household;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreMortgagePartRequest;
 use App\Http\Requests\Api\UpdateMortgagePartRequest;
@@ -24,10 +25,11 @@ final class MortgagePartController extends Controller
     /**
      * Add Mortgage Part
      *
-     * Adds a loan part to the caller's mortgage together with its first term, in force from the part's `opening_month`: `rate` (a percent string with up to four decimals) and `monthly_amortisation_minor`. The balance is the balance at the start of the opening month, in the household's base currency. A fixed part may have a `rate_binding_ends_on`; a variable part may not. The name is unique in the mortgage.
+     * Adds a loan part to the caller's mortgage together with its first term, in force from the part's `opening_month`: `rate` (a percent string with up to four decimals) and `monthly_amortisation_minor`. The balance is the balance at the start of the opening month, in the household's base currency. A fixed part may have a `rate_binding_ends_on`; a variable part may not. The name is unique in the mortgage, and a mortgage has at most 20 parts.
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(409, 'The household has no mortgage yet, or a part with this name was made at the same moment.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The body is not valid, or the mortgage already has 20 parts.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function store(StoreMortgagePartRequest $request): JsonResponse
     {
         $mortgage = $request->user()->householdOrFail()->mortgage()->first();
@@ -36,9 +38,13 @@ final class MortgagePartController extends Controller
             return response()->json(['message' => __('Create the mortgage first.')], 409);
         }
 
-        $part = DB::transaction(function () use ($mortgage, $request): MortgagePart {
-            // The mortgage is locked so that two parts made at once get their own place in the order.
+        $part = DB::transaction(function () use ($mortgage, $request): ?MortgagePart {
+            // The mortgage is locked so that two parts made at once get their own place in the order and cannot pass the cap.
             Mortgage::query()->whereKey($mortgage->id)->lockForUpdate()->firstOrFail();
+
+            if ($mortgage->parts()->count() >= MortgagePart::MAX_PER_MORTGAGE) {
+                return null;
+            }
 
             $part = $mortgage->parts()->create([
                 'name' => $request->validated('name'),
@@ -57,6 +63,10 @@ final class MortgagePartController extends Controller
 
             return $part;
         });
+
+        if (! $part instanceof MortgagePart) {
+            return response()->json(['message' => __('A mortgage has at most :max loan parts.', ['max' => MortgagePart::MAX_PER_MORTGAGE])], 422);
+        }
 
         return MortgagePartResource::make($this->shown($part))->response()->setStatusCode(201);
     }
@@ -94,6 +104,9 @@ final class MortgagePartController extends Controller
     public function destroy(MortgagePart $part): JsonResponse|Response
     {
         return DB::transaction(function () use ($part): JsonResponse|Response {
+            // The household first, then the part (DECISIONS.md, "Lock order"): the part's terms are deleted and audited
+            // here, and a term delete holds the household's row while it waits for the same term.
+            Household::lockForWrites($part->owningHousehold()->id);
             $locked = MortgagePart::query()->whereKey($part->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->hasActuals()) {

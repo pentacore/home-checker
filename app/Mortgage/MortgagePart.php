@@ -41,6 +41,9 @@ class MortgagePart extends Model
     /** @use HasFactory<MortgagePartFactory> */
     use HasFactory;
 
+    /** The most loan parts a mortgage can have: every projection runs each part for up to 1 200 months. */
+    public const int MAX_PER_MORTGAGE = 20;
+
     /**
      * Deleting a part deletes its terms through their model first, so each is audited; the database cascade is only a
      * backstop. The terms' deletion announces itself once, from the earliest `valid_from`.

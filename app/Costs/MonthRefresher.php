@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Costs;
 
+use App\Households\Household;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -27,77 +29,106 @@ final readonly class MonthRefresher
 
     /**
      * Refreshes the month in one transaction, on the month as it is stored now: a month that has been closed since is left alone.
-     *
-     * A caller that refreshes several months of one household passes the `MonthAmounts` it built once, so that the household's
-     * rules, readings and mortgage projection are not loaded again for each month; they must have been built after the change
-     * that made the refresh necessary.
+     * The rules are read under the month's lock.
      */
-    public function refresh(CostMonth $month, ?MonthAmounts $shared = null): void
+    public function refresh(CostMonth $month): void
     {
-        DB::transaction(function () use ($month, $shared): void {
-            $locked = CostMonth::query()->with('household')->whereKey($month->id)->lockForUpdate()->first();
+        DB::transaction(fn () => $this->refreshUnderLock($month, null));
+    }
 
-            if (! $locked instanceof CostMonth || $locked->status !== MonthStatus::Open) {
-                return;
-            }
+    /**
+     * Refreshes several months of one household in one transaction, reading the household's rules, readings and mortgage
+     * projection once for all of them. Every month is locked first, in month order, and only then are the rules read: a
+     * rule change that commits before this holds the locks is in what it reads, and one that commits later refreshes the
+     * months again behind these locks, so a plan built on rules from before another change never overwrites that change's
+     * own refresh (DECISIONS.md, "Lock order"). A month that has been closed since is left alone.
+     *
+     * @param  Collection<int, CostMonth>  $months
+     */
+    public function refreshAll(Household $household, Collection $months): void
+    {
+        if ($months->isEmpty()) {
+            return;
+        }
 
-            $amounts = [];
-            foreach (($shared ?? MonthAmounts::for($locked->household))->forMonth($locked->month) as $position => $amount) {
-                $amounts[$amount->item->id] = [$position, $amount];
-            }
+        DB::transaction(function () use ($household, $months): void {
+            CostMonth::query()->whereKey($months->modelKeys())->orderBy('month')->lockForUpdate()->pluck('id');
 
-            $lines = $locked->lines()->get();
+            $amounts = MonthAmounts::for($household);
 
-            foreach ($lines as $line) {
-                // A line the bank's figures set (`actual_from_mortgage`) follows them; any other actual is a person's or an
-                // invoice's and is never touched.
-                $bank = $line->actual_from_mortgage && $line->actual_minor !== null;
-
-                if ($line->source !== LineSource::Rule || $line->cost_item_id === null || ($line->actual_minor !== null && ! $bank)) {
-                    continue;
-                }
-
-                if (! isset($amounts[$line->cost_item_id])) {
-                    if (! $bank && ! $this->carriesWhatSomeoneTyped($line)) {
-                        $line->delete();
-                    }
-
-                    continue;
-                }
-
-                $amount = $amounts[$line->cost_item_id][1];
-
-                // The item is not (or no longer) planned from the mortgage in this month: what the bank said stays.
-                if ($bank && $amount->basis !== 'mortgage') {
-                    continue;
-                }
-
-                $line->planned_minor = $amount->original->minor;
-                $line->planned_from_mortgage = $amount->basis === 'mortgage';
-                $line->split_rule = $amount->splitRule;
-
-                // A line still waiting for its conversion gets another try.
-                if ($line->isDirty() || $line->base_minor === null) {
-                    $this->converter->convert($line);
-                    $line->save();
-                }
-
-                $this->followBank($line, $amount);
-            }
-
-            $present = $lines->pluck('cost_item_id')->filter()->flip();
-
-            foreach ($amounts as $itemId => [$position, $amount]) {
-                if ($present->has($itemId)) {
-                    continue;
-                }
-
-                $line = CostMonthLine::forPlannedAmount($amount, $locked->month, $position);
-                $line->setRelation('month', $locked);
-                $this->converter->convert($line);
-                $locked->lines()->save($line);
+            foreach ($months->sortBy(fn (CostMonth $month): string => $month->month->toDateString()) as $month) {
+                $this->refreshUnderLock($month, $amounts);
             }
         });
+    }
+
+    /**
+     * Brings one month in line with the amounts, read under its lock when none are given. Runs inside a transaction.
+     */
+    private function refreshUnderLock(CostMonth $month, ?MonthAmounts $shared): void
+    {
+        $locked = CostMonth::query()->with('household')->whereKey($month->id)->lockForUpdate()->first();
+
+        if (! $locked instanceof CostMonth || $locked->status !== MonthStatus::Open) {
+            return;
+        }
+
+        $amounts = [];
+        foreach (($shared ?? MonthAmounts::for($locked->household))->forMonth($locked->month) as $position => $amount) {
+            $amounts[$amount->item->id] = [$position, $amount];
+        }
+
+        $lines = $locked->lines()->get();
+
+        foreach ($lines as $line) {
+            // A line the bank's figures set (`actual_from_mortgage`) follows them; any other actual is a person's or an
+            // invoice's and is never touched.
+            $bank = $line->actual_from_mortgage && $line->actual_minor !== null;
+
+            if ($line->source !== LineSource::Rule || $line->cost_item_id === null || ($line->actual_minor !== null && ! $bank)) {
+                continue;
+            }
+
+            if (! isset($amounts[$line->cost_item_id])) {
+                if (! $bank && ! $this->carriesWhatSomeoneTyped($line)) {
+                    $line->delete();
+                }
+
+                continue;
+            }
+
+            $amount = $amounts[$line->cost_item_id][1];
+
+            // The item is not (or no longer) planned from the mortgage in this month: what the bank said stays.
+            if ($bank && $amount->basis !== 'mortgage') {
+                continue;
+            }
+
+            $line->planned_minor = $amount->original->minor;
+            $line->planned_from_mortgage = $amount->basis === 'mortgage';
+            $line->split_rule = $amount->splitRule;
+
+            // A line still waiting for its conversion gets another try.
+            if ($line->isDirty() || $line->base_minor === null) {
+                $this->converter->convert($line);
+                $line->save();
+            }
+
+            $this->followBank($line, $amount);
+        }
+
+        $present = $lines->pluck('cost_item_id')->filter()->flip();
+
+        foreach ($amounts as $itemId => [$position, $amount]) {
+            if ($present->has($itemId)) {
+                continue;
+            }
+
+            $line = CostMonthLine::forPlannedAmount($amount, $locked->month, $position);
+            $line->setRelation('month', $locked);
+            $this->converter->convert($line);
+            $locked->lines()->save($line);
+        }
     }
 
     /**

@@ -46,7 +46,7 @@ final class AmortisationRuleController extends Controller
 
         $rule = DB::transaction(function () use ($household, $request): ?AmortisationRule {
             // The household is locked so that the count cannot be passed by two requests at once.
-            Household::query()->whereKey($household->id)->lockForUpdate()->firstOrFail();
+            Household::lockForWrites($household->id);
 
             if ($household->amortisationRules()->count() >= AmortisationRule::MAX_PER_HOUSEHOLD) {
                 return null;
@@ -65,7 +65,7 @@ final class AmortisationRuleController extends Controller
     /**
      * Delete Amortisation Rule
      *
-     * Deletes one band of the caller's rules, for example one entered by mistake. The generation in force is worked out from the rows that are left: deleting the only row of the latest day makes the day before apply again, and with no row left nothing is required (the status then says `no_rule`). The deletion is kept in the audit trail.
+     * Deletes one band of the caller's rules, for example one entered by mistake. The generation in force is worked out from the rows that are left: deleting the only row of the latest day makes the day before apply again, and with no row left nothing is required (the status then says `no_rule`). Deleting one band of a generation leaves it incomplete: the status then says `no_band` when the band from 0 is gone, and nothing is required where a band is missing. The deletion is kept in the audit trail.
      */
     #[PathParameter('rule', "The id of a rule of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `delete` ability.', type: 'array{message: string}')]

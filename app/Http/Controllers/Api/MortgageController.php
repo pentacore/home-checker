@@ -46,9 +46,10 @@ final class MortgageController extends Controller
             $attributes['exempt_from_requirement'] = $request->boolean('exempt_from_requirement');
         }
 
-        // The household is locked so that two first requests make one mortgage, not one and a failure.
+        // The household is locked so that two first requests make one mortgage, not one and a failure; then the mortgage
+        // (`ensureBaseline`), in the one lock order (DECISIONS.md, "Lock order").
         [$mortgage, $created] = DB::transaction(function () use ($household, $attributes): array {
-            Household::query()->whereKey($household->id)->lockForUpdate()->firstOrFail();
+            Household::lockForWrites($household->id);
             $mortgage = $household->mortgage()->first();
 
             if ($mortgage instanceof Mortgage) {

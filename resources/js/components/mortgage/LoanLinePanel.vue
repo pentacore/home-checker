@@ -134,7 +134,7 @@ function unlink(): void {
             <p v-else class="text-sm text-muted-foreground">
                 {{
                     t(
-                        "The mortgage has no payment this month, so the cost's own amount plans it. Months the mortgage has data for follow it.",
+                        'The mortgage does not plan the cost this month: the mortgage has no payment then, or the cost has no version in force or is not in the base currency. Months the mortgage plans follow it.',
                     )
                 }}
             </p>

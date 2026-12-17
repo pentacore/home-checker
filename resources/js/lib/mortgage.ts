@@ -77,6 +77,17 @@ export function hundredths(percent: string): number {
     return Number(whole + fraction.slice(0, 2).padEnd(2, '0'));
 }
 
+/**
+ * Whether a crossing lowers the requirement: the band entered requires less than the band before it (today's requirement for
+ * the first crossing, the crossing before it for the next). Compared as hundredths, never as floats.
+ */
+export function crossingLowers(
+    previousPercent: string,
+    newPercent: string,
+): boolean {
+    return hundredths(newPercent) < hundredths(previousPercent);
+}
+
 /** Whether a percent string (digits, at most 4 decimals) lies between 0 and 100, checked on the text, not as a float. */
 export function isPercentInRange(percent: string): boolean {
     return /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)$/.test(percent);

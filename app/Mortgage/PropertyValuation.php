@@ -39,6 +39,9 @@ class PropertyValuation extends Model
     /** @use HasFactory<PropertyValuationFactory> */
     use HasFactory;
 
+    /** The most valuations a property can have; the projector and the amortisation status load them all. */
+    public const int MAX_PER_PROPERTY = 100;
+
     /**
      * A valuation's changes belong to the household of its property.
      */

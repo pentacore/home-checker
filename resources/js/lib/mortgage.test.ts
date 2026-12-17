@@ -4,6 +4,7 @@ import {
     assumptionErrorKeys,
     assumptionsFromRows,
     bindingState,
+    crossingLowers,
     formatMoneyCompact,
     generationsOf,
     hundredths,
@@ -483,5 +484,15 @@ describe('fingerprint', () => {
         expect(fingerprint(same)).toBe(fingerprint(before));
         expect(fingerprint(changed)).not.toBe(fingerprint(before));
         expect(fingerprint(undefined)).toBe(fingerprint(undefined));
+    });
+});
+
+describe('crossingLowers', () => {
+    it('is true only when the band entered requires less than the band before it', () => {
+        expect(crossingLowers('2.00', '1.00')).toBe(true);
+        expect(crossingLowers('1.00', '0.00')).toBe(true);
+        expect(crossingLowers('1.00', '2.00')).toBe(false);
+        expect(crossingLowers('1.00', '1.00')).toBe(false);
+        expect(crossingLowers('1.5', '1.50')).toBe(false);
     });
 });

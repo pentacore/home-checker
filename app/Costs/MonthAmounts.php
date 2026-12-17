@@ -20,7 +20,7 @@ use Carbon\CarbonInterface;
  * `for()` loads the rules, the group names and the readings, a handful of queries however many months follow, and
  * `forMonth()` then works in memory. When a cost is linked to the household's mortgage `for()` also projects the mortgage's
  * baseline once, so that every month asked about afterwards finds the payment ready; a household with no linked cost reads
- * nothing of the mortgage.
+ * nothing of the mortgage. A caller that has already projected the baseline (the mortgage page) passes its payments in.
  */
 final readonly class MonthAmounts
 {
@@ -39,7 +39,7 @@ final readonly class MonthAmounts
         private ?MortgagePayments $payments,
     ) {}
 
-    public static function for(Household $household): self
+    public static function for(Household $household, ?MortgagePayments $payments = null): self
     {
         $readings = [];
         $readingsByMonth = [];
@@ -63,8 +63,23 @@ final readonly class MonthAmounts
             $readingsByMonth,
             $household->base_currency,
             $mortgage?->id,
-            $mortgage instanceof Mortgage ? MortgagePayments::forMortgage($mortgage) : null,
+            $mortgage instanceof Mortgage ? ($payments ?? MortgagePayments::forMortgage($mortgage)) : null,
         );
+    }
+
+    /**
+     * What the item amounts to in the month a date is in, as the month plans it, or null when the item makes no line there
+     * (no version in force, or past its last month).
+     */
+    public function forItem(CostItem $item, CarbonInterface $month): ?PlannedAmount
+    {
+        foreach ($this->forMonth($month) as $amount) {
+            if ($amount->item->id === $item->id) {
+                return $amount;
+            }
+        }
+
+        return null;
     }
 
     /**

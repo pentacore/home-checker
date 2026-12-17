@@ -12,6 +12,7 @@ use App\Mortgage\Mortgage;
 use App\Mortgage\MortgagePart;
 use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\RateType;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -532,4 +533,68 @@ it('is exposed as mcp tools', function (): void {
     foreach ($names as $name => $route) {
         expect($manifest->tool($name)['route'] ?? null)->toBe($route, $name);
     }
+});
+
+it('holds a mortgage to at most twenty parts, counted under its lock', function (): void {
+    Event::fake([CostRulesChanged::class]);
+    $max = MortgagePart::MAX_PER_MORTGAGE;
+
+    for ($i = 1; $i < $max; $i++) {
+        MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Part '.$i]);
+    }
+
+    // The twentieth is still allowed, the twenty-first is not.
+    $this->withHeaders(partBearer($this->sam, 'create'))->postJson('/api/v1/mortgage/parts', $this->validPart)->assertCreated();
+
+    $this->withHeaders(partBearer($this->sam, 'create'))
+        ->postJson('/api/v1/mortgage/parts', [...$this->validPart, 'name' => 'One too many'])
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'A mortgage has at most 20 loan parts.']);
+
+    expect($this->mortgage->parts()->count())->toBe(20)
+        ->and(MortgagePart::query()->where('name', 'One too many')->exists())->toBeFalse();
+});
+
+it('holds a part to at most a hundred terms, counted under its lock', function (): void {
+    Event::fake([CostRulesChanged::class]);
+    $part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2000-01-01']);
+    $max = MortgagePartTerm::MAX_PER_PART;
+
+    for ($i = 0; $i < $max - 1; $i++) {
+        MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => CarbonImmutable::parse('2000-01-01')->addMonths($i)->toDateString()]);
+    }
+
+    $term = ['rate' => '3.0000', 'monthly_amortisation_minor' => 100000];
+
+    // The hundredth is still allowed, the hundred-and-first is not.
+    $this->withHeaders(partBearer($this->sam, 'create'))->postJson('/api/v1/mortgage/parts/'.$part->id.'/terms', [...$term, 'valid_from' => '2030-01-01'])->assertCreated();
+
+    $this->withHeaders(partBearer($this->sam, 'create'))
+        ->postJson('/api/v1/mortgage/parts/'.$part->id.'/terms', [...$term, 'valid_from' => '2030-02-01'])
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'A loan part has at most 100 terms.']);
+
+    expect($part->terms()->count())->toBe(100);
+});
+
+it('locks the part before it counts its terms', function (): void {
+    Event::fake([CostRulesChanged::class]);
+    $part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01']);
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    $this->withHeaders(partBearer($this->sam, 'create'))
+        ->postJson('/api/v1/mortgage/parts/'.$part->id.'/terms', ['valid_from' => '2027-01-01', 'rate' => '3.0000', 'monthly_amortisation_minor' => 100000])
+        ->assertCreated();
+
+    $lock = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'from "mortgage_parts"') && str_ends_with($sql, 'for update'));
+    $insert = collect($statements)->search(fn (string $sql): bool => str_starts_with($sql, 'insert into "mortgage_part_terms"'));
+    // The count that guards the cap is the last one before the insert (validation counts too, for the unique rule).
+    $count = collect($statements)->take((int) $insert)->keys()->last(fn (int $index): bool => str_contains($statements[$index], 'count(*)') && str_contains($statements[$index], 'from "mortgage_part_terms"'));
+
+    expect($lock)->toBeInt()
+        ->and($count)->toBeInt()
+        ->and($lock)->toBeLessThan($count);
 });

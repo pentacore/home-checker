@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Costs\CostItem;
+use App\Households\Household;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreCostItemRequest;
 use App\Http\Requests\Api\UpdateCostItemRequest;
@@ -107,8 +108,13 @@ final class CostItemController extends Controller
             return response()->json(['message' => __('A cost with month lines cannot be deleted.')], 409);
         }
 
-        // One transaction: the item's versions are deleted through their model first and go with it or not at all.
-        DB::transaction(fn (): ?bool => $item->delete());
+        // One transaction: the item's versions are deleted through their model first and go with it or not at all. The
+        // household's row is locked first (DECISIONS.md, "Lock order"): a version delete holds it while it waits for the
+        // same version row.
+        DB::transaction(function () use ($item): void {
+            Household::lockForWrites($item->household_id);
+            $item->delete();
+        });
 
         return response()->noContent();
     }

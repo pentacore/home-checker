@@ -40,6 +40,9 @@ class MortgagePartTerm extends Model
     /** @use HasFactory<MortgagePartTermFactory> */
     use HasFactory;
 
+    /** The most terms a loan part can have; the projector loads every term of every part. */
+    public const int MAX_PER_PART = 100;
+
     /**
      * Set while the term is deleted as part of deleting its part, which announces the change once for all terms.
      */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web;
 
 use App\Costs\CostItem;
+use App\Costs\MonthAmounts;
 use App\Costs\MonthKey;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AmortisationRuleResource;
@@ -43,7 +44,10 @@ final class MortgageController extends Controller
      * are the amortisation rows of the household (every generation), the latest day first. `projection` is the baseline
      * added up by calendar year (`years`), its payoff month and total interest. `costItems` are the household's fixed
      * costs in its base currency that can be the Loan line; `loanLine.item` is the one linked to the mortgage and
-     * `planned_this_month` what the baseline pays this month. `today` is the server's date, `currentMonth` its month.
+     * `planned_this_month` what this month plans it at from the mortgage, decided as the month decides it (`MonthAmounts`):
+     * null when the month does not plan it from the mortgage (the cost is not in the base currency, has no version in force,
+     * or the mortgage has no payment this month). With no linked cost it is what the baseline pays this month. `today` is the
+     * server's date, `currentMonth` its month.
      */
     #[TypefinderPage(
         component: 'mortgage/Index',
@@ -95,6 +99,8 @@ final class MortgageController extends Controller
         $baseline = $projector->baseline();
         $projection = $projector->project($baseline);
         $linked = $household->costItems()->where('mortgage_id', $mortgage->id)->first();
+        $payments = MortgagePayments::fromProjection($projection);
+        $planned = $linked instanceof CostItem ? MonthAmounts::for($household, $payments)->forItem($linked, $today) : null;
         $items = $household->costItems()
             ->whereNull('utility_kind')
             ->where(fn ($query) => $query->where('currency', $household->base_currency)->orWhere('mortgage_id', $mortgage->id))
@@ -110,7 +116,11 @@ final class MortgageController extends Controller
             'projection' => $this->yearly($request, $baseline->id, $baseline->name, $projection),
             'loanLine' => [
                 'item' => $linked instanceof CostItem ? CostItemResource::make($linked)->response($request)->getData(true)['data'] : null,
-                'planned_this_month' => $this->money($request, MortgagePayments::fromProjection($projection)->plannedIn($today)),
+                'planned_this_month' => $this->money($request, match (true) {
+                    ! $linked instanceof CostItem => $payments->plannedIn($today),
+                    $planned?->basis === 'mortgage' => $planned->original,
+                    default => null,
+                }),
             ],
             'costItems' => CostItemResource::collection($items)->response($request)->getData(true)['data'],
         ]);

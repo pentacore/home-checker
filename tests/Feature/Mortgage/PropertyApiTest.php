@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Mortgage\Property;
 use App\Mortgage\PropertyValuation;
 use App\Mortgage\ValuationKind;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
@@ -306,4 +307,46 @@ it('is exposed as mcp tools', function (): void {
     expect($manifest->tool('homechecker_property_show')['route'])->toBe('property.show')
         ->and($manifest->tool('homechecker_property_valuations_delete')['route'])->toBe('property-valuations.destroy')
         ->and($manifest->tool('homechecker_property_show')['description'])->toContain('property');
+});
+
+it('holds a property to at most a hundred valuations, counted under its lock', function (): void {
+    $property = Property::factory()->for($this->household)->create();
+    $max = PropertyValuation::MAX_PER_PROPERTY;
+
+    for ($i = 0; $i < $max - 1; $i++) {
+        PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => CarbonImmutable::parse('2000-01-01')->addDays($i)->toDateString(), 'kind' => ValuationKind::Estimate]);
+    }
+
+    $valuation = ['amount_minor' => 450000000, 'kind' => 'estimate'];
+
+    // The hundredth is still allowed, the hundred-and-first is not.
+    $this->withHeaders(propertyBearer($this->sam, 'create'))->postJson('/api/v1/property/valuations', [...$valuation, 'valued_on' => '2026-01-01'])->assertCreated();
+
+    $this->withHeaders(propertyBearer($this->sam, 'create'))
+        ->postJson('/api/v1/property/valuations', [...$valuation, 'valued_on' => '2026-02-01'])
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'A property has at most 100 valuations.']);
+
+    expect($property->valuations()->count())->toBe(100);
+});
+
+it('locks the property before it counts its valuations', function (): void {
+    Property::factory()->for($this->household)->create();
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    $this->withHeaders(propertyBearer($this->sam, 'create'))
+        ->postJson('/api/v1/property/valuations', ['valued_on' => '2026-01-01', 'amount_minor' => 450000000, 'kind' => 'purchase'])
+        ->assertCreated();
+
+    $lock = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'from "properties"') && str_ends_with($sql, 'for update'));
+    $insert = collect($statements)->search(fn (string $sql): bool => str_starts_with($sql, 'insert into "property_valuations"'));
+    // The count that guards the cap is the last one before the insert (validation counts too, for the unique rule).
+    $count = collect($statements)->take((int) $insert)->keys()->last(fn (int $index): bool => str_contains($statements[$index], 'count(*)') && str_contains($statements[$index], 'from "property_valuations"'));
+
+    expect($lock)->toBeInt()
+        ->and($count)->toBeInt()
+        ->and($lock)->toBeLessThan($count);
 });

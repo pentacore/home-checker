@@ -62,7 +62,7 @@ class AddMemberCommand extends Command
                 $isFirst = true;
             } else {
                 // Lock the row so two concurrent runs cannot both take the last place.
-                $household = Household::query()->lockForUpdate()->findOrFail((int) $householdOption);
+                $household = Household::lockForWrites((int) $householdOption);
                 if ($household->members()->count() >= self::MAX_MEMBERS) {
                     return null;
                 }

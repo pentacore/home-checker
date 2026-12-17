@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
+use App\Costs\CostItemVersion;
 use App\Households\Household;
 use App\Models\User;
 use App\Mortgage\AmortisationRuleDefaults;
@@ -311,6 +312,27 @@ it('offers the households own cost items for the loan line and shows the linked 
             ->where('loanLine.item.mortgage_id', $mortgage->id)
             ->where('costItems.1.mortgage_id', $mortgage->id));
 });
+
+it('shows the linked cost planned this month only as the month plans it', function (string $currency, string $validFrom, bool $fromMortgage): void {
+    $mortgage = mortgagePageSetup($this->household);
+    $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
+    $loan = CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Lån', 'currency' => $currency]);
+    CostItemVersion::factory()->for($loan, 'item')->create(['amount_minor' => 1000000, 'currency' => $currency, 'valid_from' => $validFrom]);
+    DB::table('cost_items')->where('id', $loan->id)->update(['mortgage_id' => $mortgage->id]);
+
+    $expected = $fromMortgage ? ['minor' => MortgagePayments::plannedFor($mortgage, CarbonImmutable::parse('2026-12-01'))?->minor, 'currency' => 'SEK'] : null;
+
+    // A month plans a linked cost from the mortgage only in the base currency and with a version in force: the page says the same.
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('loanLine.item.name', 'Lån')
+            ->where('loanLine.planned_this_month', $expected));
+})->with([
+    'in force, in the base currency' => ['SEK', '2026-08-01', true],
+    'in another currency' => ['EUR', '2026-08-01', false],
+    'not in force yet' => ['SEK', '2027-03-01', false],
+]);
 
 it('requires authentication', function (): void {
     $this->get('/mortgage')->assertRedirect('/login');

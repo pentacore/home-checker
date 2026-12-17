@@ -12,9 +12,12 @@ use Carbon\CarbonImmutable;
  * decision.
  *
  * Money is in the household's base currency; percents are strings with two decimals. `ltvPercent` is the loan to value
- * rounded up to two decimals (so a value shown above a band's edge is above it). `crossings` are the months ahead, in the
- * baseline, in which the loan to value passes the edge of a band; `warnings` are machine keys (`no_valuation`, `no_rule`,
- * `below_requirement`, `crossing_ahead`, `valuation_old`).
+ * rounded up to two decimals (so a value shown above a band's edge is above it). `crossings` are the months ahead in which
+ * the baseline's credit, against the unchanged valuation the loan to value uses today, enters a band that requires another
+ * percent (at most 24); the app does not predict a revaluation, and an estimate or an assumed growth never counts.
+ * `warnings` are machine keys: `no_valuation`, `no_rule` (no rule in force), `no_band` (the rules in force lack the band
+ * from 0, so the requirement may be missing), `below_requirement`, `crossing_ahead` (the first crossing is within twelve
+ * months) and `valuation_old` (the valuation is five years old).
  */
 final readonly class AmortisationStatus
 {

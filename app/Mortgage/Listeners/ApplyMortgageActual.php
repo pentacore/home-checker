@@ -6,7 +6,6 @@ namespace App\Mortgage\Listeners;
 
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
-use App\Costs\MonthAmounts;
 use App\Costs\MonthRefresher;
 use App\Costs\MonthStatus;
 use App\Mortgage\Events\MortgageActualSaved;
@@ -34,9 +33,6 @@ final readonly class ApplyMortgageActual
             return;
         }
 
-        // The projection is worked out once for all the months.
-        $amounts = MonthAmounts::for($household);
-
         $months = CostMonth::query()
             ->where('household_id', $household->id)
             ->where('status', MonthStatus::Open->value)
@@ -44,8 +40,7 @@ final readonly class ApplyMortgageActual
             ->orderBy('month')
             ->get();
 
-        foreach ($months as $open) {
-            $this->refresher->refresh($open, $amounts);
-        }
+        // The projection is worked out once for all the months, under their locks.
+        $this->refresher->refreshAll($household, $months);
     }
 }

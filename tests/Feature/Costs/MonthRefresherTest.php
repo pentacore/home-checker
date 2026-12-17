@@ -219,3 +219,48 @@ it('copes with an item that still exists but has no versions, inside a transacti
     expect(refresherLines($month)->map->getAttributes()->all())->toBe($before)
         ->and($bare->exists)->toBeTrue();
 });
+
+it('plans every month on the rules as they stand once the months are locked', function (): void {
+    $october = refresherMonth('2026-10');
+    $november = refresherMonth('2026-11');
+    $december = refresherMonth('2026-12');
+    $injected = false;
+
+    // Another request changes a rule and commits after this refresh was asked for and before it holds the months' locks.
+    // Planning from rules read before the locks would write the other change over with the old amount.
+    DB::listen(function ($query) use (&$injected): void {
+        if (! $injected && str_contains($query->sql, 'from "cost_months"') && str_ends_with($query->sql, 'for update')) {
+            $injected = true;
+            DB::table('cost_item_versions')->insert(['cost_item_id' => $this->broadband->id, 'amount_minor' => 49900, 'currency' => 'SEK', 'split_rule' => 'equal', 'valid_from' => '2026-11-01', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    });
+
+    CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 800000, 'valid_from' => '2026-11-01']);
+
+    expect($injected)->toBeTrue()
+        ->and(refresherLines($october)['Bredband']->planned_minor)->toBe(39900)
+        ->and(refresherLines($november)['Avgift']->planned_minor)->toBe(800000)
+        ->and(refresherLines($november)['Bredband']->planned_minor)->toBe(49900)
+        ->and(refresherLines($december)['Bredband']->planned_minor)->toBe(49900);
+});
+
+it('locks the months it refreshes in month order before it reads the rules', function (): void {
+    refresherMonth('2026-10');
+    refresherMonth('2026-11');
+    refresherMonth('2026-12');
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 800000, 'valid_from' => '2026-10-01']);
+
+    $after = collect($statements)->search(fn (string $sql): bool => str_starts_with($sql, 'insert into "cost_item_versions"'));
+    $later = collect($statements)->slice((int) $after + 1);
+    $firstLock = $later->search(fn (string $sql): bool => str_contains($sql, 'from "cost_months"') && str_ends_with($sql, 'for update'));
+    $rulesRead = $later->search(fn (string $sql): bool => str_contains($sql, 'from "cost_item_versions"'));
+
+    expect($firstLock)->toBeInt()
+        ->and($rulesRead)->toBeInt()
+        ->and($firstLock)->toBeLessThan($rulesRead);
+});
