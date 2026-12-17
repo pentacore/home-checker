@@ -6,6 +6,7 @@
 
 import type { Household } from './Household';
 import type { MortgagePart } from './MortgagePart';
+import type { MortgageScenario } from './MortgageScenario';
 
 export type Mortgage = {
   id: number;
@@ -17,6 +18,7 @@ export type Mortgage = {
   updated_at: string | null;
   household?: Household | null;
   parts?: MortgagePart[];
+  scenarios?: MortgageScenario[];
 };
 
 export type MortgageCreate = {

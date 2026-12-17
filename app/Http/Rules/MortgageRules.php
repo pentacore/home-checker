@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Rules;
 
+use App\Costs\MonthKey;
 use App\Mortgage\MortgageLimits;
+use Closure;
 
 /**
  * The validation rules the mortgage requests share, so that a date, an amount or a rate is held to the same bounds
@@ -14,6 +16,9 @@ final class MortgageRules
 {
     /** A percent from 0 to 100 with up to four decimals, as a string: `3`, `3.05`, `100.0000`. */
     public const string RATE_PATTERN = '/^(?:100(?:\.0{1,4})?|\d{1,2}(?:\.\d{1,4})?)$/D';
+
+    /** A percent from -100 to 100 with up to four decimals, as a string: a change of a rate (`-0.5`) or a growth. */
+    public const string SIGNED_RATE_PATTERN = '/^-?(?:100(?:\.0{1,4})?|\d{1,2}(?:\.\d{1,4})?)$/D';
 
     /**
      * A real date as `Y-m-d`, from 1900 to 2100.
@@ -59,6 +64,36 @@ final class MortgageRules
     public static function rate(): array
     {
         return ['string', 'regex:'.self::RATE_PATTERN];
+    }
+
+    /**
+     * A percent string from `-100` to `100` with up to four decimals, for a change of a rate or a yearly growth.
+     *
+     * @return list<string>
+     */
+    public static function signedRate(): array
+    {
+        return ['string', 'regex:'.self::SIGNED_RATE_PATTERN];
+    }
+
+    /**
+     * A month as `YYYY-MM` (`MonthKey::PATTERN`) from 1900 to 2100, the form the projection's `from` and `until` go by.
+     *
+     * @return list<string|Closure(string, mixed, Closure(string): mixed): void>
+     */
+    public static function monthKey(): array
+    {
+        return [
+            'string',
+            'regex:'.MonthKey::PATTERN,
+            static function (string $attribute, mixed $value, Closure $fail): void {
+                $year = is_string($value) ? (int) mb_substr($value, 0, 4) : 0;
+
+                if ($year < 1900 || $year > 2100) {
+                    $fail(__('validation.date_format', ['attribute' => $attribute, 'format' => 'Y-m']));
+                }
+            },
+        ];
     }
 
     /**

@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\MonthLineController;
 use App\Http\Controllers\Api\MortgageController;
 use App\Http\Controllers\Api\MortgagePartController;
 use App\Http\Controllers\Api\MortgagePartTermController;
+use App\Http\Controllers\Api\MortgageProjectionController;
+use App\Http\Controllers\Api\MortgageScenarioController;
 use App\Http\Controllers\Api\PropertyController;
 use App\Http\Controllers\Api\PropertyValuationController;
 use App\Http\Controllers\Api\UtilityReadingController;
@@ -211,6 +213,20 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where(['part' => '[0-9]{1,18}', 'term' => '[0-9]{1,18}'])
         ->middleware('ability:delete')
         ->name('mortgage-part-terms.destroy');
+
+    Route::get('mortgage/scenarios', [MortgageScenarioController::class, 'index'])->middleware('ability:read')->name('mortgage-scenarios.index');
+    Route::post('mortgage/scenarios', [MortgageScenarioController::class, 'store'])->middleware('ability:create')->name('mortgage-scenarios.store');
+    Route::patch('mortgage/scenarios/{scenario}', [MortgageScenarioController::class, 'update'])
+        ->where('scenario', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('mortgage-scenarios.update');
+    Route::delete('mortgage/scenarios/{scenario}', [MortgageScenarioController::class, 'destroy'])
+        ->where('scenario', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('mortgage-scenarios.destroy');
+
+    Route::get('mortgage/projection', [MortgageProjectionController::class, 'show'])->middleware('ability:read')->name('mortgage-projection.show');
+    Route::get('mortgage/projection/compare', [MortgageProjectionController::class, 'compare'])->middleware('ability:read')->name('mortgage-projection.compare');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 

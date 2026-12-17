@@ -152,19 +152,23 @@ final readonly class ToolCatalog
                 continue;
             }
 
-            if ($parameter['name'] === 'body' || array_key_exists($parameter['name'], $properties)) {
-                throw new LogicException(sprintf('Route %s has two arguments named %s.', $routeName, $parameter['name']));
+            // A list in the query string is documented as `scenarios[]`; the tool's argument is the list, named `scenarios`, which
+            // the dispatcher sends as `scenarios[0]=..&scenarios[1]=..`.
+            $argument = $parameter['in'] === 'query' && str_ends_with((string) $parameter['name'], '[]') ? mb_substr((string) $parameter['name'], 0, -2) : (string) $parameter['name'];
+
+            if ($argument === 'body' || array_key_exists($argument, $properties)) {
+                throw new LogicException(sprintf('Route %s has two arguments named %s.', $routeName, $argument));
             }
 
             if ($parameter['in'] === 'query') {
-                $query[] = $parameter['name'];
+                $query[] = $argument;
             }
 
             if ($parameter['in'] === 'path' || ($parameter['required'] ?? false) === true) {
-                $required[] = $parameter['name'];
+                $required[] = $argument;
             }
 
-            $properties[$parameter['name']] = $this->parameterSchema($parameter, $schemas);
+            $properties[$argument] = $this->parameterSchema($parameter, $schemas);
         }
 
         $documentedPath = array_values(array_diff(array_keys($properties), $query));

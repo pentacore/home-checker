@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { AssumptionType } from './AssumptionType';
 export type { AuditChannel } from './AuditChannel';
 export type { EntryKind } from './EntryKind';
 export type { InvoiceImportStatus } from './InvoiceImportStatus';

@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { CompareMortgageProjectionRequest, CompareMortgageProjectionRequestQuery } from './CompareMortgageProjectionRequest';
 export type { ConfirmInvoiceImportRequest } from './ConfirmInvoiceImportRequest';
 export type { ForecastRequest, ForecastRequestQuery } from './ForecastRequest';
 export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
@@ -11,6 +12,7 @@ export type { ListInvoiceImportsRequest, ListInvoiceImportsRequestQuery } from '
 export type { ListLedgerEntriesRequest, ListLedgerEntriesRequestQuery } from './ListLedgerEntriesRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
+export type { ShowMortgageProjectionRequest, ShowMortgageProjectionRequestQuery } from './ShowMortgageProjectionRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
 export type { StoreContactRequest } from './StoreContactRequest';
 export type { StoreCostGroupRequest } from './StoreCostGroupRequest';
@@ -23,6 +25,7 @@ export type { StoreMonthLineRequest } from './StoreMonthLineRequest';
 export type { StoreMonthRequest } from './StoreMonthRequest';
 export type { StoreMortgagePartRequest } from './StoreMortgagePartRequest';
 export type { StoreMortgagePartTermRequest } from './StoreMortgagePartTermRequest';
+export type { StoreMortgageScenarioRequest } from './StoreMortgageScenarioRequest';
 export type { StorePropertyValuationRequest } from './StorePropertyValuationRequest';
 export type { TwoFactorAuthenticationRequest } from './TwoFactorAuthenticationRequest';
 export type { UpdateContactRequest } from './UpdateContactRequest';
@@ -35,5 +38,6 @@ export type { UpdateMonthLineRequest } from './UpdateMonthLineRequest';
 export type { UpdateMonthRequest } from './UpdateMonthRequest';
 export type { UpdateMortgagePartRequest } from './UpdateMortgagePartRequest';
 export type { UpdateMortgageRequest } from './UpdateMortgageRequest';
+export type { UpdateMortgageScenarioRequest } from './UpdateMortgageScenarioRequest';
 export type { UpdatePropertyRequest } from './UpdatePropertyRequest';
 export type { UpdateUtilityReadingRequest } from './UpdateUtilityReadingRequest';

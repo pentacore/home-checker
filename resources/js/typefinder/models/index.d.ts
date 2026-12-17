@@ -18,6 +18,7 @@ export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './Mem
 export type { Mortgage, MortgageCreate, MortgageUpdate } from './Mortgage';
 export type { MortgagePart, MortgagePartCreate, MortgagePartUpdate } from './MortgagePart';
 export type { MortgagePartTerm, MortgagePartTermCreate, MortgagePartTermUpdate } from './MortgagePartTerm';
+export type { MortgageScenario, MortgageScenarioCreate, MortgageScenarioUpdate } from './MortgageScenario';
 export type { Property, PropertyCreate, PropertyUpdate } from './Property';
 export type { PropertyValuation, PropertyValuationCreate, PropertyValuationUpdate } from './PropertyValuation';
 export type { SupplierMatch, SupplierMatchCreate, SupplierMatchUpdate } from './SupplierMatch';

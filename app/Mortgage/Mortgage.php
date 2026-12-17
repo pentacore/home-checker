@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Override;
 
 /**
@@ -50,6 +52,16 @@ class Mortgage extends Model
     ];
 
     /**
+     * A mortgage is made with its baseline scenario, in the same transaction.
+     */
+    protected static function booted(): void
+    {
+        static::created(static function (self $mortgage): void {
+            $mortgage->makeBaseline(MortgageScenario::BASELINE_NAME);
+        });
+    }
+
+    /**
      * A mortgage's changes belong to its household.
      */
     public function auditHouseholdId(): ?int
@@ -73,6 +85,58 @@ class Mortgage extends Model
     public function parts(): HasMany
     {
         return $this->hasMany(MortgagePart::class)->orderBy('sort_order')->orderBy('id')->chaperone('mortgage');
+    }
+
+    /**
+     * The scenarios, the baseline first, then by name.
+     *
+     * @return HasMany<MortgageScenario, $this>
+     */
+    public function scenarios(): HasMany
+    {
+        return $this->hasMany(MortgageScenario::class)->orderByDesc('is_baseline')->orderBy('name')->orderBy('id')->chaperone('mortgage');
+    }
+
+    /**
+     * The baseline scenario, which every mortgage has. A mortgage is made with one; should it be missing (it cannot be
+     * deleted), it is made here, under a free name, so that no mortgage is ever without one.
+     */
+    public function baseline(): MortgageScenario
+    {
+        $existing = $this->scenarios()->where('is_baseline', true)->first();
+
+        if ($existing instanceof MortgageScenario) {
+            return $existing;
+        }
+
+        $taken = $this->scenarios()->pluck('name')->all();
+        $name = MortgageScenario::BASELINE_NAME;
+
+        for ($number = 2; in_array($name, $taken, true); $number++) {
+            $name = MortgageScenario::BASELINE_NAME.' '.$number;
+        }
+
+        try {
+            return $this->makeBaseline($name);
+        } catch (UniqueConstraintViolationException) {
+            // Another request made it at the same moment (the database allows one baseline): use that one.
+            return $this->scenarios()->where('is_baseline', true)->firstOrFail();
+        }
+    }
+
+    /**
+     * Makes the baseline scenario with this name, as a savepoint of the surrounding transaction when there is one.
+     */
+    private function makeBaseline(string $name): MortgageScenario
+    {
+        return DB::transaction(function () use ($name): MortgageScenario {
+            $baseline = new MortgageScenario(['name' => $name, 'assumptions' => []]);
+            $baseline->is_baseline = true;
+            $baseline->mortgage()->associate($this);
+            $baseline->save();
+
+            return $baseline;
+        });
     }
 
     /**

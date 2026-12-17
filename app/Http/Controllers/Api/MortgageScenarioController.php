@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\StoreMortgageScenarioRequest;
+use App\Http\Requests\Api\UpdateMortgageScenarioRequest;
+use App\Http\Resources\MortgageScenarioResource;
+use App\Http\Rules\AssumptionRules;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgageScenario;
+use Dedoc\Scramble\Attributes\Group;
+use Dedoc\Scramble\Attributes\PathParameter;
+use Dedoc\Scramble\Attributes\Response as ResponseDoc;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+
+#[Group('Mortgage Scenarios', 'Named what-ifs over the mortgage: a new rate, a new amortisation, a lump sum, a value of the home. The baseline scenario has no what-ifs of its own to start with, is made with the mortgage and is never deleted.')]
+final class MortgageScenarioController extends Controller
+{
+    /**
+     * List Mortgage Scenarios
+     *
+     * Returns the scenarios of the caller's mortgage, the baseline first and then by name, each with its assumptions; an empty list when the household has no mortgage yet.
+     */
+    #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $mortgage = $request->user()->householdOrFail()->mortgage()->first();
+
+        if ($mortgage instanceof Mortgage) {
+            $mortgage->baseline();
+        }
+
+        return MortgageScenarioResource::collection($mortgage instanceof Mortgage ? $mortgage->scenarios()->get() : []);
+    }
+
+    /**
+     * Add Mortgage Scenario
+     *
+     * Adds a scenario to the caller's mortgage: a name (unique in the mortgage), a note and up to 100 assumptions, each of one of the types `rate_change`, `amortisation_change`, `lump_sum` and `valuation` with the fields of its type. Every part id must be a part of the mortgage and every month the first day of a month. A mortgage has at most 50 scenarios.
+     */
+    #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The household has no mortgage yet, or a scenario with this name was made at the same moment.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The body is not valid, or the mortgage already has 50 scenarios.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    public function store(StoreMortgageScenarioRequest $request): JsonResponse
+    {
+        $mortgage = $request->user()->householdOrFail()->mortgage()->first();
+
+        if (! $mortgage instanceof Mortgage) {
+            return response()->json(['message' => __('Create the mortgage first.')], 409);
+        }
+
+        $scenario = DB::transaction(function () use ($mortgage, $request): ?MortgageScenario {
+            // The mortgage is locked so that the count of scenarios cannot be passed by two requests at once.
+            Mortgage::query()->whereKey($mortgage->id)->lockForUpdate()->firstOrFail();
+
+            if ($mortgage->scenarios()->count() >= MortgageScenario::MAX_PER_MORTGAGE) {
+                return null;
+            }
+
+            return $mortgage->scenarios()->create([
+                'name' => $request->validated('name'),
+                'note' => $request->validated('note'),
+                'assumptions' => $this->assumptions($request->validated('assumptions')),
+            ]);
+        });
+
+        if (! $scenario instanceof MortgageScenario) {
+            return response()->json(['message' => __('A mortgage has at most :max scenarios.', ['max' => MortgageScenario::MAX_PER_MORTGAGE])], 422);
+        }
+
+        return MortgageScenarioResource::make($scenario)->response()->setStatusCode(201);
+    }
+
+    /**
+     * Update Mortgage Scenario
+     *
+     * Changes the name, the note or the assumptions of a scenario of the caller's mortgage; a key left out stays as it is, and `assumptions` replaces the whole list. The baseline can be changed too: its assumptions are what the forecast then follows.
+     */
+    #[PathParameter('scenario', "The id of a scenario of the caller's mortgage.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The scenario does not exist in the caller's mortgage.", type: 'array{message: string}')]
+    #[ResponseDoc(409, 'A scenario with this name was made at the same moment.', type: 'array{message: string}')]
+    public function update(UpdateMortgageScenarioRequest $request, MortgageScenario $scenario): MortgageScenarioResource
+    {
+        $attributes = $request->safe()->only(['name', 'note']);
+
+        if ($request->has('assumptions')) {
+            $attributes['assumptions'] = $this->assumptions($request->validated('assumptions'));
+        }
+
+        DB::transaction(function () use ($scenario, $attributes): void {
+            MortgageScenario::query()->whereKey($scenario->id)->lockForUpdate()->firstOrFail();
+
+            $scenario->update($attributes);
+        });
+
+        return MortgageScenarioResource::make($scenario);
+    }
+
+    /**
+     * Delete Mortgage Scenario
+     *
+     * Deletes a scenario of the caller's mortgage, which is kept in the audit trail. The baseline cannot be deleted.
+     */
+    #[PathParameter('scenario', "The id of a scenario of the caller's mortgage.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `delete` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The scenario does not exist in the caller's mortgage.", type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The scenario is the baseline.', type: 'array{message: string}')]
+    public function destroy(MortgageScenario $scenario): JsonResponse|Response
+    {
+        return DB::transaction(function () use ($scenario): JsonResponse|Response {
+            $locked = MortgageScenario::query()->whereKey($scenario->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->is_baseline) {
+                return response()->json(['message' => __('The baseline scenario cannot be deleted.')], 409);
+            }
+
+            $locked->delete();
+
+            return response()->noContent();
+        });
+    }
+
+    /**
+     * The validated assumptions as they are stored.
+     *
+     * @return list<array<string, int|string|null>>
+     */
+    private function assumptions(mixed $validated): array
+    {
+        /** @var list<array<array-key, mixed>> $list */
+        $list = is_array($validated) ? array_values($validated) : [];
+
+        return AssumptionRules::normalise($list);
+    }
+}

@@ -2526,6 +2526,280 @@
         }
     },
     {
+        "name": "homechecker_mortgage_projection_compare",
+        "title": "Compare Mortgage Scenarios",
+        "description": "Compare Mortgage Scenarios. Projects 2 to 6 different scenarios of the caller's mortgage (`scenarios[]`, ids) and compares them with the first: for each its total balance and payment per month, its payoff month, its total interest, and the difference in total interest and in months to payoff against the first. The months follow the same rules as the projection (`from`, `until`, at most 600 listed, `next_from`).",
+        "route": "mortgage-projection.compare",
+        "method": "GET",
+        "uri": "api/v1/mortgage/projection/compare",
+        "path": [],
+        "query": [
+            "scenarios",
+            "until",
+            "from"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenarios": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1.0e+18
+                    },
+                    "minItems": 2,
+                    "maxItems": 6,
+                    "uniqueItems": true,
+                    "description": "One scenario id."
+                },
+                "until": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last month to project, `YYYY-MM`, 1900 to 2100; until every scenario is paid off (100 years at most) when left out."
+                },
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month to list, `YYYY-MM`, 1900 to 2100; the first month of the first scenario when left out."
+                }
+            },
+            "required": [
+                "scenarios"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_projection_show",
+        "title": "Show Mortgage Projection",
+        "description": "Show Mortgage Projection. Projects the caller's mortgage month by month from the opening month of each loan part until every balance is zero (at most 100 years), under the scenario `scenario` (the baseline when left out) or up to the month `until` (`YYYY-MM`). Each part's month is: the balance at its start, a lump sum, the interest on the balance that is left (balance x rate / 100 / 12, rounded half up to a whole minor unit once per part and month), the amortisation (the planned amount, or what is left) and the balance at its end. A month the bank reported figures for uses them. `months` adds the parts up; with `parts` set to true each month also lists the rows of its parts. A response lists at most 600 months (120 with `parts`): `from` (`YYYY-MM`) picks the first one listed, and `next_from` tells where the rest starts. `payoff_month` and `total_interest` cover the whole projection.",
+        "route": "mortgage-projection.show",
+        "method": "GET",
+        "uri": "api/v1/mortgage/projection",
+        "path": [],
+        "query": [
+            "scenario",
+            "until",
+            "from",
+            "parts"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1.0e+18,
+                    "description": "The id of the scenario to project; the baseline when left out."
+                },
+                "until": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last month to project, `YYYY-MM`, 1900 to 2100; until the loan is paid off (100 years at most) when left out."
+                },
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month to list, `YYYY-MM`, 1900 to 2100; the first month of the projection when left out. The figures are still calculated from the first month of the loan."
+                },
+                "parts": {
+                    "type": "boolean",
+                    "description": "Add the rows of each part to every month. Allowed for at most 120 months a request."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_scenarios_create",
+        "title": "Add Mortgage Scenario",
+        "description": "Add Mortgage Scenario. Adds a scenario to the caller's mortgage: a name (unique in the mortgage), a note and up to 100 assumptions, each of one of the types `rate_change`, `amortisation_change`, `lump_sum` and `valuation` with the fields of its type. Every part id must be a part of the mortgage and every month the first day of a month. A mortgage has at most 50 scenarios.",
+        "route": "mortgage-scenarios.store",
+        "method": "POST",
+        "uri": "api/v1/mortgage/scenarios",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the scenario, unique in the mortgage.",
+                            "maxLength": 255
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on what the scenario tries.",
+                            "maxLength": 1000
+                        },
+                        "assumptions": {
+                            "type": "array",
+                            "description": "The what-ifs of the scenario, at most 100; each has a `type` and the fields of that type: `rate_change` (`part_id` or null for every part, `from_month`, one of `rate` and `delta`), `amortisation_change` (`part_id`, `from_month`, `monthly_amortisation_minor`), `lump_sum` (`part_id`, `month`, `amount_minor`) or `valuation` (`from_month`, one of `amount_minor` and `annual_growth_percent`). A month is the first day of a month. Fields: type*, part_id, from_month, month, rate, delta, monthly_amortisation_minor, amount_minor, annual_growth_percent.",
+                            "items": {
+                                "type": "object"
+                            },
+                            "maxItems": 100
+                        }
+                    },
+                    "required": [
+                        "name"
+                    ],
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_mortgage_scenarios_create`."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_scenarios_delete",
+        "title": "Delete Mortgage Scenario",
+        "description": "Delete Mortgage Scenario. Deletes a scenario of the caller's mortgage, which is kept in the audit trail. The baseline cannot be deleted.",
+        "route": "mortgage-scenarios.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/mortgage/scenarios/{scenario}",
+        "path": [
+            "scenario"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "integer",
+                    "description": "The id of a scenario of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "scenario"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_scenarios_list",
+        "title": "List Mortgage Scenarios",
+        "description": "List Mortgage Scenarios. Returns the scenarios of the caller's mortgage, the baseline first and then by name, each with its assumptions; an empty list when the household has no mortgage yet.",
+        "route": "mortgage-scenarios.index",
+        "method": "GET",
+        "uri": "api/v1/mortgage/scenarios",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_mortgage_scenarios_update",
+        "title": "Update Mortgage Scenario",
+        "description": "Update Mortgage Scenario. Changes the name, the note or the assumptions of a scenario of the caller's mortgage; a key left out stays as it is, and `assumptions` replaces the whole list. The baseline can be changed too: its assumptions are what the forecast then follows.",
+        "route": "mortgage-scenarios.update",
+        "method": "PATCH",
+        "uri": "api/v1/mortgage/scenarios/{scenario}",
+        "path": [
+            "scenario"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "integer",
+                    "description": "The id of a scenario of the caller's mortgage.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the scenario, unique in the mortgage.",
+                            "maxLength": 255
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on what the scenario tries; null clears it.",
+                            "maxLength": 1000
+                        },
+                        "assumptions": {
+                            "type": "array",
+                            "description": "The what-ifs of the scenario, at most 100; each has a `type` and the fields of that type: `rate_change` (`part_id` or null for every part, `from_month`, one of `rate` and `delta`), `amortisation_change` (`part_id`, `from_month`, `monthly_amortisation_minor`), `lump_sum` (`part_id`, `month`, `amount_minor`) or `valuation` (`from_month`, one of `amount_minor` and `annual_growth_percent`). A month is the first day of a month. Fields: type*, part_id, from_month, month, rate, delta, monthly_amortisation_minor, amount_minor, annual_growth_percent.",
+                            "items": {
+                                "type": "object"
+                            },
+                            "maxItems": 100
+                        }
+                    },
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_mortgage_scenarios_update`."
+                }
+            },
+            "required": [
+                "scenario"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_mortgage_show",
         "title": "Show Mortgage",
         "description": "Show Mortgage. Returns the mortgage of the caller's household with its loan parts, each with the term in force this month and its whole term history, and the base currency every amount is in; `{\"data\": null}` when none has been made yet.",

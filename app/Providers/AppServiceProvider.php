@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Mortgage\Mortgage;
 use App\Mortgage\MortgagePart;
 use App\Mortgage\MortgagePartTerm;
+use App\Mortgage\MortgageScenario;
 use App\Mortgage\Property;
 use App\Mortgage\PropertyValuation;
 use App\Sheet\OpenSpoutWorkbookReader;
@@ -76,7 +77,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}` or `{term}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}`, `{term}` or `{scenario}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -154,6 +155,15 @@ class AppServiceProvider extends ServiceProvider
             return $mortgage->parts()->findOrFail($id);
         });
 
+        Route::bind('scenario', function (string $id): MortgageScenario {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+            $mortgage = $caller->householdOrFail()->mortgage()->first();
+            throw_unless($mortgage instanceof Mortgage, ModelNotFoundException::class);
+
+            return $mortgage->scenarios()->findOrFail($id);
+        });
+
         Route::bind('term', function (string $id, RoutingRoute $route): MortgagePartTerm {
             $part = $route->parameter('part');
             throw_unless($part instanceof MortgagePart, ModelNotFoundException::class);
@@ -218,6 +228,7 @@ class AppServiceProvider extends ServiceProvider
             'mortgage' => Mortgage::class,
             'mortgage_part' => MortgagePart::class,
             'mortgage_part_term' => MortgagePartTerm::class,
+            'mortgage_scenario' => MortgageScenario::class,
         ]);
     }
 

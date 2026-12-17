@@ -76,6 +76,12 @@ final class ToolMap
         'mortgage-part-terms.index' => 'homechecker_mortgage_part_terms_list',
         'mortgage-part-terms.store' => 'homechecker_mortgage_part_terms_create',
         'mortgage-part-terms.destroy' => 'homechecker_mortgage_part_terms_delete',
+        'mortgage-scenarios.index' => 'homechecker_mortgage_scenarios_list',
+        'mortgage-scenarios.store' => 'homechecker_mortgage_scenarios_create',
+        'mortgage-scenarios.update' => 'homechecker_mortgage_scenarios_update',
+        'mortgage-scenarios.destroy' => 'homechecker_mortgage_scenarios_delete',
+        'mortgage-projection.show' => 'homechecker_mortgage_projection_show',
+        'mortgage-projection.compare' => 'homechecker_mortgage_projection_compare',
         'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ];
