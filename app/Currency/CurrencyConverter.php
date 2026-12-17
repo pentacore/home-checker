@@ -79,7 +79,7 @@ final readonly class CurrencyConverter
 
         // Read it back: if another request stored the day first, its row stands.
         return $this->find($from, $to, $requested)
-            ?? throw new RateUnavailable('The exchange rate could not be stored.');
+            ?? throw new RateUnavailable('The exchange rate could not be stored.', $from, $to, $requested->toDateString());
     }
 
     /**

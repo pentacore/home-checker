@@ -124,17 +124,25 @@ it('returns 422 with the reason when the household is not ready', function (): v
         ->assertJsonPath('message', 'Alex has no income in force for 2026-09. Add an income that starts on or before that month.');
 });
 
-it('returns 503 when a rate is unavailable', function (): void {
+it('returns 503 when a rate is unavailable, in the language of the caller', function (): void {
     Http::fake(['api.frankfurter.dev/*' => Http::response('', 500)]);
     $netflix = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Netflix', 'currency' => 'EUR']);
     CostItemVersion::factory()->for($netflix, 'item')->create(['amount_minor' => 1299, 'valid_from' => '2026-08-01']);
 
-    $response = $this->withHeaders(forecastBearer($this->sam, 'read'))
+    $english = $this->withHeaders(forecastBearer($this->sam, 'read'))
         ->getJson('/api/v1/forecast?months=2')
-        ->assertStatus(503);
+        ->assertStatus(503)
+        ->assertExactJson(['message' => 'No exchange rate from EUR to SEK is available right now. Try again later.']);
 
-    expect($response->json())->toHaveKey('message')
-        ->and($response->json('message'))->toContain('EUR')->toContain('SEK');
+    $swedish = $this->withHeaders(forecastBearer($this->alex, 'read'))
+        ->getJson('/api/v1/forecast?months=2')
+        ->assertStatus(503)
+        ->assertExactJson(['message' => 'Ingen växelkurs från EUR till SEK är tillgänglig just nu. Försök igen senare.']);
+
+    // Neither the raw reason of the rate source nor a trace reaches the caller.
+    foreach ([$english, $swedish] as $response) {
+        expect($response->getContent())->not->toContain('provider')->not->toContain('answered')->not->toContain('RateUnavailable')->not->toContain('trace');
+    }
 });
 
 it('requires the read ability', function (): void {
@@ -183,4 +191,22 @@ it('answers through the forecast tool, also with the reason', function (): void 
 
     expect($refused->json('result.isError'))->toBeTrue()
         ->and((string) $refused->json('result.content.0.text'))->toContain('422')->toContain('payer');
+});
+
+it('answers a missing rate through the forecast tool as a tool error with the status only', function (): void {
+    Http::fake(['api.frankfurter.dev/*' => Http::response('', 500)]);
+    $netflix = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Netflix', 'currency' => 'EUR']);
+    CostItemVersion::factory()->for($netflix, 'item')->create(['amount_minor' => 1299, 'valid_from' => '2026-08-01']);
+
+    $response = $this->postJson('/mcp', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'homechecker_forecast_show', 'arguments' => ['months' => 1]],
+    ], ['Authorization' => 'Bearer '.$this->alex->createToken('t', ['read'])->plainTextToken])->assertOk();
+
+    expect($response->json('result.isError'))->toBeTrue()
+        ->and((string) $response->json('result.content.0.text'))->toContain('503')
+        // A 5xx carries only its status text through MCP, never the reason of the rate source.
+        ->and((string) $response->json('result.content.0.text'))->not->toContain('provider')->not->toContain('EUR');
 });

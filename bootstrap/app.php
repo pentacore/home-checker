@@ -61,7 +61,8 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // A month that cannot be planned says what the household lacks, and an exchange rate that cannot be had is a
-        // service that is not there: both answer with their own message, as `{"message": ...}`.
+        // service that is not there: both answer in the caller's language, as `{"message": ...}`. The rate source's
+        // own reason stays in the exception, for the logs.
         $exceptions->render(function (MonthCannotBePlanned $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => $e->getMessage()], 422);
@@ -70,7 +71,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(function (RateUnavailable $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
-                return response()->json(['message' => $e->getMessage()], 503);
+                return response()->json(['message' => __('No exchange rate from :from to :to is available right now. Try again later.', [
+                    'from' => $e->from ?? '?',
+                    'to' => $e->to ?? '?',
+                ])], 503);
             }
         });
 
