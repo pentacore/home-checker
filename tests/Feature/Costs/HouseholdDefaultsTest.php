@@ -58,6 +58,7 @@ it('gives a household that already exists the four groups when the tables are cr
     $other = Household::factory()->create();
 
     // Back to before the migration: the tables go (DDL is transactional here) and the migration runs again.
+    Schema::drop('invoice_imports');
     Schema::drop('cost_month_lines');
     Schema::drop('cost_months');
     Schema::drop('utility_readings');

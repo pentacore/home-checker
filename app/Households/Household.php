@@ -8,6 +8,7 @@ use App\Audit\Audited;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
+use App\Invoices\InvoiceImport;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
 use Database\Factories\HouseholdFactory;
@@ -111,6 +112,16 @@ class Household extends Model
     public function ledgerEntries(): HasMany
     {
         return $this->hasMany(LedgerEntry::class)->chaperone('household');
+    }
+
+    /**
+     * The invoice PDFs uploaded to the household, and what became of them.
+     *
+     * @return HasMany<InvoiceImport, $this>
+     */
+    public function invoiceImports(): HasMany
+    {
+        return $this->hasMany(InvoiceImport::class)->chaperone('household');
     }
 
     /**

@@ -57,6 +57,11 @@ final class ToolMap
         'month-lines.store' => 'homechecker_month_lines_create',
         'month-lines.update' => 'homechecker_month_lines_update',
         'month-lines.destroy' => 'homechecker_month_lines_delete',
+        'invoice-imports.index' => 'homechecker_invoice_imports_list',
+        'invoice-imports.show' => 'homechecker_invoice_imports_show',
+        'invoice-imports.store' => 'homechecker_invoice_imports_upload',
+        'invoice-imports.destroy' => 'homechecker_invoice_imports_discard',
+        'invoice-imports.file' => 'homechecker_invoice_imports_file',
         'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ];
@@ -84,12 +89,12 @@ final class ToolMap
     }
 
     /**
-     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month, adding or changing a month line and adding or replacing a ledger entry fetch the exchange rate of a foreign currency from the rate source.
+     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month, adding or changing a month line and adding or replacing a ledger entry fetch the exchange rate of a foreign currency from the rate source, and uploading an invoice sends the PDF on to the configured AI provider to be read.
      *
      * @return list<string>
      */
     public static function openWorld(): array
     {
-        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update'];
+        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store'];
     }
 }

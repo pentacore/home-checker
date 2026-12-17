@@ -95,6 +95,11 @@ it('names the tools as the public contract says', function (): void {
         'month-lines.store' => 'homechecker_month_lines_create',
         'month-lines.update' => 'homechecker_month_lines_update',
         'month-lines.destroy' => 'homechecker_month_lines_delete',
+        'invoice-imports.index' => 'homechecker_invoice_imports_list',
+        'invoice-imports.show' => 'homechecker_invoice_imports_show',
+        'invoice-imports.store' => 'homechecker_invoice_imports_upload',
+        'invoice-imports.destroy' => 'homechecker_invoice_imports_discard',
+        'invoice-imports.file' => 'homechecker_invoice_imports_file',
         'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ]);
@@ -143,17 +148,19 @@ it('marks reads, idempotent updates and creates', function (): void {
         ->and(generatedTool('homechecker_member_incomes_create')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false]);
 });
 
-it('marks the tools that can reach the exchange rate source as open world', function (): void {
-    $openWorld = ['homechecker_months_open', 'homechecker_months_close', 'homechecker_month_lines_create', 'homechecker_month_lines_update', 'homechecker_ledger_entries_create', 'homechecker_ledger_entries_update'];
+it('marks the tools that can reach the exchange rate source or the AI provider as open world', function (): void {
+    $openWorld = ['homechecker_months_open', 'homechecker_months_close', 'homechecker_month_lines_create', 'homechecker_month_lines_update', 'homechecker_ledger_entries_create', 'homechecker_ledger_entries_update', 'homechecker_invoice_imports_upload'];
 
     foreach ($openWorld as $name) {
         expect(generatedTool($name)['annotations']['openWorldHint'])->toBe(true, $name.' can call the rate source');
     }
 
-    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update'])
+    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store'])
         ->and(generatedTool('homechecker_month_lines_delete')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_ledger_entries_delete')['annotations']['openWorldHint'])->toBe(false)
-        ->and(generatedTool('homechecker_ledger_entries_list')['annotations']['openWorldHint'])->toBe(false);
+        ->and(generatedTool('homechecker_ledger_entries_list')['annotations']['openWorldHint'])->toBe(false)
+        ->and(generatedTool('homechecker_invoice_imports_discard')['annotations']['openWorldHint'])->toBe(false)
+        ->and(generatedTool('homechecker_invoice_imports_file')['annotations']['openWorldHint'])->toBe(false);
 });
 
 it('hints only routes that exist, and never one as both read-only and destructive', function (): void {

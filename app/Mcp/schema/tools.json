@@ -872,6 +872,197 @@
         }
     },
     {
+        "name": "homechecker_invoice_imports_discard",
+        "title": "Discard Invoice Import",
+        "description": "Discard Invoice Import. Throws an invoice import away: its status becomes `discarded` and its PDF is deleted; the row stays as history and the change is recorded in the audit trail. It does nothing to an import that is already discarded. A confirmed import cannot be discarded, because a month line rests on it. The token needs the `delete` ability.",
+        "route": "invoice-imports.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/invoice-imports/{import}",
+        "path": [
+            "import"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "import": {
+                    "type": "integer",
+                    "description": "The id of an invoice import of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "import"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_invoice_imports_file",
+        "title": "Get Invoice File",
+        "description": "Get Invoice File. Returns the PDF of an invoice import of the caller's household; the token needs the `read` ability. With `Accept: application/json` (as an MCP tool call has) the answer is JSON, `{filename, content_base64}`; otherwise the PDF itself is streamed as `application/pdf`. It is 404 for a discarded import, whose file is deleted.",
+        "route": "invoice-imports.file",
+        "method": "GET",
+        "uri": "api/v1/invoice-imports/{import}/file",
+        "path": [
+            "import"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "import": {
+                    "type": "integer",
+                    "description": "The id of an invoice import of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "import"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_invoice_imports_list",
+        "title": "List Invoice Imports",
+        "description": "List Invoice Imports. Returns the invoice imports of the caller's household, newest first, 50 to a page; the token needs the `read` ability. Each has its status, what the AI read from the PDF (`extracted`), what it could not trust (`flags`) and `duplicate_of`, the earlier import with exactly the same file. Filter by `status`; without it the imports that were discarded are left out. Follow `meta.next_cursor` for the next page.",
+        "route": "invoice-imports.index",
+        "method": "GET",
+        "uri": "api/v1/invoice-imports",
+        "path": [],
+        "query": [
+            "status",
+            "cursor"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "description": "Only imports in this status: `queued`, `extracted`, `failed`, `confirmed` or `discarded`. Without it every status except `discarded` is listed.\n\n- `queued`: Uploaded and waiting for, or being read by, the extraction job.\n- `extracted`: Read by the AI and waiting for a person to review and confirm it.\n- `failed`: The AI could not read it; `error` says why.\n- `confirmed`: A person confirmed it and its amount is on a line of a month.\n- `discarded`: A person threw it away; its PDF is deleted and the row stays as history.",
+                    "enum": [
+                        "queued",
+                        "extracted",
+                        "failed",
+                        "confirmed",
+                        "discarded"
+                    ]
+                },
+                "cursor": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "The `next_cursor` of the previous page."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_invoice_imports_show",
+        "title": "Show Invoice Import",
+        "description": "Show Invoice Import. Returns one invoice import of the caller's household with what the AI read from its PDF; the token needs the `read` ability.",
+        "route": "invoice-imports.show",
+        "method": "GET",
+        "uri": "api/v1/invoice-imports/{import}",
+        "path": [
+            "import"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "import": {
+                    "type": "integer",
+                    "description": "The id of an invoice import of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "import"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_invoice_imports_upload",
+        "title": "Upload Invoices",
+        "description": "Upload Invoices. Takes 1 to 10 invoice PDFs into the caller's household and queues an AI to read each one; the token needs the `create` ability. Send them as `files[]` of a multipart request, or in JSON as `files`, a list of objects with a `filename` and the file as `content_base64` (standard alphabet, padded, no line breaks). A file that is not a PDF (it must start with `%PDF-`), is empty or is larger than 10 240 KB is refused with a 422 naming it, and then none of the files is kept. The PDF is sent to the AI provider the household has configured for reading invoices, and to no other. The answer (202) lists the created imports, `queued`; the AI saves nothing, it only fills in `extracted` for a person to review. Poll the import to see its status change. A file with the same bytes as an earlier import is kept and marked with `duplicate_of`.",
+        "route": "invoice-imports.store",
+        "method": "POST",
+        "uri": "api/v1/invoice-imports",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "files": {
+                            "type": "array",
+                            "description": "The PDF invoices to import, 1 to `max_files` (10) in one request. Send them as `files[]` of a multipart request, or in JSON as objects with a `filename` and the file as `content_base64`. Fields: filename*, content_base64*.",
+                            "items": {
+                                "type": "object"
+                            },
+                            "minItems": 1,
+                            "maxItems": 10
+                        }
+                    },
+                    "required": [
+                        "files"
+                    ],
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_invoice_imports_upload`."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
         "name": "homechecker_ledger_balances_list",
         "title": "List Ledger Balances",
         "description": "List Ledger Balances. Returns what each pair in the caller's household owes after the two directions are netted, the largest first; the token needs the `read` ability. Every row has the `creditor` (who is owed), the `debtor`, the `amount` in the base currency, always above zero, and the number of `entries` behind it. A pair that is settled is not listed, so a settled household gets an empty list. Balances are computed from the entries and never stored. To see the entries behind a balance, list the ledger entries with the `party` and `with` of the pair: their `pair_effect` values add up to the amount.",

@@ -20,6 +20,7 @@ use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Invoices\InvoiceExtractor;
+use App\Invoices\InvoiceImport;
 use App\Invoices\LaravelAiInvoiceExtractor;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
@@ -69,7 +70,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -101,6 +102,13 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->ledgerEntries()->findOrFail($id);
+        });
+
+        Route::bind('import', function (string $id): InvoiceImport {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->invoiceImports()->findOrFail($id);
         });
 
         Route::bind('item', function (string $id): CostItem {
@@ -169,6 +177,7 @@ class AppServiceProvider extends ServiceProvider
             'cost_month_line' => CostMonthLine::class,
             'ledger_entry' => LedgerEntry::class,
             'ledger_share' => LedgerShare::class,
+            'invoice_import' => InvoiceImport::class,
         ]);
     }
 

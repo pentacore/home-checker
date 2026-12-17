@@ -6,6 +6,7 @@
 
 export type { ForecastRequest, ForecastRequestQuery } from './ForecastRequest';
 export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
+export type { ListInvoiceImportsRequest, ListInvoiceImportsRequestQuery } from './ListInvoiceImportsRequest';
 export type { ListLedgerEntriesRequest, ListLedgerEntriesRequestQuery } from './ListLedgerEntriesRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
@@ -14,6 +15,7 @@ export type { StoreContactRequest } from './StoreContactRequest';
 export type { StoreCostGroupRequest } from './StoreCostGroupRequest';
 export type { StoreCostItemRequest } from './StoreCostItemRequest';
 export type { StoreCostItemVersionRequest } from './StoreCostItemVersionRequest';
+export type { StoreInvoiceImportRequest } from './StoreInvoiceImportRequest';
 export type { StoreLedgerEntryRequest } from './StoreLedgerEntryRequest';
 export type { StoreMemberIncomeRequest } from './StoreMemberIncomeRequest';
 export type { StoreMonthLineRequest } from './StoreMonthLineRequest';

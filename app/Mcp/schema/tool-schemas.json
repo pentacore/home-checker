@@ -71,6 +71,43 @@
         ],
         "description": "The JSON request body."
     },
+    "homechecker_invoice_imports_upload": {
+        "type": "object",
+        "properties": {
+            "files": {
+                "type": "array",
+                "description": "The PDF invoices to import, 1 to `max_files` (10) in one request. Send them as `files[]` of a multipart request, or in JSON as objects with a `filename` and the file as `content_base64`.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "filename": {
+                            "type": "string",
+                            "description": "The name of the file, at most 255 characters. It is shown to the household and is never used to build a path.",
+                            "maxLength": 255
+                        },
+                        "content_base64": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The file as base64 in the standard alphabet, padded and without line breaks (`base64 -w 0`); no more than the size limit once decoded.",
+                            "maxLength": 13981016
+                        }
+                    },
+                    "required": [
+                        "filename",
+                        "content_base64"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 10
+            }
+        },
+        "required": [
+            "files"
+        ],
+        "description": "The JSON request body."
+    },
     "homechecker_ledger_entries_create": {
         "type": "object",
         "properties": {

@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\ListInvoiceImportsRequest;
+use App\Http\Requests\Api\StoreInvoiceImportRequest;
+use App\Http\Resources\InvoiceImportResource;
+use App\Invoices\InvoiceImport;
+use App\Invoices\InvoiceImportStatus;
+use App\Invoices\InvoiceUploader;
+use Dedoc\Scramble\Attributes\Group;
+use Dedoc\Scramble\Attributes\PathParameter;
+use Dedoc\Scramble\Attributes\Response as ResponseDoc;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+#[Group('Invoice Imports', 'Invoice PDFs uploaded to the household and what an AI read from them. The AI saves nothing: an import only holds what it read, for a person to review.')]
+final class InvoiceImportController extends Controller
+{
+    /** How many imports one page holds. */
+    private const int PAGE_SIZE = 50;
+
+    /**
+     * List Invoice Imports
+     *
+     * Returns the invoice imports of the caller's household, newest first, 50 to a page; the token needs the `read` ability. Each has its status, what the AI read from the PDF (`extracted`), what it could not trust (`flags`) and `duplicate_of`, the earlier import with exactly the same file. Filter by `status`; without it the imports that were discarded are left out. Follow `meta.next_cursor` for the next page.
+     */
+    #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'A filter is invalid.', type: 'array{message: string, errors: array<string, list<string>>}')]
+    public function index(ListInvoiceImportsRequest $request): AnonymousResourceCollection
+    {
+        $status = $request->status();
+
+        $imports = $request->user()->householdOrFail()->invoiceImports()
+            ->withDuplicateOf()
+            ->when($status instanceof InvoiceImportStatus, fn ($query) => $query->where('status', $status?->value))
+            ->when(! $status instanceof InvoiceImportStatus, fn ($query) => $query->where('status', '!=', InvoiceImportStatus::Discarded->value))
+            ->latest()
+            ->orderByDesc('id')
+            ->cursorPaginate(self::PAGE_SIZE)
+            ->withQueryString();
+
+        return InvoiceImportResource::collection($imports);
+    }
+
+    /**
+     * Show Invoice Import
+     *
+     * Returns one invoice import of the caller's household with what the AI read from its PDF; the token needs the `read` ability.
+     */
+    #[PathParameter('import', "The id of an invoice import of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The import does not exist in the caller's household.", type: 'array{message: string}')]
+    public function show(InvoiceImport $import): InvoiceImportResource
+    {
+        return InvoiceImportResource::make($import);
+    }
+
+    /**
+     * Upload Invoices
+     *
+     * Takes 1 to 10 invoice PDFs into the caller's household and queues an AI to read each one; the token needs the `create` ability. Send them as `files[]` of a multipart request, or in JSON as `files`, a list of objects with a `filename` and the file as `content_base64` (standard alphabet, padded, no line breaks). A file that is not a PDF (it must start with `%PDF-`), is empty or is larger than 10 240 KB is refused with a 422 naming it, and then none of the files is kept. The PDF is sent to the AI provider the household has configured for reading invoices, and to no other. The answer (202) lists the created imports, `queued`; the AI saves nothing, it only fills in `extracted` for a person to review. Poll the import to see its status change. A file with the same bytes as an earlier import is kept and marked with `duplicate_of`.
+     */
+    #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'No file, too many files, or a file that is not an acceptable PDF; the error on `files.<n>` names it.', type: 'array{message: string, errors: array<string, list<string>>}')]
+    public function store(StoreInvoiceImportRequest $request, InvoiceUploader $uploader): JsonResponse
+    {
+        $user = $request->user();
+        $household = $user->householdOrFail();
+        $imports = [];
+
+        foreach ($request->uploads() as $file) {
+            $imports[] = $uploader->store($household, $user, $file);
+        }
+
+        return InvoiceImportResource::collection(collect($imports))->response()->setStatusCode(202);
+    }
+
+    /**
+     * Discard Invoice Import
+     *
+     * Throws an invoice import away: its status becomes `discarded` and its PDF is deleted; the row stays as history and the change is recorded in the audit trail. It does nothing to an import that is already discarded. A confirmed import cannot be discarded, because a month line rests on it. The token needs the `delete` ability.
+     */
+    #[PathParameter('import', "The id of an invoice import of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `delete` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The import does not exist in the caller's household.", type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The import is confirmed.', type: 'array{message: string}')]
+    public function destroy(InvoiceImport $import): JsonResponse|InvoiceImportResource
+    {
+        // Under a lock, so that a confirmation that runs at the same moment either wins (409 here) or sees the discard.
+        $discarded = DB::transaction(function () use ($import): ?InvoiceImport {
+            $locked = InvoiceImport::query()->lockForUpdate()->findOrFail($import->id);
+
+            if ($locked->status === InvoiceImportStatus::Confirmed) {
+                return null;
+            }
+
+            if ($locked->status !== InvoiceImportStatus::Discarded) {
+                $locked->update(['status' => InvoiceImportStatus::Discarded]);
+            }
+
+            return $locked;
+        });
+
+        if (! $discarded instanceof InvoiceImport) {
+            return response()->json(['message' => __('A confirmed invoice cannot be discarded.')], 409);
+        }
+
+        // After the commit: a file that is gone while the row still says otherwise is worse than a file that stays a moment.
+        InvoiceImport::disk()->delete($discarded->path);
+
+        return InvoiceImportResource::make($discarded);
+    }
+
+    /**
+     * Get Invoice File
+     *
+     * Returns the PDF of an invoice import of the caller's household; the token needs the `read` ability. With `Accept: application/json` (as an MCP tool call has) the answer is JSON, `{filename, content_base64}`; otherwise the PDF itself is streamed as `application/pdf`. It is 404 for a discarded import, whose file is deleted.
+     */
+    #[PathParameter('import', "The id of an invoice import of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The import does not exist in the caller's household, or its file is gone.", type: 'array{message: string}')]
+    public function file(Request $request, InvoiceImport $import): StreamedResponse|JsonResponse
+    {
+        $disk = InvoiceImport::disk();
+
+        abort_if($import->status === InvoiceImportStatus::Discarded || ! $disk->exists($import->path), 404);
+
+        $name = InvoiceUploader::cleanName($import->original_name);
+        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'];
+
+        if ($request->wantsJson()) {
+            return response()->json(['filename' => $name, 'content_base64' => base64_encode((string) $disk->get($import->path))], 200, $headers);
+        }
+
+        // Built here, from the cleaned name and an ASCII fallback, so that no name can break the header.
+        $fallback = (string) preg_replace('/[^A-Za-z0-9._ -]/', '_', $name);
+        $headers['Content-Disposition'] = HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $name, $fallback === '' ? InvoiceUploader::FALLBACK_NAME : $fallback);
+        $headers['Content-Type'] = 'application/pdf';
+
+        return $disk->response($import->path, $name, $headers);
+    }
+}

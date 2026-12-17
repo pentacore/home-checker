@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\CostItemController;
 use App\Http\Controllers\Api\CostItemVersionController;
 use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HouseholdController;
+use App\Http\Controllers\Api\InvoiceImportController;
 use App\Http\Controllers\Api\LedgerBalanceController;
 use App\Http\Controllers\Api\LedgerEntryController;
 use App\Http\Controllers\Api\LedgerPartyController;
@@ -149,6 +150,21 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where(['month' => MonthKey::ROUTE_PATTERN, 'line' => '[0-9]{1,18}'])
         ->middleware('ability:delete')
         ->name('month-lines.destroy');
+
+    Route::get('invoice-imports', [InvoiceImportController::class, 'index'])->middleware('ability:read')->name('invoice-imports.index');
+    Route::get('invoice-imports/{import}', [InvoiceImportController::class, 'show'])
+        ->where('import', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('invoice-imports.show');
+    Route::get('invoice-imports/{import}/file', [InvoiceImportController::class, 'file'])
+        ->where('import', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('invoice-imports.file');
+    Route::post('invoice-imports', [InvoiceImportController::class, 'store'])->middleware('ability:create')->name('invoice-imports.store');
+    Route::delete('invoice-imports/{import}', [InvoiceImportController::class, 'destroy'])
+        ->where('import', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('invoice-imports.destroy');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 

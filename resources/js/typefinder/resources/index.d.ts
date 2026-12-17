@@ -10,6 +10,7 @@ export type { CostGroupResource } from './CostGroupResource';
 export type { CostItemResource } from './CostItemResource';
 export type { CostItemVersionResource } from './CostItemVersionResource';
 export type { HouseholdResource } from './HouseholdResource';
+export type { InvoiceImportResource } from './InvoiceImportResource';
 export type { LedgerBalanceResource } from './LedgerBalanceResource';
 export type { LedgerEntryResource } from './LedgerEntryResource';
 export type { LedgerShareResource } from './LedgerShareResource';
