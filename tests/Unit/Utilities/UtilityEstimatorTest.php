@@ -73,3 +73,25 @@ it('ignores the readings of another item', function (): void {
 
     expect(UtilityEstimator::estimate($this->item, CarbonImmutable::parse('2026-09-01')))->toBeNull();
 });
+
+it('estimates from readings it is handed the way it does from the database', function (): void {
+    readingOf($this->item, '2026-05-01', 1_000_000);
+    readingOf($this->item, '2026-06-01', 40000);
+    readingOf($this->item, '2026-07-01', 44400);
+    readingOf($this->item, '2026-08-01', 81400);
+    readingOf($this->item, '2026-09-01', 99999999);
+
+    $readings = $this->item->readings()->get();
+
+    foreach (['2026-04-01', '2026-06-01', '2026-08-01', '2026-09-01', '2026-09-17', '2026-12-01'] as $month) {
+        $month = CarbonImmutable::parse($month);
+
+        expect(UtilityEstimator::estimateFrom($readings, $month)?->minor)->toBe(UtilityEstimator::estimate($this->item, $month)?->minor)
+            // In any order, and as a plain array.
+            ->and(UtilityEstimator::estimateFrom($readings->reverse()->values()->all(), $month)?->minor)->toBe(UtilityEstimator::estimate($this->item, $month)?->minor);
+    }
+
+    expect(UtilityEstimator::estimateFrom($readings, CarbonImmutable::parse('2026-09-01'))?->minor)->toBe(55267)
+        ->and(UtilityEstimator::estimateFrom($readings, CarbonImmutable::parse('2026-09-01'))?->currency)->toBe('SEK')
+        ->and(UtilityEstimator::estimateFrom([], CarbonImmutable::parse('2026-09-01')))->toBeNull();
+});

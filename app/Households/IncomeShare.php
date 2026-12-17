@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Households;
 
+use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 /**
  * Each member's share of the household income for a month, which splits the costs
@@ -32,19 +34,32 @@ final class IncomeShare
      */
     public static function forMonth(Household $household, CarbonInterface $month): array
     {
-        $firstDay = $month->copy()->startOfMonth();
-
         $members = $household->members()->orderBy('id')->get();
-        $incomes = MemberIncome::query()
-            ->whereIn('user_id', $members->modelKeys())
-            ->effectiveOn($firstDay)
-            ->get()
-            ->keyBy('user_id');
+        $incomes = MemberIncome::query()->whereIn('user_id', $members->modelKeys())->get();
+
+        return self::fromIncomes($members, $incomes, $month);
+    }
+
+    /**
+     * The ratios of `forMonth` from incomes that are already loaded, for a caller that asks about many months and
+     * should not query for each. Nothing here touches the database.
+     *
+     * @param  Collection<int, User>  $members  The household's members, in id order.
+     * @param  Collection<int, MemberIncome>  $incomes  Every income version of those members, any month.
+     * @return array<int, string>
+     *
+     * @throws IncomeShareUnavailable when a member has no income in force, or the incomes total zero
+     * @throws CurrencyMismatch when the members' incomes are in different currencies
+     */
+    public static function fromIncomes(Collection $members, Collection $incomes, CarbonInterface $month): array
+    {
+        $firstDay = $month->copy()->startOfMonth();
+        $day = $firstDay->toDateString();
 
         /** @var array<int, Money> $amounts */
         $amounts = [];
         foreach ($members as $member) {
-            $income = $incomes->get($member->id);
+            $income = self::inForce($incomes, $member, $day);
             if (! $income instanceof MemberIncome) {
                 throw IncomeShareUnavailable::noIncome($member, $firstDay);
             }
@@ -83,6 +98,28 @@ final class IncomeShare
         }
 
         return $ratios;
+    }
+
+    /**
+     * The income version in force on a day: the member's latest one that starts on or before it.
+     *
+     * @param  Collection<int, MemberIncome>  $incomes
+     */
+    private static function inForce(Collection $incomes, User $member, string $day): ?MemberIncome
+    {
+        $inForce = null;
+
+        foreach ($incomes as $income) {
+            if ($income->user_id !== $member->id || $income->valid_from->toDateString() > $day) {
+                continue;
+            }
+
+            if (! $inForce instanceof MemberIncome || $income->valid_from->toDateString() > $inForce->valid_from->toDateString()) {
+                $inForce = $income;
+            }
+        }
+
+        return $inForce;
     }
 
     /**

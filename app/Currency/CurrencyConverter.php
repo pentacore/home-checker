@@ -31,7 +31,8 @@ final readonly class CurrencyConverter
      */
     public function convert(Money $original, string $to, CarbonInterface $date, ?string $overrideRate = null): Conversion
     {
-        $toDigits = Currencies::fractionDigits($to);
+        // Refuses a target that is no known currency before anything is looked up.
+        Currencies::fractionDigits($to);
         $requested = CarbonImmutable::parse($date->toDateString());
 
         if ($original->currency === $to) {
@@ -41,12 +42,12 @@ final readonly class CurrencyConverter
         if ($overrideRate !== null) {
             $rate = $this->normalise($overrideRate);
 
-            return new Conversion($original, $this->apply($original, $to, $toDigits, $rate), $rate, $requested, overridden: true);
+            return new Conversion($original, $this->applyRate($original, $to, $rate), $rate, $requested, overridden: true);
         }
 
         [$rate, $rateDate] = $this->storedOrFetched($original->currency, $to, $requested);
 
-        return new Conversion($original, $this->apply($original, $to, $toDigits, $rate), $rate, $rateDate, overridden: false);
+        return new Conversion($original, $this->applyRate($original, $to, $rate), $rate, $rateDate, overridden: false);
     }
 
     /**
@@ -112,13 +113,20 @@ final readonly class CurrencyConverter
     }
 
     /**
+     * An amount at a rate that is already known, with no lookup: what `convert` does once it has the rate. A caller
+     * that converts many amounts of one currency asks for the rate once and applies it here.
+     *
      * minor units differ per currency (EUR 2, JPY 0), so the rate between major units is
      * scaled by 10^(toDigits - fromDigits) before it multiplies the minor amount.
      *
-     * @param  numeric-string  $rate
+     * @param  string  $rate  Units of `$to` per unit of the original, a positive decimal string (a `Conversion::$rate`).
+     *
+     * @throws InvalidArgumentException for a malformed currency code or rate
      */
-    private function apply(Money $original, string $to, int $toDigits, string $rate): Money
+    public function applyRate(Money $original, string $to, string $rate): Money
     {
+        $toDigits = Currencies::fractionDigits($to);
+        $rate = $this->normalise($rate);
         $shift = $toDigits - Currencies::fractionDigits($original->currency);
 
         $scaled = match (true) {

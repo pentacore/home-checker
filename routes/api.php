@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\CostGroupController;
 use App\Http\Controllers\Api\CostItemController;
 use App\Http\Controllers\Api\CostItemVersionController;
+use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
@@ -79,6 +80,8 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where(['item' => '[0-9]{1,18}', 'month' => '[1-9][0-9]{3}-(?:0[1-9]|1[0-2])'])
         ->middleware('ability:update')
         ->name('utility-readings.update');
+
+    Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 
     Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });

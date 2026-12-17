@@ -633,6 +633,43 @@
         }
     },
     {
+        "name": "homechecker_forecast_show",
+        "title": "Get Forecast",
+        "description": "Get Forecast. Returns the caller's household month by month from `from` (`YYYY-MM`, the current month when left out) for `months` months (1 to 240, 12 when left out); the token needs the `read` ability. Each month is calculated from the cost rules in force then and nothing is stored: its `totals` add up the lines, and its `transfer` is what the partner moves, the sum of the partner's parts rounded up once to the household's step. A utility with no reading for its month is estimated from the last three before it, or counts zero when there is none; an amount in a foreign currency is converted at today's rate. Lines are left out of this summary. A household without a payer or without exactly two members, or a member without an income in force for a month, cannot be planned and is refused with the reason.",
+        "route": "forecast.show",
+        "method": "GET",
+        "uri": "api/v1/forecast",
+        "path": [],
+        "query": [
+            "from",
+            "months"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month of the forecast as `YYYY-MM`; the current month when left out."
+                },
+                "months": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240,
+                    "description": "How many months to plan from `from`, 1 to 240; 12 when left out."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_household_show",
         "title": "Get Household",
         "description": "Get Household. Returns the signed-in person's household with its members, who pays the bills and how the partner's transfer is rounded. Only the caller's own household is ever shown.",

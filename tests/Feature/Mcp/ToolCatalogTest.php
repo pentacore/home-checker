@@ -75,6 +75,7 @@ it('names the tools as the public contract says', function (): void {
         'cost-item-versions.destroy' => 'homechecker_cost_item_versions_delete',
         'utility-readings.index' => 'homechecker_utility_readings_list',
         'utility-readings.update' => 'homechecker_utility_readings_update',
+        'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ]);
 });

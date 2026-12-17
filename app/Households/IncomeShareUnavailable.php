@@ -10,6 +10,14 @@ use RuntimeException;
 
 final class IncomeShareUnavailable extends RuntimeException
 {
+    /**
+     * @param  User|null  $member  The member who has no income in force; null when the reason is not one member's.
+     */
+    public function __construct(string $message, public readonly ?User $member = null)
+    {
+        parent::__construct($message);
+    }
+
     public static function noIncome(User $member, CarbonInterface $month): self
     {
         return new self(sprintf(
@@ -17,7 +25,7 @@ final class IncomeShareUnavailable extends RuntimeException
             $member->name,
             $member->id,
             $month->format('Y-m'),
-        ));
+        ), $member);
     }
 
     public static function zeroTotal(CarbonInterface $month): self

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Costs\Exceptions\MonthCannotBePlanned;
+use App\Currency\RateUnavailable;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAbility;
@@ -55,6 +57,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ModelNotFoundException|NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => __('Not found.')], 404);
+            }
+        });
+
+        // A month that cannot be planned says what the household lacks, and an exchange rate that cannot be had is a
+        // service that is not there: both answer with their own message, as `{"message": ...}`.
+        $exceptions->render(function (MonthCannotBePlanned $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+        });
+
+        $exceptions->render(function (RateUnavailable $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => $e->getMessage()], 503);
             }
         });
 

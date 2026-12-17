@@ -5,25 +5,27 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api;
 
 use App\Costs\CostItem;
+use App\Costs\MonthKey;
 use App\Utilities\UtilityKind;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use InvalidArgumentException;
 
 final class UpdateUtilityReadingRequest extends FormRequest
 {
     /**
      * The first day of the month of the `{month}` route parameter, a `YYYY-MM` string the route has already checked.
      *
-     * A local reading of the key until the month feature brings its own month type.
+     * @throws InvalidArgumentException when the parameter is not a month key
      */
     public function month(): CarbonImmutable
     {
         $key = $this->route('month');
 
-        return CarbonImmutable::createFromFormat('!Y-m-d', (is_string($key) ? $key : '').'-01', 'UTC') ?: CarbonImmutable::now('UTC')->startOfMonth();
+        return MonthKey::parse(is_string($key) ? $key : '');
     }
 
     /**
