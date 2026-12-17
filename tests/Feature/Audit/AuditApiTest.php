@@ -144,3 +144,35 @@ it('answers 422, not 500, to a day that is before 2000 or has no year', function
 
     $this->actingAs($this->sam)->get('/history?'.$parameter.'=0000-01-01')->assertRedirect('/history');
 })->with(['from', 'to']);
+
+it('answers 422, not 500, to a cursor the paginator did not write', function (array|string $payload): void {
+    $cursor = str_replace(['+', '/', '='], ['-', '_', ''], base64_encode(is_string($payload) ? $payload : json_encode($payload, JSON_THROW_ON_ERROR)));
+
+    $this->withHeaders(auditBearer($this->sam, 'read'))
+        ->getJson('/api/v1/audit?cursor='.urlencode($cursor))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['cursor']);
+
+    $this->actingAs($this->sam)->get('/history?cursor='.urlencode($cursor))->assertRedirect('/history');
+})->with([
+    'text that is not base64 json' => ['not a cursor!'],
+    'an object without any key' => [['_pointsToNextItems' => true]],
+    'an extra key' => [['created_at' => '2027-01-01 10:00:00', 'id' => 3, 'event' => 'x', '_pointsToNextItems' => true]],
+    'a time that is not a time' => [['created_at' => 'x', 'id' => 3, '_pointsToNextItems' => true]],
+    'a time in year 0' => [['created_at' => '0000-01-01 00:00:00', 'id' => 3, '_pointsToNextItems' => true]],
+    'an id that is text' => [['created_at' => '2027-01-01 10:00:00', 'id' => 'abc', '_pointsToNextItems' => true]],
+    'a direction that is text' => [['created_at' => '2027-01-01 10:00:00', 'id' => 3, '_pointsToNextItems' => 'yes']],
+]);
+
+it('pages through the trail with the cursor it hands out', function (): void {
+    foreach (range(1, 52) as $n) {
+        auditRow($this->household, '2027-01-01 10:00:00');
+    }
+
+    $first = $this->withHeaders(auditBearer($this->sam, 'read'))->getJson('/api/v1/audit')->assertOk();
+    $second = $this->withHeaders(auditBearer($this->sam, 'read'))->getJson('/api/v1/audit?cursor='.$first->json('meta.next_cursor'))->assertOk();
+
+    expect($first->json('data'))->toHaveCount(50)
+        ->and($second->json('data'))->not->toBeEmpty()
+        ->and($second->json('meta.prev_cursor'))->toBeString();
+});

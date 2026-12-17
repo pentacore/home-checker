@@ -773,3 +773,63 @@ it('still lists from the first day of 2000', function (): void {
         ->assertOk()
         ->assertJsonCount(1, 'data');
 });
+
+/**
+ * A cursor as the paginator writes it: base64 of the JSON, `-` and `_` for `+` and `/`, no padding.
+ *
+ * @param  array<string, mixed>|string  $payload
+ */
+function ledgerCursor(array|string $payload): string
+{
+    return str_replace(['+', '/', '='], ['-', '_', ''], base64_encode(is_string($payload) ? $payload : json_encode($payload, JSON_THROW_ON_ERROR)));
+}
+
+it('answers 422, not 500, to a cursor the paginator did not write', function (string $cursor): void {
+    $this->withHeaders(ledgerBearer($this->sam, 'read'))
+        ->getJson('/api/v1/ledger/entries?cursor='.urlencode($cursor))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['cursor']);
+
+    $call = $this->postJson('/mcp', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'homechecker_ledger_entries_list', 'arguments' => ['cursor' => $cursor]],
+    ], ledgerBearer($this->sam, 'read'))->assertOk();
+
+    expect($call->json('result.isError'))->toBeTrue();
+
+    $this->actingAs($this->sam)->get('/ledger?cursor='.urlencode($cursor))->assertRedirect('/ledger');
+})->with([
+    'text that is not base64 json' => ['not a cursor!'],
+    'json that is not an object' => [fn (): string => ledgerCursor('"x"')],
+    'an object without any key' => [fn (): string => ledgerCursor(['_pointsToNextItems' => true])],
+    'an object without the direction' => [fn (): string => ledgerCursor(['occurred_on' => '2026-12-10 00:00:00', 'id' => 3])],
+    'an extra key' => [fn (): string => ledgerCursor(['occurred_on' => '2026-12-10 00:00:00', 'id' => 3, 'kind' => 'x', '_pointsToNextItems' => true])],
+    'a day that is not a day' => [fn (): string => ledgerCursor(['occurred_on' => 'x', 'id' => 3, '_pointsToNextItems' => true])],
+    'a day in year 0' => [fn (): string => ledgerCursor(['occurred_on' => '0000-01-01 00:00:00', 'id' => 3, '_pointsToNextItems' => true])],
+    'a day with SQL in it' => [fn (): string => ledgerCursor(['occurred_on' => "2026-12-10' OR 1=1 --", 'id' => 3, '_pointsToNextItems' => true])],
+    'an id that is text' => [fn (): string => ledgerCursor(['occurred_on' => '2026-12-10 00:00:00', 'id' => 'abc', '_pointsToNextItems' => true])],
+    'an id of zero' => [fn (): string => ledgerCursor(['occurred_on' => '2026-12-10 00:00:00', 'id' => 0, '_pointsToNextItems' => true])],
+    'an id that is a list' => [fn (): string => ledgerCursor(['occurred_on' => '2026-12-10 00:00:00', 'id' => [1], '_pointsToNextItems' => true])],
+    'a direction that is text' => [fn (): string => ledgerCursor(['occurred_on' => '2026-12-10 00:00:00', 'id' => 3, '_pointsToNextItems' => 'yes'])],
+]);
+
+it('pages through the entries with the cursor it hands out', function (): void {
+    foreach (range(1, 52) as $n) {
+        ledgerRecord(['description' => 'Entry '.$n]);
+    }
+
+    $first = $this->withHeaders(ledgerBearer($this->sam, 'read'))->getJson('/api/v1/ledger/entries')->assertOk();
+    $next = $first->json('meta.next_cursor');
+
+    $second = $this->withHeaders(ledgerBearer($this->sam, 'read'))->getJson('/api/v1/ledger/entries?cursor='.$next)->assertOk();
+    $previous = $second->json('meta.prev_cursor');
+
+    expect($first->json('data'))->toHaveCount(50)
+        ->and($second->json('data'))->toHaveCount(2)
+        ->and($previous)->toBeString();
+
+    $this->withHeaders(ledgerBearer($this->sam, 'read'))->getJson('/api/v1/ledger/entries?cursor='.$previous)->assertOk()->assertJsonCount(50, 'data');
+    $this->actingAs($this->sam)->get('/ledger?cursor='.$next)->assertOk();
+});

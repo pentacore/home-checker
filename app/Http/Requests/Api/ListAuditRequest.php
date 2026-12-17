@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api;
 
 use App\Audit\AuditChannel;
+use App\Http\Rules\PageCursor;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -52,7 +53,7 @@ final class ListAuditRequest extends FormRequest
              *
              * @query
              */
-            'cursor' => ['sometimes', 'string', 'max:2048'],
+            'cursor' => ['sometimes', 'string', 'max:2048', PageCursor::byTime('created_at')],
         ];
     }
 }

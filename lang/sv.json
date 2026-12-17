@@ -436,6 +436,7 @@
     "The cell :cell on the tab :tab is not a number.": "Cellen :cell på fliken :tab är inte ett tal.",
     "The cost and all its versions are deleted. A cost that a month has a line of cannot be deleted: end it instead.": "Kostnaden och alla dess versioner tas bort. En kostnad som en månad har en rad för kan inte tas bort: avsluta den i stället.",
     "The cost makes its last line in the month you choose. The months it already has lines in keep them.": "Kostnaden ger sin sista rad i månaden du väljer. Månader som redan har rader för den behåller dem.",
+    "The cursor is not one this list handed out.": "Markören kommer inte från den här listan.",
     "The day must be no later than a year from today.": "Dagen får inte vara senare än ett år från i dag.",
     "The day must be within the month :month.": "Dagen måste vara i månaden :month.",
     "The entries between :party and :other. The effect of each is what it added to what :other owes :party, and together they make the balance.": "Posterna mellan :party och :other. Effekten av var och en är vad den la till på det :other är skyldig :party, och tillsammans blir de saldot.",

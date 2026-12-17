@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api;
 
+use App\Http\Rules\PageCursor;
 use App\Ledger\EntryKind;
 use App\Ledger\Party;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -84,7 +85,7 @@ final class ListLedgerEntriesRequest extends FormRequest
              *
              * @query
              */
-            'cursor' => ['sometimes', 'string', 'max:2048'],
+            'cursor' => ['sometimes', 'string', 'max:2048', PageCursor::byDate('occurred_on')],
         ];
     }
 }
