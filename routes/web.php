@@ -10,6 +10,7 @@ use App\Http\Controllers\Web\ForecastController;
 use App\Http\Controllers\Web\InvoiceImportController;
 use App\Http\Controllers\Web\LedgerController;
 use App\Http\Controllers\Web\MonthController;
+use App\Http\Controllers\Web\MortgageController;
 use App\Http\Controllers\Web\UtilityController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +44,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // The API owns the names `forecast.*` and `audit.*`, so the pages are `forecast-pages.*` and `history-pages.*`.
     Route::get('forecast', [ForecastController::class, 'index'])->name('forecast-pages.index');
     Route::get('history', [AuditController::class, 'index'])->name('history-pages.index');
+
+    // The API owns the names `mortgage.*` and `property.*`, so the page is `mortgage-pages.index`.
+    Route::get('mortgage', [MortgageController::class, 'index'])->name('mortgage-pages.index');
 });
 
 require __DIR__.'/settings.php';

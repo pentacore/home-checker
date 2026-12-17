@@ -1,0 +1,282 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Households\Household;
+use App\Models\User;
+use App\Mortgage\AmortisationRuleDefaults;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgagePart;
+use App\Mortgage\MortgagePartTerm;
+use App\Mortgage\MortgagePayments;
+use App\Mortgage\MortgageScenario;
+use App\Mortgage\Property;
+use App\Mortgage\PropertyValuation;
+use App\Mortgage\ValuationKind;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function (): void {
+    $this->travelTo('2026-12-17 10:00:00');
+
+    $this->household = Household::factory()->create(['name' => 'Home', 'base_currency' => 'SEK']);
+    $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
+    $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
+    $this->household->update(['payer_id' => $this->sam->id]);
+    AmortisationRuleDefaults::seed($this->household);
+
+    $this->otherHousehold = Household::factory()->create(['name' => 'Other', 'base_currency' => 'EUR']);
+    $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
+});
+
+/**
+ * The household's home and mortgage: a villa valued at 4 500 000 kr and two loan parts, a bound one of 2 300 000 kr at
+ * 3.05 % and a variable one of 500 000 kr at 4 %, with a what-if next to the baseline.
+ */
+function mortgagePageSetup(Household $household): Mortgage
+{
+    $property = Property::factory()->for($household)->create(['name' => 'Villa Solsidan']);
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2024-03-01', 'amount_minor' => 450000000, 'kind' => ValuationKind::Revaluation]);
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2026-11-01', 'amount_minor' => 480000000, 'kind' => ValuationKind::Estimate]);
+
+    $mortgage = Mortgage::factory()->for($household)->create(['name' => 'Bolånet']);
+    $mortgage->ensureBaseline();
+
+    $bound = MortgagePart::factory()->for($mortgage, 'mortgage')->fixed('2027-03-15')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000, 'sort_order' => 1]);
+    MortgagePartTerm::factory()->for($bound, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $variable = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Rörligt', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 50000000, 'sort_order' => 2]);
+    MortgagePartTerm::factory()->for($variable, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 100000]);
+
+    MortgageScenario::factory()->for($mortgage, 'mortgage')->withAssumptions([
+        ['type' => 'rate_change', 'part_id' => null, 'from_month' => '2027-01-01', 'rate' => null, 'delta' => '1.0000'],
+    ])->create(['name' => 'Rates up']);
+
+    return $mortgage;
+}
+
+it('renders the mortgage with parts, scenarios and the amortisation status', function (): void {
+    $mortgage = mortgagePageSetup($this->household);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('mortgage/Index')
+            ->where('today', '2026-12-17')
+            ->where('currentMonth', '2026-12')
+            ->where('baseCurrency', 'SEK')
+            ->where('property.data.name', 'Villa Solsidan')
+            ->has('valuations', 2)
+            ->where('valuations.0.kind', 'estimate')
+            ->where('valuations.0.counts_for_amortisation', false)
+            ->where('valuations.1.kind', 'revaluation')
+            ->where('valuations.1.counts_for_amortisation', true)
+            ->where('valuations.1.amount', ['minor' => 450000000, 'currency' => 'SEK'])
+            ->where('mortgage.data.id', $mortgage->id)
+            ->where('mortgage.data.name', 'Bolånet')
+            ->has('mortgage.data.parts', 2)
+            ->where('mortgage.data.parts.0.name', 'Bunden')
+            ->where('mortgage.data.parts.0.rate_binding_ends_on', '2027-03-15')
+            ->where('mortgage.data.parts.0.current_term.rate', '3.0500')
+            ->has('mortgage.data.parts.0.terms', 1)
+            ->where('mortgage.data.parts.1.name', 'Rörligt')
+            ->has('scenarios', 2)
+            ->where('scenarios.0.name', 'Baseline')
+            ->where('scenarios.0.is_baseline', true)
+            ->where('scenarios.1.name', 'Rates up')
+            ->where('scenarios.1.assumptions.0.type', 'rate_change')
+            ->where('scenarios.1.assumptions.0.delta', '1.0000')
+            // The loan to value now: 2 800 000 kr of credit at the start of the month over the revaluation, not the estimate.
+            ->where('amortisation.data.valuation', ['minor' => 450000000, 'currency' => 'SEK'])
+            ->where('amortisation.data.valuation_date', '2024-03-01')
+            ->where('amortisation.data.exempt', false)
+            ->has('amortisation.data.warnings')
+            ->has('amortisation.data.crossings')
+            ->has('rules', 6)
+            ->where('rules.0.valid_from', '2026-04-01'));
+});
+
+it('lists the years of the baseline, never the months', function (): void {
+    mortgagePageSetup($this->household);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(function (Assert $page): void {
+            $page->where('projection.scenario.name', 'Baseline')
+                ->where('projection.currency', 'SEK')
+                ->where('projection.years.0.year', 2026)
+                ->where('projection.years.0.months', 5)
+                // 5 months of 4 000 + 1 000 kr.
+                ->where('projection.years.0.amortisation', ['minor' => 2500000, 'currency' => 'SEK'])
+                ->where('projection.years.0.balance_end', ['minor' => 280000000 - 2500000, 'currency' => 'SEK'])
+                ->where('projection.years.1.year', 2027)
+                ->where('projection.years.1.months', 12)
+                ->where('projection.years.1.amortisation', ['minor' => 6000000, 'currency' => 'SEK'])
+                ->where('projection.years.1.balance_end', ['minor' => 280000000 - 2500000 - 6000000, 'currency' => 'SEK'])
+                ->where('projection.payoff_month', fn ($month): bool => preg_match('/^\d{4}-\d{2}$/', (string) $month) === 1);
+
+            $props = $page->toArray()['props'];
+            $years = $props['projection']['years'];
+
+            // The yearly interest adds up to the total, to the minor unit, and every year says its payment.
+            expect(array_sum(array_map(fn (array $year): int => $year['interest']['minor'], $years)))->toBe($props['projection']['total_interest']['minor'])
+                ->and($years[0]['payment']['minor'])->toBe($years[0]['interest']['minor'] + $years[0]['amortisation']['minor'])
+                ->and(end($years)['balance_end']['minor'])->toBe(0);
+        });
+});
+
+it('keeps the payload bounded for a loan that never amortises', function (): void {
+    $mortgage = Mortgage::factory()->for($this->household)->create();
+    $mortgage->ensureBaseline();
+
+    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Interest only', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 100000000]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0000', 'monthly_amortisation_minor' => 0]);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(function (Assert $page): void {
+            $years = $page->toArray()['props']['projection']['years'];
+
+            // A hundred years from August 2026 is 101 calendar years; nothing monthly is sent.
+            expect(count($years))->toBeLessThanOrEqual(101)
+                ->and($years[0])->not->toHaveKey('rows')
+                ->and($page->toArray()['props'])->not->toHaveKey('months');
+            $page->where('projection.payoff_month', null);
+        });
+});
+
+it('renders an empty state before a mortgage exists', function (): void {
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('mortgage/Index')
+            ->where('property', null)
+            ->where('valuations', [])
+            ->where('mortgage', null)
+            ->where('scenarios', [])
+            ->where('amortisation', null)
+            ->where('projection', null)
+            ->where('loanLine', null)
+            ->where('costItems', [])
+            ->has('rules', 6)
+            ->where('baseCurrency', 'SEK'));
+
+    // A read never writes: no property, mortgage or scenario was made by looking.
+    expect(Property::query()->count())->toBe(0)
+        ->and(Mortgage::query()->count())->toBe(0)
+        ->and(MortgageScenario::query()->count())->toBe(0);
+});
+
+it('renders a mortgage that has no part, no property and no valuation yet', function (): void {
+    $mortgage = Mortgage::factory()->for($this->household)->create();
+    $mortgage->ensureBaseline();
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('property', null)
+            ->where('valuations', [])
+            ->has('mortgage.data.parts', 0)
+            ->where('projection.years', [])
+            ->where('projection.payoff_month', null)
+            ->where('amortisation.data.warnings', ['no_valuation']));
+
+    // A property with no valuation says the same.
+    Property::factory()->for($this->household)->create();
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('property.data.name', 'Villa Solsidan')
+            ->where('valuations', []));
+});
+
+it('shows only the households mortgage', function (): void {
+    mortgagePageSetup($this->household);
+
+    $foreign = Mortgage::factory()->for($this->otherHousehold)->create(['name' => 'Secret loan']);
+    $foreign->ensureBaseline();
+
+    $foreignProperty = Property::factory()->for($this->otherHousehold)->create(['name' => 'Secret castle']);
+    PropertyValuation::factory()->for($foreignProperty, 'property')->create(['amount_minor' => 999999999]);
+    $part = MortgagePart::factory()->for($foreign, 'mortgage')->create(['name' => 'Secret part', 'opening_balance_minor' => 888888888]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01']);
+    MortgageScenario::factory()->for($foreign, 'mortgage')->create(['name' => 'Secret scenario']);
+    $foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Secret group']);
+    CostItem::factory()->for($this->otherHousehold)->for($foreignGroup, 'group')->create(['name' => 'Secret loan item', 'currency' => 'SEK']);
+    AmortisationRuleDefaults::seed($this->otherHousehold);
+
+    $body = $this->actingAs($this->sam)->get('/mortgage')->assertOk()->getContent();
+
+    expect($body)->not->toContain('Secret')
+        ->and($body)->not->toContain('999999999')
+        ->and($body)->not->toContain('888888888');
+});
+
+it('shows the other household its own mortgage and none of ours', function (): void {
+    mortgagePageSetup($this->household);
+
+    $foreign = Mortgage::factory()->for($this->otherHousehold)->create(['name' => 'Secret loan']);
+    $foreign->ensureBaseline();
+
+    $part = MortgagePart::factory()->for($foreign, 'mortgage')->create(['name' => 'Secret part', 'opening_balance_minor' => 888888888]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01']);
+    MortgageScenario::factory()->for($foreign, 'mortgage')->create(['name' => 'Secret scenario']);
+    $foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Secret group']);
+    CostItem::factory()->for($this->otherHousehold)->for($foreignGroup, 'group')->create(['name' => 'Secret loan item', 'currency' => 'EUR']);
+
+    $this->actingAs($this->stranger)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('mortgage.data.name', 'Secret loan')
+            ->has('mortgage.data.parts', 1)
+            ->where('mortgage.data.parts.0.name', 'Secret part')
+            ->has('scenarios', 2)
+            ->where('scenarios.1.name', 'Secret scenario')
+            ->where('property', null)
+            ->where('rules', [])
+            ->where('baseCurrency', 'EUR'));
+});
+
+it('offers the households own cost items for the loan line and shows the linked one', function (): void {
+    $mortgage = mortgagePageSetup($this->household);
+    $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
+    $loan = CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Lån']);
+    CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Avgift']);
+    CostItem::factory()->for($this->household)->for($group, 'group')->electricity()->create(['name' => 'El']);
+    CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Netflix', 'currency' => 'EUR']);
+    $otherGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Other group']);
+    CostItem::factory()->for($this->otherHousehold)->for($otherGroup, 'group')->create(['name' => 'Foreign loan', 'currency' => 'SEK']);
+
+    // Not linked yet: the choices are the household's fixed costs in its base currency, no utility, no foreign amount.
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('costItems', fn ($items): bool => collect($items)->pluck('name')->all() === ['Avgift', 'Lån'])
+            ->where('loanLine.item', null)
+            ->where('loanLine.planned_this_month', [
+                'minor' => MortgagePayments::plannedFor($mortgage, CarbonImmutable::parse('2026-12-01'))?->minor,
+                'currency' => 'SEK',
+            ]));
+
+    DB::table('cost_items')->where('id', $loan->id)->update(['mortgage_id' => $mortgage->id]);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('loanLine.item.name', 'Lån')
+            ->where('loanLine.item.mortgage_id', $mortgage->id)
+            ->where('costItems.1.mortgage_id', $mortgage->id));
+});
+
+it('requires authentication', function (): void {
+    $this->get('/mortgage')->assertRedirect('/login');
+});

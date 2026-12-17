@@ -38,3 +38,24 @@ export function parseDecimalInput(
 
     return fraction === '' ? whole : `${whole}.${fraction}`;
 }
+
+/**
+ * Like parseDecimalInput, for a value that may be negative ("-1,5"): the sign, a minus or a plus, is read first and the
+ * rest is a plain decimal within the limits. "-0" is "0": a zero has no sign.
+ */
+export function parseSignedDecimalInput(
+    value: string,
+    limits: DecimalLimits,
+): string | null {
+    const compact = value.replace(/[\s  ]/g, '');
+    const negative = compact.startsWith('-');
+    const unsigned =
+        negative || compact.startsWith('+') ? compact.slice(1) : compact;
+    const parsed = parseDecimalInput(unsigned, limits);
+
+    if (parsed === null) {
+        return null;
+    }
+
+    return negative && /[1-9]/.test(parsed) ? `-${parsed}` : parsed;
+}

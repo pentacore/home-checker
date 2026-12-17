@@ -4,7 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { AuditResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InvoiceImportResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, PartyResource, UtilityReadingResource } from './resources';
+import type { AmortisationRuleResource, AmortisationStatusResource, AuditResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InvoiceImportResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, MortgageResource, MortgageScenarioResource, PartyResource, PropertyResource, PropertyValuationResource, UtilityReadingResource } from './resources';
 import type { CursorPaginatedResourceCollection, WrappedResource } from './helpers';
 import type { SplitRule } from './enums';
 
@@ -27,6 +27,7 @@ export type PageProps = {
   'ledger/Index': { balances: LedgerBalanceResource[]; entries: CursorPaginatedResourceCollection<LedgerEntryResource>; parties: PartyResource[]; filters: { kind: string | null; party: string | null; with: string | null; from: string | null; to: string | null }; baseCurrency: string; today: string };
   'months/Index': { months: MonthResource[]; currentMonth: string; problem: string | null };
   'months/Show': { monthKey: string; month: WrappedResource<MonthResource> | null; groups: { id: number; name: string }[]; members: { id: number; name: string }[]; currentMonth: string; problem: string | null };
+  'mortgage/Index': { property: WrappedResource<PropertyResource> | null; valuations: PropertyValuationResource[]; mortgage: WrappedResource<MortgageResource> | null; scenarios: MortgageScenarioResource[]; amortisation: WrappedResource<AmortisationStatusResource> | null; rules: AmortisationRuleResource[]; projection: { scenario: { id: number | null; name: string }; currency: string; years: { year: number; months: number; interest: MoneyResource; amortisation: MoneyResource; lump_sum: MoneyResource; payment: MoneyResource; balance_end: MoneyResource }[]; payoff_month: string | null; total_interest: MoneyResource } | null; loanLine: { item: CostItemResource | null; planned_this_month: MoneyResource | null } | null; costItems: CostItemResource[]; today: string; currentMonth: string; baseCurrency: string };
   'settings/ApiTokens': { tokens: { id: number; name: string; abilities: string[]; created_at: string; last_used_at: string | null }[]; abilities: string[] };
   'settings/Household': { me: WrappedResource<MeResource>; household: WrappedResource<HouseholdResource> | null; memberIncomes: { member_id: number; incomes: MemberIncomeResource[] }[] };
   'utilities/Index': { items: CostItemResource[]; readings: { item_id: number; readings: UtilityReadingResource[] }[]; estimates: { item_id: number; month: string; amount: MoneyResource | null }[]; closedMonths: string[]; currentMonth: string };

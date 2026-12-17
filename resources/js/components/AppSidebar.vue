@@ -6,6 +6,7 @@ import {
     HandCoins,
     History,
     House,
+    Landmark,
     Receipt,
     Settings,
     TrendingUp,
@@ -30,6 +31,7 @@ import { index as historyPages } from '@/routes/history-pages';
 import { index as invoicePages } from '@/routes/invoice-pages';
 import { index as ledgerPages } from '@/routes/ledger-pages';
 import { index as monthPages } from '@/routes/month-pages';
+import { index as mortgagePages } from '@/routes/mortgage-pages';
 import { edit as editProfile } from '@/routes/profile';
 import { index as utilityPages } from '@/routes/utility-pages';
 import type { NavItem } from '@/types';
@@ -75,6 +77,12 @@ const mainNavItems: NavItem[] = [
         href: forecastPages(),
         icon: TrendingUp,
         matchPrefix: '/forecast',
+    },
+    {
+        title: 'Mortgage',
+        href: mortgagePages(),
+        icon: Landmark,
+        matchPrefix: '/mortgage',
     },
     {
         title: 'History',
