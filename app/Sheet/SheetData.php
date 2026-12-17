@@ -59,6 +59,7 @@ final readonly class SheetData
      * @param  array<string, array{planned: Money, total: Money, savings: Money, hardcoded: bool, comment: string|null}>  $loan  By month. `planned` is what the loan costs by the rules: the tab's total, or for a month the sheet hardcodes interest plus amortisation rounded to a whole krona. `total` is the tab's total and `savings` the part of the bill that is paid from savings; a hardcoded month's bill is `total` plus `savings`.
      * @param  array<string, ElectricityInputs>  $electricity  The inputs of each month that has a row in the El tab.
      * @param  array<string, MeteredInputs>  $water  The inputs of each month that has a row in the Vatten tab.
+     * @param  list<string>  $groupColumns  The `GROUP_COLUMNS` the overview's header has, in that order; the others are not compared.
      */
     private function __construct(
         public CarbonImmutable $firstMonth,
@@ -70,7 +71,18 @@ final readonly class SheetData
         public array $loan,
         public array $electricity,
         public array $water,
+        public array $groupColumns,
     ) {}
+
+    /**
+     * The `GROUP_COLUMNS` the overview's header does not have, which the import cannot compare.
+     *
+     * @return list<string>
+     */
+    public function missingGroupColumns(): array
+    {
+        return array_values(array_diff(self::GROUP_COLUMNS, $this->groupColumns));
+    }
 
     /**
      * @param  array<string, list<list<mixed>>>  $sheets  The tabs as a `WorkbookReader` gives them.
@@ -113,6 +125,7 @@ final readonly class SheetData
             loan: self::loan($sheets),
             electricity: self::electricity($sheets),
             water: self::water($sheets),
+            groupColumns: array_values(array_filter(self::GROUP_COLUMNS, static fn (string $name): bool => isset($groupColumns[$name]))),
         );
     }
 

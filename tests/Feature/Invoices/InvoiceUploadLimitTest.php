@@ -93,6 +93,9 @@ it('limits the upload tool of the mcp server with the same count', function (): 
 
     expect($response->json('result.isError'))->toBeTrue()
         ->and(json_decode((string) $response->json('result.content.0.text'), true))->toMatchArray(['status' => 429])
+        // The API's Retry-After is passed on, as seconds, and nothing else of the response.
+        ->and(json_decode((string) $response->json('result.content.0.text'), true)['retry_after'] ?? null)->toBeInt()->toBeGreaterThan(0)->toBeLessThanOrEqual(60)
+        ->and(array_keys(json_decode((string) $response->json('result.content.0.text'), true)))->toBe(['status', 'message', 'retry_after'])
         ->and(InvoiceImport::query()->count())->toBe(1)
         ->and(storedInvoiceFiles())->toBe(1);
     Queue::assertPushed(ExtractInvoiceJob::class, 1);

@@ -128,3 +128,21 @@ it('picks the household by --household and refuses when it is ambiguous', functi
     expect(CostMonth::query()->where('household_id', $this->household->id)->count())->toBe(4)
         ->and(CostMonth::query()->where('household_id', $other->id)->count())->toBe(0);
 });
+
+it('lists the group columns it compares and warns for each one the overview lacks', function (): void {
+    FakeWorkbook::write(FakeWorkbook::sheets(), $this->workbook);
+
+    $this->artisan('homechecker:import-sheet', ['file' => $this->workbook, '--dry-run' => true])
+        ->expectsOutputToContain('Group columns compared: Avgift, Lån, El, Vatten, Övrigt')
+        ->doesntExpectOutputToContain('was not found in Översikt')
+        ->assertExitCode(0);
+
+    $sheets = FakeWorkbook::sheets();
+    $sheets['Översikt'][0][4] = 'Fee';
+    FakeWorkbook::write($sheets, $this->workbook);
+
+    $this->artisan('homechecker:import-sheet', ['file' => $this->workbook, '--dry-run' => true])
+        ->expectsOutputToContain('Group columns compared: Lån, El, Vatten, Övrigt')
+        ->expectsOutputToContain('The group column Avgift was not found in Översikt and is not compared.')
+        ->assertExitCode(0);
+});

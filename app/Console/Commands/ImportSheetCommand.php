@@ -39,6 +39,7 @@ class ImportSheetCommand extends Command
             }
 
             $data = SheetData::fromSheets($this->read($reader, $file));
+            $this->printGroupColumns($data);
             $report = $importer->import($data, $household, $through, (bool) $this->option('dry-run'));
         } catch (SheetImportFailed $sheetImportFailed) {
             $this->components->error($sheetImportFailed->getMessage());
@@ -64,6 +65,19 @@ class ImportSheetCommand extends Command
         $this->components->info(__('Imported :count months from the sheet.', ['count' => count($report->months)]));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Says which group columns of the overview are set against the lines, and warns for each one the header lacks:
+     * a missing column is not compared, so it could hide a difference.
+     */
+    private function printGroupColumns(SheetData $data): void
+    {
+        $this->line((string) __('Group columns compared: :columns', ['columns' => $data->groupColumns === [] ? '-' : implode(', ', $data->groupColumns)]));
+
+        foreach ($data->missingGroupColumns() as $column) {
+            $this->components->warn((string) __('The group column :column was not found in Översikt and is not compared.', ['column' => $column]));
+        }
     }
 
     /**
