@@ -1,5 +1,141 @@
 [
     {
+        "name": "homechecker_amortisation_rules_create",
+        "title": "Add Amortisation Rule",
+        "description": "Add Amortisation Rule. Adds one band to the caller's rules: from `valid_from` on, a loan to value above `ltv_over_percent` requires `required_percent` of the highest credit a year. A rule is never edited, and a rule applies only from its day: to change the requirement from a later day (a change of the law, say), add every band of the new generation on that day, since the generation in force on a date is all rows of the latest day on or before it, and an incomplete generation leaves the bands it lacks uncovered (nothing is required there). A band with an edge of `0` covers what no higher edge does. A day has one row per edge, and a household holds at most 200 rows. The change is kept in the audit trail.",
+        "route": "amortisation-rules.store",
+        "method": "POST",
+        "uri": "api/v1/amortisation/rules",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "valid_from": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The first day the rule applies, `Y-m-d`, a real date from 1900 to 2100. A rule applies from this day on, until a later day has rules of its own.",
+                            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$"
+                        },
+                        "ltv_over_percent": {
+                            "type": "string",
+                            "description": "The edge of the band: the rule applies to a loan to value above it, as a percent string from `0` to `100` with up to two decimals (`\"50\"`, `\"70.00\"`). An edge of `0` covers whatever no higher edge does. A day has one row per edge.",
+                            "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                        },
+                        "required_percent": {
+                            "type": "string",
+                            "description": "The percent of the highest credit that must be amortised a year in this band, a percent string from `0` to `100` with up to two decimals (`\"2\"`, `\"1.50\"`).",
+                            "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                        },
+                        "source": {
+                            "type": "string",
+                            "description": "Where the rule comes from, for example `Lag (2026:226) 7 §` or `The household's own change`; up to 255 characters.",
+                            "maxLength": 255
+                        }
+                    },
+                    "required": [
+                        "valid_from",
+                        "ltv_over_percent",
+                        "required_percent",
+                        "source"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_amortisation_rules_delete",
+        "title": "Delete Amortisation Rule",
+        "description": "Delete Amortisation Rule. Deletes one band of the caller's rules, for example one entered by mistake. The generation in force is worked out from the rows that are left: deleting the only row of the latest day makes the day before apply again, and with no row left nothing is required (the status then says `no_rule`). The deletion is kept in the audit trail.",
+        "route": "amortisation-rules.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/amortisation/rules/{rule}",
+        "path": [
+            "rule"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "rule": {
+                    "type": "integer",
+                    "description": "The id of a rule of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "rule"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_amortisation_rules_list",
+        "title": "List Amortisation Rules",
+        "description": "List Amortisation Rules. Returns every rule row of the caller's household, the latest day first and within a day the lowest edge first. A generation is the rows of the latest day on or before a date; every household starts with the law of 2016-06-01 and of 2026-04-01 (above 70 % loan to value 2 %, above 50 % 1 %, otherwise nothing).",
+        "route": "amortisation-rules.index",
+        "method": "GET",
+        "uri": "api/v1/amortisation/rules",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_amortisation_status_show",
+        "title": "Show Amortisation Status",
+        "description": "Show Amortisation Status. Shows what the amortisation requirement asks of the caller's household today, worked out from its own valuations, mortgage and rules: guidance from the household's own data, not a lender's decision. A bank decides, from its own valuation, and applies the rules to the loan it granted. The loan to value is the credit now over the latest purchase or revaluation (an estimate never counts); the required amount is the percent of its band applied to the highest credit since that valuation (a fixed yearly amount, not a share of the falling balance); it is set against what the baseline scenario plans to amortise over the next twelve months, and the months ahead in which a band is passed are listed. A mortgage flagged as exempt (for example a loan granted before the rules began) shows no requirement. Nothing is written.",
+        "route": "amortisation-status.show",
+        "method": "GET",
+        "uri": "api/v1/amortisation/status",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_audit_list",
         "title": "List Audit Trail",
         "description": "List Audit Trail. Returns the changes made to the caller's household data, newest first, 50 to a page; the token needs the `read` ability. Each entry says what happened to which record, who did it, through which channel and, for an MCP call, with which tool, and the changed columns before and after. Filter by record, channel and day; follow `meta.next_cursor` for the next page. Entries are never edited or removed.",

@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Costs\HouseholdDefaults;
 use App\Households\Household;
 use App\Models\User;
+use App\Mortgage\AmortisationRuleDefaults;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -57,6 +58,7 @@ class AddMemberCommand extends Command
             if ($householdOption === null) {
                 $household = Household::query()->create(['name' => 'Household']);
                 HouseholdDefaults::seed($household);
+                AmortisationRuleDefaults::seed($household);
                 $isFirst = true;
             } else {
                 // Lock the row so two concurrent runs cannot both take the last place.

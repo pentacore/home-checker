@@ -4,6 +4,8 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { AmortisationRuleResource } from './AmortisationRuleResource';
+export type { AmortisationStatusResource } from './AmortisationStatusResource';
 export type { AuditResource } from './AuditResource';
 export type { ContactResource } from './ContactResource';
 export type { CostGroupResource } from './CostGroupResource';

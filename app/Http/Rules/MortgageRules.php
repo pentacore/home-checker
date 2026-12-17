@@ -17,6 +17,9 @@ final class MortgageRules
     /** A percent from 0 to 100 with up to four decimals, as a string: `3`, `3.05`, `100.0000`. */
     public const string RATE_PATTERN = '/^(?:100(?:\.0{1,4})?|\d{1,2}(?:\.\d{1,4})?)$/D';
 
+    /** A percent from 0 to 100 with up to two decimals, as a string: `0`, `50`, `1.5`, `100.00`. */
+    public const string PERCENT_PATTERN = '/^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/D';
+
     /** A percent from -100 to 100 with up to four decimals, as a string: a change of a rate (`-0.5`) or a growth. */
     public const string SIGNED_RATE_PATTERN = '/^-?(?:100(?:\.0{1,4})?|\d{1,2}(?:\.\d{1,4})?)$/D';
 
@@ -83,6 +86,17 @@ final class MortgageRules
     }
 
     /**
+     * A percent string from 0 to 100 with up to two decimals (a loan to value edge, a required percent); a number is refused,
+     * since it could be a float.
+     *
+     * @return list<string>
+     */
+    public static function percent(): array
+    {
+        return ['string', 'regex:'.self::PERCENT_PATTERN];
+    }
+
+    /**
      * A percent string from `-100` to `100` with up to four decimals, for a change of a rate or a yearly growth.
      *
      * @return list<string>
@@ -119,6 +133,14 @@ final class MortgageRules
     public static function normaliseRate(mixed $rate): string
     {
         return is_string($rate) && is_numeric($rate) ? bcadd($rate, '0', 4) : '0.0000';
+    }
+
+    /**
+     * A percent that passed `percent()` as the two decimal string the database holds: `"1.5"` becomes `"1.50"`.
+     */
+    public static function normalisePercent(mixed $percent): string
+    {
+        return is_string($percent) && is_numeric($percent) ? bcadd($percent, '0', 2) : '0.00';
     }
 
     /**

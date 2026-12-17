@@ -40,7 +40,7 @@ final class MortgageProjector
 
     /**
      * @param  Collection<int, MortgagePart>  $parts  With their terms loaded.
-     * @param  list<array{on: string, minor: int}>  $valuations
+     * @param  list<array{on: string, minor: int, counts: bool}>  $valuations
      * @param  Collection<int, MortgageScenario>  $scenarios
      */
     private function __construct(
@@ -64,7 +64,7 @@ final class MortgageProjector
             ->oldest('valued_on')
             ->orderBy('id')
             ->get()
-            ->map(fn (PropertyValuation $valuation): array => ['on' => $valuation->valued_on->toDateString(), 'minor' => $valuation->amount_minor])
+            ->map(fn (PropertyValuation $valuation): array => ['on' => $valuation->valued_on->toDateString(), 'minor' => $valuation->amount_minor, 'counts' => $valuation->counts_for_amortisation()])
             ->all();
 
         $scenarios = $mortgage->scenarios()->get();
@@ -127,14 +127,13 @@ final class MortgageProjector
 
         usort($rows, fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
 
+        $valuationAssumptions = array_values(array_filter($assumptions, fn (Assumption $assumption): bool => $assumption->type === AssumptionType::Valuation));
+
         return new Projection(
             array_map(fn (array $entry): ProjectedMonth => $entry[2], $rows),
             $this->currency,
-            new ValuationPath(
-                $this->valuations,
-                array_values(array_filter($assumptions, fn (Assumption $assumption): bool => $assumption->type === AssumptionType::Valuation)),
-                $this->currency,
-            ),
+            new ValuationPath($this->valuations, $valuationAssumptions, $this->currency),
+            new ValuationPath(array_values(array_filter($this->valuations, fn (array $valuation): bool => $valuation['counts'])), $valuationAssumptions, $this->currency),
         );
     }
 

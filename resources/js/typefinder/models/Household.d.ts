@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { AmortisationRule } from './AmortisationRule';
 import type { Contact } from './Contact';
 import type { CostGroup } from './CostGroup';
 import type { CostItem } from './CostItem';
@@ -34,6 +35,7 @@ export type Household = {
   supplier_matches?: SupplierMatch[];
   property?: Property | null;
   mortgage?: Mortgage | null;
+  amortisation_rules?: AmortisationRule[];
 };
 
 export type HouseholdCreate = {

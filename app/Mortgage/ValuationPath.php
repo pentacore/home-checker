@@ -20,7 +20,7 @@ use Carbon\CarbonImmutable;
 final class ValuationPath
 {
     /**
-     * @param  list<array{on: string, minor: int}>  $valuations  The stored valuations, earliest first.
+     * @param  list<array{on: string, minor: int, counts: bool}>  $valuations  The stored valuations, earliest first.
      * @param  list<Assumption>  $assumptions  The valuation assumptions, earliest month first (the order of the list for equal months).
      */
     public function __construct(

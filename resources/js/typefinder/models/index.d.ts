@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { AmortisationRule, AmortisationRuleCreate, AmortisationRuleUpdate } from './AmortisationRule';
 export type { Contact, ContactCreate, ContactUpdate } from './Contact';
 export type { CostGroup, CostGroupCreate, CostGroupUpdate } from './CostGroup';
 export type { CostItem, CostItemCreate, CostItemUpdate } from './CostItem';

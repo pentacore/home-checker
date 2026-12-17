@@ -340,6 +340,24 @@ it('knows what the home is worth under a scenario', function (): void {
         ->and($scenario->valuationAt(CarbonImmutable::parse('2028-05-01'))?->minor)->toBe(633837500);
 });
 
+it('leaves an estimate out of the value the amortisation requirement is measured against', function (): void {
+    $property = Property::factory()->for($this->household)->create();
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2026-08-15', 'amount_minor' => 500000000, 'kind' => 'purchase']);
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2027-02-10', 'amount_minor' => 900000000, 'kind' => 'estimate']);
+    $month = CarbonImmutable::parse('2027-03-01');
+
+    $baseline = MortgageProjector::for($this->mortgage)->project();
+    $scenario = MortgageProjector::for($this->mortgage)->project(projectedScenario($this->mortgage, [
+        ['type' => 'valuation', 'from_month' => '2027-06-01', 'amount_minor' => 450000000, 'annual_growth_percent' => null],
+    ]));
+
+    // What it is worth takes the estimate, the requirement does not; the scenario's own valuations apply to both.
+    expect($baseline->valuationAt($month)?->minor)->toBe(900000000)
+        ->and($baseline->valuationAt($month, amortisationOnly: true)?->minor)->toBe(500000000)
+        ->and($scenario->valuationAt(CarbonImmutable::parse('2027-06-01'), amortisationOnly: true)?->minor)->toBe(450000000)
+        ->and($baseline->valuationAt(CarbonImmutable::parse('2026-07-01'), amortisationOnly: true))->toBeNull();
+});
+
 it('keeps a growing valuation within the largest amount', function (): void {
     $property = Property::factory()->for($this->household)->create();
     PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2026-08-01', 'amount_minor' => 500000000000, 'kind' => 'purchase']);

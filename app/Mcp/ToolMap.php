@@ -85,6 +85,10 @@ final class ToolMap
         'mortgage-scenarios.destroy' => 'homechecker_mortgage_scenarios_delete',
         'mortgage-projection.show' => 'homechecker_mortgage_projection_show',
         'mortgage-projection.compare' => 'homechecker_mortgage_projection_compare',
+        'amortisation-rules.index' => 'homechecker_amortisation_rules_list',
+        'amortisation-rules.store' => 'homechecker_amortisation_rules_create',
+        'amortisation-rules.destroy' => 'homechecker_amortisation_rules_delete',
+        'amortisation-status.show' => 'homechecker_amortisation_status_show',
         'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ];

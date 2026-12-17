@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Costs\MonthKey;
+use App\Http\Controllers\Api\AmortisationRuleController;
+use App\Http\Controllers\Api\AmortisationStatusController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\CostGroupController;
@@ -242,6 +244,15 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
 
     Route::get('mortgage/projection', [MortgageProjectionController::class, 'show'])->middleware('ability:read')->name('mortgage-projection.show');
     Route::get('mortgage/projection/compare', [MortgageProjectionController::class, 'compare'])->middleware('ability:read')->name('mortgage-projection.compare');
+
+    // The amortisation requirement as the household's own data: rows are added and deleted, never edited, and the status is a read.
+    Route::get('amortisation/rules', [AmortisationRuleController::class, 'index'])->middleware('ability:read')->name('amortisation-rules.index');
+    Route::post('amortisation/rules', [AmortisationRuleController::class, 'store'])->middleware('ability:create')->name('amortisation-rules.store');
+    Route::delete('amortisation/rules/{rule}', [AmortisationRuleController::class, 'destroy'])
+        ->where('rule', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('amortisation-rules.destroy');
+    Route::get('amortisation/status', [AmortisationStatusController::class, 'show'])->middleware('ability:read')->name('amortisation-status.show');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 

@@ -26,6 +26,7 @@ use App\Invoices\SupplierMatch;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
 use App\Models\User;
+use App\Mortgage\AmortisationRule;
 use App\Mortgage\Events\MortgageActualSaved;
 use App\Mortgage\Listeners\ApplyMortgageActual;
 use App\Mortgage\Mortgage;
@@ -158,6 +159,14 @@ class AppServiceProvider extends ServiceProvider
             return $mortgage->parts()->findOrFail($id);
         });
 
+        // A rule is one of the caller's household: a rule of another household is a 404.
+        Route::bind('rule', function (string $id): AmortisationRule {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->amortisationRules()->findOrFail($id);
+        });
+
         Route::bind('scenario', function (string $id): MortgageScenario {
             $caller = request()->user();
             throw_unless($caller instanceof User, ModelNotFoundException::class);
@@ -234,6 +243,7 @@ class AppServiceProvider extends ServiceProvider
             'mortgage_part_term' => MortgagePartTerm::class,
             'mortgage_scenario' => MortgageScenario::class,
             'mortgage_actual' => MortgageActual::class,
+            'amortisation_rule' => AmortisationRule::class,
         ]);
     }
 

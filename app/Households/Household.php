@@ -12,6 +12,7 @@ use App\Invoices\InvoiceImport;
 use App\Invoices\SupplierMatch;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
+use App\Mortgage\AmortisationRule;
 use App\Mortgage\Mortgage;
 use App\Mortgage\Property;
 use Database\Factories\HouseholdFactory;
@@ -156,6 +157,16 @@ class Household extends Model
     public function mortgage(): HasOne
     {
         return $this->hasOne(Mortgage::class);
+    }
+
+    /**
+     * The household's amortisation requirement as data: bands of loan to value, effective-dated.
+     *
+     * @return HasMany<AmortisationRule, $this>
+     */
+    public function amortisationRules(): HasMany
+    {
+        return $this->hasMany(AmortisationRule::class)->orderByDesc('valid_from')->orderBy('ltv_over_percent')->orderBy('id');
     }
 
     /**
