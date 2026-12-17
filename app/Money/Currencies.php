@@ -39,9 +39,7 @@ final class Currencies
 
         $currencies = ResourceBundle::create('en', 'ICUDATA-curr')?->get('Currencies');
 
-        if (! $currencies instanceof ResourceBundle) {
-            throw new RuntimeException('The ICU currency data is not available.');
-        }
+        throw_unless($currencies instanceof ResourceBundle, RuntimeException::class, 'The ICU currency data is not available.');
 
         $known = [];
 
