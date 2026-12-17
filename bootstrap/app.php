@@ -14,6 +14,7 @@ use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\StripNullBytes;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Money\AmountTooLarge;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -42,6 +43,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
 
         $middleware->alias(['ability' => RequireAbility::class]);
+
+        // Global, so it covers the web pages, the API, `/mcp` and the API request of every MCP tool call, and in front of
+        // TrimStrings so that it sees clean text.
+        $middleware->prepend(StripNullBytes::class);
 
         // Route binding runs before an unlisted route middleware, so a 404 from a `{member}`, `{group}`, `{item}` or
         // `{version}` binding would be in the default locale, and would come before the 403 of a token without the ability and tell
