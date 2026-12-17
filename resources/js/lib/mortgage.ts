@@ -186,7 +186,7 @@ export async function postBands<T extends { ltv_over_percent: string }>(
 
 /** The Tailwind chart token of a scenario in a comparison. */
 export const scenarioColor = (index: number): string =>
-    `chart-${(index % 5) + 1}`;
+    `chart-${(index % 6) + 1}`;
 
 /**
  * An amount for a chart axis, short ("2,8 mn kr"): the figure is for a person to glance at, never to add up. The
@@ -441,4 +441,81 @@ export function assumptionsFromRows(
     return Object.keys(problems).length === 0
         ? { ok: true, assumptions }
         : { ok: false, problems };
+}
+
+/** The fields an assumption of any type can have, as the API names them. */
+const ASSUMPTION_FIELDS: Record<string, keyof RowServerErrors[number]> = {
+    type: 'other',
+    part_id: 'part',
+    from_month: 'month',
+    month: 'month',
+    rate: 'value',
+    delta: 'value',
+    monthly_amortisation_minor: 'value',
+    amount_minor: 'value',
+    annual_growth_percent: 'value',
+};
+
+/** What the API refused about one row of what-ifs, by the field of the row it belongs to. */
+export type RowServerErrors = Record<
+    number,
+    { part?: string; month?: string; value?: string; other?: string }
+>;
+
+/** The error keys the API can name for the first `count` assumptions, to show next to the rows. */
+export function assumptionErrorKeys(count: number): string[] {
+    const keys: string[] = [];
+
+    for (let index = 0; index < count; index++) {
+        for (const field of Object.keys(ASSUMPTION_FIELDS)) {
+            keys.push(`assumptions.${index}.${field}`);
+        }
+    }
+
+    return keys;
+}
+
+/**
+ * The errors the API gave for `assumptions.N.field`, sorted to the row N and its field. The message names its field by the
+ * path ("The assumptions.0.rate field ..."), which means nothing to a person, so the path is replaced by the label of
+ * the field the row shows.
+ */
+export function rowErrorsFrom(
+    errors: Record<string, string | undefined>,
+    labels: { part: string; month: string; value: string; other: string },
+): RowServerErrors {
+    const found: RowServerErrors = {};
+
+    for (const [key, message] of Object.entries(errors)) {
+        const match = /^assumptions\.(\d+)\.([a-z_]+)$/.exec(key);
+        const place = match ? ASSUMPTION_FIELDS[match[2] ?? ''] : undefined;
+
+        if (!match || place === undefined || message === undefined) {
+            continue;
+        }
+
+        const row = (found[Number(match[1])] ??= {});
+
+        row[place] ??= message.replace(
+            /assumptions\.\d+\.[a-z_]+/g,
+            labels[place].toLowerCase(),
+        );
+    }
+
+    return found;
+}
+
+/**
+ * A short fingerprint of data: it is the same for the same data and changes when any of it changes. A panel keyed by it
+ * starts over when the figures it was loaded for change, so what it fetched before is never shown beside new figures.
+ */
+export function fingerprint(data: unknown): string {
+    const text = JSON.stringify(data) ?? '';
+    let hash = 5381;
+
+    for (let index = 0; index < text.length; index++) {
+        hash = ((hash << 5) + hash + text.charCodeAt(index)) | 0;
+    }
+
+    return `${text.length}-${(hash >>> 0).toString(36)}`;
 }

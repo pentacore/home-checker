@@ -127,4 +127,20 @@ describe('LineChart', () => {
             'år 2028',
         ]);
     });
+
+    it('gives six series six colours, so no two lines of a comparison look alike', () => {
+        const six = Array.from({ length: 6 }, (_, n) => ({
+            name: `Scenario ${n + 1}`,
+            points: [{ x: '2027', y: 1000 * (n + 1) }],
+        }));
+        const wrapper = mount(LineChart, {
+            props: { series: six, label: 'Six' },
+        });
+        const swatches = wrapper
+            .findAll('[data-testid="line-chart-legend"] li span')
+            .map((swatch) => swatch.attributes('style'));
+
+        expect(swatches).toHaveLength(6);
+        expect(new Set(swatches).size).toBe(6);
+    });
 });

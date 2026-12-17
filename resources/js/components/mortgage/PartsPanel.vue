@@ -90,6 +90,14 @@ function askDeleteTerm(term: MortgagePartTermResource): void {
 /** A term that starts after this month cannot have been used by a stored month, so it can be taken away. */
 const isFuture = (term: MortgagePartTermResource): boolean =>
     monthOf(term.valid_from) > props.currentMonth;
+
+/** The first term of a part is what the part was opened with: the API refuses to delete it, so it has no button. */
+const canDeleteTerm = (
+    part: MortgagePartResource,
+    term: MortgagePartTermResource,
+): boolean =>
+    isFuture(term) &&
+    part.terms.some((other) => other.valid_from < term.valid_from);
 </script>
 
 <template>
@@ -316,7 +324,7 @@ const isFuture = (term: MortgagePartTermResource): boolean =>
                                     </td>
                                     <td class="px-3 py-1 text-right">
                                         <Button
-                                            v-if="isFuture(term)"
+                                            v-if="canDeleteTerm(part, term)"
                                             type="button"
                                             size="icon-sm"
                                             variant="ghost"

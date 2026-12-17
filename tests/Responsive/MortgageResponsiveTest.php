@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
 use App\Households\Household;
 use App\Models\User;
 use App\Mortgage\AmortisationRuleDefaults;
@@ -84,6 +86,17 @@ it('adds a part and compares scenarios in the browser', function (): void {
     $page = visit('/mortgage')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());
 
+    // The baseline and the what-if are the two first scenarios chosen; the API answers with when each is paid off.
+    $page->click('[data-testid="show-months"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"months-table\"] tbody tr')"));
+    $page->click('[data-testid="compare"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"compare-table\"] tbody tr[data-compared=\"Rates up\"]')"));
+
+    $page->assertScript("document.querySelector('[data-compared=\"Rates up\"] [data-testid=\"interest-difference\"]').textContent.trim().startsWith('+')")
+        ->assertScript("document.querySelectorAll('[data-testid=\"compare-table\"] tbody tr').length === 2")
+        // The balance chart of the comparison itself, one line for each scenario compared.
+        ->assertScript("document.querySelectorAll('[data-testid=\"scenario-compare\"] [data-testid=\"line-chart\"] [data-testid=\"line-chart-legend\"] li').length === 2");
+
     $page->click('[data-testid="add-part"]');
     $page->script(waitUntilScript("document.querySelector('#part-name')"));
 
@@ -105,11 +118,56 @@ it('adds a part and compares scenarios in the browser', function (): void {
         ->and($term->rate)->toBe('3.5000')
         ->and($term->monthly_amortisation_minor)->toBe(150000);
 
-    // The baseline and the what-if are the two first scenarios chosen; the API answers with when each is paid off.
+    // The change reloaded the page: the comparison and the months were worked out from the mortgage as it was, so they go.
+    $page->assertScript("document.querySelector('[data-testid=\"compare-table\"]') === null")
+        ->assertScript("document.querySelector('[data-testid=\"months-table\"]') === null");
+
     $page->click('[data-testid="compare"]');
     $page->script(waitUntilScript("document.querySelector('[data-testid=\"compare-table\"] tbody tr[data-compared=\"Rates up\"]')"));
+});
 
-    $page->assertScript("document.querySelector('[data-compared=\"Rates up\"] [data-testid=\"interest-difference\"]').textContent.trim().startsWith('+')")
-        ->assertScript("document.querySelectorAll('[data-testid=\"compare-table\"] tbody tr').length === 2")
-        ->assertScript("document.querySelector('[data-testid=\"line-chart\"]') !== null");
+it('shows why the API refused to link the loan line', function (): void {
+    $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
+    $loan = CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Lånet']);
+    $other = CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Annan lånrad']);
+
+    $page = visit('/mortgage')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    // Meanwhile another cost is linked, by the other member or through MCP: the page does not know yet.
+    $other->update(['mortgage_id' => $this->mortgage->id]);
+
+    $page->click('#loan-item');
+    $page->script(waitUntilScript("document.querySelectorAll('[role=\"option\"]').length > 0"));
+    $page->click('[role="option"]:has-text("Lånet")');
+    $page->script(waitUntilScript("!document.querySelector('[role=\"listbox\"]')"));
+    $page->click('[data-testid="link-loan"]');
+
+    // The refusal of the API is on the panel, next to the field, and nothing was linked.
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"loan-line-panel\"] [data-testid=\"loan-link-error\"]')?.innerText.trim().length > 0"));
+    $page->assertScript("document.querySelector('[data-testid=\"loan-link-error\"]').innerText.includes('already been taken')");
+
+    expect($loan->refresh()->mortgage_id)->toBeNull();
+});
+
+it('shows what the API refused about a what-if on its row, in words', function (): void {
+    $page = visit('/mortgage')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    $page->click('[data-testid="new-scenario"]');
+    $page->script(waitUntilScript("document.querySelector('#scenario-name')"));
+    $page->type('#scenario-name', 'Mer amortering')->click('[data-testid="add-amortisation_change"]');
+    $page->script(waitUntilScript("document.querySelector('[data-assumption=\"amortisation_change\"]')"));
+    $page->type('[data-assumption="amortisation_change"] input[id$="-value"]', '5 000');
+
+    // The part the row is for is gone by the time it is saved.
+    MortgagePart::query()->where('name', 'like', 'Bunden%')->firstOrFail()->delete();
+
+    $page->click('[data-testid="save-scenario"]');
+    $page->script(waitUntilScript("document.querySelector('[data-assumption=\"amortisation_change\"] .text-red-600')?.innerText.toLowerCase().includes('selected loan part is invalid')"));
+
+    // The field is named in words, not by its path in the request, and no scenario was stored.
+    $page->assertScript("!document.querySelector('[role=\"dialog\"]').innerText.includes('assumptions.0')");
+
+    expect(MortgageScenario::query()->where('name', 'Mer amortering')->exists())->toBeFalse();
 });

@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     addMonths,
+    assumptionErrorKeys,
     assumptionsFromRows,
     bindingState,
     formatMoneyCompact,
     generationsOf,
     hundredths,
     isPercentInRange,
+    fingerprint,
     lastOfEachYear,
     postBands,
     postingOrder,
+    rowErrorsFrom,
+    scenarioColor,
     rowsFromAssumptions,
     trimDecimal,
 } from '@/lib/mortgage';
@@ -408,5 +412,76 @@ describe('rowsFromAssumptions and assumptionsFromRows', () => {
             ok: true,
             assumptions: [],
         });
+    });
+});
+
+describe('rowErrorsFrom and assumptionErrorKeys', () => {
+    const labels = {
+        part: 'Loan part',
+        month: 'Month',
+        value: 'Value',
+        other: 'What-if',
+    };
+
+    it('puts an error on the row and field it is about, with the field named in words', () => {
+        expect(
+            rowErrorsFrom(
+                {
+                    name: 'Name is wrong.',
+                    'assumptions.1.rate':
+                        'The assumptions.1.rate field must not be greater than 100.',
+                    'assumptions.1.from_month':
+                        'The assumptions.1.from_month field is required.',
+                    'assumptions.0.part_id':
+                        'The selected assumptions.0.part_id is invalid.',
+                    'assumptions.0.delta': 'Give exactly one of rate, delta.',
+                    'assumptions.2.unknown': 'Ignored.',
+                },
+                labels,
+            ),
+        ).toEqual({
+            0: {
+                part: 'The selected loan part is invalid.',
+                value: 'Give exactly one of rate, delta.',
+            },
+            1: {
+                value: 'The value field must not be greater than 100.',
+                month: 'The month field is required.',
+            },
+        });
+    });
+
+    it('lists every key a row can be refused on, for each row', () => {
+        const keys = assumptionErrorKeys(2);
+
+        expect(keys).toContain('assumptions.0.rate');
+        expect(keys).toContain('assumptions.1.part_id');
+        expect(keys).not.toContain('assumptions.2.rate');
+        expect(assumptionErrorKeys(0)).toEqual([]);
+    });
+});
+
+describe('scenarioColor', () => {
+    it('gives each of six compared scenarios a colour of its own, and starts over after them', () => {
+        const colors = [0, 1, 2, 3, 4, 5].map(scenarioColor);
+
+        expect(new Set(colors).size).toBe(6);
+        expect(colors[5]).toBe('chart-6');
+        expect(scenarioColor(6)).toBe('chart-1');
+    });
+});
+
+describe('fingerprint', () => {
+    it('is the same for the same figures and differs when one of them changes', () => {
+        const before = {
+            parts: [{ id: 1, rate: '3.0500' }],
+            years: [{ year: 2026, balance: 100 }],
+        };
+        const same = JSON.parse(JSON.stringify(before));
+        const changed = { ...before, years: [{ year: 2026, balance: 101 }] };
+
+        expect(fingerprint(same)).toBe(fingerprint(before));
+        expect(fingerprint(changed)).not.toBe(fingerprint(before));
+        expect(fingerprint(undefined)).toBe(fingerprint(undefined));
     });
 });

@@ -12,7 +12,7 @@ import { useTranslate } from '@/composables/useTranslate';
  * reads as a label), with its numbers always reachable as a table under the chart. It knows nothing about what it
  * draws: the caller gives the series and how a value is written.
  *
- * - Colour is a Tailwind chart token (`chart-1` to `chart-5`, read from the CSS variables, so light and dark follow the
+ * - Colour is a Tailwind chart token (`chart-1` to `chart-6`, read from the CSS variables, so light and dark follow the
  *   theme) or any CSS colour; a series without one takes the next token.
  * - The chart is a picture for the eye and says what it shows in `label`, its `aria-label`; the table under it holds every value
  *   written by `formatValue` (an exact figure, so money is written in full there), so nothing is only in the picture.
@@ -27,7 +27,7 @@ export type ChartPoint = {
 
 export type ChartSeries = {
     name: string;
-    /** `chart-1` to `chart-5`, or a CSS colour; the next token of the theme when left out. */
+    /** `chart-1` to `chart-6`, or a CSS colour; the next token of the theme when left out. */
     color?: string;
     points: ChartPoint[];
 };
@@ -61,7 +61,14 @@ const props = withDefaults(
 
 const { t } = useTranslate();
 
-const TOKENS = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'];
+const TOKENS = [
+    'chart-1',
+    'chart-2',
+    'chart-3',
+    'chart-4',
+    'chart-5',
+    'chart-6',
+];
 
 /** The CSS colour of a series. */
 const colorOf = (series: ChartSeries, index: number): string => {

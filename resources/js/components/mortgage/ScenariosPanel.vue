@@ -24,6 +24,8 @@ import type {
  */
 const props = defineProps<{
     scenarios: MortgageScenarioResource[];
+    /** A fingerprint of what a comparison is worked out from; the comparison starts over when it changes. */
+    figures: string;
     parts: MortgagePartResource[];
     currency: string;
     currentMonth: string;
@@ -214,7 +216,11 @@ function describe(entry: Entry): string {
             </li>
         </ul>
 
-        <ScenarioCompare :scenarios="scenarios" :currency="currency" />
+        <ScenarioCompare
+            :key="figures"
+            :scenarios="scenarios"
+            :currency="currency"
+        />
 
         <ScenarioEditor
             v-model:open="editorOpen"

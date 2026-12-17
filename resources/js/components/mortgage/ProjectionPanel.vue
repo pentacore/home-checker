@@ -48,24 +48,50 @@ const balance = computed(() => [
     },
 ]);
 
-const flows = computed(() => [
-    {
-        name: t('Interest'),
-        color: 'chart-1',
-        points: props.projection.years.map((year) => ({
-            x: String(year.year),
-            y: year.interest.minor,
-        })),
-    },
-    {
-        name: t('Amortisation'),
-        color: 'chart-2',
-        points: props.projection.years.map((year) => ({
-            x: String(year.year),
-            y: year.amortisation.minor + year.lump_sum.minor,
-        })),
-    },
-]);
+const flows = computed(() => {
+    const series = [
+        {
+            name: t('Interest'),
+            color: 'chart-1',
+            points: props.projection.years.map((year) => ({
+                x: String(year.year),
+                y: year.interest.minor,
+            })),
+        },
+        {
+            name: t('Amortisation'),
+            color: 'chart-2',
+            points: props.projection.years.map((year) => ({
+                x: String(year.year),
+                y: year.amortisation.minor,
+            })),
+        },
+    ];
+
+    // The lump sums are a line of their own, and only when the baseline has any, so no figure is mixed with another.
+    if (props.projection.years.some((year) => year.lump_sum.minor > 0)) {
+        series.push({
+            name: t('Lump sums'),
+            color: 'chart-3',
+            points: props.projection.years.map((year) => ({
+                x: String(year.year),
+                y: year.lump_sum.minor,
+            })),
+        });
+    }
+
+    return series;
+});
+
+/** What a month paid in all: interest, amortisation and a lump sum, whole minor units added. */
+const paidIn = (month: MortgageProjectionResource['months'][number]): string =>
+    formatMoney({
+        minor:
+            month.interest.minor +
+            month.amortisation.minor +
+            month.lump_sum.minor,
+        currency: currency.value,
+    });
 
 function load(from: string | null): void {
     void run(async () => {
@@ -159,13 +185,15 @@ function load(from: string | null): void {
                 </div>
                 <div class="min-w-0 space-y-2">
                     <h3 class="text-sm font-medium">
-                        {{ t('Interest and amortisation each year') }}
+                        {{
+                            t('Interest, amortisation and lump sums each year')
+                        }}
                     </h3>
                     <LineChart
                         :series="flows"
                         :label="
                             t(
-                                'The interest and the amortisation of the mortgage in each year',
+                                'The interest, the amortisation and the lump sums of the mortgage in each year',
                             )
                         "
                         :x-heading="t('Year')"
@@ -181,17 +209,23 @@ function load(from: string | null): void {
                 :aria-label="t('The baseline, year by year')"
                 data-testid="years-table"
             >
-                <table class="w-full min-w-[36rem] text-sm">
+                <table class="w-full min-w-[48rem] text-sm">
                     <thead class="sticky top-0 bg-background text-left">
                         <tr>
                             <th class="px-3 py-2 font-medium">
                                 {{ t('Year') }}
                             </th>
                             <th class="px-3 py-2 text-right font-medium">
+                                {{ t('Balance at the start') }}
+                            </th>
+                            <th class="px-3 py-2 text-right font-medium">
                                 {{ t('Interest') }}
                             </th>
                             <th class="px-3 py-2 text-right font-medium">
                                 {{ t('Amortisation') }}
+                            </th>
+                            <th class="px-3 py-2 text-right font-medium">
+                                {{ t('Lump sums') }}
                             </th>
                             <th class="px-3 py-2 text-right font-medium">
                                 {{ t('Paid in total') }}
@@ -216,6 +250,12 @@ function load(from: string | null): void {
                             </th>
                             <td
                                 class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
+                                data-field="balance_start"
+                            >
+                                {{ formatMoney(year.balance_start) }}
+                            </td>
+                            <td
+                                class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ formatMoney(year.interest) }}
                             </td>
@@ -226,8 +266,15 @@ function load(from: string | null): void {
                             </td>
                             <td
                                 class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
+                                data-field="lump_sum"
                             >
-                                {{ formatMoney(year.payment) }}
+                                {{ formatMoney(year.lump_sum) }}
+                            </td>
+                            <td
+                                class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
+                                data-field="paid"
+                            >
+                                {{ formatMoney(year.paid) }}
                             </td>
                             <td
                                 class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
@@ -238,6 +285,16 @@ function load(from: string | null): void {
                     </tbody>
                 </table>
             </div>
+            <p
+                class="max-w-prose text-sm text-muted-foreground"
+                data-testid="years-reconcile"
+            >
+                {{
+                    t(
+                        "Each year adds up: the balance at the start, less the amortisation and the lump sums, is the balance at the end. Paid in total is the interest, the amortisation and the lump sums. A loan part that opens during a year is part of that year's starting balance.",
+                    )
+                }}
+            </p>
 
             <div class="space-y-3">
                 <ApiActionAlert :message="message" />
@@ -260,7 +317,7 @@ function load(from: string | null): void {
                     :aria-label="t('Month by month')"
                     data-testid="months-table"
                 >
-                    <table class="w-full min-w-[36rem] text-sm">
+                    <table class="w-full min-w-[42rem] text-sm">
                         <thead class="sticky top-0 bg-background text-left">
                             <tr>
                                 <th class="px-3 py-2 font-medium">
@@ -274,6 +331,9 @@ function load(from: string | null): void {
                                 </th>
                                 <th class="px-3 py-2 text-right font-medium">
                                     {{ t('Lump sum') }}
+                                </th>
+                                <th class="px-3 py-2 text-right font-medium">
+                                    {{ t('Paid in total') }}
                                 </th>
                                 <th class="px-3 py-2 text-right font-medium">
                                     {{ t('Balance at the end') }}
@@ -307,6 +367,12 @@ function load(from: string | null): void {
                                     class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
                                 >
                                     {{ formatMoney(month.lump_sum) }}
+                                </td>
+                                <td
+                                    class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
+                                    data-field="paid"
+                                >
+                                    {{ paidIn(month) }}
                                 </td>
                                 <td
                                     class="px-3 py-1.5 text-right whitespace-nowrap tabular-nums"

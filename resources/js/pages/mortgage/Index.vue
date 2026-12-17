@@ -14,6 +14,7 @@ import ValuationsPanel from '@/components/mortgage/ValuationsPanel.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
+import { fingerprint } from '@/lib/mortgage';
 import { index } from '@/routes/mortgage-pages';
 import type { PageProps } from '@/typefinder/pages';
 
@@ -38,6 +39,14 @@ const property = computed(() => props.property?.data ?? null);
 const amortisation = computed(() => props.amortisation?.data ?? null);
 
 const editing = ref(false);
+
+/**
+ * What the comparison and the months were worked out from. When any of it changes (a write reloads the page) the panels
+ * that hold such an answer start over, so it is never shown beside the new figures.
+ */
+const figures = computed(() =>
+    fingerprint([props.mortgage, props.scenarios, props.projection]),
+);
 </script>
 
 <template>
@@ -99,7 +108,11 @@ const editing = ref(false);
                 :current-month="currentMonth"
             />
 
-            <ProjectionPanel v-if="projection" :projection="projection" />
+            <ProjectionPanel
+                v-if="projection"
+                :key="figures"
+                :projection="projection"
+            />
 
             <AmortisationPanel
                 :status="amortisation"
@@ -115,6 +128,7 @@ const editing = ref(false);
             />
 
             <ScenariosPanel
+                :figures="figures"
                 :scenarios="scenarios"
                 :parts="mortgage.parts"
                 :currency="baseCurrency"

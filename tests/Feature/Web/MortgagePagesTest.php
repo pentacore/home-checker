@@ -124,8 +124,43 @@ it('lists the years of the baseline, never the months', function (): void {
 
             // The yearly interest adds up to the total, to the minor unit, and every year says its payment.
             expect(array_sum(array_map(fn (array $year): int => $year['interest']['minor'], $years)))->toBe($props['projection']['total_interest']['minor'])
-                ->and($years[0]['payment']['minor'])->toBe($years[0]['interest']['minor'] + $years[0]['amortisation']['minor'])
+                ->and($years[0]['paid']['minor'])->toBe($years[0]['interest']['minor'] + $years[0]['amortisation']['minor'] + $years[0]['lump_sum']['minor'])
                 ->and(end($years)['balance_end']['minor'])->toBe(0);
+        });
+});
+
+it('reconciles every year of a baseline with a lump sum, line by line', function (): void {
+    $mortgage = mortgagePageSetup($this->household);
+    $mortgage->ensureBaseline()->update(['assumptions' => [
+        ['type' => 'lump_sum', 'part_id' => $mortgage->parts()->orderBy('sort_order')->first()->id, 'month' => '2027-06-01', 'amount_minor' => 25000000],
+    ]]);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(function (Assert $page): void {
+            $years = $page->toArray()['props']['projection']['years'];
+            $minor = fn (array $year, string $field): int => $year[$field]['minor'];
+
+            // 2026: the parts open with 2 800 000 kr and nothing is paid off in a lump.
+            expect($minor($years[0], 'balance_start'))->toBe(280000000)
+                ->and($minor($years[0], 'lump_sum'))->toBe(0)
+                // 2027: 250 000 kr is paid off in June; it is a column of its own and part of what was paid.
+                ->and($minor($years[1], 'lump_sum'))->toBe(25000000)
+                ->and($minor($years[1], 'amortisation'))->toBe(6000000)
+                ->and($minor($years[1], 'balance_start'))->toBe($minor($years[0], 'balance_end'))
+                ->and($minor($years[1], 'paid'))->toBe($minor($years[1], 'interest') + 6000000 + 25000000);
+
+            // Every year: the balance it starts with, less the amortisation and the lump sums, is the balance it ends with,
+            // and each year starts where the one before ended.
+            foreach ($years as $index => $year) {
+                expect($minor($year, 'balance_start') - $minor($year, 'amortisation') - $minor($year, 'lump_sum'))->toBe($minor($year, 'balance_end'))
+                    ->and($minor($year, 'paid'))->toBe($minor($year, 'interest') + $minor($year, 'amortisation') + $minor($year, 'lump_sum'));
+
+                if ($index > 0) {
+                    expect($minor($year, 'balance_start'))->toBe($minor($years[$index - 1], 'balance_end'));
+                }
+            }
         });
 });
 

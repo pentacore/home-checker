@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import InputError from '@/components/InputError.vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -137,6 +138,9 @@ function save(): void {
                                 )
                             }}
                         </p>
+                        <InputError
+                            :message="serverError('exempt_from_requirement')"
+                        />
                     </div>
                 </div>
 

@@ -25,6 +25,13 @@ const props = defineProps<{
     currency: string;
     index: number;
     problems?: { part?: true; month?: true; value?: true };
+    /** What the API refused about this row, by field; it counts when the row itself found nothing wrong. */
+    serverErrors?: {
+        part?: string;
+        month?: string;
+        value?: string;
+        other?: string;
+    };
 }>();
 
 const emit = defineEmits<{ remove: [] }>();
@@ -120,7 +127,9 @@ const hasMode = (): boolean => modes().length > 0;
                 </Select>
                 <InputError
                     :message="
-                        problems?.part ? t('Choose a loan part.') : undefined
+                        problems?.part
+                            ? t('Choose a loan part.')
+                            : serverErrors?.part
                     "
                 />
             </div>
@@ -133,7 +142,9 @@ const hasMode = (): boolean => modes().length > 0;
                 :label="
                     row.type === 'lump_sum' ? t('In month') : t('From month')
                 "
-                :error="problems?.month ? t('Choose a month.') : undefined"
+                :error="
+                    problems?.month ? t('Choose a month.') : serverErrors?.month
+                "
             />
 
             <div v-if="hasMode()" class="grid min-w-0 gap-2">
@@ -162,9 +173,13 @@ const hasMode = (): boolean => modes().length > 0;
                 :error="
                     problems?.value
                         ? t('Enter a valid number for this what-if.')
-                        : undefined
+                        : serverErrors?.value
                 "
             />
         </div>
+        <InputError
+            :message="serverErrors?.other"
+            data-testid="assumption-row-error"
+        />
     </div>
 </template>

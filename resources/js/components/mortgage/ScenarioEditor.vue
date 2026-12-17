@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import AssumptionRowFields from '@/components/mortgage/AssumptionRowFields.vue';
 import TextField from '@/components/mortgage/TextField.vue';
@@ -18,7 +18,12 @@ import {
 } from '@/components/ui/dialog';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
-import { assumptionsFromRows, rowsFromAssumptions } from '@/lib/mortgage';
+import {
+    assumptionErrorKeys,
+    assumptionsFromRows,
+    rowErrorsFrom,
+    rowsFromAssumptions,
+} from '@/lib/mortgage';
 import type {
     AssumptionKind,
     AssumptionRow,
@@ -122,7 +127,11 @@ function save(): void {
                         : update({ scenario: props.scenario }),
                 ),
         {
-            fields: ['name', 'note'],
+            fields: [
+                'name',
+                'note',
+                ...assumptionErrorKeys(assumptions.length),
+            ],
             onSuccess: () => {
                 open.value = false;
                 router.reload();
@@ -130,6 +139,16 @@ function save(): void {
         },
     );
 }
+
+/** What the API refused about a what-if, on the row it belongs to, the field named in words. */
+const serverRowErrors = computed(() =>
+    rowErrorsFrom(form.errors as Record<string, string | undefined>, {
+        part: t('Loan part'),
+        month: t('Month'),
+        value: t('Value'),
+        other: t('What-if'),
+    }),
+);
 
 const kinds: { type: AssumptionKind; label: () => string }[] = [
     { type: 'rate_change', label: () => t('A rate change') },
@@ -222,6 +241,7 @@ const kinds: { type: AssumptionKind; label: () => string }[] = [
                         :currency="currency"
                         :index="index"
                         :problems="problems[row.key]"
+                        :server-errors="serverRowErrors[index]"
                         @remove="rows.splice(index, 1)"
                     />
                     <div class="flex flex-wrap gap-2">

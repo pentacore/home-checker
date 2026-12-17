@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, useHttp } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import InputError from '@/components/InputError.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -38,6 +38,11 @@ const chosen = ref('');
 const chosenError = ref('');
 
 const form = useHttp({});
+
+/** What the API refused the link for: the cost is a utility, is not in the base currency, or the mortgage has a Loan line. */
+const serverError = computed(
+    () => (form.errors as Record<string, string | undefined>).mortgage_id,
+);
 
 /** The costs that are not linked to the mortgage yet. */
 const candidates = (): MortgagePageProps['costItems'] =>
@@ -179,7 +184,10 @@ function unlink(): void {
                             </SelectItem>
                         </SelectContent>
                     </Select>
-                    <InputError :message="chosenError" />
+                    <InputError
+                        :message="chosenError || serverError"
+                        data-testid="loan-link-error"
+                    />
                 </div>
                 <Button
                     type="button"
