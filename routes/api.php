@@ -51,6 +51,10 @@ Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(fun
         ->where('member', '[0-9]{1,18}')
         ->middleware('ability:create')
         ->name('member-incomes.store');
+    Route::delete('member-incomes/{income}', [MemberIncomeController::class, 'destroy'])
+        ->where('income', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('member-incomes.destroy');
 
     Route::get('cost-groups', [CostGroupController::class, 'index'])->middleware('ability:read')->name('cost-groups.index');
     Route::post('cost-groups', [CostGroupController::class, 'store'])->middleware('ability:create')->name('cost-groups.store');

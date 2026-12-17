@@ -1834,6 +1834,41 @@
         }
     },
     {
+        "name": "homechecker_member_incomes_delete",
+        "title": "Delete Member Income",
+        "description": "Delete Member Income. Deletes an income version of a member of the caller's household, to correct one entered by mistake (a wrong amount or date). Only an income that starts after the latest stored month of the household can be deleted: a month splits its costs by the incomes in force on its first day, so a stored month keeps the incomes it rests on. The open months are then planned again from the income's month. Either member may delete the other's income; the deletion is in the audit trail.",
+        "route": "member-incomes.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/member-incomes/{income}",
+        "path": [
+            "income"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "income": {
+                    "type": "integer",
+                    "description": "The id of an income of a member of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "income"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_member_incomes_list",
         "title": "List Member Incomes",
         "description": "List Member Incomes. Returns every income version of a member of the caller's household, the one in force from the latest `valid_from` first. Either member may read the other's incomes.",

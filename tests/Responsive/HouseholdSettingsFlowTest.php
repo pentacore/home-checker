@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Costs\CostMonth;
 use App\Households\Household;
+use App\Households\MemberIncome;
 use App\Models\User;
+use App\Money\Money;
 
 /*
  * The household page changes things only through the API, with the browser session as the credential (cookie, XSRF
@@ -49,5 +52,47 @@ it('changes the language and adds an income through the api from a phone', funct
     $page->script(waitUntilScript("document.body.innerText.includes('has already been taken')"));
 
     expect($sam->incomes()->count())->toBe(1)
+        ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
+});
+
+it('deletes a mistaken income after asking, and shows the refusal for one a stored month rests on', function (): void {
+    config()->set('sanctum.stateful', ['127.0.0.1:*']);
+
+    $household = Household::factory()->create();
+    $sam = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
+    User::factory()->inHousehold($household)->create(['name' => 'Alex']);
+    $household->update(['payer_id' => $sam->id]);
+    CostMonth::factory()->for($household)->create(['month' => '2026-11-01']);
+    $kept = MemberIncome::factory()->create(['user_id' => $sam->id, 'amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $typo = MemberIncome::factory()->create(['user_id' => $sam->id, 'amount' => Money::of(41000000, 'SEK'), 'valid_from' => '2027-01-01']);
+    $this->actingAs($sam);
+
+    $page = visit('/settings/household')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    // Asked first: cancelling deletes nothing.
+    $page->click('[data-testid="delete-income-'.$typo->id.'"]');
+    $page->script(waitUntilScript("document.querySelector('[role=\"dialog\"]')?.innerText.includes('Delete this income?')"));
+    $page->assertScript("document.querySelector('[role=\"dialog\"]').innerText.includes('410,000.00')");
+    $page->click('[role="dialog"] button:has-text("Cancel")');
+    $page->script(waitUntilScript("document.querySelector('[role=\"dialog\"]') === null"));
+
+    expect(MemberIncome::query()->whereKey($typo->id)->exists())->toBeTrue();
+
+    $page->click('[data-testid="delete-income-'.$typo->id.'"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"confirm-delete\"]') !== null"));
+    $page->click('[data-testid="confirm-delete"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"income-{$typo->id}\"]') === null"));
+
+    expect(MemberIncome::query()->whereKey($typo->id)->exists())->toBeFalse();
+
+    // The income November rests on cannot go: the API's refusal stays in the dialog, and the income stays listed.
+    $page->click('[data-testid="delete-income-'.$kept->id.'"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"confirm-delete\"]') !== null"));
+    $page->click('[data-testid="confirm-delete"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"api-action-alert\"]')?.innerText.includes('An income that a stored month rests on cannot be deleted.')"));
+
+    expect(MemberIncome::query()->whereKey($kept->id)->exists())->toBeTrue()
+        ->and($page->script("document.querySelector('[data-testid=\"income-{$kept->id}\"]') !== null"))->toBeTrue()
         ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
 });

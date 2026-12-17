@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useHttp } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import DeleteDialog from '@/components/costs/DeleteDialog.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,10 @@ import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { update as updateHousehold } from '@/routes/household';
 import { edit } from '@/routes/household-settings';
 import { update as updateMe } from '@/routes/me';
-import { store as storeIncome } from '@/routes/member-incomes';
+import {
+    destroy as destroyIncome,
+    store as storeIncome,
+} from '@/routes/member-incomes';
 import type { WrappedResource } from '@/typefinder/helpers';
 import type {
     HouseholdResource,
@@ -149,6 +153,33 @@ const incomeForm = useHttp({
 const incomesOf = (memberId: number): MemberIncomeResource[] =>
     props.memberIncomes.find((entry) => entry.member_id === memberId)
         ?.incomes ?? [];
+
+// Deleting an income: only one that starts after the latest stored month can go; the API says so when it cannot.
+const deletingIncome = ref<MemberIncomeResource | null>(null);
+const deleteIncomeOpen = ref(false);
+
+function askDeleteIncome(income: MemberIncomeResource): void {
+    deletingIncome.value = income;
+    deleteIncomeOpen.value = true;
+}
+
+const deleteIncomeTarget = computed(() =>
+    deletingIncome.value === null
+        ? null
+        : destroyIncome({ income: deletingIncome.value.id }),
+);
+
+const deleteIncomeDescription = computed(() =>
+    deletingIncome.value === null
+        ? ''
+        : t(
+              'The income of :amount from :date is removed. Only an income that starts after the latest stored month can be deleted; the months already stored keep theirs.',
+              {
+                  amount: formatMoney(deletingIncome.value.amount),
+                  date: formatDate(deletingIncome.value.valid_from),
+              },
+          ),
+);
 
 function addIncome(): void {
     const currency = baseCurrency.value;
@@ -342,6 +373,7 @@ function addIncome(): void {
                             v-for="income in incomesOf(member.id)"
                             :key="income.id"
                             class="flex flex-col gap-1 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                            :data-testid="`income-${income.id}`"
                         >
                             <span class="text-sm text-muted-foreground">
                                 {{
@@ -350,8 +382,21 @@ function addIncome(): void {
                                     })
                                 }}
                             </span>
-                            <span class="font-medium">
-                                {{ formatMoney(income.amount) }}
+                            <span
+                                class="flex flex-wrap items-center gap-2 sm:justify-end"
+                            >
+                                <span class="font-medium">
+                                    {{ formatMoney(income.amount) }}
+                                </span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    :data-testid="`delete-income-${income.id}`"
+                                    @click="askDeleteIncome(income)"
+                                >
+                                    {{ t('Delete') }}
+                                </Button>
                             </span>
                         </li>
                     </ul>
@@ -440,5 +485,11 @@ function addIncome(): void {
                 </form>
             </section>
         </template>
+        <DeleteDialog
+            v-model:open="deleteIncomeOpen"
+            :title="t('Delete this income?')"
+            :description="deleteIncomeDescription"
+            :target="deleteIncomeTarget"
+        />
     </div>
 </template>

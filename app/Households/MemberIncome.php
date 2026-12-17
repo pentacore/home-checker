@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Audit\Audited;
+use App\Costs\CostMonth;
 use App\Households\Concerns\HasValidFrom;
 use App\Models\User;
 use App\Money\AsMoney;
 use App\Money\Money;
+use Carbon\CarbonImmutable;
 use Database\Factories\MemberIncomeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -49,6 +51,20 @@ class MemberIncome extends Model
         $householdId = $this->user()->value('household_id');
 
         return is_numeric($householdId) ? (int) $householdId : null;
+    }
+
+    /**
+     * Deletes the income unless a stored month rests on it: a month splits by the incomes in force on its first day, so
+     * only an income that starts after the latest stored month of the household can go. Decided under the household's
+     * lock, as a cost version or a loan term is (`CostMonth::deleteRuleUnderLock`), and audited through the model.
+     *
+     * @return bool whether the income was deleted
+     */
+    public function deleteIfDeletable(): bool
+    {
+        $householdId = $this->auditHouseholdId();
+
+        return CostMonth::deleteRuleUnderLock($householdId ?? 0, CarbonImmutable::parse($this->valid_from), fn (): ?bool => $this->delete());
     }
 
     /**

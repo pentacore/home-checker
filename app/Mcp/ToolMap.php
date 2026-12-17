@@ -23,6 +23,7 @@ final class ToolMap
         'household.update' => 'homechecker_household_update',
         'member-incomes.index' => 'homechecker_member_incomes_list',
         'member-incomes.store' => 'homechecker_member_incomes_create',
+        'member-incomes.destroy' => 'homechecker_member_incomes_delete',
         'cost-groups.index' => 'homechecker_cost_groups_list',
         'cost-groups.store' => 'homechecker_cost_groups_create',
         'cost-groups.update' => 'homechecker_cost_groups_update',

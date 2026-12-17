@@ -45,7 +45,7 @@ final class SheetImportFailed extends RuntimeException
 
     public static function differentIncome(string $name, Money $existing, Money $sheet, CarbonInterface $month): self
     {
-        return new self(__(':name already has an income that differs from the sheet (:existing against :sheet from :month). Correct it first, then import again.', [
+        return new self(__(':name already has an income that differs from the sheet (:existing against :sheet from :month). Delete that income on the household settings page (an income can be deleted while it starts after the latest stored month) and import again. An income that a stored month rests on cannot be deleted: import the sheet before entering incomes by hand.', [
             'name' => $name,
             'existing' => SheetData::formatKronor($existing),
             'sheet' => SheetData::formatKronor($sheet),

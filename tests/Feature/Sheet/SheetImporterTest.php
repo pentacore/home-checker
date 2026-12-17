@@ -327,7 +327,7 @@ it('aborts when an older equal income is superseded by a different one before th
     MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(4100000, 'SEK'), 'valid_from' => '2026-01-01']);
     MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3900000, 'SEK'), 'valid_from' => '2026-06-01']);
 
-    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, 'income')
+    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, 'Delete that income on the household settings page (an income can be deleted while it starts after the latest stored month) and import again.')
         ->and(CostItem::query()->count())->toBe(0)
         ->and(CostMonth::query()->count())->toBe(0)
         ->and(MemberIncome::query()->count())->toBe(2);

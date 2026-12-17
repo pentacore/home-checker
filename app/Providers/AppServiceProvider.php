@@ -83,7 +83,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}`, `{term}` or `{scenario}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{income}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}`, `{term}` or `{scenario}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -94,6 +94,16 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->members()->findOrFail($id);
+        });
+
+        // An income is one of a member of the caller's household.
+        Route::bind('income', function (string $id): MemberIncome {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return MemberIncome::query()
+                ->whereIn('user_id', $caller->householdOrFail()->members()->select('id'))
+                ->findOrFail($id);
         });
 
         Route::bind('group', function (string $id): CostGroup {
