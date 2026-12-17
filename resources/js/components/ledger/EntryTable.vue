@@ -40,6 +40,7 @@ const isForeign = (entry: LedgerEntryResource): boolean =>
     <div
         class="overflow-x-auto rounded-lg border"
         data-testid="entries"
+        role="region"
         tabindex="0"
         :aria-label="t('Entries')"
     >

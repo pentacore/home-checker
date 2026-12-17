@@ -23,7 +23,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMoney } from '@/composables/useFormat';
+import { formatMoneyLoose } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import {
@@ -31,6 +31,7 @@ import {
     equalShares,
     formatPercent,
     inferSplit,
+    inShareOrder,
     parsePartyKey,
     parsePercent,
     partyKey,
@@ -89,6 +90,8 @@ const totalText = ref('');
 const currency = ref('');
 const rateText = ref('');
 const mode = ref<SplitMode>('equal');
+/** The keys of an edited entry's shares in their stored order; empty for a new entry. */
+const shareOrder = ref<string[]>([]);
 const included = ref<Record<string, boolean>>({});
 const texts = ref<Record<string, string>>({});
 const errors = ref<{
@@ -147,7 +150,9 @@ const check = computed(() =>
 
 /** In an equal split, what each ticked person holds, in the order the API will allocate the remainder. */
 const equalAmounts = computed<Record<string, number>>(() => {
-    const ticked = rows.value.filter((row) => row.included);
+    const ticked = inShareOrder(rows.value, shareOrder.value).filter(
+        (row) => row.included,
+    );
 
     if (totalMinor.value === null || totalMinor.value <= 0) {
         return {};
@@ -165,7 +170,7 @@ const others = computed(() =>
 );
 
 const money = (minor: number): string =>
-    formatMoney({ minor, currency: code.value });
+    formatMoneyLoose({ minor, currency: code.value });
 
 /** The live line under the shares: what is missing, or that they add up. */
 const checkText = computed(() => {
@@ -185,22 +190,27 @@ const checkText = computed(() => {
             : `${formatPercent(value).replace('.', ',')} %`;
     const difference = Math.abs(result.expected - result.placed);
 
-    return {
-        ok:
-            mode.value === 'amounts'
+    // Only the message of the status that holds is built.
+    switch (result.status) {
+        case 'ok':
+            return mode.value === 'amounts'
                 ? t('The shares add up to the total.')
-                : t('The shares add up to 100 %.'),
-        no_total: t('Enter the total first.'),
-        invalid:
-            mode.value === 'amounts'
+                : t('The shares add up to 100 %.');
+        case 'no_total':
+            return t('Enter the total first.');
+        case 'invalid':
+            return mode.value === 'amounts'
                 ? t(
                       'Enter amounts like 38 000 or 38000,50, with at most the decimals the currency has.',
                   )
-                : t('Enter percentages like 33,33, with at most six decimals.'),
-        short: t(':amount left to place', { amount: amount(difference) }),
-        over: t(':amount too much', { amount: amount(difference) }),
-        no_other: t('Someone besides the payer must hold a share.'),
-    }[result.status];
+                : t('Enter percentages like 33,33, with at most six decimals.');
+        case 'short':
+            return t(':amount left to place', { amount: amount(difference) });
+        case 'over':
+            return t(':amount too much', { amount: amount(difference) });
+        default:
+            return t('Someone besides the payer must hold a share.');
+    }
 });
 
 const title = computed(() => {
@@ -256,6 +266,7 @@ function startNew(draft: EntryDraft | null): void {
             .map((party) => [keyOf(party), true]),
     );
     texts.value = {};
+    shareOrder.value = [];
     recipientKey.value =
         draft?.recipient ??
         props.parties.map(keyOf).find((key) => key !== payerKey.value) ??
@@ -276,6 +287,7 @@ function startEdit(entry: LedgerEntryResource): void {
             : '';
     texts.value = {};
     included.value = {};
+    shareOrder.value = entry.shares.map((share) => partyKey(share.party));
     recipientKey.value = '';
 
     const shares = entry.shares.map((share) => ({
@@ -348,7 +360,7 @@ function partsOf(): typeof form.parts | null {
 
     const parts: typeof form.parts = [];
 
-    for (const row of rows.value) {
+    for (const row of inShareOrder(rows.value, shareOrder.value)) {
         const party = partyOf(row.key);
 
         if (party === null) {

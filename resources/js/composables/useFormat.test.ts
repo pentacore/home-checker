@@ -4,6 +4,7 @@ import {
     formatDateTime,
     formatMonth,
     formatMoney,
+    formatMoneyLoose,
     formatRate,
 } from '@/composables/useFormat';
 
@@ -112,5 +113,29 @@ describe('formatRate', () => {
         expect(formatRate('11.4825000000', 'sv')).toBe('11,4825');
         expect(formatRate('11.4825000000', 'en')).toBe('11.4825');
         expect(formatRate('2.0000000000', 'en')).toBe('2');
+    });
+});
+
+describe('formatMoneyLoose', () => {
+    it('formats a complete currency code like formatMoney', () => {
+        expect(formatMoneyLoose({ minor: 123450, currency: 'SEK' }, 'en')).toBe(
+            formatMoney({ minor: 123450, currency: 'SEK' }, 'en'),
+        );
+    });
+
+    it('never throws for an empty or half-typed currency code', () => {
+        for (const currency of ['', 'E', 'EU', 'eur', '12', 'EURO']) {
+            expect(() =>
+                formatMoneyLoose({ minor: 1250, currency }, 'en'),
+            ).not.toThrow();
+        }
+
+        expect(formatMoneyLoose({ minor: 1250, currency: 'EU' }, 'en')).toBe(
+            '12.50 EU',
+        );
+        expect(formatMoneyLoose({ minor: 5, currency: '' }, 'en')).toBe('0.05');
+        expect(formatMoneyLoose({ minor: -250, currency: 'E' }, 'en')).toBe(
+            '-2.50 E',
+        );
     });
 });

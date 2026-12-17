@@ -223,3 +223,61 @@ it('adds, renames and deletes a contact in the browser', function (): void {
     expect(Contact::query()->where('name', 'like', 'F%rfar')->count())->toBe(0)
         ->and(Contact::query()->where('name', 'Mormor')->exists())->toBeTrue();
 });
+
+it('stays usable while the currency is being typed in the amounts split', function (): void {
+    $page = visit('/ledger')->on()->mobile();
+    $page->script(pageRenderedScript());
+
+    $page->click('[data-testid="add-expense"]');
+    $page->script(waitUntilScript("document.querySelector('#entry-description')"));
+    $page->type('#entry-description', 'Trip')->type('#entry-total', '100');
+    $page->click('#entry-split');
+    $page->script(waitUntilScript("document.querySelectorAll('[role=\"option\"]').length > 0"));
+    $page->click('[role="option"]:has-text("By amount")');
+    $page->script(waitUntilScript("document.querySelectorAll('[data-testid=\"shares\"] input').length === 3"));
+    $page->type('[data-share="Sam"] input', '40');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"share-check\"]')?.dataset.status === 'short'"));
+
+    // Anything that throws while the dialog renders is logged by Vue to the console; collect it.
+    $page->script(<<<'JS'
+        window.__problems = [];
+        window.addEventListener('error', (event) => window.__problems.push(String(event.message)));
+        const logged = console.error.bind(console);
+        // The test driver itself logs a bare null once per script it evaluates; that is not the page.
+        console.error = (...args) => {
+            if (!(args.length === 1 && args[0] === null)) { window.__problems.push(args.map(String).join(' ')); }
+            logged(...args);
+        };
+        JS);
+
+    // An empty and a half-typed code: the live check keeps rendering, and Add names the currency.
+    foreach (['', 'E', 'EU'] as $partial) {
+        $page->type('#entry-currency', $partial);
+        // The line under the shares is redrawn for the half-typed code: the amounts cannot be read without a currency.
+        $page->script(waitUntilScript("document.querySelector('[data-testid=\"share-check\"]')?.dataset.status === 'invalid'"));
+        $page->click('[data-testid="save-entry"]');
+        $page->script(waitUntilScript("document.body.textContent.includes('Enter a three-letter currency code.')"));
+        $page->assertScript("document.querySelector('[data-testid=\"entry-form\"]') !== null");
+    }
+
+    expect(LedgerEntry::query()->count())->toBe(0);
+
+    // A whole code brings the rate field and the check back, and the entry can be added.
+    $page->type('#entry-currency', 'EUR');
+    $page->script(waitUntilScript("document.querySelector('#entry-rate')"));
+    $page->type('#entry-rate', '11,5');
+    $page->type('[data-share^="Alex"] input', '60');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"share-check\"]')?.dataset.status === 'ok'"));
+    $page->click('[data-testid="save-entry"]');
+    $page->script(waitUntilScript("document.querySelector('[data-entry=\"Trip\"]')"));
+
+    $entry = LedgerEntry::query()->sole();
+
+    expect($entry->currency)->toBe('EUR')
+        ->and($entry->total_minor)->toBe(10000)
+        ->and($entry->rate_overridden)->toBeTrue();
+
+    // Nothing threw on the way: no console error, no script error.
+    expect($page->script('window.__problems'))->toBe([]);
+    $page->assertNoSmoke();
+});

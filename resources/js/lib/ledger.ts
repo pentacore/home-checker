@@ -169,3 +169,23 @@ export function inferSplit(
         ? 'equal'
         : 'amounts';
 }
+
+/**
+ * The rows in the order an entry's shares were stored, the rest after them in
+ * their own order. The API gives the remainder of an equal split to the
+ * earlier parts, so an edit that sends the parts in another order could move a
+ * minor unit from one person to another.
+ */
+export function inShareOrder<T extends { key: string }>(
+    rows: T[],
+    order: string[],
+): T[] {
+    const rank = (key: string): number => {
+        const position = order.indexOf(key);
+
+        return position === -1 ? order.length : position;
+    };
+
+    // Array.prototype.sort is stable, so rows of equal rank keep their own order.
+    return [...rows].sort((a, b) => rank(a.key) - rank(b.key));
+}

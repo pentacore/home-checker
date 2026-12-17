@@ -4,6 +4,7 @@ import {
     equalShares,
     formatPercent,
     inferSplit,
+    inShareOrder,
     parsePartyKey,
     parsePercent,
     partyKey,
@@ -207,5 +208,44 @@ describe('inferSplit', () => {
                 share('member:3', 34),
             ]),
         ).toBe('amounts');
+    });
+});
+
+describe('inShareOrder', () => {
+    it('puts the stored shares first in their stored order, then the rest', () => {
+        const rows = [
+            { key: 'member:1' },
+            { key: 'member:2' },
+            { key: 'contact:1' },
+            { key: 'member:3' },
+        ];
+
+        expect(
+            inShareOrder(rows, ['contact:1', 'member:2']).map((row) => row.key),
+        ).toEqual(['contact:1', 'member:2', 'member:1', 'member:3']);
+        expect(inShareOrder(rows, []).map((row) => row.key)).toEqual([
+            'member:1',
+            'member:2',
+            'contact:1',
+            'member:3',
+        ]);
+    });
+
+    it('keeps an unchanged equal split on the same parts for the remainder', () => {
+        // 100 öre over a contact, then two members: the contact holds the extra unit.
+        const order = ['contact:1', 'member:1', 'member:2'];
+        const ordered = inShareOrder(
+            [{ key: 'member:1' }, { key: 'member:2' }, { key: 'contact:1' }],
+            order,
+        ).map((row) => row.key);
+        const amounts = equalShares(100, ordered.length);
+
+        expect(
+            Object.fromEntries(ordered.map((key, i) => [key, amounts[i]])),
+        ).toEqual({
+            'contact:1': 34,
+            'member:1': 33,
+            'member:2': 33,
+        });
     });
 });

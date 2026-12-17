@@ -23,6 +23,32 @@ export function formatMoney(money: MoneyAmount, locale?: string): string {
 }
 
 /**
+ * Formats an amount whose currency code a person is still typing. A complete
+ * code gives what formatMoney does; an empty or partial one ("", "E", "EU"),
+ * which Intl refuses, gives the plain number with the typed text after it
+ * ("12.50 EU"), so a half-typed currency never throws while a page renders.
+ */
+export function formatMoneyLoose(money: MoneyAmount, locale?: string): string {
+    try {
+        return formatMoney(money, locale);
+    } catch (error) {
+        if (!(error instanceof RangeError)) {
+            throw error;
+        }
+
+        const digits = 2;
+        const text = String(Math.trunc(Math.abs(money.minor))).padStart(
+            digits + 1,
+            '0',
+        );
+        const sign = money.minor < 0 ? '-' : '';
+        const plain = `${sign}${text.slice(0, -digits)}.${text.slice(-digits)}`;
+
+        return `${plain} ${money.currency}`.trim();
+    }
+}
+
+/**
  * Formats a date-only ISO string (YYYY-MM-DD). It is read and written as UTC,
  * so the calendar day never moves with the viewer's timezone.
  */
