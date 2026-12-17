@@ -195,6 +195,7 @@ it('shows the months of the overview with their groups, parts and transfer', fun
         'partner_part' => ['minor' => 585000, 'currency' => 'SEK'],
         'transfer' => ['minor' => 585000, 'currency' => 'SEK'],
         'transfer_calculated' => ['minor' => 585000, 'currency' => 'SEK'],
+        'partner_parts_unrounded' => ['minor' => 585000, 'currency' => 'SEK'],
         'transfer_overridden' => false,
         'transfer_override_reason' => null,
     ]);
@@ -205,6 +206,8 @@ it('shows the months of the overview with their groups, parts and transfer', fun
     ])
         ->and($response->json('data.totals.shared.minor'))->toBe(1384550 + 1454550)
         ->and($response->json('data.totals.partner_part.minor'))->toBe(585000 + 606000)
+        ->and($response->json('data.totals.transfer_calculated.minor'))->toBe(585000 + 606000)
+        ->and($response->json('data.totals.partner_parts_unrounded.minor'))->toBe(585000 + 606000)
         ->and($response->json('data.totals.transfer_overridden_months'))->toBe([]);
 });
 
@@ -224,7 +227,15 @@ it('shows the transfer override and flags it', function (): void {
         ->and($response->json('data.months.0.transfer_calculated'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
         ->and($response->json('data.months.0.transfer_overridden'))->toBeTrue()
         ->and($response->json('data.months.0.transfer_override_reason'))->toBe('Alex paid the rest in cash')
-        ->and($response->json('data.months.0.partner_part'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
+        // The partner's amount is the override, and the payer carries the rest: the two add up to the shared amount.
+        ->and($response->json('data.months.0.partner_part'))->toBe(['minor' => 250000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.0.payer_part'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.0.shared'))->toBe(['minor' => 800000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.0.partner_parts_unrounded'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.1.payer_part'))->toBe(['minor' => 500000, 'currency' => 'SEK'])
+        ->and($response->json('data.totals.payer_part'))->toBe(['minor' => 1050000, 'currency' => 'SEK'])
+        ->and($response->json('data.totals.partner_part'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
+        ->and($response->json('data.totals.transfer_calculated'))->toBe(['minor' => 600000, 'currency' => 'SEK'])
         ->and($response->json('data.months.1.transfer'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
         ->and($response->json('data.months.1.transfer_overridden'))->toBeFalse()
         ->and($response->json('data.totals.transfer'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
@@ -743,21 +754,119 @@ it('runs a fixed number of queries for any range', function (): void {
 
 it('never mixes households', function (): void {
     statHousehold($this->household);
+    statMonth($this->household, '2025-09', [['name' => 'Avgift', 'group' => 'Boende', 'base' => 700000, 'partner' => 1]]);
+    $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
+    $electricity = CostItem::factory()->for($this->household)->for($group, 'group')->electricity()->create(['name' => 'El']);
+    UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-09-01', 'total_minor' => 150000]);
 
-    foreach (['overview', 'items', 'utilities'] as $statistic) {
-        $body = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/'.$statistic)->assertOk()->getContent();
-
-        expect($body)->not->toContain('Secret')->and($body)->not->toContain('Hidden')->and($body)->not->toContain('99999999');
+    // The other household has closed months in the same months (and a year earlier) under its own names, a utility with readings,
+    // and a mortgage with parts and the bank's figures.
+    foreach (['2025-09', '2026-08', '2026-09'] as $month) {
+        statMonth($this->otherHousehold, $month, [['name' => 'Secret '.$month, 'group' => 'Hidden', 'base' => 88888888, 'partner' => 1]], $month === '2026-08' ? ['transfer_override_minor' => 5, 'transfer_override_reason' => 'Hemlig orsak'] : []);
     }
 
-    $theirs = $this->withHeaders(statBearer($this->stranger, 'read'))->getJson('/api/v1/statistics/overview')->assertOk();
+    $theirGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Hidden']);
+    $theirWater = CostItem::factory()->for($this->otherHousehold)->for($theirGroup, 'group')->metered()->create(['name' => 'Secret water']);
+    statMonth($this->otherHousehold, '2026-07', [['name' => 'Secret water', 'group' => 'Hidden', 'base' => 77777777, 'item' => $theirWater]]);
+    UtilityReading::factory()->for($theirWater, 'item')->create(['month' => '2026-07-01', 'total_minor' => 77777777]);
+    $theirMortgage = Mortgage::factory()->for($this->otherHousehold)->create(['name' => 'Secret loan']);
+    $theirPart = MortgagePart::factory()->for($theirMortgage, 'mortgage')->create(['name' => 'Secret part', 'opening_month' => '2026-01-01', 'opening_balance_minor' => 999000000]);
+    MortgagePartTerm::factory()->for($theirPart, 'part')->create(['valid_from' => '2026-01-01', 'rate' => '5.0000', 'monthly_amortisation_minor' => 123456]);
+    MortgageActual::factory()->for($theirPart, 'part')->create(['month' => '2026-08-01', 'interest_minor' => 4242424, 'amortisation_minor' => 5353535]);
 
-    expect($theirs->json('data.totals.months'))->toBe(['2026-11'])
-        ->and($theirs->json('data.totals.total.minor'))->toBe(99999999)
+    $urls = [
+        'overview' => '/api/v1/statistics/overview',
+        'items' => '/api/v1/statistics/items',
+        'changes' => '/api/v1/statistics/changes?since=2026-08',
+        'year over year' => '/api/v1/statistics/year-over-year?year=2026',
+        'utilities' => '/api/v1/statistics/utilities?from=2026-01&to=2026-12',
+        'interest' => '/api/v1/statistics/interest?from=2026-01&to=2026-12',
+    ];
+
+    foreach ($urls as $label => $url) {
+        $body = $this->withHeaders(statBearer($this->sam, 'read'))->getJson($url)->assertOk()->getContent();
+
+        foreach (['Secret', 'Hidden', 'Hemlig', '88888888', '77777777', '4242424', '5353535', 'Stranger'] as $needle) {
+            expect($body)->not->toContain($needle, 'The '.$label.' statistic leaked '.$needle);
+        }
+    }
+
+    // Their mortgage is not ours, and what we have of ours is.
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson($urls['interest'])->assertOk()->assertJsonPath('data.parts', [])->assertJsonPath('data.months', []);
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson($urls['year over year'])->assertOk()
+        ->assertJsonPath('data.months_compared', 1)
+        ->assertJsonPath('data.totals.previous_total.minor', 700000);
+
+    $theirs = $this->withHeaders(statBearer($this->stranger, 'read'))->getJson('/api/v1/statistics/overview?from=2026-01&to=2026-12')->assertOk();
+
+    expect($theirs->json('data.totals.months'))->toBe(['2026-07', '2026-08', '2026-09', '2026-11'])
         ->and($theirs->json('data.partner_id'))->toBe($this->strangerPartner->id);
 
-    $this->withHeaders(statBearer($this->stranger, 'read'))->getJson('/api/v1/statistics/year-over-year?year=2026')->assertOk()->assertJsonPath('data.months_compared', 0);
-    $this->withHeaders(statBearer($this->stranger, 'read'))->getJson('/api/v1/statistics/interest')->assertOk()->assertJsonPath('data.months', []);
+    $this->withHeaders(statBearer($this->stranger, 'read'))->getJson($urls['interest'])->assertOk()->assertJsonPath('data.parts.0.name', 'Secret part');
+    expect($this->withHeaders(statBearer($this->stranger, 'read'))->getJson($urls['utilities'])->assertOk()->json('data.items.0.name'))->toBe('Secret water');
+});
+
+it('has no partner while the household has no payer or not two members', function (): void {
+    $this->household->update(['payer_id' => null]);
+
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')
+        ->assertOk()
+        ->assertJsonPath('data.payer_id', null)
+        ->assertJsonPath('data.partner_id', null);
+
+    $this->household->update(['payer_id' => $this->sam->id]);
+    User::factory()->inHousehold($this->household)->create(['name' => 'Third']);
+
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')
+        ->assertOk()
+        ->assertJsonPath('data.payer_id', $this->sam->id)
+        ->assertJsonPath('data.partner_id', null);
+});
+
+it('never refuses a request without a range, however far apart the closed months are', function (): void {
+    foreach (range(1, 11) as $number) {
+        statMonth($this->household, sprintf('2000-%02d', $number), [['name' => 'A', 'group' => 'G', 'base' => 100]]);
+    }
+
+    statMonth($this->household, '2026-11', [['name' => 'A', 'group' => 'G', 'base' => 500]]);
+    statMonth($this->household, '2026-12', [['name' => 'A', 'group' => 'G', 'base' => 600]]);
+
+    foreach (['overview', 'items', 'utilities'] as $statistic) {
+        $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/'.$statistic)
+            ->assertOk()
+            ->assertJsonPath('data.from', '2007-01')
+            ->assertJsonPath('data.to', '2026-12');
+    }
+
+    // The cut keeps the end; the old months are out of the range.
+    $overview = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')->assertOk();
+
+    expect($overview->json('data.totals.months'))->toBe(['2026-11', '2026-12']);
+
+    // `to` alone is no more refused than nothing, but a range the caller spelled out still is.
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview?to=2026-12')->assertOk()->assertJsonPath('data.from', '2007-01');
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview?from=2000-01')->assertStatus(422);
+});
+
+it('refuses text that is not utf-8 with a 422 and never a 500', function (string $url): void {
+    statHousehold($this->household);
+
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson($url)->assertStatus(422);
+})->with([
+    'group' => ['/api/v1/statistics/items?group=%FF'],
+    'group after text' => ['/api/v1/statistics/items?group=Bo%C3%A9%E9nde'],
+    'a month' => ['/api/v1/statistics/overview?from=2026-%FF'],
+    'a key' => ['/api/v1/statistics/items?gr%FFoup=Boende'],
+    'an array element' => ['/api/v1/statistics/items?group[]=%C0%AF'],
+]);
+
+it('reads a group with text that is valid utf-8', function (): void {
+    statMonth($this->household, '2026-08', [['name' => 'Fika', 'group' => 'Överskott åt Åsa', 'base' => 100]]);
+
+    $this->withHeaders(statBearer($this->sam, 'read'))
+        ->getJson('/api/v1/statistics/items?group='.rawurlencode('Överskott åt Åsa'))
+        ->assertOk()
+        ->assertJsonCount(1, 'data.items');
 });
 
 it('requires the read ability', function (): void {

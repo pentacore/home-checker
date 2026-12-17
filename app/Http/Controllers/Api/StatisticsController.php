@@ -33,7 +33,7 @@ final class StatisticsController extends Controller
     /**
      * Get Statistics Overview
      *
-     * Returns the household's closed months, the earliest first, from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. Each month has its `total` (the sum of its lines), `from_savings` (the part paid from savings), `shared` (what was split), its `groups` (the totals per cost group name as the lines froze it), `payer_part` and `partner_part`, and the `transfer` the partner made: the transfer set by hand when `transfer_overridden` is true, with its reason, else the calculated one. Only closed months count, and only months that were closed appear: a month without a closed month is not made up. `totals` adds the range up and lists the month keys it was built from; the household's `payer_id` and `partner_id` are given too. A household without closed months gets empty lists.
+     * Returns the household's closed months, the earliest first, from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. Each month has its `total` (the sum of its lines), `from_savings` (the part paid from savings), `shared` (what was split), its `groups` (the totals per cost group name as the lines froze it), `payer_part` and `partner_part`, as the month page shows them: `partner_part` (also `transfer`) is what the partner transferred, the transfer set by hand when `transfer_overridden` is true (with its reason) and else the calculated one, and `payer_part` is `shared` less that, so the two always add up to `shared`; `transfer_calculated` is what the rules calculated and `partner_parts_unrounded` the sum of the lines' frozen partner parts before the transfer was rounded up. Only closed months count, and only months that were closed appear: a month without a closed month is not made up. `totals` adds the range up and lists the month keys it was built from; the household's `payer_id` and `partner_id` are given too. A household without closed months gets empty lists.
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
@@ -44,7 +44,9 @@ final class StatisticsController extends Controller
         $closed = new ClosedMonths($household);
         $range = $closed->resolve($request->fromMonth(), $request->toMonth());
         $members = $household->members()->orderBy('id')->pluck('id');
-        $partner = $members->count() === 2 ? $members->first(fn (int $id): bool => $id !== $household->payer_id) : null;
+        $partner = $household->payer_id !== null && $members->count() === 2 && $members->contains($household->payer_id)
+            ? $members->first(fn (int $id): bool => $id !== $household->payer_id)
+            : null;
 
         return OverviewResource::make([
             'currency' => $household->base_currency,
@@ -58,7 +60,7 @@ final class StatisticsController extends Controller
     /**
      * Get Item Statistics
      *
-     * Returns each cost item's base amount month by month over the closed months from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months), the largest total first; the token needs the `read` ability. Items are told apart by the item name and group name each line froze when its month closed, so an item that was renamed or moved is one series under its old names and another under its new ones, and a one-off line is an item under its own name. A series is sparse: only months with a line are in it. Each item has its first and last month and amount, the `change` between them, `change_percent` (a string, null when the first amount is 0) and the `months` it was built from. `group` keeps one cost group only. At most 500 items are listed; `truncated` says when the smallest were left out. Only closed months count.
+     * Returns each cost item's base amount month by month over the closed months from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months), the largest total first; the token needs the `read` ability. Items are told apart by the item name and group name each line froze when its month closed, so an item that was renamed or moved is one series under its old names and another under its new ones, a one-off line is an item under its own name, and names are matched exactly (a different case or spacing is another item). A series is sparse: only months with a line are in it. Each item has its first and last month and amount, the `change` between them, `change_percent` (a string, null when the first amount is 0) and the `months` it was built from. `group` keeps one cost group only. At most 500 items are listed; `truncated` says when the smallest were left out. Only closed months count.
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
@@ -115,7 +117,7 @@ final class StatisticsController extends Controller
     /**
      * Get Utility Statistics
      *
-     * Returns, for each utility item (electricity, water and the like), its readings and the amounts its closed months' lines counted, month by month over the closed months from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. A reading has the month's `inputs` (for electricity the prices, `kwh` and the grid fee; for a metered utility the unit price and `quantity`) and the `total` computed when it was saved; the readings of months that are not closed do not count. Each item also has the average of its closed amounts and of its readings' totals over the range, rounded half up to a whole minor unit. A series is sparse: only months with a reading or a line are in it.
+     * Returns, for each utility item (electricity, water and the like), its readings and the amounts its closed months' lines counted, month by month over the closed months from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. A reading has the month's `inputs` (for electricity the prices, `kwh` and the grid fee; for a metered utility the unit price and `quantity`) and the `total` computed when it was saved; the readings of months that are not closed do not count. Each item also has the average of its closed amounts and of its readings' totals over the range, rounded half up to a whole minor unit. A series is sparse: only months with a reading or a line are in it. An item counts as a utility by what it is now, so one that stopped being a utility is not listed with its past months.
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]

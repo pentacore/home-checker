@@ -12,6 +12,7 @@ use App\Costs\Exceptions\MonthNotOpened;
 use App\Currency\RateUnavailable;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StripNullBytes;
@@ -50,6 +51,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global, so it covers the web pages, the API, `/mcp` and the API request of every MCP tool call, and in front of
         // TrimStrings so that it sees clean text.
         $middleware->prepend(StripNullBytes::class);
+        // Also global: text that is not UTF-8 is refused with a 422 before any rule or query sees it (PostgreSQL would answer 500).
+        $middleware->prepend(RejectInvalidUtf8::class);
 
         // Route binding runs before an unlisted route middleware, so a 404 from a `{member}`, `{group}`, `{item}` or
         // `{version}` binding would be in the default locale, and would come before the 403 of a token without the ability and tell

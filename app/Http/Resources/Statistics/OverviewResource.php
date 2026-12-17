@@ -22,7 +22,7 @@ final class OverviewResource extends JsonResource
     use FormatsAmounts;
 
     /**
-     * @return array{from: string|null, to: string|null, payer_id: int|null, partner_id: int|null, months: list<array{month: string, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, groups: list<array{name: string, total: MoneyResource}>, payer_id: int, partner_id: int, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, transfer_overridden: bool, transfer_override_reason: string|null}>, totals: array{months: list<string>, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_overridden_months: list<string>, groups: list<array{name: string, total: MoneyResource}>}}
+     * @return array{from: string|null, to: string|null, payer_id: int|null, partner_id: int|null, months: list<array{month: string, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, groups: list<array{name: string, total: MoneyResource}>, payer_id: int, partner_id: int, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden: bool, transfer_override_reason: string|null}>, totals: array{months: list<string>, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden_months: list<string>, groups: list<array{name: string, total: MoneyResource}>}}
      */
     public function toArray(Request $request): array
     {
@@ -56,14 +56,16 @@ final class OverviewResource extends JsonResource
                 'payer_id' => $month['payer_id'],
                 /** The partner of the month, as it was when the month opened. */
                 'partner_id' => $month['partner_id'],
-                /** The shared amount less the partner's part: what the payer carries of the shared cost. */
+                /** What the payer carries of the shared amount: `shared` less the transfer, the month page's "The payer pays". `payer_part` + `partner_part` = `shared`, always. */
                 'payer_part' => $this->money($month['payer_part'], $currency),
-                /** The sum of the partner's parts of the lines, frozen when the month closed. */
+                /** What the partner carries: the transfer, the one set by hand when `transfer_overridden`, else the calculated one. The same figure as `transfer`. */
                 'partner_part' => $this->money($month['partner_part'], $currency),
-                /** What the partner transfers: the transfer set by hand when `transfer_overridden`, else the calculated one. */
+                /** The partner's transfer, as the month page shows it (the override when set). */
                 'transfer' => $this->money($month['transfer'], $currency),
-                /** The transfer the rules calculated when the month closed, whether or not it was overridden. */
+                /** The transfer the rules calculated when the month closed (the partner's parts rounded up once to the household's step), whether or not it was overridden. */
                 'transfer_calculated' => $this->money($month['transfer_calculated'], $currency),
+                /** The sum of the lines' frozen partner parts, before the transfer was rounded up; it explains `transfer_calculated` line by line and is not what anyone paid. */
+                'partner_parts_unrounded' => $this->money($month['partner_parts_unrounded'], $currency),
                 /** Whether `transfer` was set by hand instead of calculated. */
                 'transfer_overridden' => $month['transfer_overridden'],
                 /** Why the transfer was set by hand; null without an override. */
@@ -78,6 +80,8 @@ final class OverviewResource extends JsonResource
                 'payer_part' => $this->money($totals['payer_part'], $currency),
                 'partner_part' => $this->money($totals['partner_part'], $currency),
                 'transfer' => $this->money($totals['transfer'], $currency),
+                'transfer_calculated' => $this->money($totals['transfer_calculated'], $currency),
+                'partner_parts_unrounded' => $this->money($totals['partner_parts_unrounded'], $currency),
                 /** The months whose transfer was set by hand. */
                 'transfer_overridden_months' => $totals['transfer_overridden_months'],
                 'groups' => array_map(fn (array $group): array => ['name' => $group['name'], 'total' => $this->money($group['total'], $currency)], $totals['groups']),

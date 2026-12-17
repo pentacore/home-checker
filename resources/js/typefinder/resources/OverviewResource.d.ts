@@ -11,6 +11,6 @@ export type OverviewResource = {
   to: string | null;
   payer_id: number | null;
   partner_id: number | null;
-  months: { month: string; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; groups: { name: string; total: MoneyResource }[]; payer_id: number; partner_id: number; payer_part: MoneyResource; partner_part: MoneyResource; transfer: MoneyResource; transfer_calculated: MoneyResource; transfer_overridden: boolean; transfer_override_reason: string | null }[];
-  totals: { months: string[]; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; payer_part: MoneyResource; partner_part: MoneyResource; transfer: MoneyResource; transfer_overridden_months: string[]; groups: { name: string; total: MoneyResource }[] };
+  months: { month: string; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; groups: { name: string; total: MoneyResource }[]; payer_id: number; partner_id: number; payer_part: MoneyResource; partner_part: MoneyResource; transfer: MoneyResource; transfer_calculated: MoneyResource; partner_parts_unrounded: MoneyResource; transfer_overridden: boolean; transfer_override_reason: string | null }[];
+  totals: { months: string[]; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; payer_part: MoneyResource; partner_part: MoneyResource; transfer: MoneyResource; transfer_calculated: MoneyResource; partner_parts_unrounded: MoneyResource; transfer_overridden_months: string[]; groups: { name: string; total: MoneyResource }[] };
 };

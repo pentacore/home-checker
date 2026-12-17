@@ -787,6 +787,7 @@
     "The provided password was incorrect.": "The provided password was incorrect.",
     "The provided two factor authentication code was invalid.": "The provided two factor authentication code was invalid.",
     "The provided two factor recovery code was invalid.": "The provided two factor recovery code was invalid.",
+    "The request contains text that is not valid UTF-8.": "The request contains text that is not valid UTF-8.",
     "The same month": "The same month",
     "The scenario and its what-ifs are removed. The loan parts and the baseline are not affected. The deletion is kept in the history.": "The scenario and its what-ifs are removed. The loan parts and the baseline are not affected. The deletion is kept in the history.",
     "The shares add up to 100 %.": "The shares add up to 100 %.",

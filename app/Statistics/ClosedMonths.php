@@ -29,7 +29,8 @@ final readonly class ClosedMonths
     /**
      * The range to read: the one asked for, with a missing end filled in from the household's closed months. With neither end
      * it is the latest `DEFAULT_MONTHS` closed months (the calendar gaps between them stay gaps); with `$to` only, the
-     * latest `DEFAULT_MONTHS` closed months up to it; with `$from` only, from it to the latest closed month. Null when
+     * latest `DEFAULT_MONTHS` closed months up to it (at most 240 months before the end, so a request without a range is never refused);
+     * with `$from` only, from it to the latest closed month. Null when
      * there is no closed month to anchor on.
      *
      * @throws ValidationException when the range holds more than `MonthRange::MAX_MONTHS` months
@@ -60,7 +61,10 @@ final readonly class ClosedMonths
             return null;
         }
 
-        return MonthRange::between($earliest, $to instanceof CarbonImmutable ? $to : $latest, 'to');
+        // A range that was filled in never fails: 12 closed months far apart are cut to the 240 months before the end.
+        $end = $to instanceof CarbonImmutable ? $to : $latest;
+
+        return MonthRange::between($earliest->max($end->startOfMonth()->subMonthsNoOverflow(MonthRange::MAX_MONTHS - 1)), $end, 'to');
     }
 
     /**

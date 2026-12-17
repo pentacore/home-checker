@@ -787,6 +787,7 @@
     "The provided password was incorrect.": "Det angivna lösenordet var felaktigt.",
     "The provided two factor authentication code was invalid.": "Den angivna tvåfaktorskoden var ogiltig.",
     "The provided two factor recovery code was invalid.": "Den angivna återställningskoden var ogiltig.",
+    "The request contains text that is not valid UTF-8.": "Begäran innehåller text som inte är giltig UTF-8.",
     "The same month": "Samma månad",
     "The scenario and its what-ifs are removed. The loan parts and the baseline are not affected. The deletion is kept in the history.": "Scenariot och dess antaganden tas bort. Lånedelarna och grundscenariot påverkas inte. Borttagningen sparas i historiken.",
     "The shares add up to 100 %.": "Andelarna blir tillsammans 100 %.",

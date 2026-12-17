@@ -40,13 +40,13 @@ final class InterestStatisticsRequest extends FormRequest
     {
         return [
             /**
-             * The first month, `YYYY-MM`, 1900 to 2100. With `to` left out: 12 months before the current month, or when only `from` is given, 24 months before the end of the range. At most 240 months.
+             * The first month, `YYYY-MM`, 1900 to 2100. When left out: 24 months before `to`, or 12 months before the current month when `to` is left out too. At most 240 months.
              *
              * @query
              */
             'from' => ['sometimes', ...StatisticsRules::month()],
             /**
-             * The last month, `YYYY-MM`, 1900 to 2100, in the future too. With `from` left out: 12 months after the current month, or when only `to` is given, 24 months after the start of the range. At most 240 months.
+             * The last month, `YYYY-MM`, 1900 to 2100, in the future too. When left out: 24 months after `from`, or 12 months after the current month when `from` is left out too. At most 240 months.
              *
              * @query
              */
