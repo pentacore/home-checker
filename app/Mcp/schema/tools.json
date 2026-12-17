@@ -635,7 +635,7 @@
     {
         "name": "homechecker_forecast_show",
         "title": "Get Forecast",
-        "description": "Get Forecast. Returns the caller's household month by month from `from` (`YYYY-MM`, the current month when left out) for `months` months (1 to 240, 12 when left out); the token needs the `read` ability. Each month is calculated from the cost rules in force then and nothing is stored: its `totals` add up the lines, and its `transfer` is what the partner moves, the sum of the partner's parts rounded up once to the household's step. A utility with no reading for its month is estimated from the last three before it, or counts zero when there is none; an amount in a foreign currency is converted at today's rate. Lines are left out of this summary. A household without a payer or without exactly two members, or a member without an income in force for a month, cannot be planned and is refused with the reason.",
+        "description": "Get Forecast. Returns the caller's household month by month from `from` (`YYYY-MM`, the current month when left out) for `months` months (1 to 240, 12 when left out); the token needs the `read` ability. A month the household has opened is shown as it is stored, `open` or `closed`; every other month is calculated from the cost rules in force then and nothing is stored, its `status` being `planned`. Its `totals` add up the lines, and its `transfer` is what the partner moves, the sum of the partner's parts rounded up once to the household's step. A utility with no reading for its month is estimated from the last three before it, or counts zero when there is none; an amount in a foreign currency is converted at today's rate. Lines are left out of this summary. A household without a payer or without exactly two members, or a member without an income in force for a month, cannot be planned and is refused with the reason.",
         "route": "forecast.show",
         "method": "GET",
         "uri": "api/v1/forecast",
@@ -881,6 +881,102 @@
             },
             "required": [
                 "member"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_months_list",
+        "title": "List Months",
+        "description": "List Months. Returns the months the caller's household has opened, the latest first, as a summary: each month's `status` (`open` or `closed`), its `totals` and its `transfer`, which is what the partner moves; the lines are left out, ask for a month to see them. Months still to come are not listed: see the forecast for them. The token needs the `read` ability.",
+        "route": "months.index",
+        "method": "GET",
+        "uri": "api/v1/months",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_months_open",
+        "title": "Open Month",
+        "description": "Open Month. Opens a month of the caller's household, `month` being `YYYY-MM`: it is stored with a line for every cost the rules make in it, each at its planned amount, so amounts can be entered. A utility that has a reading for the month takes it as its amount. The month records who pays and who transfers as of now. Only the current month and earlier ones can be opened, once each; a month also opens by itself on the 1st. The token needs the `create` ability.",
+        "route": "months.store",
+        "method": "POST",
+        "uri": "api/v1/months",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "month": {
+                            "type": "string",
+                            "description": "The month to open as `YYYY-MM`: the current month or an earlier one.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        }
+                    },
+                    "required": [
+                        "month"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_months_show",
+        "title": "Show Month",
+        "description": "Show Month. Returns one month of the caller's household in full, `month` being `YYYY-MM`, with its lines, their split, its totals and its transfer. A month the household has opened is shown as it is stored. Any other month is calculated from the cost rules in force then and nothing is stored: its `status` is `planned` and its lines have no id. A utility with no reading for its month is estimated from the last three before it, and an amount in a foreign currency is converted at today's rate. The token needs the `read` ability.",
+        "route": "months.show",
+        "method": "GET",
+        "uri": "api/v1/months/{month}",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                }
+            },
+            "required": [
+                "month"
             ],
             "additionalProperties": false
         },

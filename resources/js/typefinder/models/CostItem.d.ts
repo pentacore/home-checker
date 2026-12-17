@@ -6,6 +6,7 @@
 
 import type { CostGroup } from './CostGroup';
 import type { CostItemVersion } from './CostItemVersion';
+import type { CostMonthLine } from './CostMonthLine';
 import type { Household } from './Household';
 import type { UtilityKind } from '../enums';
 import type { UtilityReading } from './UtilityReading';
@@ -25,6 +26,7 @@ export type CostItem = {
   group?: CostGroup | null;
   versions?: CostItemVersion[];
   readings?: UtilityReading[];
+  month_lines?: CostMonthLine[];
 };
 
 export type CostItemCreate = {

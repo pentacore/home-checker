@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Costs\MonthKey;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\CostGroupController;
 use App\Http\Controllers\Api\CostItemController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
+use App\Http\Controllers\Api\MonthController;
 use App\Http\Controllers\Api\UtilityReadingController;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
@@ -75,11 +77,18 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('item', '[0-9]{1,18}')
         ->middleware('ability:read')
         ->name('utility-readings.index');
-    // `{month}` is a `YYYY-MM`; anything else is a 404.
+    // `{month}` is a `YYYY-MM`, bound to the first day of the month in AppServiceProvider; anything else is a 404.
     Route::put('cost-items/{item}/readings/{month}', [UtilityReadingController::class, 'update'])
-        ->where(['item' => '[0-9]{1,18}', 'month' => '[1-9][0-9]{3}-(?:0[1-9]|1[0-2])'])
+        ->where(['item' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
         ->middleware('ability:update')
         ->name('utility-readings.update');
+
+    Route::get('months', [MonthController::class, 'index'])->middleware('ability:read')->name('months.index');
+    Route::get('months/{month}', [MonthController::class, 'show'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->middleware('ability:read')
+        ->name('months.show');
+    Route::post('months', [MonthController::class, 'store'])->middleware('ability:create')->name('months.store');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 

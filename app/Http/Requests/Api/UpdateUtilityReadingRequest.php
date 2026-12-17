@@ -17,15 +17,15 @@ use InvalidArgumentException;
 final class UpdateUtilityReadingRequest extends FormRequest
 {
     /**
-     * The first day of the month of the `{month}` route parameter, a `YYYY-MM` string the route has already checked.
+     * The first day of the month of the `{month}` route parameter, which the route binding has already turned into it.
      *
-     * @throws InvalidArgumentException when the parameter is not a month key
+     * @throws InvalidArgumentException when the parameter is neither a bound month nor a month key
      */
     public function month(): CarbonImmutable
     {
-        $key = $this->route('month');
+        $month = $this->route('month');
 
-        return MonthKey::parse(is_string($key) ? $key : '');
+        return $month instanceof CarbonImmutable ? $month : MonthKey::parse(is_string($month) ? $month : '');
     }
 
     /**

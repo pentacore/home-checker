@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Brings an open month in line with the cost rules as they stand now, so a rule change reaches the month it is
+ * effective in: lines without an actual take the planned amount and split rule of the version in force, an item that
+ * has come into force gets a line, and a rule line without an actual whose item is no longer in force goes.
+ *
+ * A line with an actual and a line that is not a rule line are never touched, nor is a closed month. Names and the
+ * group stay as they were when the line was made.
+ */
+final readonly class MonthRefresher
+{
+    public function __construct(private LineConverter $converter) {}
+
+    /**
+     * Refreshes the month in one transaction, on the month as it is stored now: a month that has been closed since is left alone.
+     */
+    public function refresh(CostMonth $month): void
+    {
+        DB::transaction(function () use ($month): void {
+            $locked = CostMonth::query()->with('household')->whereKey($month->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof CostMonth || $locked->status !== MonthStatus::Open) {
+                return;
+            }
+
+            $amounts = [];
+            foreach (MonthAmounts::for($locked->household)->forMonth($locked->month) as $position => $amount) {
+                $amounts[$amount->item->id] = [$position, $amount];
+            }
+
+            $lines = $locked->lines()->get();
+
+            foreach ($lines as $line) {
+                if ($line->source !== LineSource::Rule || $line->cost_item_id === null || $line->actual_minor !== null) {
+                    continue;
+                }
+
+                if (! isset($amounts[$line->cost_item_id])) {
+                    $line->delete();
+
+                    continue;
+                }
+
+                $amount = $amounts[$line->cost_item_id][1];
+                $line->planned_minor = $amount->original->minor;
+                $line->split_rule = $amount->splitRule;
+
+                // A line still waiting for its conversion gets another try.
+                if ($line->isDirty() || $line->base_minor === null) {
+                    $this->converter->convert($line);
+                    $line->save();
+                }
+            }
+
+            $present = $lines->pluck('cost_item_id')->filter()->flip();
+
+            foreach ($amounts as $itemId => [$position, $amount]) {
+                if ($present->has($itemId)) {
+                    continue;
+                }
+
+                $line = CostMonthLine::forPlannedAmount($amount, $locked->month, $position);
+                $line->setRelation('month', $locked);
+                $this->converter->convert($line);
+                $locked->lines()->save($line);
+            }
+        });
+    }
+}

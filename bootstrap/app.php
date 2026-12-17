@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Costs\Exceptions\MonthAlreadyExists;
 use App\Costs\Exceptions\MonthCannotBePlanned;
+use App\Costs\Exceptions\MonthInFuture;
+use App\Costs\Exceptions\MonthIsClosed;
 use App\Currency\RateUnavailable;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -66,6 +69,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (MonthCannotBePlanned $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => $e->getMessage()], 422);
+            }
+        });
+
+        // A month is opened once and only when it has begun, and a closed month is frozen until it is reopened: 409 for
+        // the first and last, and a validation error on `month` for the one that has not begun.
+        $exceptions->render(function (MonthAlreadyExists|MonthIsClosed $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => $e->getMessage()], 409);
+            }
+        });
+
+        $exceptions->render(function (MonthInFuture $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => $e->getMessage(), 'errors' => ['month' => [$e->getMessage()]]], 422);
             }
         });
 

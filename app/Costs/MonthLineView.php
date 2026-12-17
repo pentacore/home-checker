@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use App\Money\Money;
+use Carbon\CarbonImmutable;
+
+/**
+ * One line of a month as it is shown, whether the month is only planned or stored: what the cost is, what was planned
+ * and paid, what it counts in the base currency, and how that splits. A planned line has no id, no actual amount, no
+ * occurrence day and nothing from savings.
+ *
+ * `original` is what the line counts in the currency of the cost (the actual amount when there is one, else the planned
+ * one) and `base` that in the household's base currency, null while the conversion is pending. `basis` says where the
+ * amount comes from: `rule`, `estimate` for a utility estimated from earlier readings, `no_data` for a utility with
+ * nothing to go on.
+ */
+final readonly class MonthLineView
+{
+    /**
+     * @param  'rule'|'estimate'|'no_data'  $basis
+     */
+    public function __construct(
+        public ?int $id,
+        public ?int $itemId,
+        public string $name,
+        public string $group,
+        public LineSource $source,
+        public SplitRule $splitRule,
+        public Money $planned,
+        public ?Money $actual,
+        public Money $original,
+        public ?Money $base,
+        public ?string $rate,
+        public ?CarbonImmutable $rateDate,
+        public bool $rateOverridden,
+        public ?CarbonImmutable $occurredOn,
+        public Money $fromSavings,
+        public ?string $note,
+        public LineShare $share,
+        public string $basis,
+    ) {}
+
+    public static function fromPlanned(PlannedLine $line): self
+    {
+        return new self(
+            id: null,
+            itemId: $line->itemId,
+            name: $line->itemName,
+            group: $line->groupName,
+            source: LineSource::Rule,
+            splitRule: $line->splitRule,
+            planned: $line->original,
+            actual: null,
+            original: $line->original,
+            base: $line->base,
+            rate: $line->rate,
+            rateDate: $line->rateDate,
+            rateOverridden: false,
+            occurredOn: null,
+            fromSavings: Money::zero($line->share->shared->currency),
+            note: null,
+            share: $line->share,
+            basis: $line->basis,
+        );
+    }
+}

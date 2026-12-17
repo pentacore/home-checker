@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use App\Audit\Audited;
+use App\Money\Money;
+use Carbon\CarbonImmutable;
+use Database\Factories\CostMonthLineFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * One line of a stored month: what a cost is in that month, planned and, once paid, actual.
+ *
+ * `item_name`, `group_name` and `split_rule` are snapshots, so renaming an item never rewrites a month. The amounts are
+ * in `currency`, the item's; `base_minor` is the counted amount in the household's base currency at `rate`, null while
+ * the conversion is pending. `partner_ratio` and `partner_part_minor` are frozen when the month closes.
+ *
+ * @property int $id
+ * @property int $cost_month_id
+ * @property int|null $cost_item_id
+ * @property LineSource $source
+ * @property string $item_name
+ * @property string $group_name
+ * @property SplitRule $split_rule
+ * @property string $currency
+ * @property int $planned_minor
+ * @property int|null $actual_minor
+ * @property CarbonImmutable $occurred_on
+ * @property string|null $rate
+ * @property CarbonImmutable|null $rate_date
+ * @property bool $rate_overridden
+ * @property int|null $base_minor
+ * @property int $from_savings_minor
+ * @property string|null $note
+ * @property string|null $partner_ratio
+ * @property int|null $partner_part_minor
+ * @property int $sort_order
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+#[Fillable(['cost_item_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
+#[UseFactory(CostMonthLineFactory::class)]
+class CostMonthLine extends Model
+{
+    use Audited;
+
+    /** @use HasFactory<CostMonthLineFactory> */
+    use HasFactory;
+
+    /**
+     * The line a cost makes in a month, from what the rules or the month's reading give: the planned amount, and the
+     * reading total as the actual when the month has a reading. Nothing is converted or saved yet.
+     */
+    public static function forPlannedAmount(PlannedAmount $amount, CarbonImmutable $month, int $sortOrder): self
+    {
+        return new self([
+            'cost_item_id' => $amount->item->id,
+            'source' => LineSource::Rule,
+            'item_name' => $amount->item->name,
+            'group_name' => $amount->groupName,
+            'split_rule' => $amount->splitRule,
+            'currency' => $amount->original->currency,
+            'planned_minor' => $amount->original->minor,
+            'actual_minor' => $amount->reading?->minor,
+            'occurred_on' => $month,
+            'rate_overridden' => false,
+            'from_savings_minor' => 0,
+            'sort_order' => $sortOrder,
+        ]);
+    }
+
+    /**
+     * A line's changes belong to the household of its month.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        $month = $this->relationLoaded('month') ? $this->getRelation('month') : null;
+        $householdId = $month instanceof CostMonth ? $month->household_id : $this->month()->value('household_id');
+
+        return is_numeric($householdId) ? (int) $householdId : null;
+    }
+
+    /**
+     * @return BelongsTo<CostMonth, $this>
+     */
+    public function month(): BelongsTo
+    {
+        return $this->belongsTo(CostMonth::class, 'cost_month_id');
+    }
+
+    /**
+     * @return BelongsTo<CostItem, $this>
+     */
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(CostItem::class, 'cost_item_id');
+    }
+
+    /**
+     * What the line counts, in its own currency: the actual amount when one was entered, else the planned one.
+     */
+    public function effective(): Money
+    {
+        return Money::of($this->actual_minor ?? $this->planned_minor, $this->currency);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'source' => LineSource::class,
+            'split_rule' => SplitRule::class,
+            'occurred_on' => 'immutable_date',
+            'rate_date' => 'immutable_date',
+            'rate_overridden' => 'boolean',
+            'planned_minor' => 'integer',
+            'actual_minor' => 'integer',
+            'base_minor' => 'integer',
+            'from_savings_minor' => 'integer',
+            'partner_part_minor' => 'integer',
+            'sort_order' => 'integer',
+        ];
+    }
+}

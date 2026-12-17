@@ -6,6 +6,7 @@ use App\Audit\Audit;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
+use App\Costs\CostMonth;
 use App\Costs\Events\CostRulesChanged;
 use App\Costs\SplitRule;
 use App\Households\Household;
@@ -421,10 +422,17 @@ it('writes valid_from to the audit as a plain date whichever way it was set', fu
     expect($audit->new_values['valid_from'])->toBe('2026-09-01');
 });
 
-it('is deletable until a month exists', function (): void {
+it('is deletable until a month exists, and then only after the latest stored month', function (): void {
     $version = CostItemVersion::factory()->for($this->rent, 'item')->create(['valid_from' => '2026-08-01']);
+    $later = CostItemVersion::factory()->for($this->rent, 'item')->create(['valid_from' => '2026-10-01']);
 
-    expect($version->isDeletable())->toBeTrue();
+    expect($version->isDeletable())->toBeTrue()
+        ->and($later->isDeletable())->toBeTrue();
+
+    CostMonth::factory()->for($this->household)->create(['month' => '2026-09-01']);
+
+    expect($version->isDeletable())->toBeFalse()
+        ->and($later->isDeletable())->toBeTrue();
 });
 
 it('never edits a version', function (): void {

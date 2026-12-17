@@ -12,7 +12,7 @@ export type MonthLineResource = {
   item_id: number | null;
   name: string;
   group: string;
-  source: string;
+  source: 'rule' | 'manual' | 'sheet' | 'import';
   split_rule: SplitRule;
   planned: MoneyResource;
   actual: MoneyResource | null;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Audit\Audit;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
+use App\Costs\CostMonth;
 use App\Households\Household;
 use App\Mcp\ToolManifest;
 use App\Models\User;
@@ -359,6 +360,42 @@ it('dispatches UtilityReadingSaved', function (): void {
         ->assertUnprocessable();
 
     Event::assertDispatchedTimes(UtilityReadingSaved::class, 2);
+});
+
+it('refuses a reading for a closed month with 409 and accepts one for an open month', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 12:00:00'));
+    $closed = CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-08-01']);
+    CostMonth::factory()->for($this->household)->create(['month' => '2026-09-01']);
+    // Another household's closed month is none of this household's business.
+    CostMonth::factory()->for($this->otherHousehold)->closed()->create(['month' => '2026-10-01', 'payer_id' => $this->stranger->id, 'partner_id' => $this->stranger->id]);
+    Event::fake([UtilityReadingSaved::class]);
+
+    $this->withHeaders(readingBearer($this->sam, 'update'))
+        ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => $this->electricityInputs])
+        ->assertConflict()
+        ->assertExactJson(['message' => 'The month 2026-08 is closed. Reopen it before changing it.']);
+
+    $this->withHeaders(readingBearer($this->alex, 'update'))
+        ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => $this->electricityInputs])
+        ->assertConflict()
+        ->assertJsonPath('message', 'Månaden 2026-08 är stängd. Öppna den igen innan du ändrar den.');
+
+    expect(UtilityReading::query()->count())->toBe(0);
+    Event::assertNotDispatched(UtilityReadingSaved::class);
+
+    $this->withHeaders(readingBearer($this->sam, 'update'))
+        ->putJson(readingUrl($this->electricity, '2026-09'), ['inputs' => $this->electricityInputs])
+        ->assertCreated();
+    $this->withHeaders(readingBearer($this->sam, 'update'))
+        ->putJson(readingUrl($this->electricity, '2026-10'), ['inputs' => $this->electricityInputs])
+        ->assertCreated();
+
+    // Reopened, the month takes its reading again.
+    $closed->update(['status' => 'open', 'closed_at' => null, 'closed_by' => null]);
+
+    $this->withHeaders(readingBearer($this->sam, 'update'))
+        ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => $this->electricityInputs])
+        ->assertCreated();
 });
 
 it('has an MCP tool for each reading route', function (): void {

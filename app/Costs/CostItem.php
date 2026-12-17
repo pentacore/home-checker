@@ -17,8 +17,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * A recurring cost of the household, such as the rent or the electricity. Its amounts arrive as versions; the item
@@ -139,14 +137,21 @@ class CostItem extends Model
     }
 
     /**
-     * Whether a month holds a line of this item. Such an item cannot be deleted: a month keeps its history.
+     * The lines the item has made in stored months.
      *
-     * The month tables arrive with the month feature; until then no item has a line.
+     * @return HasMany<CostMonthLine, $this>
+     */
+    public function monthLines(): HasMany
+    {
+        return $this->hasMany(CostMonthLine::class);
+    }
+
+    /**
+     * Whether a month holds a line of this item. Such an item cannot be deleted: a month keeps its history.
      */
     public function hasMonthLines(): bool
     {
-        return Schema::hasTable('cost_month_lines')
-            && DB::table('cost_month_lines')->where('cost_item_id', $this->id)->exists();
+        return $this->monthLines()->exists();
     }
 
     /**

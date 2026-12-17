@@ -8,6 +8,11 @@ use App\Audit\AuditContext;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
+use App\Costs\CostMonth;
+use App\Costs\CostMonthLine;
+use App\Costs\Events\CostRulesChanged;
+use App\Costs\Listeners\RefreshOpenMonths;
+use App\Costs\MonthKey;
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
 use App\Households\Household;
@@ -23,9 +28,11 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use InvalidArgumentException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -46,12 +53,14 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureRouteBindings();
         $this->configureMorphMap();
+        $this->configureEventListeners();
         $this->configureApiDocs();
     }
 
     /**
      * A `{member}`, `{group}`, `{item}` or `{version}` in a route is one of the caller's own household, else the route is a 404:
-     * a person or record of another household is never revealed, nor are validation errors on their data.
+     * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
+     * not a record but the first day of a month.
      */
     protected function configureRouteBindings(): void
     {
@@ -84,6 +93,24 @@ class AppServiceProvider extends ServiceProvider
 
             return $item->versions()->findOrFail($id);
         });
+
+        // A `{month}` is the first day of a month given as `YYYY-MM`: anything else is a 404. The routes constrain it too.
+        Route::bind('month', function (string $key): CarbonImmutable {
+            try {
+                return MonthKey::parse($key);
+            } catch (InvalidArgumentException) {
+                throw new ModelNotFoundException;
+            }
+        });
+    }
+
+    /**
+     * A change of the cost rules reaches the open months it is effective in. The listener is not discovered: it lives with
+     * the costs, outside `app/Listeners`.
+     */
+    protected function configureEventListeners(): void
+    {
+        Event::listen(CostRulesChanged::class, RefreshOpenMonths::class);
     }
 
     /**
@@ -100,6 +127,8 @@ class AppServiceProvider extends ServiceProvider
             'cost_item' => CostItem::class,
             'cost_item_version' => CostItemVersion::class,
             'utility_reading' => UtilityReading::class,
+            'cost_month' => CostMonth::class,
+            'cost_month_line' => CostMonthLine::class,
         ]);
     }
 

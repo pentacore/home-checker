@@ -8,6 +8,8 @@ export type { Contact, ContactCreate, ContactUpdate } from './Contact';
 export type { CostGroup, CostGroupCreate, CostGroupUpdate } from './CostGroup';
 export type { CostItem, CostItemCreate, CostItemUpdate } from './CostItem';
 export type { CostItemVersion, CostItemVersionCreate, CostItemVersionUpdate } from './CostItemVersion';
+export type { CostMonth, CostMonthCreate, CostMonthUpdate } from './CostMonth';
+export type { CostMonthLine, CostMonthLineCreate, CostMonthLineUpdate } from './CostMonthLine';
 export type { Household, HouseholdCreate, HouseholdUpdate } from './Household';
 export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './MemberIncome';
 export type { User, UserCreate, UserUpdate } from './User';

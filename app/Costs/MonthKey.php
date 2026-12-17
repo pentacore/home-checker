@@ -18,6 +18,9 @@ final class MonthKey
     /** The pattern of a month key: a year from 1000, a month from 01 to 12, nothing before or after. */
     public const string PATTERN = '/^[1-9]\d{3}-(0[1-9]|1[0-2])$/D';
 
+    /** The same pattern as a route constraint, which takes no delimiters or anchors. */
+    public const string ROUTE_PATTERN = '[1-9][0-9]{3}-(?:0[1-9]|1[0-2])';
+
     /**
      * The first day of the month of a `YYYY-MM` key, at midnight in the application's timezone.
      *

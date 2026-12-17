@@ -6,8 +6,9 @@ namespace App\Http\Resources;
 
 use App\Costs\MonthKey;
 use App\Costs\MonthTotals;
-use App\Costs\PlannedMonth;
+use App\Costs\MonthView;
 use App\Money\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -16,7 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * A month: planned (calculated from the rules, not stored), open or closed. A summary by default; `withLines()` adds
  * the lines.
  *
- * @property PlannedMonth $resource
+ * @property MonthView $resource
  */
 final class MonthResource extends JsonResource
 {
@@ -48,13 +49,13 @@ final class MonthResource extends JsonResource
             /** The month as `YYYY-MM`. */
             'month' => MonthKey::format($this->resource->month),
             /** `planned` while the month is only calculated from the rules, `open` once its lines are made and amounts are entered, `closed` when it is frozen. */
-            'status' => 'planned',
+            'status' => $this->resource->status->value,
             /** The member who pays the bills in this month. */
             'payer_id' => $this->resource->payerId,
             /** The member who transfers a share to the payer in this month. */
             'partner_id' => $this->resource->partnerId,
             'totals' => MonthTotalsResource::make($totals),
-            'transfer' => $this->transfer($totals),
+            'transfer' => $this->transfer($totals, $this->resource->transferReceivedAt),
             /** The month's lines, in the name order of the costs; only when the lines are asked for. */
             'lines' => $this->when($this->withLines, fn () => MonthLineResource::collection($this->resource->lines)),
         ];
@@ -65,7 +66,7 @@ final class MonthResource extends JsonResource
      *
      * @return array{calculated: MoneyResource, override: MoneyResource|null, override_reason: string|null, effective: MoneyResource, received_at: string|null}
      */
-    private function transfer(MonthTotals $totals): array
+    private function transfer(MonthTotals $totals, ?CarbonImmutable $receivedAt): array
     {
         return [
             /** The sum of the partner's parts rounded up once to the household's step. */
@@ -77,7 +78,7 @@ final class MonthResource extends JsonResource
             /** The transfer that counts: the override when there is one, else the calculated one. */
             'effective' => MoneyResource::make($totals->transfer),
             /** When the partner's transfer was marked as received, ISO 8601; null until then, so always null while planned. */
-            'received_at' => null,
+            'received_at' => $receivedAt?->toIso8601String(),
         ];
     }
 }

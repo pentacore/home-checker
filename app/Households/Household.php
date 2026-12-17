@@ -7,6 +7,7 @@ namespace App\Households;
 use App\Audit\Audited;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
+use App\Costs\CostMonth;
 use App\Models\User;
 use Database\Factories\HouseholdFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -89,6 +90,16 @@ class Household extends Model
     public function costItems(): HasMany
     {
         return $this->hasMany(CostItem::class);
+    }
+
+    /**
+     * The household's stored months: the ones that were opened.
+     *
+     * @return HasMany<CostMonth, $this>
+     */
+    public function costMonths(): HasMany
+    {
+        return $this->hasMany(CostMonth::class)->chaperone('household');
     }
 
     /**

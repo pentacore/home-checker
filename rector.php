@@ -76,9 +76,6 @@ return RectorConfig::configure()
     )
     ->withSkipPath(__DIR__.'/bootstrap/cache')
     ->withSkip([
-        // A stub until the month feature fills it in: Rector would remove its empty method and unused parameters, and
-        // with them the seam the controller calls.
-        __DIR__.'/app/Utilities/ReadingGuard.php',
         // It strips any authorize() that ends in `return true`, including
         // ones that abort(404) first so a foreign record answers 404 before
         // validation, silently dropping the ownership check.

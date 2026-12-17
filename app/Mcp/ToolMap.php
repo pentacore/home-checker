@@ -37,6 +37,9 @@ final class ToolMap
         'cost-item-versions.destroy' => 'homechecker_cost_item_versions_delete',
         'utility-readings.index' => 'homechecker_utility_readings_list',
         'utility-readings.update' => 'homechecker_utility_readings_update',
+        'months.index' => 'homechecker_months_list',
+        'months.show' => 'homechecker_months_show',
+        'months.store' => 'homechecker_months_open',
         'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ];

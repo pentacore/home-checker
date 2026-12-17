@@ -5,15 +5,15 @@ declare(strict_types=1);
 use App\Audit\Audit;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
+use App\Costs\CostMonth;
+use App\Costs\CostMonthLine;
 use App\Costs\Events\CostRulesChanged;
 use App\Households\Household;
 use App\Mcp\ToolManifest;
 use App\Models\User;
 use App\Utilities\UtilityKind;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     $this->household = Household::factory()->create(['name' => 'Home']);
@@ -264,17 +264,9 @@ it('announces a changed last month to the rules, from the first month it touches
 });
 
 it('refuses to delete an item that has month lines', function (): void {
-    // The month tables arrive with the month feature; this stands in for the one that will hold a restricting reference.
-    if (! Schema::hasTable('cost_month_lines')) {
-        Schema::create('cost_month_lines', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('cost_item_id')->nullable()->constrained('cost_items')->restrictOnDelete();
-        });
-    }
-
     $used = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Hyra']);
     $unused = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Bil']);
-    DB::table('cost_month_lines')->insert(['cost_item_id' => $used->id]);
+    CostMonthLine::factory()->for(CostMonth::factory()->for($this->household)->create(), 'month')->forItem($used)->create();
 
     $this->withHeaders(itemBearer($this->sam, 'read'))
         ->deleteJson('/api/v1/cost-items/'.$used->id)

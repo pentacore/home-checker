@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use App\Currency\CurrencyConverter;
+use App\Currency\RateUnavailable;
+
+/**
+ * Converts the amount a line counts into the household's base currency, at the rate of the line's day.
+ *
+ * A rate typed by hand (`rate_overridden`) is used as it stands. When no rate can be had the line is left unconverted
+ * (`base_minor` null) and the month stays usable: closing a month is what insists on every line being converted.
+ */
+final readonly class LineConverter
+{
+    public function __construct(private CurrencyConverter $converter) {}
+
+    /**
+     * Sets `base_minor`, `rate` and `rate_date` of the line from what it counts now, in the base currency of the
+     * household of its month. The line is not saved.
+     */
+    public function convert(CostMonthLine $line): void
+    {
+        $baseCurrency = $line->month->household->base_currency;
+        $effective = $line->effective();
+
+        if ($effective->currency === $baseCurrency) {
+            $line->base_minor = $effective->minor;
+            $line->rate = null;
+            $line->rate_date = null;
+
+            return;
+        }
+
+        try {
+            $conversion = $this->converter->convert($effective, $baseCurrency, $line->occurred_on, $line->rate_overridden ? $line->rate : null);
+        } catch (RateUnavailable) {
+            $line->base_minor = null;
+            $line->rate = null;
+            $line->rate_date = null;
+
+            return;
+        }
+
+        $line->base_minor = $conversion->converted->minor;
+        $line->rate = $conversion->rate;
+        $line->rate_date = $conversion->rateDate;
+    }
+}

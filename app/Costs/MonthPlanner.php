@@ -8,13 +8,8 @@ use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Currency\CurrencyConverter;
 use App\Currency\RateUnavailable;
 use App\Households\Household;
-use App\Households\IncomeShare;
-use App\Households\IncomeShareUnavailable;
 use App\Households\MemberIncome;
-use App\Models\User;
 use App\Money\Money;
-use App\Utilities\UtilityEstimator;
-use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -33,18 +28,12 @@ final class MonthPlanner
 
     /**
      * @param  Collection<int, MemberIncome>  $incomes  Every income version of the two members.
-     * @param  array<int, string>  $groupNames  Group names by group id.
-     * @param  array<int, list<UtilityReading>>  $readings  The readings of each utility item, by item id.
-     * @param  array<int, array<string, UtilityReading>>  $readingsByMonth  The same, by item id and the first day of the month.
      */
     private function __construct(
         private readonly Household $household,
         private readonly MonthParties $parties,
-        private readonly RuleBook $rules,
+        private readonly MonthAmounts $amounts,
         private readonly Collection $incomes,
-        private readonly array $groupNames,
-        private readonly array $readings,
-        private readonly array $readingsByMonth,
         private readonly CurrencyConverter $converter,
     ) {}
 
@@ -55,22 +44,11 @@ final class MonthPlanner
     {
         $parties = MonthParties::for($household);
 
-        $readings = [];
-        $readingsByMonth = [];
-
-        foreach (UtilityReading::query()->whereIn('cost_item_id', $household->costItems()->select('id'))->get() as $reading) {
-            $readings[$reading->cost_item_id][] = $reading;
-            $readingsByMonth[$reading->cost_item_id][$reading->month->toDateString()] = $reading;
-        }
-
         return new self(
             $household,
             $parties,
-            RuleBook::forHousehold($household),
-            MemberIncome::query()->whereIn('user_id', [$parties->payer->id, $parties->partner->id])->get(),
-            $household->costGroups()->pluck('name', 'id')->all(),
-            $readings,
-            $readingsByMonth,
+            MonthAmounts::for($household),
+            $parties->incomes(),
             $converter ?? resolve(CurrencyConverter::class),
         );
     }
@@ -84,28 +62,26 @@ final class MonthPlanner
     public function plan(CarbonInterface $month): PlannedMonth
     {
         $first = CarbonImmutable::instance($month)->startOfMonth();
-        $incomeShares = $this->incomeShares($first);
+        $incomeShares = $this->parties->incomeShares($this->incomes, $first);
         $baseCurrency = $this->household->base_currency;
 
         $lines = [];
         $shares = [];
         $total = Money::zero($baseCurrency);
 
-        foreach ($this->rules->itemsActiveIn($first) as $item) {
-            $version = $this->rules->versionFor($item, $first);
-            [$original, $basis] = $this->amountOf($item, $version, $first);
-            [$base, $rate] = $this->inBaseCurrency($original, $basis);
-            $rule = $version instanceof CostItemVersion ? $version->split_rule : SplitRule::Equal;
+        foreach ($this->amounts->forMonth($first) as $amount) {
+            [$base, $rate] = $this->inBaseCurrency($amount->original, $amount->basis);
+            $rule = $amount->splitRule;
             $share = SplitCalculator::lineShare($base, Money::zero($baseCurrency), $rule, $rule->partnerRatio($incomeShares, $this->parties->partner->id));
 
             $lines[] = new PlannedLine(
-                itemId: $item->id,
-                itemName: $item->name,
-                groupName: $this->groupNames[$item->cost_group_id] ?? '',
+                itemId: $amount->item->id,
+                itemName: $amount->item->name,
+                groupName: $amount->groupName,
                 splitRule: $rule,
-                original: $original,
+                original: $amount->original,
                 base: $base,
-                basis: $basis,
+                basis: $amount->basis,
                 estimatedRate: $rate !== null,
                 share: $share,
                 rate: $rate['rate'] ?? null,
@@ -125,46 +101,6 @@ final class MonthPlanner
         );
 
         return new PlannedMonth($first, $lines, $totals, $this->parties->payer->id, $this->parties->partner->id);
-    }
-
-    /**
-     * @return array<int, string>
-     *
-     * @throws MonthCannotBePlanned
-     */
-    private function incomeShares(CarbonImmutable $first): array
-    {
-        try {
-            return IncomeShare::fromIncomes(collect([$this->parties->payer, $this->parties->partner]), $this->incomes, $first);
-        } catch (IncomeShareUnavailable $incomeShareUnavailable) {
-            throw $incomeShareUnavailable->member instanceof User
-                ? MonthCannotBePlanned::noIncome($incomeShareUnavailable->member, $first)
-                : MonthCannotBePlanned::zeroIncome($first);
-        }
-    }
-
-    /**
-     * What the item costs in the month, in its own currency, and where that comes from.
-     *
-     * @return array{0: Money, 1: 'rule'|'estimate'|'no_data'}
-     */
-    private function amountOf(CostItem $item, ?CostItemVersion $version, CarbonImmutable $first): array
-    {
-        if ($item->utility_kind === null) {
-            $amount = $version?->amount;
-
-            return $amount instanceof Money ? [$amount, 'rule'] : [Money::zero($item->currency), 'no_data'];
-        }
-
-        $reading = $this->readingsByMonth[$item->id][$first->toDateString()] ?? null;
-
-        if ($reading instanceof UtilityReading) {
-            return [$reading->total, 'rule'];
-        }
-
-        $estimate = UtilityEstimator::estimateFrom($this->readings[$item->id] ?? [], $first);
-
-        return $estimate instanceof Money ? [$estimate, 'estimate'] : [Money::zero($item->currency), 'no_data'];
     }
 
     /**

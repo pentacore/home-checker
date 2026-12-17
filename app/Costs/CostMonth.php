@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use App\Audit\Audited;
+use App\Households\Household;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Database\Factories\CostMonthFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A month of the household that is stored: open while its lines take amounts, closed when it is frozen. A month that
+ * is only calculated from the rules is not stored and has no model.
+ *
+ * `month` is its first day. `payer_id` and `partner_id` are the two people it is split between, as they were when it
+ * opened. `shared_total_minor` and `calculated_transfer_minor` are frozen when it closes. A transfer override and its
+ * reason go together: the database holds both or neither.
+ *
+ * @property int $id
+ * @property int $household_id
+ * @property CarbonImmutable $month
+ * @property MonthStatus $status
+ * @property int $payer_id
+ * @property int $partner_id
+ * @property CarbonImmutable $opened_at
+ * @property CarbonImmutable|null $closed_at
+ * @property int|null $closed_by
+ * @property int|null $shared_total_minor
+ * @property int|null $calculated_transfer_minor
+ * @property int|null $transfer_override_minor
+ * @property string|null $transfer_override_reason
+ * @property CarbonImmutable|null $transfer_received_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+#[Fillable(['month', 'status', 'payer_id', 'partner_id', 'opened_at', 'closed_at', 'closed_by', 'shared_total_minor', 'calculated_transfer_minor', 'transfer_override_minor', 'transfer_override_reason', 'transfer_received_at'])]
+#[UseFactory(CostMonthFactory::class)]
+class CostMonth extends Model
+{
+    use Audited;
+
+    /** @use HasFactory<CostMonthFactory> */
+    use HasFactory;
+
+    /**
+     * A month's changes belong to its household.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        return $this->household_id;
+    }
+
+    /**
+     * A change of status is named for what it is: the month `closed`, or `reopened`, and not just `updated`.
+     *
+     * @param  array<string, mixed>  $old
+     * @param  array<string, mixed>  $new
+     */
+    public function auditEvent(string $default, array $old, array $new): string
+    {
+        if ($default !== 'updated' || ! array_key_exists('status', $new)) {
+            return $default;
+        }
+
+        return match ($new['status']) {
+            MonthStatus::Closed->value => 'closed',
+            MonthStatus::Open->value => 'reopened',
+            default => $default,
+        };
+    }
+
+    /**
+     * @return BelongsTo<Household, $this>
+     */
+    public function household(): BelongsTo
+    {
+        return $this->belongsTo(Household::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function payer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'payer_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'partner_id');
+    }
+
+    /**
+     * The month's lines in the order they are listed.
+     *
+     * @return HasMany<CostMonthLine, $this>
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(CostMonthLine::class)->orderBy('sort_order')->orderBy('id')->chaperone('month');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'month' => 'immutable_date',
+            'status' => MonthStatus::class,
+            'opened_at' => 'immutable_datetime',
+            'closed_at' => 'immutable_datetime',
+            'transfer_received_at' => 'immutable_datetime',
+            'shared_total_minor' => 'integer',
+            'calculated_transfer_minor' => 'integer',
+            'transfer_override_minor' => 'integer',
+        ];
+    }
+}
