@@ -1,0 +1,457 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Sheet;
+
+use App\Audit\Audit;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Costs\CostMonth;
+use App\Costs\CostMonthLine;
+use App\Costs\Exceptions\MonthCannotBePlanned;
+use App\Costs\Exceptions\MonthCannotClose;
+use App\Costs\HouseholdDefaults;
+use App\Costs\LineConverter;
+use App\Costs\LineSource;
+use App\Costs\MonthCloser;
+use App\Costs\MonthEditor;
+use App\Costs\MonthKey;
+use App\Costs\MonthOpener;
+use App\Costs\MonthParties;
+use App\Costs\SplitRule;
+use App\Costs\StoredMonthView;
+use App\Households\Household;
+use App\Households\MemberIncome;
+use App\Money\Money;
+use App\Utilities\ElectricityInputs;
+use App\Utilities\MeteredInputs;
+use App\Utilities\UtilityCalculator;
+use App\Utilities\UtilityKind;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * The one-off import of the household sheet: the incomes, the recurring costs with their versions, and a closed month
+ * for every month of the sheet before the current one, frozen at the sheet's own values.
+ *
+ * It builds all of it through the models and services the app uses, so the split, the transfer and the totals of an
+ * imported month are worked out by the same code as any other. Where the sheet disagrees with the calculation it is
+ * kept as visible data and not as a silent difference: the loan the sheet typed in by hand is an actual over the plan
+ * with the part from savings and its comment, the electricity and water the sheet looked up from an earlier row are
+ * lines marked as carried forward, and a partner amount that differs from the calculated transfer is an override with
+ * the reason. Every month is then set against the sheet's total.
+ *
+ * All of it runs in one transaction. A dry run, and an import with a total that differs from the sheet beyond the
+ * sheet's own whole-krona rounding, are rolled back after the report is made.
+ */
+final readonly class SheetImporter
+{
+    /** The note of a utility line whose figure the sheet looked up from an earlier month. Stored data, never translated. */
+    public const string CARRIED_FORWARD = 'Carried forward in the sheet';
+
+    /** The sheet rounds its apartment and electricity columns to a whole krona, which a month's total may differ by, each. */
+    private const int ROUNDED_COLUMNS = 2;
+
+    private const string LOAN_ITEM = 'Lån';
+
+    private const string ELECTRICITY_ITEM = 'El';
+
+    private const string WATER_ITEM = 'Vatten';
+
+    private const string WATER_UNIT = 'm³';
+
+    private const string HOUSING_GROUP = 'Boende';
+
+    private const string LOAN_GROUP = 'Lån';
+
+    private const string UTILITY_GROUP = 'El & vatten';
+
+    public function __construct(
+        private MonthOpener $opener,
+        private MonthCloser $closer,
+        private MonthEditor $editor,
+        private LineConverter $converter,
+    ) {}
+
+    /**
+     * Imports the sheet into a household that has no costs yet, up to and including the month `$through`, and never a
+     * month from the current one on. Returns how every month compares with the sheet.
+     *
+     * @throws SheetImportFailed when the household or the sheet is not fit for it; nothing is written
+     */
+    public function import(SheetData $data, Household $household, CarbonImmutable $through, bool $dryRun): ParityReport
+    {
+        $this->assertReady($household);
+
+        $current = CarbonImmutable::now()->startOfMonth();
+        $last = $through->startOfMonth()->min($current->subMonthNoOverflow());
+
+        DB::beginTransaction();
+
+        try {
+            $report = $this->run($data, $household, $current, $last);
+        } catch (Throwable $throwable) {
+            DB::rollBack();
+
+            throw $throwable;
+        }
+
+        $keep = ! $dryRun && ! $report->hasUnexplainedDifference();
+
+        if ($keep) {
+            DB::commit();
+        } else {
+            DB::rollBack();
+        }
+
+        return $report->withWritten($keep);
+    }
+
+    /**
+     * @throws SheetImportFailed
+     */
+    private function assertReady(Household $household): void
+    {
+        try {
+            MonthParties::for($household);
+        } catch (MonthCannotBePlanned $monthCannotBePlanned) {
+            throw SheetImportFailed::because($monthCannotBePlanned->getMessage());
+        }
+
+        throw_if($household->costItems()->exists(), SheetImportFailed::alreadyHasCosts());
+        throw_if($household->base_currency !== SheetData::CURRENCY, SheetImportFailed::notKronor($household->base_currency));
+    }
+
+    private function run(SheetData $data, Household $household, CarbonImmutable $current, CarbonImmutable $last): ParityReport
+    {
+        $parties = MonthParties::for($household);
+        $this->importIncomes($data, $parties);
+
+        $rulesMonths = $this->monthsBetween($data->firstMonth, $current);
+        $items = $this->importItems($data, $household, $rulesMonths);
+        $readings = $this->importReadings($data, $items, $current);
+
+        $report = [];
+
+        foreach ($this->monthsBetween($data->firstMonth, $last) as $month) {
+            $report[] = $this->importMonth($data, $household, $parties, $readings, $month);
+        }
+
+        Audit::record($household, 'sheet_imported', [], ['through' => MonthKey::format($last), 'months' => count($report)]);
+
+        return new ParityReport($report, true);
+    }
+
+    /**
+     * The payer's and the partner's income from the first month of the sheet, each kept as it is when the member already
+     * has one equal to the sheet's.
+     *
+     * @throws SheetImportFailed when a member has an income that differs
+     */
+    private function importIncomes(SheetData $data, MonthParties $parties): void
+    {
+        foreach ([[$parties->payer, $data->payerIncome], [$parties->partner, $data->partnerIncome]] as [$member, $income]) {
+            $existing = MemberIncome::query()->where('user_id', $member->id)->orderBy('valid_from')->get();
+
+            if ($existing->isEmpty()) {
+                MemberIncome::query()->create(['user_id' => $member->id, 'amount' => $income, 'valid_from' => $data->firstMonth]);
+
+                continue;
+            }
+
+            $equal = $existing->first(fn (MemberIncome $stored): bool => $stored->amount->equals($income) && $stored->valid_from->toDateString() <= $data->firstMonth->toDateString());
+
+            throw_unless($equal instanceof MemberIncome, SheetImportFailed::differentIncome($member->name, $existing->first()->amount ?? $income, $income, $data->firstMonth));
+        }
+    }
+
+    /**
+     * Creates the cost items of the sheet with a version at the first month an item has a figure and at every month it
+     * changes, through the current month.
+     *
+     * @param  list<CarbonImmutable>  $months  The first month of the sheet through the current one.
+     * @return array<string, CostItem> The items by name.
+     *
+     * @throws SheetImportFailed when two costs share a name
+     */
+    private function importItems(SheetData $data, Household $household, array $months): array
+    {
+        HouseholdDefaults::seed($household);
+        $currency = $household->base_currency;
+        $items = [];
+
+        foreach ($this->plans($data, $months) as $plan) {
+            throw_if(isset($items[$plan['name']]), SheetImportFailed::duplicateName($plan['name']));
+
+            $item = $household->costItems()->create([
+                'cost_group_id' => $this->group($household, $plan['group'])->id,
+                'name' => $plan['name'],
+                'currency' => $currency,
+                'utility_kind' => $plan['kind'],
+                'utility_unit' => $plan['unit'],
+            ]);
+
+            foreach ($plan['versions'] as $version) {
+                $item->versions()->create([
+                    'amount_minor' => $version['amount'],
+                    'currency' => $currency,
+                    'split_rule' => $plan['rule'],
+                    'valid_from' => $version['month'],
+                ]);
+            }
+
+            $items[$plan['name']] = $item;
+        }
+
+        return $items;
+    }
+
+    /**
+     * The costs the sheet has, in the order of its tabs, each with the versions its figures make.
+     *
+     * @param  list<CarbonImmutable>  $months
+     * @return list<array{name: string, group: string, kind: UtilityKind|null, unit: string|null, rule: SplitRule, versions: list<array{month: CarbonImmutable, amount: int|null}>}>
+     */
+    private function plans(SheetData $data, array $months): array
+    {
+        $plans = [];
+
+        foreach ($data->housing as $name => $cells) {
+            $plans[] = ['name' => $name, 'group' => self::HOUSING_GROUP, 'kind' => null, 'unit' => null, 'rule' => SplitRule::IncomeShare, 'versions' => $this->versions($this->minors($cells), $months)];
+        }
+
+        $loan = array_map(fn (array $row): int => $row['planned']->minor, $data->loan);
+        $plans[] = ['name' => self::LOAN_ITEM, 'group' => self::LOAN_GROUP, 'kind' => null, 'unit' => null, 'rule' => SplitRule::IncomeShare, 'versions' => $this->versions($loan, $months)];
+
+        // A utility has one version, with no amount: what it costs comes from the readings.
+        $utility = [['month' => $data->firstMonth, 'amount' => null]];
+        $plans[] = ['name' => self::ELECTRICITY_ITEM, 'group' => self::UTILITY_GROUP, 'kind' => UtilityKind::Electricity, 'unit' => null, 'rule' => SplitRule::Equal, 'versions' => $utility];
+        $plans[] = ['name' => self::WATER_ITEM, 'group' => self::UTILITY_GROUP, 'kind' => UtilityKind::Metered, 'unit' => self::WATER_UNIT, 'rule' => SplitRule::Equal, 'versions' => $utility];
+
+        foreach ($data->services as $name => $cells) {
+            $plans[] = ['name' => $name, 'group' => HouseholdDefaults::FALLBACK_GROUP, 'kind' => null, 'unit' => null, 'rule' => SplitRule::Equal, 'versions' => $this->versions($this->minors($cells), $months)];
+        }
+
+        return array_values(array_filter($plans, static fn (array $plan): bool => $plan['versions'] !== []));
+    }
+
+    /**
+     * @param  array<string, Money|null>  $cells
+     * @return array<string, int|null>
+     */
+    private function minors(array $cells): array
+    {
+        return array_map(static fn (?Money $money): ?int => $money?->minor, $cells);
+    }
+
+    /**
+     * The versions an item's figures make: one at the first month with a figure and one at every month it differs from
+     * the month before. A month the sheet has no row for takes the last row's figure, as the sheet looks it up; a
+     * blank cell after the first figure is a zero.
+     *
+     * @param  array<string, int|null>  $rows  The item's figure in each month that has a row, null for a blank cell.
+     * @param  list<CarbonImmutable>  $months
+     * @return list<array{month: CarbonImmutable, amount: int|null}>
+     */
+    private function versions(array $rows, array $months): array
+    {
+        $versions = [];
+        $started = false;
+        $figure = null;
+        $previous = null;
+
+        foreach ($months as $month) {
+            $key = $month->toDateString();
+
+            if (array_key_exists($key, $rows)) {
+                $figure = $rows[$key];
+            }
+
+            if ($figure === null && ! $started) {
+                continue;
+            }
+
+            $started = true;
+            $amount = $figure ?? 0;
+
+            if ($amount !== $previous) {
+                $versions[] = ['month' => $month, 'amount' => $amount];
+                $previous = $amount;
+            }
+        }
+
+        return $versions;
+    }
+
+    private function group(Household $household, string $name): CostGroup
+    {
+        $group = $household->costGroups()->where('name', $name)->first();
+
+        if ($group instanceof CostGroup) {
+            return $group;
+        }
+
+        // A household that renamed a default group gets it back, as the import needs it.
+        return $household->costGroups()->create([
+            'name' => $name,
+            'sort_order' => ((int) $household->costGroups()->max('sort_order')) + 1,
+            'default_split_rule' => HouseholdDefaults::GROUPS[$name] ?? SplitRule::Equal,
+        ]);
+    }
+
+    /**
+     * Saves the readings of the El and Vatten rows that have inputs of their own, through the current month. A row
+     * whose inputs add up to nothing is no reading: it would only drag the estimates of the months after it down.
+     *
+     * @param  array<string, CostItem>  $items
+     * @return array<string, array<string, true>> The months that have a reading, by item name.
+     */
+    private function importReadings(SheetData $data, array $items, CarbonImmutable $current): array
+    {
+        $saved = [];
+        $rows = [
+            self::ELECTRICITY_ITEM => [UtilityKind::Electricity, $data->electricity],
+            self::WATER_ITEM => [UtilityKind::Metered, $data->water],
+        ];
+
+        foreach ($rows as $name => [$kind, $inputsByMonth]) {
+            $item = $items[$name];
+
+            /** @var ElectricityInputs|MeteredInputs $inputs */
+            foreach ($inputsByMonth as $key => $inputs) {
+                $month = CarbonImmutable::parse($key);
+                $total = UtilityCalculator::total($kind, $inputs, $item->currency);
+
+                if ($month->greaterThan($current) || $total->isZero()) {
+                    continue;
+                }
+
+                $item->readings()->create(['month' => $month, 'inputs' => $inputs->toArray(), 'total' => $total]);
+                $saved[$name][$key] = true;
+            }
+        }
+
+        return $saved;
+    }
+
+    /**
+     * Opens a month from the rules, sets its lines to what the sheet says where the rules do not, settles its transfer
+     * and closes it, and sets it against the sheet.
+     *
+     * @param  array<string, array<string, true>>  $readings
+     */
+    private function importMonth(SheetData $data, Household $household, MonthParties $parties, array $readings, CarbonImmutable $month): ParityMonth
+    {
+        $key = $month->toDateString();
+        $sheet = $data->overview[$key] ?? throw SheetImportFailed::noRow($month);
+
+        try {
+            $opened = $this->opener->open($household, $month);
+            $this->settleLines($data, $opened, $readings, $key);
+
+            $stored = CostMonth::query()->with(['household', 'lines.item'])->findOrFail($opened->id);
+            $calculated = StoredMonthView::of($stored)->totals->calculatedTransfer;
+            $reason = null;
+
+            if (! $calculated->equals($sheet['partner'])) {
+                $reason = sprintf(
+                    'Imported from the sheet, which gave %s kr; the calculation gives %s kr.',
+                    SheetData::formatKronor($sheet['partner']),
+                    SheetData::formatKronor($calculated),
+                );
+                $stored = $this->editor->update($stored, ['transfer_override' => ['amount_minor' => $sheet['partner']->minor, 'reason' => $reason]]);
+            }
+
+            $closed = $this->closer->close($stored, $parties->payer);
+        } catch (MonthCannotBePlanned|MonthCannotClose $exception) {
+            throw SheetImportFailed::monthFailed($month, $exception->getMessage());
+        } catch (ValidationException $invalid) {
+            throw SheetImportFailed::monthFailed($month, implode(' ', $invalid->validator->errors()->all()));
+        }
+
+        $appTotal = Money::of((int) $closed->shared_total_minor, $household->base_currency);
+        $difference = abs($appTotal->minor - $sheet['total']->minor);
+        $unexplained = $difference >= 100 * self::ROUNDED_COLUMNS;
+
+        return new ParityMonth(
+            month: $month,
+            sheetTotal: $sheet['total'],
+            appTotal: $appTotal,
+            sheetTransfer: $sheet['partner'],
+            appCalculatedTransfer: Money::of((int) $closed->calculated_transfer_minor, $household->base_currency),
+            overridden: $reason !== null,
+            explanation: $unexplained ? $this->differenceMessage($sheet['total'], $appTotal) : $reason,
+            unexplained: $unexplained,
+        );
+    }
+
+    private function differenceMessage(Money $sheet, Money $app): string
+    {
+        return __('The sheet totals :sheet and the lines add up to :app.', ['sheet' => SheetData::formatKronor($sheet), 'app' => SheetData::formatKronor($app)]);
+    }
+
+    /**
+     * Sets the lines of an opened month the rules cannot make: a utility without a reading of its own is a line at the
+     * sheet's value, and the loan the sheet typed in by hand is an actual over the plan with the part from savings.
+     *
+     * @param  array<string, array<string, true>>  $readings
+     */
+    private function settleLines(SheetData $data, CostMonth $month, array $readings, string $key): void
+    {
+        $month->load('lines.item');
+        $overview = $data->overview[$key];
+        $loan = $data->loan[$key] ?? null;
+
+        foreach ($month->lines as $line) {
+            $name = $line->item?->name;
+
+            if ($name === self::ELECTRICITY_ITEM || $name === self::WATER_ITEM) {
+                $this->settleUtility($line, $name === self::ELECTRICITY_ITEM ? $overview['electricity'] : $overview['water'], isset($readings[$name][$key]), array_key_exists($key, $name === self::ELECTRICITY_ITEM ? $data->electricity : $data->water));
+            } elseif ($name === self::LOAN_ITEM && $loan !== null && $loan['hardcoded']) {
+                $line->actual_minor = $loan['total']->plus($loan['savings'])->minor;
+                $line->from_savings_minor = $loan['savings']->minor;
+                $line->note = $loan['comment'];
+                $this->converter->convert($line);
+                $line->save();
+            }
+        }
+    }
+
+    /**
+     * A utility month with a reading is already its total. Without one, the line is the sheet's value, from the sheet;
+     * with the note when the sheet had no row of its own and looked an earlier one up.
+     */
+    private function settleUtility(CostMonthLine $line, Money $value, bool $hasReading, bool $hasRow): void
+    {
+        if ($hasReading) {
+            return;
+        }
+
+        $line->planned_minor = $value->minor;
+        $line->actual_minor = $value->minor;
+        $line->source = LineSource::Sheet;
+        $line->note = $hasRow ? null : self::CARRIED_FORWARD;
+
+        $this->converter->convert($line);
+        $line->save();
+    }
+
+    /**
+     * The first day of each month from `$from` through `$to`.
+     *
+     * @return list<CarbonImmutable>
+     */
+    private function monthsBetween(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $months = [];
+
+        for ($month = $from->startOfMonth(); $month->lessThanOrEqualTo($to); $month = $month->addMonthNoOverflow()) {
+            $months[] = $month;
+        }
+
+        return $months;
+    }
+}

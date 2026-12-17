@@ -19,6 +19,8 @@ use App\Currency\RateSource;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
+use App\Sheet\OpenSpoutWorkbookReader;
+use App\Sheet\WorkbookReader;
 use App\Utilities\Events\UtilityReadingSaved;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -44,6 +46,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(RateSource::class, FrankfurterRateSource::class);
+        $this->app->bind(WorkbookReader::class, OpenSpoutWorkbookReader::class);
         $this->app->scoped(AuditContext::class);
     }
 
