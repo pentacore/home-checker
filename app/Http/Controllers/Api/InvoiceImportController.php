@@ -67,7 +67,7 @@ final class InvoiceImportController extends Controller
     /**
      * Upload Invoices
      *
-     * Takes 1 to 10 invoice PDFs into the caller's household and queues an AI to read each one; the token needs the `create` ability. Send them as `files[]` of a multipart request, or in JSON as `files`, a list of objects with a `filename` and the file as `content_base64` (standard alphabet, padded, no line breaks). A file that is not a PDF (it must start with `%PDF-`), is empty or is larger than 10 240 KB is refused with a 422 naming it, and then none of the files is kept. The PDF is sent to the AI provider the household has configured for reading invoices, and to no other. The answer (202) lists the created imports, `queued`; the AI saves nothing, it only fills in `extracted` for a person to review. Poll the import to see its status change. A file with the same bytes as an earlier import is kept and marked with `duplicate_of`.
+     * Takes 1 to 10 invoice PDFs into the caller's household and queues an AI to read each one; the token needs the `create` ability. Send them as `files[]` of a multipart request, or in JSON as `files`, a list of objects with a `filename` and the file as `content_base64` (standard alphabet, padded, no line breaks). A file that is not a PDF (it must start with `%PDF-`), is empty or is larger than 10 240 KB is refused with a 422 naming it, and then none of the files is kept. The PDF is sent to the AI provider the household has configured for reading invoices, and to no other. The answer (202) lists the created imports, each `queued`, or `failed` when the queue was unavailable (discard it and upload again); the AI saves nothing, it only fills in `extracted` for a person to review. Poll the import to see its status change. A file with the same bytes as an earlier import is kept and marked with `duplicate_of`.
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
@@ -136,8 +136,9 @@ final class InvoiceImportController extends Controller
         abort_if($import->status === InvoiceImportStatus::Discarded || ! $disk->exists($import->path), 404);
 
         $name = InvoiceUploader::cleanName($import->original_name);
-        // The CSP sandboxes the document: whatever a file that passed for a PDF holds, it runs no script and loads nothing.
-        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "default-src 'none'; sandbox"];
+        // No `sandbox` policy: it makes a browser's PDF viewer refuse to show the file in a frame. The file is protected by its type,
+        // `nosniff` and the `%PDF-` check at upload; only this site may frame it.
+        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "frame-ancestors 'self'"];
 
         if ($request->wantsJson()) {
             return response()->json(['filename' => $name, 'content_base64' => base64_encode((string) $disk->get($import->path))], 200, $headers);
