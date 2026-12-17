@@ -19,6 +19,8 @@ use App\Currency\RateSource;
 use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberIncome;
+use App\Invoices\InvoiceExtractor;
+use App\Invoices\LaravelAiInvoiceExtractor;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
 use App\Models\User;
@@ -50,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(RateSource::class, FrankfurterRateSource::class);
         $this->app->bind(WorkbookReader::class, OpenSpoutWorkbookReader::class);
+        $this->app->bind(InvoiceExtractor::class, LaravelAiInvoiceExtractor::class);
         $this->app->scoped(AuditContext::class);
     }
 
