@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 /**
  * What a cost item costs and how it is split, in force from `valid_from`, the first day of a month, until the next
@@ -43,16 +44,37 @@ class CostItemVersion extends Model
     use HasFactory;
 
     /**
+     * Set while the version is deleted as part of deleting its item, which announces the change once for all versions.
+     */
+    private bool $deletedWithItem = false;
+
+    /**
      * Adding or deleting a version announces itself: the months from its `valid_from` on now plan differently.
      */
     protected static function booted(): void
     {
         $announce = static function (self $version): void {
-            event(new CostRulesChanged($version->item->household, $version->valid_from));
+            if (! $version->deletedWithItem) {
+                event(new CostRulesChanged($version->item->household, $version->valid_from));
+            }
         };
 
         static::created($announce);
         static::deleted($announce);
+
+        static::updating(static function (self $version): void {
+            throw_if($version->isDirty(), LogicException::class, 'A cost item version is never edited: add a new version instead.');
+        });
+    }
+
+    /**
+     * Deletes the version as part of deleting its item: the delete is audited, but the item announces it once.
+     */
+    public function deleteWithItem(): void
+    {
+        $this->deletedWithItem = true;
+
+        $this->delete();
     }
 
     /**

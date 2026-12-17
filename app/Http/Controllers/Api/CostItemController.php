@@ -107,7 +107,8 @@ final class CostItemController extends Controller
             return response()->json(['message' => __('A cost with month lines cannot be deleted.')], 409);
         }
 
-        $item->delete();
+        // One transaction: the item's versions are deleted through their model first and go with it or not at all.
+        DB::transaction(fn (): ?bool => $item->delete());
 
         return response()->noContent();
     }

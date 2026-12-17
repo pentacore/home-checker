@@ -426,3 +426,43 @@ it('is deletable until a month exists', function (): void {
 
     expect($version->isDeletable())->toBeTrue();
 });
+
+it('never edits a version', function (): void {
+    $version = CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 1000000, 'valid_from' => '2026-08-01']);
+    $audits = Audit::query()->where('auditable_type', 'cost_item_version')->count();
+
+    expect(fn () => $version->update(['amount_minor' => 1]))->toThrow(LogicException::class, 'never edited');
+    expect(fn () => $version->update(['valid_from' => '2026-09-01']))->toThrow(LogicException::class);
+
+    $fresh = $version->fresh();
+
+    expect($fresh->amount_minor)->toBe(1000000)
+        ->and($fresh->valid_from->toDateString())->toBe('2026-08-01')
+        ->and(Audit::query()->where('auditable_type', 'cost_item_version')->count())->toBe($audits);
+
+    // Saving a version that did not change is not an edit.
+    expect($fresh->save())->toBeTrue();
+});
+
+it('audits every version of an item that is deleted, and announces it once', function (): void {
+    $first = CostItemVersion::factory()->for($this->rent, 'item')->create(['valid_from' => '2026-08-01']);
+    $second = CostItemVersion::factory()->for($this->rent, 'item')->create(['valid_from' => '2026-11-01']);
+    $survivor = CostItemVersion::factory()->for($this->electricity, 'item')->create(['valid_from' => '2026-08-01']);
+    Event::fake([CostRulesChanged::class]);
+
+    $this->withHeaders(versionBearer($this->sam, 'delete'))
+        ->deleteJson('/api/v1/cost-items/'.$this->rent->id)
+        ->assertNoContent();
+
+    $deleted = Audit::query()->where('auditable_type', 'cost_item_version')->where('event', 'deleted')->get();
+
+    expect($deleted->pluck('auditable_id')->sort()->values()->all())->toBe([$first->id, $second->id])
+        ->and($deleted->pluck('channel')->unique()->all())->toBe(['api'])
+        ->and($deleted->pluck('household_id')->unique()->all())->toBe([$this->household->id])
+        ->and($deleted->pluck('user_id')->unique()->all())->toBe([$this->sam->id])
+        ->and(CostItemVersion::query()->whereKey($survivor->id)->exists())->toBeTrue()
+        ->and(CostItem::query()->whereKey($this->rent->id)->exists())->toBeFalse();
+
+    Event::assertDispatchedTimes(CostRulesChanged::class, 1);
+    Event::assertDispatched(fn (CostRulesChanged $event): bool => $event->household->is($this->household) && $event->fromMonth->toDateString() === '2026-08-01');
+});

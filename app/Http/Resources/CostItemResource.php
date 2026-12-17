@@ -16,7 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class CostItemResource extends JsonResource
 {
     /**
-     * `versions` is a collection of resources, which Typefinder reads as `unknown[]` from `@return`; its own tag says what it holds.
+     * `versions` is a `Resource::collection()`, which Typefinder types `unknown[]` from `@return`; the `@typefinder-return`
+     * tag says what it holds. See https://github.com/pentacore/Laravel-Typefinder/issues/276
      *
      * @return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, last_month: string|null, versions?: AnonymousResourceCollection}
      *
