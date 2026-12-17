@@ -36,7 +36,8 @@ class RequireAbility
             ? in_array($ability->value, $token->abilities ?? [], true)
             : $user?->tokenCan($ability->value) === true;
 
-        abort_unless($allowed, 403, sprintf('This token does not have the "%s" ability.', $ability->value));
+        // In the language of the token's user: SetLocale runs before this middleware (bootstrap/app.php).
+        abort_unless($allowed, 403, __('This token does not have the ":ability" ability.', ['ability' => $ability->value]));
 
         return $next($request);
     }

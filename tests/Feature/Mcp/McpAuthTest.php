@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use App\Households\Household;
 use App\Households\MemberIncome;
+use App\Http\Middleware\RejectCrossSiteRequests;
 use App\Mcp\ToolManifest;
 use App\Mcp\ToolMap;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 beforeEach(function (): void {
@@ -95,7 +98,7 @@ it('refuses a read token on a write tool with the status of the api', function (
     ]);
 
     expect($response->json('result.isError'))->toBeTrue()
-        ->and(resultText($response))->toContain('403')->toContain('ability')
+        ->and(resultText($response))->toContain('403')->toContain('behörigheten')
         ->and(MemberIncome::query()->count())->toBe(0);
 });
 
@@ -263,3 +266,24 @@ it('does not answer to a remember-me cookie', function (string $method, array $p
     'tools/list' => ['tools/list', []],
     'tools/call' => ['tools/call', ['name' => 'homechecker_me_show', 'arguments' => new stdClass]],
 ]);
+
+it('words the refusals of a cross-site request in the language the application runs in', function (): void {
+    app()->setLocale('sv');
+
+    $this->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], [
+        'Authorization' => 'Bearer '.tokenFor($this->sam, 'read'),
+        'Sec-Fetch-Site' => 'cross-site',
+    ])->assertForbidden()->assertExactJson(['message' => 'Förfrågningar från andra webbplatser tillåts inte.']);
+
+    $this->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], [
+        'Authorization' => 'Bearer '.tokenFor($this->sam, 'read'),
+        'Origin' => 'https://evil.example',
+    ])->assertForbidden()->assertExactJson(['message' => 'Förfrågans Origin (https://evil.example) är inte ett tillåtet ursprung. Det tillåtna ursprunget är APP_URL.']);
+
+    // The router answers 405 to an overridden method before any route middleware runs, so the guard is called directly.
+    $overridden = Request::create('/mcp', 'POST', server: ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'DELETE']);
+    $refusal = (new RejectCrossSiteRequests)->handle($overridden, fn (): Response => response('passed'));
+
+    expect($refusal->getStatusCode())->toBe(403)
+        ->and(json_decode((string) $refusal->getContent(), true))->toBe(['message' => 'HTTP-metoden kan inte ersättas; skicka den riktiga metoden.']);
+});

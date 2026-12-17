@@ -407,7 +407,7 @@ it('updates a scenario and keeps what is left out', function (): void {
     $this->withHeaders(scenarioBearer($this->sam, 'update'))->patchJson($url, ['name' => 'Baseline'])->assertUnprocessable()->assertJsonValidationErrors(['name']);
     $this->withHeaders(scenarioBearer($this->sam, 'update'))->patchJson($url, ['assumptions' => [['type' => 'lump_sum', 'part_id' => $this->foreignPart->id, 'month' => '2027-01-01', 'amount_minor' => 5]]])->assertUnprocessable()->assertJsonValidationErrors(['assumptions.0.part_id']);
 
-    $updated = Audit::query()->where('auditable_type', 'mortgage_scenario')->where('auditable_id', $scenario->id)->where('event', 'updated')->get();
+    $updated = Audit::query()->where('auditable_type', 'mortgage_scenario')->where('auditable_id', $scenario->id)->where('event', 'updated')->orderBy('id')->get();
 
     expect($updated)->toHaveCount(2)
         ->and($updated->first()->old_values)->toBe(['name' => 'Old'])

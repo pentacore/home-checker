@@ -35,7 +35,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Private files (the invoice PDFs) are served only by the routes that check who asks; no `/storage` route.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

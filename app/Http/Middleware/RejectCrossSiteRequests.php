@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * - HTTP method spoofing (`_method` in the body, or the `X-HTTP-Method-Override` header).
  *
  * Clients that send neither header (curl, test suites, MCP clients) pass; they still need a bearer token.
+ *
+ * It runs before the token is read, so the refusals are in the application's default language.
  */
 final class RejectCrossSiteRequests
 {
@@ -39,20 +41,19 @@ final class RejectCrossSiteRequests
     public function handle(Request $request, Closure $next): Response
     {
         if (in_array($request->headers->get('Sec-Fetch-Site'), self::REJECTED_SITES, true)) {
-            return response()->json(['message' => 'Cross-site requests are not allowed.'], 403);
+            return response()->json(['message' => __('Cross-site requests are not allowed.')], 403);
         }
 
         $origin = $request->headers->get('Origin');
 
         if ($origin !== null && ! $this->isAllowedOrigin($request, $origin)) {
-            return response()->json(['message' => sprintf(
-                "The request's Origin (%s) is not an allowed origin. The allowed origin is APP_URL.",
-                $this->shownOrigin($origin),
-            )], 403);
+            return response()->json(['message' => __("The request's Origin (:origin) is not an allowed origin. The allowed origin is APP_URL.", [
+                'origin' => $this->shownOrigin($origin),
+            ])], 403);
         }
 
         if ($request->getMethod() !== $request->getRealMethod()) {
-            return response()->json(['message' => 'HTTP method overrides are not accepted; send the real method.'], 403);
+            return response()->json(['message' => __('HTTP method overrides are not accepted; send the real method.')], 403);
         }
 
         return $next($request);

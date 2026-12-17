@@ -155,3 +155,16 @@ it('refuses a first party session write without the csrf token', function (): vo
 
     expect($this->user->fresh()->locale)->toBe('sv');
 });
+
+it('says which ability a token lacks in the language of its user', function (string $locale, string $message): void {
+    $this->user->update(['locale' => $locale]);
+    $token = $this->user->createToken('t', ['read'])->plainTextToken;
+
+    $this->withToken($token)
+        ->patchJson('/api/v1/me', ['locale' => 'en'])
+        ->assertForbidden()
+        ->assertExactJson(['message' => $message]);
+})->with([
+    'english' => ['en', 'This token does not have the "update" ability.'],
+    'swedish' => ['sv', 'Den här token har inte behörigheten "update".'],
+]);

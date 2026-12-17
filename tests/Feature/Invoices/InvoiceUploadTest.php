@@ -243,9 +243,9 @@ it('keeps the file on the private disk only', function (): void {
         ->and(config('filesystems.disks.local.visibility'))->not->toBe('public')
         ->and(config('filesystems.disks.local.root'))->toBe(storage_path('app/private'));
 
-    // The framework's signed route for the local disk gives nothing to an unsigned request.
-    $this->get('/storage/'.$import->path)->assertForbidden();
-    $this->getJson('/storage/'.$import->path)->assertForbidden();
+    // The local disk has no `/storage` route at all (`serve` is off): the file is served only by the import's own route.
+    $this->get('/storage/'.$import->path)->assertNotFound();
+    $this->getJson('/storage/'.$import->path)->assertNotFound();
 });
 
 it('never uses the name of the client in the path', function (): void {

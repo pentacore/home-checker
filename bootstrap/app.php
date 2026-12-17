@@ -10,6 +10,7 @@ use App\Costs\Exceptions\MonthIsClosed;
 use App\Costs\Exceptions\MonthIsOpen;
 use App\Costs\Exceptions\MonthNotOpened;
 use App\Currency\RateUnavailable;
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RejectInvalidUtf8;
@@ -54,6 +55,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(StripNullBytes::class);
         // Also global: text that is not UTF-8 is refused with a 422 before any rule or query sees it (PostgreSQL would answer 500).
         $middleware->prepend(RejectInvalidUtf8::class);
+        // Global too: the hardening headers on every response, a response's own headers kept.
+        $middleware->append(AddSecurityHeaders::class);
 
         // Route binding runs before an unlisted route middleware, so a 404 from a `{member}`, `{group}`, `{item}` or
         // `{version}` binding would be in the default locale, and would come before the 403 of a token without the ability and tell
