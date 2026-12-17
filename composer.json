@@ -93,6 +93,7 @@
         "test:responsive": [
             "Composer\\Config::disableProcessTimeout",
             "pnpm run build",
+            "@putenv DB_DATABASE=testing_responsive",
             "@php vendor/bin/pest --compact --testsuite=Responsive"
         ],
         "post-autoload-dump": [

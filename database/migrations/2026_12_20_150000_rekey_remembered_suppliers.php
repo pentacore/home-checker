@@ -15,7 +15,7 @@ return new class extends Migration
      * supplier remembered under the older key ("vattenfall publ") would never be found again. A key is made of lower-case
      * ASCII words, so normalising the old key itself gives the new one. It goes through the model, so each change is audited
      * (channel `cli`). When the household already remembers the new key (a person confirmed once since), that one is newer
-     * and wins, and the old row is deleted; a key that is nothing but legal forms is deleted too, since it can match nothing.
+     * and wins, and the old row is deleted; a key that is nothing but legal forms is deleted too, since it can match nothing. There is no `down()`: the old keys are not recoverable, and the new ones are valid as they are.
      */
     public function up(): void
     {
@@ -42,9 +42,4 @@ return new class extends Migration
             $match->save();
         });
     }
-
-    /**
-     * Reverse the migrations. The old keys are not recoverable, and the new ones are valid as they are.
-     */
-    public function down(): void {}
 };
