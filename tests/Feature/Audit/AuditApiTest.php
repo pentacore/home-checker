@@ -8,6 +8,9 @@ use App\Models\User;
 use Illuminate\Support\Facades\Date;
 
 beforeEach(function (): void {
+    // The setup writes its audit rows at this frozen time; the test rows below are pinned later than it.
+    $this->travelTo('2026-06-01 12:00:00');
+
     $this->household = Household::factory()->create(['name' => 'Home']);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam']);
 
@@ -27,7 +30,7 @@ function auditBearer(User $user, string ...$abilities): array
 }
 
 /**
- * An audit row of a household at a fixed time, far enough ahead of the rows the setup writes to sort first.
+ * An audit row of a household at a fixed time, later than the frozen time the setup writes its rows at, so it always sorts first.
  *
  * @param  array<string, mixed>  $attributes
  */
