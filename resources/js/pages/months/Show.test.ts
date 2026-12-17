@@ -53,6 +53,7 @@ const line = {
     partner_part: money(279248),
     payer_part: money(505302),
     basis: 'rule',
+    invoice: null,
 } satisfies NonNullable<MonthResource['lines']>[number];
 
 function monthPage(status: MonthResource['status']) {

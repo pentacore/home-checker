@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Audit\Audited;
+use App\Invoices\InvoiceImport;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Database\Factories\CostMonthLineFactory;
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $cost_month_id
  * @property int|null $cost_item_id
+ * @property int|null $invoice_import_id
  * @property LineSource $source
  * @property string $item_name
  * @property string $group_name
@@ -44,7 +46,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_item_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
+#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
 #[UseFactory(CostMonthLineFactory::class)]
 class CostMonthLine extends Model
 {
@@ -103,6 +105,16 @@ class CostMonthLine extends Model
     }
 
     /**
+     * The invoice the line's actual amount was confirmed from; null for a line no invoice was put on, or whose import is gone.
+     *
+     * @return BelongsTo<InvoiceImport, $this>
+     */
+    public function invoiceImport(): BelongsTo
+    {
+        return $this->belongsTo(InvoiceImport::class);
+    }
+
+    /**
      * What the line counts, in its own currency: the actual amount when one was entered, else the planned one.
      */
     public function effective(): Money
@@ -127,6 +139,7 @@ class CostMonthLine extends Model
             'from_savings_minor' => 'integer',
             'partner_part_minor' => 'integer',
             'sort_order' => 'integer',
+            'invoice_import_id' => 'integer',
         ];
     }
 }

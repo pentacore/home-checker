@@ -10,6 +10,7 @@ import type { CostItem } from './CostItem';
 import type { CostMonth } from './CostMonth';
 import type { InvoiceImport } from './InvoiceImport';
 import type { LedgerEntry } from './LedgerEntry';
+import type { SupplierMatch } from './SupplierMatch';
 import type { User } from './User';
 
 export type Household = {
@@ -28,6 +29,7 @@ export type Household = {
   cost_months?: CostMonth[];
   ledger_entries?: LedgerEntry[];
   invoice_imports?: InvoiceImport[];
+  supplier_matches?: SupplierMatch[];
 };
 
 export type HouseholdCreate = {

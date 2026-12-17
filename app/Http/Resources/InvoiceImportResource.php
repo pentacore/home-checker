@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Costs\MonthKey;
+use App\Invoices\Confirmation;
 use App\Invoices\ExtractedInvoice;
 use App\Invoices\InvoiceImport;
 use App\Invoices\InvoiceImportStatus;
+use App\Invoices\InvoiceReview;
 use App\Money\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,13 +21,39 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class InvoiceImportResource extends JsonResource
 {
+    private bool $withReview = false;
+
+    private ?Confirmation $confirmation = null;
+
     /**
-     * @return array{id: int, status: InvoiceImportStatus, original_name: string, size_bytes: int, error: string|null, extracted: array{supplier: string|null, document_type: string, invoice_number: string|null, period_start: string|null, period_end: string|null, issue_date: string|null, due_date: string|null, total: MoneyResource|null, vat: MoneyResource|null, kwh: string|null, price_per_kwh_ore: string|null, grid_fee: MoneyResource|null, quantity: string|null, unit: string|null}|null, flags: list<string>, duplicate_of: int|null, created_at: string|null, confirmed_at: string|null, cost_month_line_id: int|null}
+     * Include the review: what a person needs next to the extracted fields to confirm them. It is worked out from the
+     * household's data, so only a single import asks for it.
+     */
+    public function withReview(): static
+    {
+        $this->withReview = true;
+
+        return $this;
+    }
+
+    /**
+     * Include where the amount was booked: the month and its line, as the month shows it.
+     */
+    public function withBooking(Confirmation $confirmation): static
+    {
+        $this->confirmation = $confirmation;
+
+        return $this;
+    }
+
+    /**
+     * @return array{id: int, status: InvoiceImportStatus, original_name: string, size_bytes: int, error: string|null, extracted: array{supplier: string|null, document_type: string, invoice_number: string|null, period_start: string|null, period_end: string|null, issue_date: string|null, due_date: string|null, total: MoneyResource|null, vat: MoneyResource|null, kwh: string|null, price_per_kwh_ore: string|null, grid_fee: MoneyResource|null, quantity: string|null, unit: string|null}|null, flags: list<string>, duplicate_of: int|null, created_at: string|null, confirmed_at: string|null, cost_month_line_id: int|null, review?: array{suggested_item_id: int|null, month: string|null, duplicate_of_import: int|null, duplicate_line: int|null, previous_amount: MoneyResource|null, deviation_percent: string|null, month_status: 'planned'|'open'|'closed'|null}|null, month?: string, line?: MonthLineResource}
      */
     public function toArray(Request $request): array
     {
         $import = $this->resource;
         $invoice = $import->extractedInvoice();
+        $confirmation = $this->confirmation;
 
         return [
             'id' => $import->id,
@@ -48,7 +77,23 @@ final class InvoiceImportResource extends JsonResource
             'confirmed_at' => $import->confirmed_at?->toIso8601String(),
             /** The month line the amount went to, once confirmed; null if not confirmed or if the line was deleted since. */
             'cost_month_line_id' => $import->cost_month_line_id,
+            /** What a person needs to confirm an import that waits for review; only when one import is asked for, and null for an import that is not waiting for review. `suggested_item_id` is the cost it most likely belongs to (a remembered supplier first, else a name match); `month` the `YYYY-MM` it is for (the period's, else the issue date's) and `month_status` where that month stands (`planned`, `open` or `closed`; confirming opens a planned month and refuses a closed one unless `reopen`); `duplicate_of_import` and `duplicate_line` the confirmed import and line it repeats (same supplier, invoice number and period), which confirming refuses unless `allow_duplicate`; `previous_amount` what the suggested cost's line counted the month before and `deviation_percent` (signed, one decimal) how far the total is from it when that is more than 50 %. */
+            'review' => $this->when($this->withReview, fn (): ?array => $import->status === InvoiceImportStatus::Extracted ? $this->review($import) : null),
+            /** The month the amount was booked in (`YYYY-MM`); only in the answer to a confirmation. */
+            'month' => $this->when($confirmation instanceof Confirmation, fn (): string => MonthKey::format($confirmation->month)),
+            /** The month line that now holds the amount, with its split and, in `invoice`, the way back to this import; only in the answer to a confirmation. */
+            'line' => $this->when($confirmation instanceof Confirmation, fn (): MonthLineResource => MonthLineResource::make($confirmation->line)),
         ];
+    }
+
+    /**
+     * @return array{suggested_item_id: int|null, month: string|null, duplicate_of_import: int|null, duplicate_line: int|null, previous_amount: MoneyResource|null, deviation_percent: string|null, month_status: 'planned'|'open'|'closed'|null}
+     */
+    private function review(InvoiceImport $import): array
+    {
+        $review = InvoiceReview::for($import);
+
+        return [...$review, 'previous_amount' => $review['previous_amount'] instanceof Money ? MoneyResource::make($review['previous_amount']) : null];
     }
 
     /**

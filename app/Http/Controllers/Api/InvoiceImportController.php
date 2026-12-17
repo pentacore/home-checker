@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\ConfirmInvoiceImportRequest;
 use App\Http\Requests\Api\ListInvoiceImportsRequest;
 use App\Http\Requests\Api\StoreInvoiceImportRequest;
 use App\Http\Resources\InvoiceImportResource;
+use App\Invoices\InvoiceConfirmer;
 use App\Invoices\InvoiceImport;
 use App\Invoices\InvoiceImportStatus;
 use App\Invoices\InvoiceUploader;
@@ -54,14 +56,14 @@ final class InvoiceImportController extends Controller
     /**
      * Show Invoice Import
      *
-     * Returns one invoice import of the caller's household with what the AI read from its PDF; the token needs the `read` ability.
+     * Returns one invoice import of the caller's household with what the AI read from its PDF; the token needs the `read` ability. While it waits for review (`extracted`) the answer also holds `review`: the cost it most likely belongs to, the month it is for and whether that month is planned, open or closed, an earlier confirmed invoice it repeats, and a warning when its amount is more than 50 % away from the previous month's. Once confirmed, `cost_month_line_id` is the line that holds its amount.
      */
     #[PathParameter('import', "The id of an invoice import of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The import does not exist in the caller's household.", type: 'array{message: string}')]
     public function show(InvoiceImport $import): InvoiceImportResource
     {
-        return InvoiceImportResource::make($import);
+        return InvoiceImportResource::make($import)->withReview();
     }
 
     /**
@@ -119,6 +121,24 @@ final class InvoiceImportController extends Controller
         InvoiceImport::disk()->delete($discarded->path);
 
         return InvoiceImportResource::make($discarded);
+    }
+
+    /**
+     * Confirm Invoice Import
+     *
+     * Books the amount of an invoice that waits for review (`extracted`) on one line of one month of the caller's household; the token needs the `update` ability. This is the only thing that turns an invoice into costs: the AI saves nothing. The person decides every part. `month` is `YYYY-MM`; `amount_minor` and `currency` default to the total the AI read, and may be corrected (a credit note has no total to default to, so give the amount). `target` is one of `{type: "line", line_id}` (a line of that month), `{type: "item", item_id}` (the line of a cost that is in force that month), `{type: "new_item", name, cost_group_id, split_rule}` (a new cost with its first version valid from that month and this amount) or `{type: "one_off", name, cost_group_id?, split_rule}` (a line with no cost behind it). The line's actual amount becomes the amount (converted into the line's currency at the line's day when the invoice is in another), the invoice is linked to the line (`invoice` on the line holds its id and name) and `Invoice <number>` is added to its note; nothing else is changed except the supplier match below. A month that is only planned is opened first. A closed month is refused with 409 unless `reopen` is true: it is then reopened (recorded in the audit trail with this invoice as the reason) and closed again only when `close_again` is true. An invoice that repeats a confirmed one (same supplier, invoice number and period) is refused with 409 unless `allow_duplicate` is true, and a line that already has an invoice is refused with 409. Unless `remember_supplier` is false, the supplier's later invoices are suggested the cost of the target. It all happens in one transaction: a refusal changes nothing. Confirming an import twice, or one that is not `extracted`, is 409. The answer is the import with the month (`month`) and the line it was booked on (`line`).
+     */
+    #[PathParameter('import', "The id of an invoice import of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The import does not exist in the caller's household.", type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The import is not waiting for review (confirmed already, failed, discarded or still queued), repeats a confirmed invoice, the month is closed and `reopen` is not true, or the line already has an invoice.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'A field is invalid, the AI read no amount and none was given, the target does not fit (a line not in that month, a cost not in force then, a name already used), the month has not begun, or the household cannot be planned or the month closed.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(503, 'The exchange rate needed to convert the amount into the currency of the line is not available.', type: 'array{message: string}')]
+    public function confirm(ConfirmInvoiceImportRequest $request, InvoiceImport $import, InvoiceConfirmer $confirmer): InvoiceImportResource
+    {
+        $confirmation = $confirmer->confirm($import, $request->decision(), $request->user());
+
+        return InvoiceImportResource::make($confirmation->import)->withBooking($confirmation);
     }
 
     /**

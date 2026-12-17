@@ -26,9 +26,10 @@ final readonly class LineEditor
     public function __construct(private LineConverter $converter) {}
 
     /**
-     * Adds a one-off line, counted at its amount from the start: planned and actual are both `amount_minor`.
+     * Adds a one-off line, counted at its amount from the start: planned and actual are both `amount_minor`. It is a
+     * `manual` line unless a `source` says otherwise (a confirmed invoice adds an `import` line with its invoice).
      *
-     * @param  array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: SplitRule, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null}  $data
+     * @param  array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: SplitRule, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null, source?: LineSource, invoice_import_id?: int|null}  $data
      *
      * @throws MonthIsClosed
      * @throws ValidationException when the savings are above the cost
@@ -41,7 +42,8 @@ final readonly class LineEditor
             $groupName = $groupId === null ? HouseholdDefaults::FALLBACK_GROUP : $locked->household->costGroups()->findOrFail($groupId)->name;
             $line = new CostMonthLine([
                 'cost_item_id' => null,
-                'source' => LineSource::Manual,
+                'source' => $data['source'] ?? LineSource::Manual,
+                'invoice_import_id' => $data['invoice_import_id'] ?? null,
                 'item_name' => $data['name'],
                 'group_name' => $groupName,
                 'split_rule' => $data['split_rule'],
@@ -70,7 +72,7 @@ final readonly class LineEditor
      * null gives it back to the day's rate. `name` and `split_rule` belong to a one-off line only: the request refuses
      * them for any other.
      *
-     * @param  array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: SplitRule}  $changes
+     * @param  array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: SplitRule, invoice_import_id?: int|null}  $changes
      *
      * @throws MonthIsClosed
      * @throws ValidationException when a rate is given for a line in the base currency, or the savings are above the cost
@@ -82,7 +84,7 @@ final readonly class LineEditor
             // The line as it is now, not as the request found it.
             $current = $locked->lines()->whereKey($line->id)->lockForUpdate()->firstOrFail();
 
-            $current->fill(array_intersect_key($changes, array_flip(['actual_minor', 'from_savings_minor', 'note', 'split_rule'])));
+            $current->fill(array_intersect_key($changes, array_flip(['actual_minor', 'from_savings_minor', 'note', 'split_rule', 'invoice_import_id'])));
 
             if (array_key_exists('name', $changes)) {
                 $current->item_name = $changes['name'];

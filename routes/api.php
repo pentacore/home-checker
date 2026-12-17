@@ -161,6 +161,10 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->middleware('ability:read')
         ->name('invoice-imports.file');
     Route::post('invoice-imports', [InvoiceImportController::class, 'store'])->middleware('ability:create')->name('invoice-imports.store');
+    Route::post('invoice-imports/{import}/confirm', [InvoiceImportController::class, 'confirm'])
+        ->where('import', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('invoice-imports.confirm');
     Route::delete('invoice-imports/{import}', [InvoiceImportController::class, 'destroy'])
         ->where('import', '[0-9]{1,18}')
         ->middleware('ability:delete')

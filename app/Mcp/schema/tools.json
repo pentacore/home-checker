@@ -872,6 +872,102 @@
         }
     },
     {
+        "name": "homechecker_invoice_imports_confirm",
+        "title": "Confirm Invoice Import",
+        "description": "Confirm Invoice Import. Books the amount of an invoice that waits for review (`extracted`) on one line of one month of the caller's household; the token needs the `update` ability. This is the only thing that turns an invoice into costs: the AI saves nothing. The person decides every part. `month` is `YYYY-MM`; `amount_minor` and `currency` default to the total the AI read, and may be corrected (a credit note has no total to default to, so give the amount). `target` is one of `{type: \"line\", line_id}` (a line of that month), `{type: \"item\", item_id}` (the line of a cost that is in force that month), `{type: \"new_item\", name, cost_group_id, split_rule}` (a new cost with its first version valid from that month and this amount) or `{type: \"one_off\", name, cost_group_id?, split_rule}` (a line with no cost behind it). The line's actual amount becomes the amount (converted into the line's currency at the line's day when the invoice is in another), the invoice is linked to the line (`invoice` on the line holds its id and name) and `Invoice <number>` is added to its note; nothing else is changed except the supplier match below. A month that is only planned is opened first. A closed month is refused with 409 unless `reopen` is true: it is then reopened (recorded in the audit trail with this invoice as the reason) and closed again only when `close_again` is true. An invoice that repeats a confirmed one (same supplier, invoice number and period) is refused with 409 unless `allow_duplicate` is true, and a line that already has an invoice is refused with 409. Unless `remember_supplier` is false, the supplier's later invoices are suggested the cost of the target. It all happens in one transaction: a refusal changes nothing. Confirming an import twice, or one that is not `extracted`, is 409. The answer is the import with the month (`month`) and the line it was booked on (`line`).",
+        "route": "invoice-imports.confirm",
+        "method": "POST",
+        "uri": "api/v1/invoice-imports/{import}/confirm",
+        "path": [
+            "import"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "import": {
+                    "type": "integer",
+                    "description": "The id of an invoice import of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "month": {
+                            "type": "string",
+                            "description": "The month the amount is booked in, `YYYY-MM`. A month that is not opened is opened for it (it must have begun); a closed month is refused unless `reopen` is true.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "amount_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "The amount in minor units (öre, cent) of `currency`, from 0 to 1 000 000 000 000: what the line will count, which may differ from what the AI read. Left out, the total the AI read is used; a credit note has no such total, so it needs this.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "currency": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The ISO 4217 currency code in capitals of the amount. Left out, the currency of the total the AI read.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "occurred_on": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date",
+                            "description": "The day the cost was incurred, `Y-m-d`, within the month; it decides the exchange rate when the currency is not that of the line. Left out, a line keeps its day and a new one gets the first of the month."
+                        },
+                        "target": {
+                            "type": "object",
+                            "description": "Where the amount goes: exactly one of `{type: \"line\", line_id}` (a line of that month), `{type: \"item\", item_id}` (the line of a cost that is in force that month), `{type: \"new_item\", name, cost_group_id, split_rule}` (a new cost, valid from that month, with this amount) or `{type: \"one_off\", name, cost_group_id?, split_rule}` (a line with no cost behind it). Fields: type*, line_id, item_id, name, cost_group_id, split_rule."
+                        },
+                        "reopen": {
+                            "type": "boolean",
+                            "description": "Reopen the month first when it is closed (the reopening is recorded in the audit trail with this invoice). Default false: a closed month is refused with 409."
+                        },
+                        "close_again": {
+                            "type": "boolean",
+                            "description": "Close the month again afterwards, when `reopen` reopened it. Default false: it stays open."
+                        },
+                        "allow_duplicate": {
+                            "type": "boolean",
+                            "description": "Book the invoice even when it repeats one that was confirmed (same supplier, invoice number and period). Default false: refused with 409."
+                        },
+                        "remember_supplier": {
+                            "type": "boolean",
+                            "description": "Remember that this supplier's invoices go to the cost of the target, so the next one is suggested it. Default true; nothing is remembered for a one-off line."
+                        }
+                    },
+                    "required": [
+                        "month",
+                        "target"
+                    ],
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_invoice_imports_confirm`."
+                }
+            },
+            "required": [
+                "import",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
         "name": "homechecker_invoice_imports_discard",
         "title": "Discard Invoice Import",
         "description": "Discard Invoice Import. Throws an invoice import away: its status becomes `discarded` and its PDF is deleted; the row stays as history and the change is recorded in the audit trail. It does nothing to an import that is already discarded. A confirmed import cannot be discarded, because a month line rests on it. The token needs the `delete` ability.",
@@ -986,7 +1082,7 @@
     {
         "name": "homechecker_invoice_imports_show",
         "title": "Show Invoice Import",
-        "description": "Show Invoice Import. Returns one invoice import of the caller's household with what the AI read from its PDF; the token needs the `read` ability.",
+        "description": "Show Invoice Import. Returns one invoice import of the caller's household with what the AI read from its PDF; the token needs the `read` ability. While it waits for review (`extracted`) the answer also holds `review`: the cost it most likely belongs to, the month it is for and whether that month is planned, open or closed, an earlier confirmed invoice it repeats, and a warning when its amount is more than 50 % away from the previous month's. Once confirmed, `cost_month_line_id` is the line that holds its amount.",
         "route": "invoice-imports.show",
         "method": "GET",
         "uri": "api/v1/invoice-imports/{import}",

@@ -6,6 +6,7 @@
 
 import type { InvoiceImportStatus } from '../enums';
 import type { MoneyResource } from './MoneyResource';
+import type { MonthLineResource } from './MonthLineResource';
 
 export type InvoiceImportResource = {
   id: number;
@@ -19,4 +20,7 @@ export type InvoiceImportResource = {
   created_at: string | null;
   confirmed_at: string | null;
   cost_month_line_id: number | null;
+  review?: { suggested_item_id: number | null; month: string | null; duplicate_of_import: number | null; duplicate_line: number | null; previous_amount: MoneyResource | null; deviation_percent: string | null; month_status: 'planned' | 'open' | 'closed' | null } | null;
+  month?: string;
+  line?: MonthLineResource;
 };

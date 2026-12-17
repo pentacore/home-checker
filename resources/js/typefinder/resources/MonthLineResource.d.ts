@@ -28,4 +28,5 @@ export type MonthLineResource = {
   partner_part: MoneyResource;
   payer_part: MoneyResource;
   basis: 'rule' | 'estimate' | 'no_data';
+  invoice: { id: number; original_name: string | null } | null;
 };

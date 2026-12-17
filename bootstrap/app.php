@@ -15,6 +15,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StripNullBytes;
+use App\Invoices\Exceptions\CannotConfirm;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Money\AmountTooLarge;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -104,6 +105,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (MonthInFuture $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => $e->getMessage(), 'errors' => ['month' => [$e->getMessage()]]], 422);
+            }
+        });
+
+        // An invoice that cannot be confirmed as asked says why: 409 for its state, its month, a repeat or a line that is taken,
+        // 422 with the field when the decision names something that is not so.
+        $exceptions->render(function (CannotConfirm $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    ...($e->errors === [] ? [] : ['errors' => $e->errors]),
+                ], $e->status);
             }
         });
 

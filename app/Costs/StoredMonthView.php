@@ -36,6 +36,9 @@ final class StoredMonthView
             return $rule->partnerRatio($incomeShares ?? [], $parties->partner->id);
         };
 
+        // One query for the invoices of every line, however many lines there are.
+        $month->lines->loadMissing('invoiceImport:id,original_name');
+
         $views = [];
         $shares = [];
         $total = Money::zero($baseCurrency);
@@ -158,6 +161,8 @@ final class StoredMonthView
             note: $line->note,
             share: $share,
             basis: self::basis($line),
+            invoiceId: $line->invoice_import_id,
+            invoiceName: $line->invoiceImport?->original_name,
         );
     }
 

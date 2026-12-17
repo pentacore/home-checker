@@ -29,6 +29,7 @@ const line = (
     partner_part: sek(0),
     payer_part: sek(0),
     basis: 'rule',
+    invoice: null,
 });
 
 describe('shiftMonth', () => {

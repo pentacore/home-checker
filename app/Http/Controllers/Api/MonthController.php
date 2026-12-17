@@ -42,7 +42,7 @@ final class MonthController extends Controller
 
         return MonthResource::collection(
             $household->costMonths()
-                ->with(['payer', 'partner', 'lines.item'])
+                ->with(['payer', 'partner', 'lines.item', 'lines.invoiceImport:id,original_name'])
                 ->orderByDesc('month')
                 ->get()
                 ->map(fn (CostMonth $month): MonthView => StoredMonthView::of($month, $incomes))

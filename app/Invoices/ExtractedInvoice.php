@@ -44,6 +44,15 @@ final readonly class ExtractedInvoice
     ) {}
 
     /**
+     * The first day of the month the invoice is for: the one its period starts in, else the one it was issued in; null
+     * when it has neither date.
+     */
+    public function month(): ?CarbonImmutable
+    {
+        return ($this->periodStart ?? $this->issueDate)?->startOfMonth();
+    }
+
+    /**
      * The JSON shape it is stored in: dates as `YYYY-MM-DD`, money as `{minor, currency}`.
      *
      * @return array{

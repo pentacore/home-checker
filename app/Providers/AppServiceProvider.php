@@ -22,6 +22,7 @@ use App\Households\MemberIncome;
 use App\Invoices\InvoiceExtractor;
 use App\Invoices\InvoiceImport;
 use App\Invoices\LaravelAiInvoiceExtractor;
+use App\Invoices\SupplierMatch;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
 use App\Models\User;
@@ -178,6 +179,7 @@ class AppServiceProvider extends ServiceProvider
             'ledger_entry' => LedgerEntry::class,
             'ledger_share' => LedgerShare::class,
             'invoice_import' => InvoiceImport::class,
+            'supplier_match' => SupplierMatch::class,
         ]);
     }
 

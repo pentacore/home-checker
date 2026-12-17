@@ -87,6 +87,15 @@ it('shows an import with its extracted fields as money', function (): void {
             'created_at' => now()->toIso8601String(),
             'confirmed_at' => null,
             'cost_month_line_id' => null,
+            'review' => [
+                'suggested_item_id' => null,
+                'month' => '2026-11',
+                'duplicate_of_import' => null,
+                'duplicate_line' => null,
+                'previous_amount' => null,
+                'deviation_percent' => null,
+                'month_status' => 'planned',
+            ],
         ]]);
 });
 

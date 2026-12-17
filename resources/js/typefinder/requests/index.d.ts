@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { ConfirmInvoiceImportRequest } from './ConfirmInvoiceImportRequest';
 export type { ForecastRequest, ForecastRequestQuery } from './ForecastRequest';
 export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
 export type { ListInvoiceImportsRequest, ListInvoiceImportsRequestQuery } from './ListInvoiceImportsRequest';
