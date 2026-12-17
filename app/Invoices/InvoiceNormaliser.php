@@ -47,6 +47,7 @@ final class InvoiceNormaliser
     public static function fromProvider(array $payload): ExtractedInvoice
     {
         $flags = [];
+        $ambiguous = false;
 
         $currency = self::currency($payload['currency'] ?? null);
 
@@ -54,22 +55,43 @@ final class InvoiceNormaliser
             $flags[] = 'currency_unknown';
         }
 
+        $documentType = self::documentType($payload['document_type'] ?? null);
+        $credit = $documentType === 'credit_note';
+        $threeDigits = $currency !== null && Currencies::fractionDigits($currency) >= 3;
+
         $total = null;
-        $totalDecimal = self::decimal($payload['total'] ?? null);
+        $read = self::decimal($payload['total'] ?? null, $threeDigits);
 
-        if ($totalDecimal === null) {
+        if ($read['ambiguous']) {
+            $ambiguous = true;
             $flags[] = 'total_missing';
-        } elseif (bccomp($totalDecimal, '0', 10) <= 0) {
-            $flags[] = 'total_not_positive';
-        } elseif ($currency !== null) {
-            $total = self::money($totalDecimal, $currency);
+        } elseif ($read['value'] === null) {
+            $flags[] = 'total_missing';
+        } else {
+            $totalDecimal = self::magnitude($read['value'], $credit);
 
-            if (! $total instanceof Money) {
-                $flags[] = 'total_missing';
-            } elseif ($total->minor <= 0) {
-                $total = null;
+            if ($totalDecimal === null || bccomp($totalDecimal, '0', 10) <= 0) {
                 $flags[] = 'total_not_positive';
+            } elseif ($currency !== null) {
+                $total = self::money($totalDecimal, $currency);
+
+                if (! $total instanceof Money) {
+                    $flags[] = 'total_missing';
+                } elseif ($total->minor <= 0) {
+                    $total = null;
+                    $flags[] = 'total_not_positive';
+                }
             }
+        }
+
+        $vat = self::optionalMoney($payload['vat'] ?? null, $currency, $credit, $ambiguous);
+        $gridFee = self::optionalMoney($payload['grid_fee'] ?? null, $currency, $credit, $ambiguous);
+        $kwh = self::quantity($payload['kwh'] ?? null, $ambiguous);
+        $pricePerKwhOre = self::quantity($payload['price_per_kwh_ore'] ?? null, $ambiguous);
+        $quantity = self::quantity($payload['quantity'] ?? null, $ambiguous);
+
+        if ($ambiguous) {
+            $flags[] = 'amount_ambiguous';
         }
 
         $dates = [];
@@ -84,7 +106,16 @@ final class InvoiceNormaliser
             $flags[] = 'date_out_of_range';
         }
 
-        $documentType = self::documentType($payload['document_type'] ?? null);
+        // A period that ends before it starts cannot be trusted at either end, so both are dropped. A due date before
+        // the issue date is odd but may be right, so both are kept and the review shows the flag.
+        if ($dates['period_start'] instanceof CarbonImmutable && $dates['period_end'] instanceof CarbonImmutable && $dates['period_end']->lt($dates['period_start'])) {
+            $dates['period_start'] = $dates['period_end'] = null;
+            $flags[] = 'period_reversed';
+        }
+
+        if ($dates['issue_date'] instanceof CarbonImmutable && $dates['due_date'] instanceof CarbonImmutable && $dates['due_date']->lt($dates['issue_date'])) {
+            $flags[] = 'due_before_issue';
+        }
 
         return new ExtractedInvoice(
             supplier: self::text($payload['supplier'] ?? null),
@@ -95,11 +126,11 @@ final class InvoiceNormaliser
             issueDate: $dates['issue_date'],
             dueDate: $dates['due_date'],
             total: $total,
-            vat: self::optionalMoney($payload['vat'] ?? null, $currency),
-            kwh: self::quantity($payload['kwh'] ?? null),
-            pricePerKwhOre: self::quantity($payload['price_per_kwh_ore'] ?? null),
-            gridFee: self::optionalMoney($payload['grid_fee'] ?? null, $currency),
-            quantity: self::quantity($payload['quantity'] ?? null),
+            vat: $vat,
+            kwh: $kwh,
+            pricePerKwhOre: $pricePerKwhOre,
+            gridFee: $gridFee,
+            quantity: $quantity,
             unit: self::text($payload['unit'] ?? null, 32),
             flags: array_values(array_unique($flags)),
             raw: self::raw($payload),
@@ -121,18 +152,39 @@ final class InvoiceNormaliser
     }
 
     /**
-     * An amount of money that is not the total: empty when absent, unreadable, negative or without a known currency,
-     * and without a flag, because only the total decides whether the invoice is usable.
+     * An amount of money that is not the total: empty when absent, unreadable, negative (the magnitude of a credit
+     * note's) or without a known currency, and without its own flag, because only the total decides whether the
+     * invoice is usable. An ambiguous reading ("1.234") is empty and raises `$ambiguous`.
      */
-    private static function optionalMoney(mixed $value, ?string $currency): ?Money
+    private static function optionalMoney(mixed $value, ?string $currency, bool $credit, bool &$ambiguous): ?Money
     {
-        $decimal = self::decimal($value);
+        $read = self::decimal($value, $currency !== null && Currencies::fractionDigits($currency) >= 3);
+        $ambiguous = $ambiguous || $read['ambiguous'];
+
+        if ($read['value'] === null) {
+            return null;
+        }
+
+        $decimal = self::magnitude($read['value'], $credit);
 
         if ($decimal === null || $currency === null || bccomp($decimal, '0', 10) < 0) {
             return null;
         }
 
         return self::money($decimal, $currency);
+    }
+
+    /**
+     * The magnitude of a credit note's amount (a credit is printed negative as often as positive); any other amount as
+     * it is, so a negative one is still caught.
+     *
+     * @return ?numeric-string
+     */
+    private static function magnitude(string $decimal, bool $credit): ?string
+    {
+        $magnitude = $credit ? ltrim($decimal, '-') : $decimal;
+
+        return is_numeric($magnitude) ? $magnitude : null;
     }
 
     /**
@@ -152,11 +204,14 @@ final class InvoiceNormaliser
     }
 
     /**
-     * A non-negative decimal string without trailing zeros ("812,50" becomes "812.5"), or null.
+     * A non-negative decimal string without trailing zeros ("812,50" becomes "812.5"), or null. An ambiguous reading
+     * ("1.234", which is 1.234 or 1 234) is null and raises `$ambiguous`.
      */
-    private static function quantity(mixed $value): ?string
+    private static function quantity(mixed $value, bool &$ambiguous): ?string
     {
-        $decimal = self::decimal($value);
+        $read = self::decimal($value, false);
+        $ambiguous = $ambiguous || $read['ambiguous'];
+        $decimal = $read['value'];
 
         if ($decimal === null || bccomp($decimal, '0', 10) < 0 || strlen($decimal) > 30) {
             return null;
@@ -174,38 +229,47 @@ final class InvoiceNormaliser
     /**
      * A canonical decimal string (`-?digits` with an optional `.digits`) from a number or from text such as "1 234,50",
      * "1.234,50" or "1,234.50", or null when it is none. The last of `.` and `,` is the decimal mark when both occur;
-     * a mark that occurs once is the decimal mark ("1,234" is 1.234); one that repeats separates thousands.
+     * a mark that repeats separates thousands. A single mark is the decimal mark, except when exactly three digits
+     * follow it and what is before it could be one group of thousands ("1.234", "12,345"): that is 1.234 or 1 234 and
+     * the text does not say which, so it is `ambiguous` and has no value. A currency with three decimals of its own
+     * (`$threeDecimals`) reads it as decimals; "0,123" can only be decimals. A number (int, float) is never ambiguous.
      *
-     * @return ?numeric-string
+     * @return array{value: ?numeric-string, ambiguous: bool}
      */
-    private static function decimal(mixed $value): ?string
+    private static function decimal(mixed $value, bool $threeDecimals): array
     {
+        $none = ['value' => null, 'ambiguous' => false];
+
         if (is_int($value)) {
-            return (string) $value;
+            return ['value' => (string) $value, 'ambiguous' => false];
         }
 
         if (is_float($value)) {
             // number_format never prints an exponent, and goes through no multiplication.
-            return is_finite($value) ? number_format($value, 10, '.', '') : null;
+            return ['value' => is_finite($value) ? number_format($value, 10, '.', '') : null, 'ambiguous' => false];
         }
 
         if (! is_string($value) || strlen($value) > 40) {
-            return null;
+            return $none;
         }
 
         $text = preg_replace('/[\s\x{00A0}\x{202F}\x{2009}]+/u', '', $value);
         $text = is_string($text) ? str_replace("\u{2212}", '-', $text) : '';
 
         if (preg_match('/^([+-]?)(\d[\d.,]*)$/', $text, $parts) !== 1) {
-            return null;
+            return $none;
         }
 
         [, $sign, $digits] = $parts;
+
+        if (! $threeDecimals && preg_match('/^[1-9]\d{0,2}[.,]\d{3}$/', $digits) === 1) {
+            return ['value' => null, 'ambiguous' => true];
+        }
+
         $number = self::unseparated($digits);
+        $decimal = $number === null ? null : ($sign === '-' ? '-' : '').$number;
 
-        $decimal = ($sign === '-' ? '-' : '').$number;
-
-        return is_numeric($decimal) ? $decimal : null;
+        return ['value' => is_numeric($decimal) ? $decimal : null, 'ambiguous' => false];
     }
 
     /**

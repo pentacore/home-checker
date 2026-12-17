@@ -14,7 +14,7 @@ interface InvoiceExtractor
 {
     /**
      * @param  string  $absolutePath  the PDF on disk
-     * @param  string  $originalName  the name the person uploaded it under
+     * @param  string  $originalName  the name the person uploaded it under; it can hold personal data, so it is not sent on
      *
      * @throws ExtractionFailed with a message in the language of the request, also when no provider is configured
      */

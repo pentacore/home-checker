@@ -6,11 +6,13 @@ namespace App\Invoices;
 
 use App\Money\Money;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
+use Throwable;
 
 /**
  * What an AI read from an invoice, after the normaliser has had it. Every field is optional: one that is absent on the
  * document, or that could not be trusted, is null, and `flags` says why (`total_missing`, `currency_unknown`,
- * `date_out_of_range`, `total_not_positive`). Nothing here is a decision; a person reviews it before it is used.
+ * `date_out_of_range`, `total_not_positive`, `amount_ambiguous`, `period_reversed`, `due_before_issue`). Nothing here is a decision; a person reviews it before it is used.
  *
  * `kwh`, `pricePerKwhOre` and `quantity` are decimal strings, never floats. `raw` is the provider's answer (the known
  * fields only, as it gave them), kept for audit.
@@ -128,18 +130,29 @@ final readonly class ExtractedInvoice
             return null;
         }
 
-        return Money::of($value['minor'], $value['currency']);
+        try {
+            return Money::of($value['minor'], $value['currency']);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
+    /**
+     * A malformed stored date is an empty one: loading a stored import must never throw.
+     */
     private static function date(mixed $value): ?CarbonImmutable
     {
         if (! is_string($value)) {
             return null;
         }
 
-        $date = CarbonImmutable::createFromFormat('!Y-m-d', $value);
+        try {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value);
+        } catch (Throwable) {
+            return null;
+        }
 
-        return $date instanceof CarbonImmutable ? $date : null;
+        return $date instanceof CarbonImmutable && $date->format('Y-m-d') === $value ? $date : null;
     }
 
     private static function text(mixed $value): ?string

@@ -5,18 +5,24 @@ declare(strict_types=1);
 namespace App\Invoices;
 
 use App\Invoices\Exceptions\ExtractionFailed;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Laravel\Ai\Files\LocalDocument;
 use Throwable;
 
 /**
  * Asks the configured laravel/ai provider to read the PDF, as an attachment with a structured-output schema, and
  * normalises the answer. The provider and model come from `config('invoices')` only; with none configured it fails
- * rather than fall back to a default provider, because the invoice is personal data.
+ * rather than fall back to a default provider, because the invoice is personal data. For the same reason the provider
+ * gets a neutral file name, not the one the person uploaded it under.
  */
 final class LaravelAiInvoiceExtractor implements InvoiceExtractor
 {
+    /**
+     * The name the provider sees the PDF under.
+     */
+    public const string PROVIDER_FILE_NAME = 'invoice.pdf';
+
     public function extract(string $absolutePath, string $originalName): ExtractedInvoice
     {
         $provider = config('invoices.provider');
@@ -29,7 +35,7 @@ final class LaravelAiInvoiceExtractor implements InvoiceExtractor
         try {
             $response = InvoiceAgent::make()->prompt(
                 'Read the attached invoice.',
-                [new LocalDocument($absolutePath, 'application/pdf')->as($originalName)],
+                [new LocalDocument($absolutePath, 'application/pdf')->as(self::PROVIDER_FILE_NAME)],
                 provider: $provider,
                 model: is_string($model) && $model !== '' ? $model : null,
                 timeout: is_int($timeout) ? $timeout : null,
@@ -37,10 +43,24 @@ final class LaravelAiInvoiceExtractor implements InvoiceExtractor
 
             return InvoiceNormaliser::fromProvider($response->toArray());
         } catch (Throwable $throwable) {
-            // The class and a short reason, never the response or the document.
-            Log::warning('Invoice extraction failed.', ['exception' => $throwable::class, 'reason' => Str::limit($throwable->getMessage(), 200)]);
+            // Never the message: a provider's or Guzzle's text can echo key fragments, URLs and parts of the body.
+            Log::warning('Invoice extraction failed.', ['exception' => $throwable::class, 'status' => $this->httpStatus($throwable)]);
 
             throw ExtractionFailed::providerFailed($throwable);
         }
+    }
+
+    /**
+     * The HTTP status of the failed request, when the failure (or what it wraps) is one.
+     */
+    private function httpStatus(Throwable $throwable): ?int
+    {
+        for ($e = $throwable; $e instanceof Throwable; $e = $e->getPrevious()) {
+            if ($e instanceof RequestException) {
+                return $e->response->status();
+            }
+        }
+
+        return null;
     }
 }

@@ -179,3 +179,107 @@ it('round trips through toArray and fromArray', function (): void {
         ->and($again)->toEqual($invoice)
         ->and($again->toArray())->toBe($invoice->toArray());
 });
+
+it('refuses a single mark with three digits after it as ambiguous instead of guessing', function (): void {
+    foreach (['1.234', '1,234', '12,345', '123.456'] as $text) {
+        $invoice = InvoiceNormaliser::fromProvider(providerPayload(['total' => $text, 'vat' => $text, 'grid_fee' => $text, 'kwh' => $text, 'quantity' => $text]));
+
+        expect($invoice->total)->toBeNull($text)
+            ->and($invoice->vat)->toBeNull($text)
+            ->and($invoice->gridFee)->toBeNull($text)
+            ->and($invoice->kwh)->toBeNull($text)
+            ->and($invoice->quantity)->toBeNull($text)
+            ->and($invoice->flags)->toBe(['total_missing', 'amount_ambiguous'], $text);
+    }
+});
+
+it('flags an ambiguous amount that is not the total without emptying the total', function (): void {
+    $invoice = InvoiceNormaliser::fromProvider(providerPayload(['vat' => '1,234', 'kwh' => '812,5']));
+
+    expect($invoice->total?->minor)->toBe(123450)
+        ->and($invoice->vat)->toBeNull()
+        ->and($invoice->kwh)->toBe('812.5')
+        ->and($invoice->flags)->toBe(['amount_ambiguous']);
+});
+
+it('reads the separators that are not ambiguous', function (): void {
+    $cases = [
+        '1 234,50' => 123450,
+        '1.234,50' => 123450,
+        '1,234.50' => 123450,
+        '0,123' => 12,
+        '1234.505' => 123451,
+        '1 234' => 123400,
+        '1.234.567' => 123456700,
+        '12,34' => 1234,
+        '1234,567' => 123457,
+    ];
+
+    foreach ($cases as $text => $minor) {
+        $invoice = InvoiceNormaliser::fromProvider(providerPayload(['total' => (string) $text]));
+
+        expect($invoice->total?->minor)->toBe($minor, (string) $text)->and($invoice->flags)->toBe([], (string) $text);
+    }
+
+    $kwh = InvoiceNormaliser::fromProvider(providerPayload(['kwh' => '0,123', 'quantity' => '1 234,5']));
+
+    expect($kwh->kwh)->toBe('0.123')->and($kwh->quantity)->toBe('1234.5');
+});
+
+it('reads three decimals as decimals in a currency that has them', function (): void {
+    $invoice = InvoiceNormaliser::fromProvider(providerPayload(['total' => '1,234', 'currency' => 'KWD']));
+
+    expect($invoice->total?->equals(Money::of(1234, 'KWD')))->toBeTrue()->and($invoice->flags)->toBe([]);
+});
+
+it('drops a reversed period and flags a due date before the issue date', function (): void {
+    $reversed = InvoiceNormaliser::fromProvider(providerPayload(['period_start' => '2026-11-30', 'period_end' => '2026-11-01']));
+    $dueEarly = InvoiceNormaliser::fromProvider(providerPayload(['issue_date' => '2026-12-03', 'due_date' => '2026-12-01']));
+    $sameDay = InvoiceNormaliser::fromProvider(providerPayload(['period_start' => '2026-11-30', 'period_end' => '2026-11-30', 'issue_date' => '2026-12-03', 'due_date' => '2026-12-03']));
+
+    expect($reversed->periodStart)->toBeNull()
+        ->and($reversed->periodEnd)->toBeNull()
+        ->and($reversed->issueDate)->not->toBeNull()
+        ->and($reversed->flags)->toBe(['period_reversed'])
+        ->and($dueEarly->issueDate?->toDateString())->toBe('2026-12-03')
+        ->and($dueEarly->dueDate?->toDateString())->toBe('2026-12-01')
+        ->and($dueEarly->flags)->toBe(['due_before_issue'])
+        ->and($sameDay->flags)->toBe([]);
+});
+
+it('reads the magnitude of a credit note total and keeps the document type', function (): void {
+    $credit = InvoiceNormaliser::fromProvider(providerPayload(['document_type' => 'credit_note', 'total' => '-500,00', 'vat' => '-100,00']));
+    $positive = InvoiceNormaliser::fromProvider(providerPayload(['document_type' => 'credit_note', 'total' => '500,00']));
+    $zero = InvoiceNormaliser::fromProvider(providerPayload(['document_type' => 'credit_note', 'total' => '0']));
+    $invoice = InvoiceNormaliser::fromProvider(providerPayload(['document_type' => 'invoice', 'total' => '-500,00']));
+
+    expect($credit->documentType)->toBe('credit_note')
+        ->and($credit->total?->minor)->toBe(50000)
+        ->and($credit->vat?->minor)->toBe(10000)
+        ->and($credit->flags)->toBe([])
+        ->and($positive->total?->minor)->toBe(50000)
+        ->and($zero->total)->toBeNull()->and($zero->flags)->toBe(['total_not_positive'])
+        ->and($invoice->total)->toBeNull()->and($invoice->flags)->toBe(['total_not_positive']);
+});
+
+it('does not throw when it loads a malformed stored shape', function (): void {
+    $invoice = ExtractedInvoice::fromArray([
+        'document_type' => 'invoice',
+        'issue_date' => '2026-13-45',
+        'due_date' => 'tomorrow',
+        'period_start' => '2026-02-31',
+        'period_end' => ['2026-01-01'],
+        'total' => ['minor' => 100, 'currency' => 'sek'],
+        'vat' => ['minor' => 'x', 'currency' => 'SEK'],
+        'flags' => 'none',
+    ]);
+
+    expect($invoice->issueDate)->toBeNull()
+        ->and($invoice->dueDate)->toBeNull()
+        ->and($invoice->periodStart)->toBeNull()
+        ->and($invoice->periodEnd)->toBeNull()
+        ->and($invoice->total)->toBeNull()
+        ->and($invoice->vat)->toBeNull()
+        ->and($invoice->flags)->toBe([])
+        ->and($invoice->raw)->toBe('{}');
+});

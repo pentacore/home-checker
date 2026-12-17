@@ -7,7 +7,11 @@ use App\Invoices\InvoiceAgent;
 use App\Invoices\InvoiceExtractor;
 use App\Invoices\LaravelAiInvoiceExtractor;
 use App\Money\Money;
+use GuzzleHttp\Psr7\Response as Psr7Response;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Tests\Support\FakeInvoiceExtractor;
@@ -50,7 +54,7 @@ it('maps a provider answer through the normaliser', function (): void {
     ]]);
     $path = syntheticPdf();
 
-    $invoice = resolve(InvoiceExtractor::class)->extract($path, 'vatten.pdf');
+    $invoice = resolve(InvoiceExtractor::class)->extract($path, 'Anna Svensson vatten 2026.pdf');
 
     expect($invoice->supplier)->toBe('Vattenbolaget AB')
         ->and($invoice->total?->equals(Money::of(123450, 'SEK')))->toBeTrue()
@@ -68,6 +72,7 @@ it('maps a provider answer through the normaliser', function (): void {
             && $document instanceof Document
             && $document->content() === file_get_contents($path)
             && $document->mimeType() === 'application/pdf'
+            && $document->name() === 'invoice.pdf'
             && str_contains($prompt->agent->instructions(), 'Never invent');
     });
 
@@ -105,8 +110,9 @@ it('fails with a clear message when the file cannot be read', function (): void 
         ->toThrow(ExtractionFailed::class, 'The invoice file could not be read.');
 });
 
-it('turns a provider error into ExtractionFailed', function (): void {
-    InvoiceAgent::fake(fn (): never => throw new RuntimeException('401 invalid x-api-key sk-secret'));
+it('turns a provider error into ExtractionFailed and logs no message', function (): void {
+    Log::spy();
+    InvoiceAgent::fake(fn (): never => throw new RuntimeException('401 invalid x-api-key sk-secret at https://api.example.test/v1?key=sk-secret'));
     $path = syntheticPdf();
 
     try {
@@ -117,6 +123,22 @@ it('turns a provider error into ExtractionFailed', function (): void {
             ->and($extractionFailed->getMessage())->not->toContain('sk-secret')
             ->and($extractionFailed->getPrevious())->toBeInstanceOf(RuntimeException::class);
     }
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class, 'status' => null]
+        && ! str_contains($message.json_encode($context), 'sk-secret'));
+
+    File::delete($path);
+});
+
+it('logs the http status of a failed request, still without the message', function (): void {
+    Log::spy();
+    $failure = new RequestException(new Response(new Psr7Response(429, [], 'key sk-secret')));
+    InvoiceAgent::fake(fn (): never => throw new RuntimeException('provider failed', previous: $failure));
+    $path = syntheticPdf();
+
+    expect(fn () => resolve(InvoiceExtractor::class)->extract($path, 'x.pdf'))->toThrow(ExtractionFailed::class);
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $context === ['exception' => RuntimeException::class, 'status' => 429]);
 
     File::delete($path);
 });
