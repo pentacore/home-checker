@@ -489,6 +489,25 @@ it('refuses a line that already has an invoice and a line or item that does not 
     expect(confirmerSnapshot())->toBe($before);
 });
 
+it('rounds the deviation half up to one decimal instead of cutting it', function (): void {
+    $november = confirmerMonth('2026-11-01');
+    $line = confirmerLineOf($november, $this->electricity);
+    $review = fn (array $fields): array => InvoiceReview::for(confirmerImport(['period_start' => '2026-12-01', 'period_end' => '2026-12-31', ...$fields]));
+
+    $line->update(['actual_minor' => 300]);
+    $up = $review(['total' => '5,00']);
+    $down = $review(['total' => '1,00']);
+    // 1001 / 2000 is exactly 50.05 %.
+    $line->update(['actual_minor' => 2000]);
+    $half = $review(['total' => '30,01']);
+    $halfDown = $review(['total' => '9,99']);
+
+    expect($up['deviation_percent'])->toBe('66.7')
+        ->and($down['deviation_percent'])->toBe('-66.7')
+        ->and($half['deviation_percent'])->toBe('50.1')
+        ->and($halfDown['deviation_percent'])->toBe('-50.1');
+});
+
 it('flags a deviating amount in the review', function (): void {
     $november = confirmerMonth('2026-11-01');
     $line = confirmerLineOf($november, $this->electricity);
@@ -600,6 +619,41 @@ it('appends to a note that is there and keeps the part from savings', function (
 
     expect($line->refresh()->note)->toBe("Paid late\nInvoice F-1001")
         ->and($line->from_savings_minor)->toBe(5000);
+});
+
+it('keeps the note within the limit the line api puts on it, so the next edit still works', function (): void {
+    Http::fake(['api.frankfurter.dev/*' => Http::response('{"amount":1.0,"base":"EUR","date":"2026-12-01","rates":{"SEK":11.5}}')]);
+    $month = confirmerMonth();
+    $line = confirmerLineOf($month, $this->electricity);
+    $existing = str_repeat('Paid late. ', 80);
+    $line->update(['note' => $existing]);
+    $number = str_repeat('Å', 255);
+
+    resolve(InvoiceConfirmer::class)->confirm(confirmerImport(['invoice_number' => $number, 'currency' => 'EUR', 'total' => '100,00']), confirmerDecision('line', ['lineId' => $line->id, 'amount' => Money::of(10000, 'EUR')]), $this->sam);
+
+    $note = (string) $line->refresh()->note;
+
+    // The existing text is kept whole, the invoice number is cut with an ellipsis, and the original amount stays whole.
+    expect(mb_strlen($note))->toBeLessThanOrEqual(1000)
+        ->and($note)->toStartWith($existing."\nInvoice ÅÅ")
+        ->and($note)->toContain('…')
+        ->and($note)->toEndWith(' (EUR 100.00)');
+
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
+        ->patchJson('/api/v1/months/2026-12/lines/'.$line->id, ['note' => $note])
+        ->assertOk();
+});
+
+it('leaves a note that has no room for the invoice as it is, and the line still holds the link', function (): void {
+    $month = confirmerMonth();
+    $line = confirmerLineOf($month, $this->electricity);
+    $existing = str_repeat('x', 997);
+    $line->update(['note' => $existing]);
+
+    resolve(InvoiceConfirmer::class)->confirm(confirmerImport(), confirmerDecision('line', ['lineId' => $line->id]), $this->sam);
+
+    expect($line->refresh()->note)->toBe($existing)
+        ->and($line->invoice_import_id)->not->toBeNull();
 });
 
 it('writes only audited models', function (): void {

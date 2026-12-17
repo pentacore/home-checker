@@ -305,17 +305,34 @@ final readonly class InvoiceConfirmer
 
     /**
      * The line's note with `Invoice <number>` after what was already there; the original amount follows in brackets when
-     * it was converted, so the line can be explained.
+     * it was converted, so the line can be explained. The whole note stays within the limit the line API puts on a note
+     * (`CostMonthLine::NOTE_MAX_LENGTH`), or the next edit of the line would be refused: the invoice number is
+     * cut with an ellipsis, and when not even that fits the note is left as it was (the line's `invoice` still says which
+     * invoice is behind it). The word `Invoice` is stored data, not a translation.
      */
     private function note(?string $existing, ExtractedInvoice $invoice, InvoiceImport $import, ?Money $original): string
     {
-        $text = 'Invoice '.($invoice->invoiceNumber ?? '(import '.$import->id.')');
+        $label = 'Invoice ';
+        $number = $invoice->invoiceNumber ?? '(import '.$import->id.')';
+        $converted = '';
 
         if ($original instanceof Money) {
             $digits = Currencies::fractionDigits($original->currency);
-            $text .= ' ('.$original->currency.' '.bcdiv((string) $original->minor, bcpow('10', (string) $digits), $digits).')';
+            $converted = ' ('.$original->currency.' '.bcdiv((string) $original->minor, bcpow('10', (string) $digits), $digits).')';
         }
 
-        return $existing === null || $existing === '' ? $text : $existing."\n".$text;
+        $prefix = $existing === null || $existing === '' ? '' : $existing."\n";
+        $room = CostMonthLine::NOTE_MAX_LENGTH - mb_strlen($prefix) - mb_strlen($label) - mb_strlen($converted);
+
+        if ($room < mb_strlen($number)) {
+            // At least one character of the number and the ellipsis, or nothing is added.
+            if ($room < 2) {
+                return $existing ?? '';
+            }
+
+            $number = mb_substr($number, 0, $room - 1).'…';
+        }
+
+        return $prefix.$label.$number.$converted;
     }
 }

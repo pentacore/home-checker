@@ -114,6 +114,9 @@ final class InvoiceReview
             return null;
         }
 
-        return bcdiv(bcmul((string) $difference, '100', 4), (string) $previous->minor, 1);
+        // Rounded half up (away from zero) to one decimal: bcdiv alone cuts, and 66.67 would read 66.6.
+        $percent = bcdiv(bcmul((string) $difference, '100', 0), (string) $previous->minor, 6);
+
+        return bcadd($percent, $difference < 0 ? '-0.05' : '0.05', 1);
     }
 }

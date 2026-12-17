@@ -118,7 +118,7 @@ const columns = computed(() => (props.editable ? 7 : 6));
                         </div>
                         <p
                             v-if="line.note"
-                            class="mt-1 text-xs break-words text-muted-foreground"
+                            class="mt-1 text-xs break-words whitespace-pre-line text-muted-foreground"
                         >
                             {{ line.note }}
                         </p>

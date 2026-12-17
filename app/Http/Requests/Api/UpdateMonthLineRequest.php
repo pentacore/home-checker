@@ -64,7 +64,7 @@ final class UpdateMonthLineRequest extends FormRequest
             /** The part of the cost paid from savings, in the base currency: from 0 to what the line costs there. */
             'from_savings_minor' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000000000000'],
             /** A note on the line; null takes it away. */
-            'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:'.CostMonthLine::NOTE_MAX_LENGTH],
             /** The new name, for a one-off line only: a line from the rules keeps the name of its cost. */
             'name' => [Rule::prohibitedIf(! $isManual), 'sometimes', 'required', 'string', 'max:255'],
             /** How the line is split, `income_share` or `equal`, for a one-off line only: a line from the rules keeps the split of its cost. */

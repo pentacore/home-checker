@@ -55,6 +55,9 @@ class CostMonthLine extends Model
     /** @use HasFactory<CostMonthLineFactory> */
     use HasFactory;
 
+    /** The most characters a line's note may have; the line API refuses a longer one. */
+    public const int NOTE_MAX_LENGTH = 1000;
+
     /**
      * The line a cost makes in a month, from what the rules or the month's reading give: the planned amount, and the
      * reading total as the actual when the month has a reading. Nothing is converted or saved yet.

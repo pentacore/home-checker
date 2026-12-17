@@ -20,15 +20,18 @@ use Illuminate\Support\Str;
  */
 final readonly class InvoiceMatcher
 {
-    /** Words that only say what kind of company a supplier is. */
-    private const array LEGAL_SUFFIXES = ['ab', 'hb', 'ltd', 'gmbh'];
+    /** Words that only say what kind of company a supplier is (`publ` is the "(publ)" of a public AB; Oy is Finnish and AS Norwegian or Danish). */
+    private const array LEGAL_SUFFIXES = ['ab', 'aktiebolag', 'publ', 'hb', 'kb', 'oy', 'as', 'ltd', 'gmbh'];
+
+    /** Legal forms of more than one word, as they read after accents are folded (`ek för`, an economic association). */
+    private const array LEGAL_PHRASES = ['ek for'];
 
     /** A name or key with fewer letters and digits than this (spaces not counted) says too little to match by: it would be part of nearly every supplier. */
     private const int MIN_NAME_LENGTH = 3;
 
     /**
      * The supplier's name as it is compared: lower case, accents folded (å, ä and ö become a and o), punctuation and
-     * the legal suffixes `ab`, `hb`, `ltd` and `gmbh` dropped, whitespace collapsed. Empty when nothing is left.
+     * the legal forms (`ab`, `aktiebolag`, `publ`, `hb`, `kb`, `oy`, `as`, `ltd`, `gmbh` and `ek för`) dropped, whitespace collapsed. Empty when nothing is left.
      */
     public static function supplierKey(string $name): string
     {
@@ -39,8 +42,13 @@ final readonly class InvoiceMatcher
         }
 
         $kept = array_filter($words, fn (string $word): bool => ! in_array($word, self::LEGAL_SUFFIXES, true));
+        $key = implode(' ', $kept);
 
-        return mb_substr(implode(' ', $kept), 0, 255);
+        foreach (self::LEGAL_PHRASES as $phrase) {
+            $key = trim((string) preg_replace('/(?<![a-z0-9])'.preg_quote($phrase, '/').'(?![a-z0-9])/', ' ', $key));
+        }
+
+        return mb_substr((string) preg_replace('/\s+/', ' ', $key), 0, 255);
     }
 
     /**

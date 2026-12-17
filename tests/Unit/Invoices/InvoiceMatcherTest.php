@@ -41,6 +41,13 @@ it('normalises supplier names', function (string $name, string $key): void {
     'foreign suffixes' => ['Acme Ltd', 'acme'],
     'german suffix' => ['Stadtwerke GmbH', 'stadtwerke'],
     'only a suffix' => ['AB', ''],
+    'public company' => ['Vattenfall AB (publ)', 'vattenfall'],
+    'plain company' => ['Vattenfall AB', 'vattenfall'],
+    'limited partnership' => ['Elbolaget KB', 'elbolaget'],
+    'long form' => ['Elbolaget Aktiebolag', 'elbolaget'],
+    'finnish suffix' => ['Fortum Oy', 'fortum'],
+    'norwegian suffix' => ['Hafslund AS', 'hafslund'],
+    'economic association' => ['Brf Utsikten Ek för', 'brf utsikten'],
     'nothing' => ['', ''],
 ]);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api;
 
+use App\Costs\CostMonthLine;
 use App\Costs\MonthKey;
 use App\Costs\SplitRule;
 use App\Http\Rules\KnownCurrency;
@@ -69,7 +70,7 @@ final class StoreMonthLineRequest extends FormRequest
             /** The part of the cost paid from savings, in the base currency; at most what the line costs there. */
             'from_savings_minor' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000000000'],
             /** A note on the line. */
-            'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:'.CostMonthLine::NOTE_MAX_LENGTH],
         ];
     }
 
