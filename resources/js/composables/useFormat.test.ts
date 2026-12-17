@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { formatDate, formatMoney } from '@/composables/useFormat';
+import {
+    formatDate,
+    formatMonth,
+    formatMoney,
+    formatRate,
+} from '@/composables/useFormat';
 
 const plainSpaces = (value: string): string => value.replace(/[  ]/g, ' ');
 
@@ -53,5 +58,31 @@ describe('formatDate', () => {
             expect(formatDate('2026-01-01', 'en')).toBe('January 1, 2026');
             expect(formatDate('2026-12-31', 'en')).toBe('December 31, 2026');
         }
+    });
+});
+
+describe('formatMonth', () => {
+    it('formats a month in Swedish', () => {
+        expect(formatMonth('2026-08', 'sv')).toBe('augusti 2026');
+    });
+
+    it('formats a month in English', () => {
+        expect(formatMonth('2026-08', 'en')).toBe('August 2026');
+    });
+
+    it('does not shift a month by the timezone', () => {
+        vi.stubEnv('TZ', 'Pacific/Pago_Pago');
+
+        expect(formatMonth('2027-01', 'en')).toBe('January 2027');
+
+        vi.unstubAllEnvs();
+    });
+});
+
+describe('formatRate', () => {
+    it('drops trailing zeros and uses the decimal mark of the language', () => {
+        expect(formatRate('11.4825000000', 'sv')).toBe('11,4825');
+        expect(formatRate('11.4825000000', 'en')).toBe('11.4825');
+        expect(formatRate('2.0000000000', 'en')).toBe('2');
     });
 });

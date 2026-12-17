@@ -1,0 +1,192 @@
+<script setup lang="ts">
+import { Pencil } from '@lucide/vue';
+import { computed } from 'vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { formatMoney, formatRate } from '@/composables/useFormat';
+import { useTranslate } from '@/composables/useTranslate';
+import { groupLines, isForeign } from '@/lib/months';
+import type { MonthLineResource } from '@/typefinder/resources';
+
+/**
+ * The lines of a month under their groups, with each group's subtotal. The table scrolls sideways inside its own
+ * box on a narrow screen, never the page.
+ */
+const props = defineProps<{
+    lines: MonthLineResource[];
+    baseCurrency: string;
+    partnerName: string;
+    payerName: string;
+    editable: boolean;
+}>();
+
+const emit = defineEmits<{
+    edit: [line: MonthLineResource];
+}>();
+
+const { t } = useTranslate();
+
+const groups = computed(() => groupLines(props.lines, props.baseCurrency));
+const columns = computed(() => (props.editable ? 7 : 6));
+</script>
+
+<template>
+    <div
+        class="overflow-x-auto rounded-lg border"
+        data-testid="month-lines"
+        tabindex="0"
+        :aria-label="t('Lines')"
+    >
+        <table class="w-full min-w-[46rem] text-sm">
+            <thead class="bg-muted/50 text-left text-muted-foreground">
+                <tr>
+                    <th scope="col" class="px-3 py-2 font-medium">
+                        {{ t('Cost') }}
+                    </th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">
+                        {{ t('Planned') }}
+                    </th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">
+                        {{ t('Paid') }}
+                    </th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">
+                        {{ t('Shared') }}
+                    </th>
+                    <th
+                        scope="col"
+                        class="max-w-32 truncate px-3 py-2 text-right font-medium"
+                        :title="partnerName"
+                    >
+                        {{ partnerName || t('Partner') }}
+                    </th>
+                    <th
+                        scope="col"
+                        class="max-w-32 truncate px-3 py-2 text-right font-medium"
+                        :title="payerName"
+                    >
+                        {{ payerName || t('Payer') }}
+                    </th>
+                    <th v-if="editable" scope="col" class="w-12 px-3 py-2">
+                        <span class="sr-only">{{ t('Edit') }}</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody v-for="group in groups" :key="group.name">
+                <tr class="border-t bg-muted/20">
+                    <th
+                        scope="colgroup"
+                        :colspan="columns"
+                        class="px-3 py-2 text-left font-semibold"
+                    >
+                        <span class="break-words">{{ group.name }}</span>
+                        <span class="ml-2 font-normal text-muted-foreground">
+                            {{ formatMoney(group.subtotal) }}
+                        </span>
+                    </th>
+                </tr>
+                <tr
+                    v-for="(line, index) in group.lines"
+                    :key="line.id ?? `${group.name}-${index}`"
+                    class="border-t align-top"
+                    :data-line="line.name"
+                >
+                    <td class="max-w-64 px-3 py-2">
+                        <div class="font-medium break-words">
+                            {{ line.name }}
+                        </div>
+                        <div class="mt-1 flex flex-wrap gap-1">
+                            <Badge
+                                v-if="line.source === 'manual'"
+                                variant="outline"
+                            >
+                                {{ t('One-off') }}
+                            </Badge>
+                            <Badge
+                                v-if="line.basis === 'estimate'"
+                                variant="outline"
+                            >
+                                {{ t('Estimate') }}
+                            </Badge>
+                            <Badge
+                                v-if="line.basis === 'no_data'"
+                                variant="outline"
+                            >
+                                {{ t('No reading') }}
+                            </Badge>
+                        </div>
+                        <p
+                            v-if="line.note"
+                            class="mt-1 text-xs break-words text-muted-foreground"
+                        >
+                            {{ line.note }}
+                        </p>
+                    </td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                        {{ formatMoney(line.planned) }}
+                    </td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                        <div data-testid="line-actual">
+                            {{ line.actual ? formatMoney(line.actual) : '–' }}
+                        </div>
+                        <div
+                            v-if="isForeign(line)"
+                            class="text-xs text-muted-foreground"
+                            data-testid="line-conversion"
+                        >
+                            <template v-if="line.base">
+                                {{
+                                    t('= :amount at :rate', {
+                                        amount: formatMoney(line.base),
+                                        rate: line.rate
+                                            ? formatRate(line.rate)
+                                            : '',
+                                    })
+                                }}
+                                <span v-if="line.rate_overridden">
+                                    {{ t('(by hand)') }}
+                                </span>
+                            </template>
+                            <span
+                                v-else
+                                class="text-amber-700 dark:text-amber-300"
+                            >
+                                {{ t('Waiting for a rate') }}
+                            </span>
+                        </div>
+                    </td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                        <div>{{ formatMoney(line.shared) }}</div>
+                        <div
+                            v-if="line.from_savings.minor > 0"
+                            class="text-xs text-muted-foreground"
+                        >
+                            {{
+                                t(':amount from savings', {
+                                    amount: formatMoney(line.from_savings),
+                                })
+                            }}
+                        </div>
+                    </td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                        {{ formatMoney(line.partner_part) }}
+                    </td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                        {{ formatMoney(line.payer_part) }}
+                    </td>
+                    <td v-if="editable" class="px-3 py-1 text-right">
+                        <Button
+                            v-if="line.id !== null"
+                            variant="ghost"
+                            size="icon"
+                            :aria-label="t('Edit :name', { name: line.name })"
+                            data-testid="edit-line"
+                            @click="emit('edit', line)"
+                        >
+                            <Pencil />
+                        </Button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</template>

@@ -38,3 +38,48 @@ export function formatDate(iso: string, locale?: string): string {
         timeZone: 'UTC',
     }).format(date);
 }
+
+/**
+ * Formats a month key (YYYY-MM) as its month and year, "augusti 2026" in
+ * Swedish and "August 2026" in English. Read as UTC, like formatDate.
+ */
+export function formatMonth(key: string, locale?: string): string {
+    const date = new Date(`${key.slice(0, 7)}-01T00:00:00Z`);
+
+    if (Number.isNaN(date.getTime())) {
+        return key;
+    }
+
+    return new Intl.DateTimeFormat(locale ?? currentLocale(), {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(date);
+}
+
+/**
+ * Formats an exchange rate, a decimal string such as "11.4825000000", with
+ * the trailing zeros dropped and the decimal mark of the language. Pure string
+ * work: the rate is never read as a float.
+ */
+export function formatRate(rate: string, locale?: string): string {
+    const match = /^(\d+)(?:\.(\d*))?$/.exec(rate.trim());
+
+    if (match === null) {
+        return rate;
+    }
+
+    const [, whole = '', fraction = ''] = match;
+    const trimmed = fraction.replace(/0+$/, '');
+
+    if (trimmed === '') {
+        return whole;
+    }
+
+    const decimal =
+        new Intl.NumberFormat(locale ?? currentLocale())
+            .formatToParts(1.5)
+            .find((part) => part.type === 'decimal')?.value ?? '.';
+
+    return `${whole}${decimal}${trimmed}`;
+}

@@ -26,6 +26,7 @@ function sameInBothLanguages(): array
 {
     return [
         'Laracasts',
+        'Partner',
         'Passkeys',
         'System',
     ];

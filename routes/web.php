@@ -2,13 +2,23 @@
 
 declare(strict_types=1);
 
+use App\Costs\MonthKey;
+use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\MonthController;
 use Illuminate\Support\Facades\Route;
 
 // The app has no public page: guests land on the login page through the auth middleware of the dashboard.
 Route::redirect('/', '/dashboard')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [DashboardController::class, 'show'])->name('dashboard');
+
+    // The API owns the names `months.*`, so the pages are `month-pages.*`. `{month}` is a `YYYY-MM`, bound to the
+    // first day of the month in AppServiceProvider; anything else is a 404.
+    Route::get('months', [MonthController::class, 'index'])->name('month-pages.index');
+    Route::get('months/{month}', [MonthController::class, 'show'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->name('month-pages.show');
 });
 
 require __DIR__.'/settings.php';

@@ -7,8 +7,8 @@ namespace App\Http\Controllers\Api;
 use App\Costs\CostMonth;
 use App\Costs\MonthCloser;
 use App\Costs\MonthEditor;
+use App\Costs\MonthLookup;
 use App\Costs\MonthOpener;
-use App\Costs\MonthPlanner;
 use App\Costs\MonthView;
 use App\Costs\StoredMonthView;
 use App\Households\MemberIncome;
@@ -62,17 +62,7 @@ final class MonthController extends Controller
     #[ResponseDoc(503, 'An exchange rate needed for a foreign amount of a planned month is not available.', type: 'array{message: string}')]
     public function show(Request $request, CarbonImmutable $month): MonthResource
     {
-        $household = $request->user()->householdOrFail();
-        $stored = $household->costMonths()
-            ->with(['payer', 'partner', 'lines.item'])
-            ->where('month', $month->toDateString())
-            ->first();
-
-        return MonthResource::make(
-            $stored instanceof CostMonth
-                ? StoredMonthView::of($stored)
-                : MonthView::fromPlanned(MonthPlanner::for($household)->plan($month)),
-        )->withLines();
+        return MonthResource::make(MonthLookup::view($request->user()->householdOrFail(), $month))->withLines();
     }
 
     /**
