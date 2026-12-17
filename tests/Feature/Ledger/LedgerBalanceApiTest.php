@@ -11,6 +11,7 @@ use App\Ledger\Party;
 use App\Ledger\PartyType;
 use App\Ledger\SplitMode;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
@@ -151,4 +152,50 @@ it('requires the read ability and a signed in caller', function (): void {
     $this->flushHeaders();
     resolve('auth')->forgetGuards();
     $this->getJson('/api/v1/ledger/balances')->assertUnauthorized();
+});
+
+it('explains the balance of a pair exactly for a foreign entry at an awkward rate that the payer shares in', function (): void {
+    Http::fake(['api.frankfurter.dev/*' => Http::response('{"amount":1.0,"base":"EUR","date":"2026-12-05","rates":{"SEK":11.3333}}')]);
+    $recorder = resolve(EntryRecorder::class);
+    $record = fn (User $payer, int $total, array $parts, string $currency) => $recorder->record($payer->householdOrFail(), $payer, [
+        'kind' => EntryKind::Expense,
+        'occurred_on' => '2026-12-05',
+        'description' => 'Trip',
+        'payer' => Party::of(PartyType::Member, $payer->id),
+        'total_minor' => $total,
+        'currency' => $currency,
+        'split' => SplitMode::Equal,
+        'parts' => $parts,
+    ]);
+    $everyone = [
+        ['party' => Party::of(PartyType::Member, $this->sam->id)],
+        ['party' => Party::of(PartyType::Member, $this->alex->id)],
+        ['party' => Party::of(PartyType::Contact, $this->mormor->id)],
+    ];
+
+    // 10.00 EUR and 33.33 EUR between three, the payer among them: the base shares are 37.85 / 37.74 / 37.74 and so on.
+    $record($this->sam, 1000, $everyone, 'EUR');
+    $record($this->alex, 3333, $everyone, 'EUR');
+    $record($this->sam, 777, $everyone, 'SEK');
+
+    $headers = balanceBearer($this->sam, 'read');
+    $balance = collect($this->withHeaders($headers)->getJson('/api/v1/ledger/balances')->assertOk()->json('data'))
+        ->first(fn (array $row): bool => $row['debtor']['type'] === 'member' && $row['creditor']['type'] === 'member');
+
+    $entries = $this->withHeaders($headers)
+        ->getJson('/api/v1/ledger/entries?party=member:'.$balance['creditor']['id'].'&with=member:'.$balance['debtor']['id'])
+        ->assertOk()
+        ->json('data');
+
+    expect($entries)->toHaveCount($balance['entries'])
+        ->and(array_sum(array_column(array_column($entries, 'pair_effect'), 'minor')))->toBe($balance['amount']['minor'])
+        ->and($balance['amount']['minor'])->toBeGreaterThan(0);
+
+    // The other way round, from the debtor's side, the effects are the balance with the sign flipped.
+    $reversed = $this->withHeaders($headers)
+        ->getJson('/api/v1/ledger/entries?party=member:'.$balance['debtor']['id'].'&with=member:'.$balance['creditor']['id'])
+        ->assertOk()
+        ->json('data');
+
+    expect(array_sum(array_column(array_column($reversed, 'pair_effect'), 'minor')))->toBe(-$balance['amount']['minor']);
 });
