@@ -57,6 +57,11 @@ final class InvalidLedgerEntry extends RuntimeException
         return new self(__('":currency" is not a currency code.', ['currency' => $currency]));
     }
 
+    public static function totalRoundsToNothing(): self
+    {
+        return new self(__('The total is worth less than the smallest unit of the base currency.'));
+    }
+
     public static function foreignParty(): self
     {
         return new self(__('Everyone in an entry must be a member or contact of the household.'));

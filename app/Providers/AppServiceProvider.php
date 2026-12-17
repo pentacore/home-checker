@@ -66,7 +66,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{contact}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{contact}`, `{entry}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -91,6 +91,13 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->contacts()->findOrFail($id);
+        });
+
+        Route::bind('entry', function (string $id): LedgerEntry {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->ledgerEntries()->findOrFail($id);
         });
 
         Route::bind('item', function (string $id): CostItem {

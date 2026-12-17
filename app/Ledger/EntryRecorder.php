@@ -124,6 +124,9 @@ final readonly class EntryRecorder
         $occurredOn = CarbonImmutable::parse($data['occurred_on'] instanceof CarbonInterface ? $data['occurred_on']->toDateString() : $data['occurred_on']);
         [$base, $rate, $rateDate, $overridden] = $this->convert($household, $total, $occurredOn, $data['rate'] ?? null);
 
+        // A total that rounds to nothing in the base currency would count in no balance.
+        throw_if($base->minor <= 0, InvalidLedgerEntry::totalRoundsToNothing());
+
         // The base shares come from the base total in proportion to the shares in the entry's currency, so the two
         // sets add up to their totals however awkward the rate.
         $baseShares = $base->allocate(array_map(fn (Money $share): string => (string) $share->minor, array_values($amounts)));

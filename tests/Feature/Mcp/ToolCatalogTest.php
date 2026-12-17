@@ -70,6 +70,12 @@ it('names the tools as the public contract says', function (): void {
         'contacts.update' => 'homechecker_contacts_update',
         'contacts.destroy' => 'homechecker_contacts_delete',
         'ledger-parties.index' => 'homechecker_ledger_parties_list',
+        'ledger-entries.index' => 'homechecker_ledger_entries_list',
+        'ledger-entries.show' => 'homechecker_ledger_entries_show',
+        'ledger-entries.store' => 'homechecker_ledger_entries_create',
+        'ledger-entries.update' => 'homechecker_ledger_entries_update',
+        'ledger-entries.destroy' => 'homechecker_ledger_entries_delete',
+        'ledger-balances.index' => 'homechecker_ledger_balances_list',
         'cost-items.index' => 'homechecker_cost_items_list',
         'cost-items.show' => 'homechecker_cost_items_show',
         'cost-items.store' => 'homechecker_cost_items_create',
@@ -138,14 +144,16 @@ it('marks reads, idempotent updates and creates', function (): void {
 });
 
 it('marks the tools that can reach the exchange rate source as open world', function (): void {
-    $openWorld = ['homechecker_months_open', 'homechecker_months_close', 'homechecker_month_lines_create', 'homechecker_month_lines_update'];
+    $openWorld = ['homechecker_months_open', 'homechecker_months_close', 'homechecker_month_lines_create', 'homechecker_month_lines_update', 'homechecker_ledger_entries_create', 'homechecker_ledger_entries_update'];
 
     foreach ($openWorld as $name) {
         expect(generatedTool($name)['annotations']['openWorldHint'])->toBe(true, $name.' can call the rate source');
     }
 
-    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update'])
-        ->and(generatedTool('homechecker_month_lines_delete')['annotations']['openWorldHint'])->toBe(false);
+    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update'])
+        ->and(generatedTool('homechecker_month_lines_delete')['annotations']['openWorldHint'])->toBe(false)
+        ->and(generatedTool('homechecker_ledger_entries_delete')['annotations']['openWorldHint'])->toBe(false)
+        ->and(generatedTool('homechecker_ledger_entries_list')['annotations']['openWorldHint'])->toBe(false);
 });
 
 it('hints only routes that exist, and never one as both read-only and destructive', function (): void {

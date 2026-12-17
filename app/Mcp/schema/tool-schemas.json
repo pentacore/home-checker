@@ -71,6 +71,288 @@
         ],
         "description": "The JSON request body."
     },
+    "homechecker_ledger_entries_create": {
+        "type": "object",
+        "properties": {
+            "kind": {
+                "type": "string",
+                "description": "What the entry is: `expense` (split between the parties in `parts`), `debt` (an IOU: the one party in `parts` owes the payer the whole total) or `payment` (money handed over to settle a debt; the one party in `parts` receives it).",
+                "enum": [
+                    "expense",
+                    "debt",
+                    "payment"
+                ]
+            },
+            "occurred_on": {
+                "type": "string",
+                "format": "date",
+                "description": "The day it happened, `Y-m-d`, from 2000-01-01 to a year from today. It decides the exchange rate when the currency is not the base currency."
+            },
+            "description": {
+                "type": "string",
+                "description": "What it was for, for example `Dinner`.",
+                "minLength": 1,
+                "maxLength": 255
+            },
+            "payer": {
+                "type": "object",
+                "description": "Who paid, a member or contact of the household as `{type, id}`; see the ledger parties.",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "description": "What a ledger party is: a member of the household (a user) or a contact, a person without a login.",
+                        "enum": [
+                            "member",
+                            "contact"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1.0e+18
+                    }
+                },
+                "required": [
+                    "type",
+                    "id"
+                ]
+            },
+            "total_minor": {
+                "type": "integer",
+                "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999.",
+                "minimum": 1,
+                "maximum": 99999999999
+            },
+            "currency": {
+                "type": "string",
+                "description": "The ISO 4217 currency code in capitals the total was paid in.",
+                "pattern": "^[A-Z]{3}$"
+            },
+            "rate": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "description": "Units of the base currency per unit of `currency`, typed by hand as a decimal string above zero: the entry keeps it and is marked as having a rate by hand. Left out, the rate of `occurred_on` is used. Not allowed for an amount in the base currency.",
+                "pattern": "^(?!0+(?:\\.0+)?$)\\d{1,10}(?:\\.\\d{1,8})?$"
+            },
+            "split": {
+                "anyOf": [
+                    {
+                        "type": "string",
+                        "description": "How an expense is divided: `equal` (evenly, the remainder to the earlier parties), `amounts` (by `amount_minor` of each part, which must add up to the total) or `percentages` (by `percent` of each part, which must add up to exactly 100). Required for an expense and ignored for a debt or payment.\n\n- `equal`: Evenly, the remainder going to the earlier parties.\n- `amounts`: By an amount for each party, which must add up to the total.\n- `percentages`: By a percentage for each party, which must add up to exactly 100.",
+                        "enum": [
+                            "equal",
+                            "amounts",
+                            "percentages"
+                        ]
+                    },
+                    {
+                        "type": "null"
+                    }
+                ]
+            },
+            "parts": {
+                "type": "array",
+                "description": "Who the entry is for: 1 to 50 parts. An expense is shared between them (the payer may be one of them: their own part), a debt or payment names exactly one other party.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "party": {
+                            "type": "object",
+                            "description": "The member or contact of the household the part is for, as `{type, id}`.",
+                            "properties": {
+                                "type": {
+                                    "type": "string",
+                                    "description": "What a ledger party is: a member of the household (a user) or a contact, a person without a login.",
+                                    "enum": [
+                                        "member",
+                                        "contact"
+                                    ]
+                                },
+                                "id": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1.0e+18
+                                }
+                            },
+                            "required": [
+                                "type",
+                                "id"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The part in minor units of `currency`, for the split `amounts`.",
+                            "minimum": 0,
+                            "maximum": 99999999999
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The part as a percentage, for the split `percentages`, such as `33.33`: a decimal string above zero.",
+                            "pattern": "^\\d{1,3}(?:\\.\\d{1,6})?$"
+                        }
+                    },
+                    "required": [
+                        "party"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 50
+            }
+        },
+        "required": [
+            "kind",
+            "occurred_on",
+            "description",
+            "payer",
+            "total_minor",
+            "currency",
+            "parts"
+        ],
+        "description": "The JSON request body."
+    },
+    "homechecker_ledger_entries_update": {
+        "type": "object",
+        "description": "An update replaces the whole entry, so it takes the body of a new one.",
+        "properties": {
+            "kind": {
+                "type": "string",
+                "description": "What the entry is: `expense` (split between the parties in `parts`), `debt` (an IOU: the one party in `parts` owes the payer the whole total) or `payment` (money handed over to settle a debt; the one party in `parts` receives it).",
+                "enum": [
+                    "expense",
+                    "debt",
+                    "payment"
+                ]
+            },
+            "occurred_on": {
+                "type": "string",
+                "format": "date",
+                "description": "The day it happened, `Y-m-d`, from 2000-01-01 to a year from today. It decides the exchange rate when the currency is not the base currency."
+            },
+            "description": {
+                "type": "string",
+                "description": "What it was for, for example `Dinner`.",
+                "minLength": 1,
+                "maxLength": 255
+            },
+            "payer": {
+                "type": "object",
+                "description": "Who paid, a member or contact of the household as `{type, id}`; see the ledger parties.",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "description": "What a ledger party is: a member of the household (a user) or a contact, a person without a login.",
+                        "enum": [
+                            "member",
+                            "contact"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1.0e+18
+                    }
+                },
+                "required": [
+                    "type",
+                    "id"
+                ]
+            },
+            "total_minor": {
+                "type": "integer",
+                "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999.",
+                "minimum": 1,
+                "maximum": 99999999999
+            },
+            "currency": {
+                "type": "string",
+                "description": "The ISO 4217 currency code in capitals the total was paid in.",
+                "pattern": "^[A-Z]{3}$"
+            },
+            "rate": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "description": "Units of the base currency per unit of `currency`, typed by hand as a decimal string above zero: the entry keeps it and is marked as having a rate by hand. Left out, the rate of `occurred_on` is used. Not allowed for an amount in the base currency.",
+                "pattern": "^(?!0+(?:\\.0+)?$)\\d{1,10}(?:\\.\\d{1,8})?$"
+            },
+            "split": {
+                "anyOf": [
+                    {
+                        "type": "string",
+                        "description": "How an expense is divided: `equal` (evenly, the remainder to the earlier parties), `amounts` (by `amount_minor` of each part, which must add up to the total) or `percentages` (by `percent` of each part, which must add up to exactly 100). Required for an expense and ignored for a debt or payment.\n\n- `equal`: Evenly, the remainder going to the earlier parties.\n- `amounts`: By an amount for each party, which must add up to the total.\n- `percentages`: By a percentage for each party, which must add up to exactly 100.",
+                        "enum": [
+                            "equal",
+                            "amounts",
+                            "percentages"
+                        ]
+                    },
+                    {
+                        "type": "null"
+                    }
+                ]
+            },
+            "parts": {
+                "type": "array",
+                "description": "Who the entry is for: 1 to 50 parts. An expense is shared between them (the payer may be one of them: their own part), a debt or payment names exactly one other party.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "party": {
+                            "type": "object",
+                            "description": "The member or contact of the household the part is for, as `{type, id}`.",
+                            "properties": {
+                                "type": {
+                                    "type": "string",
+                                    "description": "What a ledger party is: a member of the household (a user) or a contact, a person without a login.",
+                                    "enum": [
+                                        "member",
+                                        "contact"
+                                    ]
+                                },
+                                "id": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1.0e+18
+                                }
+                            },
+                            "required": [
+                                "type",
+                                "id"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The part in minor units of `currency`, for the split `amounts`.",
+                            "minimum": 0,
+                            "maximum": 99999999999
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The part as a percentage, for the split `percentages`, such as `33.33`: a decimal string above zero.",
+                            "pattern": "^\\d{1,3}(?:\\.\\d{1,6})?$"
+                        }
+                    },
+                    "required": [
+                        "party"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 50
+            }
+        },
+        "required": [
+            "kind",
+            "occurred_on",
+            "description",
+            "payer",
+            "total_minor",
+            "currency",
+            "parts"
+        ]
+    },
     "homechecker_months_update": {
         "type": "object",
         "properties": {

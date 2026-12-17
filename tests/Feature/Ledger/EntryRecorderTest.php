@@ -245,6 +245,21 @@ it('keeps a hand typed rate and flags it', function (): void {
     Http::assertNothingSent();
 });
 
+it('refuses an entry whose total rounds to nothing in the base currency', function (): void {
+    $auditsBefore = Audit::query()->count();
+
+    // 1 EUR at 0.001 is a tenth of an öre: it would count in no balance.
+    expect(fn () => $this->recorder->record($this->household, $this->sam, recData([
+        'currency' => 'EUR',
+        'total_minor' => 100,
+        'rate' => '0.001',
+    ])))->toThrow(InvalidLedgerEntry::class, 'The total is worth less than the smallest unit of the base currency.');
+
+    expect(LedgerEntry::query()->count())->toBe(0)
+        ->and(LedgerShare::query()->count())->toBe(0)
+        ->and(Audit::query()->count())->toBe($auditsBefore);
+});
+
 it('writes nothing when the rate is unavailable', function (): void {
     Http::fake(['api.frankfurter.dev/*' => Http::response('', 500)]);
     $auditsBefore = Audit::query()->count();

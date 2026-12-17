@@ -32,6 +32,12 @@ final class ToolMap
         'contacts.update' => 'homechecker_contacts_update',
         'contacts.destroy' => 'homechecker_contacts_delete',
         'ledger-parties.index' => 'homechecker_ledger_parties_list',
+        'ledger-entries.index' => 'homechecker_ledger_entries_list',
+        'ledger-entries.show' => 'homechecker_ledger_entries_show',
+        'ledger-entries.store' => 'homechecker_ledger_entries_create',
+        'ledger-entries.update' => 'homechecker_ledger_entries_update',
+        'ledger-entries.destroy' => 'homechecker_ledger_entries_delete',
+        'ledger-balances.index' => 'homechecker_ledger_balances_list',
         'cost-items.index' => 'homechecker_cost_items_list',
         'cost-items.show' => 'homechecker_cost_items_show',
         'cost-items.store' => 'homechecker_cost_items_create',
@@ -78,12 +84,12 @@ final class ToolMap
     }
 
     /**
-     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month and adding or changing a month line fetch the exchange rate of a foreign currency from the rate source.
+     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month, adding or changing a month line and adding or replacing a ledger entry fetch the exchange rate of a foreign currency from the rate source.
      *
      * @return list<string>
      */
     public static function openWorld(): array
     {
-        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update'];
+        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update'];
     }
 }

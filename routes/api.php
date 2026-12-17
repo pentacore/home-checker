@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\CostItemController;
 use App\Http\Controllers\Api\CostItemVersionController;
 use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HouseholdController;
+use App\Http\Controllers\Api\LedgerBalanceController;
+use App\Http\Controllers\Api\LedgerEntryController;
 use App\Http\Controllers\Api\LedgerPartyController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
@@ -60,6 +62,23 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->name('contacts.destroy');
 
     Route::get('ledger/parties', [LedgerPartyController::class, 'index'])->middleware('ability:read')->name('ledger-parties.index');
+
+    Route::get('ledger/entries', [LedgerEntryController::class, 'index'])->middleware('ability:read')->name('ledger-entries.index');
+    Route::get('ledger/entries/{entry}', [LedgerEntryController::class, 'show'])
+        ->where('entry', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('ledger-entries.show');
+    Route::post('ledger/entries', [LedgerEntryController::class, 'store'])->middleware('ability:create')->name('ledger-entries.store');
+    Route::put('ledger/entries/{entry}', [LedgerEntryController::class, 'update'])
+        ->where('entry', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('ledger-entries.update');
+    Route::delete('ledger/entries/{entry}', [LedgerEntryController::class, 'destroy'])
+        ->where('entry', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('ledger-entries.destroy');
+
+    Route::get('ledger/balances', [LedgerBalanceController::class, 'index'])->middleware('ability:read')->name('ledger-balances.index');
 
     Route::get('cost-items', [CostItemController::class, 'index'])->middleware('ability:read')->name('cost-items.index');
     Route::get('cost-items/{item}', [CostItemController::class, 'show'])
