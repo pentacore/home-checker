@@ -9,6 +9,7 @@ use App\Http\Requests\Api\ConfirmInvoiceImportRequest;
 use App\Http\Requests\Api\ListInvoiceImportsRequest;
 use App\Http\Requests\Api\StoreInvoiceImportRequest;
 use App\Http\Resources\InvoiceImportResource;
+use App\Invoices\ImportQuery;
 use App\Invoices\InvoiceConfirmer;
 use App\Invoices\InvoiceImport;
 use App\Invoices\InvoiceImportStatus;
@@ -26,9 +27,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[Group('Invoice Imports', 'Invoice PDFs uploaded to the household and what an AI read from them. The AI saves nothing: an import only holds what it read, for a person to review.')]
 final class InvoiceImportController extends Controller
 {
-    /** How many imports one page holds. */
-    private const int PAGE_SIZE = 50;
-
     /**
      * List Invoice Imports
      *
@@ -39,16 +37,7 @@ final class InvoiceImportController extends Controller
     #[ResponseDoc(422, 'A filter is invalid.', type: 'array{message: string, errors: array<string, list<string>>}')]
     public function index(ListInvoiceImportsRequest $request): AnonymousResourceCollection
     {
-        $status = $request->status();
-
-        $imports = $request->user()->householdOrFail()->invoiceImports()
-            ->withDuplicateOf()
-            ->when($status instanceof InvoiceImportStatus, fn ($query) => $query->where('status', $status?->value))
-            ->when(! $status instanceof InvoiceImportStatus, fn ($query) => $query->where('status', '!=', InvoiceImportStatus::Discarded->value))
-            ->latest()
-            ->orderByDesc('id')
-            ->cursorPaginate(self::PAGE_SIZE)
-            ->withQueryString();
+        $imports = ImportQuery::page($request->user()->householdOrFail(), $request->status());
 
         return InvoiceImportResource::collection($imports);
     }
@@ -156,9 +145,9 @@ final class InvoiceImportController extends Controller
         abort_if($import->status === InvoiceImportStatus::Discarded || ! $disk->exists($import->path), 404);
 
         $name = InvoiceUploader::cleanName($import->original_name);
-        // No `sandbox` policy: it makes a browser's PDF viewer refuse to show the file in a frame. The file is protected by its type,
-        // `nosniff` and the `%PDF-` check at upload; only this site may frame it.
-        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "frame-ancestors 'self'"];
+        // No `sandbox` policy: it made Chrome's PDF viewer refuse to show the file in a frame. `default-src 'none'` leaves the viewer working (checked in Chrome)
+        // and forbids everything but the document itself; with `nosniff` and the `%PDF-` check at upload, only this site may frame it.
+        $headers = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store', 'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'self'"];
 
         if ($request->wantsJson()) {
             return response()->json(['filename' => $name, 'content_base64' => base64_encode((string) $disk->get($import->path))], 200, $headers);

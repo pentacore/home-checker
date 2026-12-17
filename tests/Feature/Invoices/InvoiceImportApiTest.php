@@ -248,7 +248,7 @@ it('streams the pdf and returns json with base64 on request', function (): void 
         ->and($streamed->headers->get('Content-Disposition'))->toStartWith('inline;')
         ->and($streamed->headers->get('Content-Disposition'))->toContain("filename*=utf-8''R%C3%A4kning%20mars.pdf")
         ->and($streamed->headers->get('Cache-Control'))->toContain('private')
-        ->and($streamed->headers->get('Content-Security-Policy'))->toBe("frame-ancestors 'self'");
+        ->and($streamed->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; frame-ancestors 'self'");
 
     $json = $this->withHeaders([...$headers, 'Accept' => 'application/json'])->get('/api/v1/invoice-imports/'.$import->id.'/file')->assertOk();
 

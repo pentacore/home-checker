@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Pencil } from '@lucide/vue';
+import { FileText, Pencil } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatMoney, formatRate } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { groupLines, isForeign } from '@/lib/months';
+import { file } from '@/routes/invoice-imports';
 import type { MonthLineResource } from '@/typefinder/resources';
 
 /**
@@ -87,6 +88,7 @@ const columns = computed(() => (props.editable ? 7 : 6));
                 <tr
                     v-for="(line, index) in group.lines"
                     :key="line.id ?? `${group.name}-${index}`"
+                    :id="line.id === null ? undefined : `line-${line.id}`"
                     class="border-t align-top"
                     :data-line="line.name"
                 >
@@ -120,6 +122,21 @@ const columns = computed(() => (props.editable ? 7 : 6));
                         >
                             {{ line.note }}
                         </p>
+                        <a
+                            v-if="line.invoice"
+                            :href="file({ import: line.invoice.id }).url"
+                            target="_blank"
+                            rel="noopener"
+                            class="mt-1 inline-flex max-w-full items-center gap-1 text-xs underline"
+                            :title="line.invoice.original_name ?? undefined"
+                            data-testid="line-invoice"
+                        >
+                            <FileText
+                                class="size-3.5 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span class="truncate">{{ t('Invoice PDF') }}</span>
+                        </a>
                     </td>
                     <td class="px-3 py-2 text-right whitespace-nowrap">
                         {{ formatMoney(line.planned) }}

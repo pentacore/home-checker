@@ -23,6 +23,8 @@ const props = defineProps<{
     title: string;
     description: string;
     target: RouteDefinition<'delete'> | null;
+    /** The word on the button; "Delete" when none is given. */
+    confirmLabel?: string;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -77,7 +79,7 @@ watch(open, (isOpen) => {
                     data-testid="confirm-delete"
                     @click="remove"
                 >
-                    {{ t('Delete') }}
+                    {{ confirmLabel ?? t('Delete') }}
                 </Button>
             </DialogFooter>
         </DialogContent>

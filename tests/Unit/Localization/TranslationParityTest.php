@@ -31,9 +31,11 @@ function sameInBothLanguages(): array
         'MCP',
         'Partner',
         'Passkeys',
+        'Period',
         'Person',
         'Status',
         'System',
+        'öre',
     ];
 }
 

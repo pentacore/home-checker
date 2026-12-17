@@ -4,7 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { AuditResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, PartyResource, UtilityReadingResource } from './resources';
+import type { AuditResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InvoiceImportResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, PartyResource, UtilityReadingResource } from './resources';
 import type { CursorPaginatedResourceCollection, WrappedResource } from './helpers';
 import type { SplitRule } from './enums';
 
@@ -22,6 +22,8 @@ export type PageProps = {
   'costs/Index': { groups: CostGroupResource[]; items: (CostItemResource & { current: CostItemVersionResource | null; versions: CostItemVersionResource[] })[]; splitRules: SplitRule[]; currentMonth: string; baseCurrency: string };
   'forecast/Index': { months: MonthResource[]; estimates: { month: string; estimated: number; no_data: number; foreign: number }[]; from: string; count: number; horizons: number[]; problem: string | null };
   'history/Index': { audits: CursorPaginatedResourceCollection<AuditResource>; filters: { auditable_type: string | null; auditable_id: number | null; channel: string | null; from: string | null; to: string | null }; types: string[]; channels: string[]; members: { id: number; name: string }[]; tokens: { id: number; name: string }[]; baseCurrency: string };
+  'invoices/Index': { imports: CursorPaginatedResourceCollection<InvoiceImportResource>; filters: { status: string | null }; bookings: { import_id: number; line_id: number; month: string }[]; limits: { maxFiles: number; maxFileKb: number } };
+  'invoices/Review': { import: WrappedResource<InvoiceImportResource>; groups: { id: number; name: string }[]; items: { id: number; name: string; group: string }[]; currentMonth: string; booking: { import_id: number; line_id: number; month: string } | null };
   'ledger/Index': { balances: LedgerBalanceResource[]; entries: CursorPaginatedResourceCollection<LedgerEntryResource>; parties: PartyResource[]; filters: { kind: string | null; party: string | null; with: string | null; from: string | null; to: string | null }; baseCurrency: string; today: string };
   'months/Index': { months: MonthResource[]; currentMonth: string; problem: string | null };
   'months/Show': { monthKey: string; month: WrappedResource<MonthResource> | null; groups: { id: number; name: string }[]; members: { id: number; name: string }[]; currentMonth: string; problem: string | null };

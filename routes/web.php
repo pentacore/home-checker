@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\AuditController;
 use App\Http\Controllers\Web\CostController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\ForecastController;
+use App\Http\Controllers\Web\InvoiceImportController;
 use App\Http\Controllers\Web\LedgerController;
 use App\Http\Controllers\Web\MonthController;
 use App\Http\Controllers\Web\UtilityController;
@@ -31,6 +32,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // The API owns the names `cost-*` and `utility-readings.*`, so the pages are `cost-pages.*` and `utility-pages.*`.
     Route::get('costs', [CostController::class, 'index'])->name('cost-pages.index');
     Route::get('utilities', [UtilityController::class, 'index'])->name('utility-pages.index');
+
+    // The API owns the names `invoice-imports.*`, so the pages are `invoice-pages.*`. `{import}` is an id of the
+    // household's own imports (bound in AppServiceProvider); anything else is a 404.
+    Route::get('invoices', [InvoiceImportController::class, 'index'])->name('invoice-pages.index');
+    Route::get('invoices/{import}', [InvoiceImportController::class, 'review'])
+        ->where('import', '[0-9]{1,18}')
+        ->name('invoice-pages.review');
 
     // The API owns the names `forecast.*` and `audit.*`, so the pages are `forecast-pages.*` and `history-pages.*`.
     Route::get('forecast', [ForecastController::class, 'index'])->name('forecast-pages.index');
