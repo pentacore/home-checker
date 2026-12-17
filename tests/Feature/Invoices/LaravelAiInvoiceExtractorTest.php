@@ -154,7 +154,8 @@ it('tells the model what an invoice number is not, what to read as the total and
         ->toContain('Never invent')
         ->and(array_keys($schema))->toContain('price_per_kwh', 'price_per_kwh_unit')
         ->and(array_keys($schema))->not->toContain('price_per_kwh_ore')
-        ->and($unit['enum'])->toBe(['ore', 'kr']);
+        ->and($unit['enum'])->toBe(['ore', 'kr', null])
+        ->and($unit['type'])->toBe(['string', 'null']);
 });
 
 it('fails with a clear message when the file cannot be read', function (): void {

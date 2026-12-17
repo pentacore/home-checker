@@ -74,7 +74,7 @@ PROMPT;
             'vat' => $text('The VAT amount, as a string in the main unit of the currency.'),
             'kwh' => $text('Electricity consumed in kWh, as a string.'),
             'price_per_kwh' => $text('Energy price per kWh exactly as printed, as a string, without converting it.'),
-            'price_per_kwh_unit' => $schema->string()->enum(['ore', 'kr'])->description('The unit the energy price is printed in: ore (öre per kWh) or kr (kronor per kWh); null when it cannot be told.')->nullable()->required(),
+            'price_per_kwh_unit' => $schema->string()->enum(['ore', 'kr', null])->description('The unit the energy price is printed in: ore (öre per kWh) or kr (kronor per kWh); null when it cannot be told.')->nullable()->required(),
             'grid_fee' => $text('Grid fee amount, as a string in the main unit of the currency.'),
             'quantity' => $text('Consumption of water or another metered supply, as a string.'),
             'unit' => $text('Unit of the quantity, such as m3.'),

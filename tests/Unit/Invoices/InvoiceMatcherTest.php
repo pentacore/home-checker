@@ -132,3 +132,40 @@ it('still suggests what a person remembered for a short supplier name', function
 
     expect((new InvoiceMatcher)->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'El AB']))?->id)->toBe($item->id);
 });
+
+/**
+ * Runs the migration that moves a supplier remembered under an older key form to the current one.
+ */
+function rekeySuppliers(): void
+{
+    (require database_path('migrations/2026_12_20_150000_rekey_remembered_suppliers.php'))->up();
+}
+
+it('finds a supplier remembered under the key form from before the legal suffixes grew', function (): void {
+    $item = matcherItem('Elnät');
+    matcherItem('Vattenfall');
+    SupplierMatch::factory()->for($item, 'item')->create(['supplier_key' => 'vattenfall publ']);
+    $invoice = FakeInvoiceExtractor::invoice(['supplier' => 'Vattenfall AB (publ)', 'issue_date' => '2026-08-10']);
+
+    expect(resolve(InvoiceMatcher::class)->suggest($this->household, $invoice)?->name)->toBe('Vattenfall');
+
+    rekeySuppliers();
+
+    expect(resolve(InvoiceMatcher::class)->suggest($this->household, $invoice)?->name)->toBe('Elnät')
+        ->and(SupplierMatch::query()->pluck('supplier_key')->all())->toBe(['vattenfall']);
+});
+
+it('keeps the newer match when the old and the new key both exist, and drops a key of only legal forms', function (): void {
+    $old = matcherItem('Elnät');
+    $new = matcherItem('Elhandel');
+    SupplierMatch::factory()->for($old, 'item')->create(['supplier_key' => 'fortum oy']);
+    SupplierMatch::factory()->for($new, 'item')->create(['supplier_key' => 'fortum']);
+    SupplierMatch::factory()->for($old, 'item')->create(['supplier_key' => 'ek for']);
+    SupplierMatch::factory()->for($old, 'item')->create(['supplier_key' => 'telia sverige']);
+
+    rekeySuppliers();
+    rekeySuppliers();
+
+    expect(SupplierMatch::query()->orderBy('supplier_key')->pluck('cost_item_id', 'supplier_key')->all())
+        ->toBe(['fortum' => $new->id, 'telia sverige' => $old->id]);
+});

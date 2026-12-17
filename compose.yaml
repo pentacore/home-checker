@@ -36,7 +36,7 @@ services:
         command: ['php', '-d', 'variables_order=EGPCS', '/var/www/html/artisan', 'serve', '--host=0.0.0.0', '--port=80']
     queue:
         <<: *app
-        command: ['php', '/var/www/html/artisan', 'queue:work', '--sleep=3', '--tries=3']
+        command: ['php', '/var/www/html/artisan', 'queue:work', '--sleep=3', '--tries=3', '--timeout=120']
     scheduler:
         <<: *app
         command: ['php', '/var/www/html/artisan', 'schedule:work', '--no-interaction']

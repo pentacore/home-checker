@@ -290,6 +290,17 @@ it('refuses to return a large pdf as json and still streams it', function (): vo
         ->and((string) $tool->json('result.content.0.text'))->not->toContain('JVBER');
 });
 
+it('words the refusal of a large pdf in the callers language', function (): void {
+    $this->sam->forceFill(['locale' => 'sv'])->save();
+    $import = InvoiceFixtures::import($this->household, [], "%PDF-1.4\n".str_repeat('x', 1024 * 1024));
+
+    $refused = $this->withHeaders([...InvoiceFixtures::bearer($this->sam, 'read'), 'Accept' => 'application/json'])
+        ->get('/api/v1/invoice-imports/'.$import->id.'/file')
+        ->assertStatus(413);
+
+    expect($refused->json('message'))->toContain('större än 1 MiB');
+});
+
 it('streams the pdf and returns json with base64 on request', function (): void {
     $pdf = InvoiceFixtures::pdf('stream');
     $import = InvoiceFixtures::import($this->household, ['original_name' => 'Räkning mars.pdf'], $pdf);

@@ -901,6 +901,7 @@
     "This month it is planned at :amount: the interest and amortisation of the baseline.": "Den här månaden är den planerad till :amount: grundscenariots ränta och amortering.",
     "This mortgage is marked as exempt from the amortisation requirement, so none is shown.": "Det här bolånet är markerat som undantaget från amorteringskravet, så inget krav visas.",
     "This password reset link will expire in :count minutes.": "Länken för att återställa lösenordet upphör att gälla om :count minuter.",
+    "This PDF is larger than 1 MiB, which is too much to return as JSON. Open it in the app, or request it without Accept: application/json to stream it.": "Den här PDF-filen är större än 1 MiB, vilket är för mycket att returnera som JSON. Öppna den i appen, eller hämta den utan Accept: application/json för att strömma den.",
     "Tick at least one person besides the payer.": "Kryssa i minst en person förutom den som betalade.",
     "Time compared with the first": "Tid jämfört med det första",
     "To day": "Till dag",

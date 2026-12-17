@@ -130,3 +130,23 @@ it('has a translation for every literal key the frontend looks up', function ():
 
     expect($missing)->toBe([]);
 });
+
+it('has a translation for every literal key the backend looks up', function (): void {
+    $known = loadTranslations('en');
+    $missing = [];
+
+    foreach (Finder::create()->files()->in(dirname(__DIR__, 3).'/app')->name('*.php') as $file) {
+        preg_match_all('/(?<![\w>:$])(?:__|trans)\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/', $file->getContents(), $matches);
+
+        foreach ($matches[1] as $raw) {
+            $key = stripcslashes($raw);
+
+            // `validation.*` is a PHP array key of lang/{locale}/validation.php, not a JSON key.
+            if ($key !== '' && ! str_starts_with($key, 'validation.') && ! array_key_exists($key, $known)) {
+                $missing[] = "{$file->getRelativePathname()}: {$key}";
+            }
+        }
+    }
+
+    expect($missing)->toBe([]);
+});

@@ -22,6 +22,7 @@ use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\FakeInvoiceExtractor;
 use Tests\Support\InvoiceFixtures;
 
@@ -155,6 +156,16 @@ it('keeps the job timeout inside the retry window of every queue connection', fu
     foreach ($windows as $name => $connection) {
         expect($connection['retry_after'])->toBeGreaterThan($timeout, "retry_after of the {$name} queue connection");
     }
+});
+
+it('runs the Sail queue worker with the job timeout', function (): void {
+    $timeout = new ReflectionClass(ExtractInvoiceJob::class)->getAttributes(Timeout::class)[0]->newInstance()->timeout;
+    $compose = Yaml::parseFile(base_path('compose.yaml'));
+    $command = implode(' ', $compose['services']['queue']['command']);
+
+    // The worker's own `--timeout` (60 s by default) would kill an extraction the job still allows to run.
+    expect($command)->toContain('queue:work')
+        ->and($command)->toContain("--timeout={$timeout}");
 });
 
 it('does not touch any month, line or item', function (): void {
