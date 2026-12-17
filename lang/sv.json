@@ -2,6 +2,7 @@
     "\":value\" is not a month as YYYY-MM.": "”:value” är ingen månad som ÅÅÅÅ-MM.",
     "(by hand)": "(för hand)",
     "1 line is waiting for an exchange rate and counts zero until it has one.": "1 rad väntar på en växelkurs och räknas som noll tills den har en.",
+    "1 year": "1 år",
     "2FA recovery codes": "2FA-återställningskoder",
     ":amount from savings": ":amount från sparande",
     ":base per :currency": ":base för 1 :currency",

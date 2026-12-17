@@ -41,9 +41,11 @@ const choose = (months: number): void => {
             @click="choose(months)"
         >
             {{
-                months % 12 === 0
-                    ? t(':count years', { count: months / 12 })
-                    : t(':count months', { count: months })
+                months === 12
+                    ? t('1 year')
+                    : months % 12 === 0
+                      ? t(':count years', { count: months / 12 })
+                      : t(':count months', { count: months })
             }}
         </Button>
     </div>

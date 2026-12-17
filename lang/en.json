@@ -2,6 +2,7 @@
     "\":value\" is not a month as YYYY-MM.": "\":value\" is not a month as YYYY-MM.",
     "(by hand)": "(by hand)",
     "1 line is waiting for an exchange rate and counts zero until it has one.": "1 line is waiting for an exchange rate and counts zero until it has one.",
+    "1 year": "1 year",
     "2FA recovery codes": "2FA recovery codes",
     ":amount from savings": ":amount from savings",
     ":base per :currency": ":base per :currency",
