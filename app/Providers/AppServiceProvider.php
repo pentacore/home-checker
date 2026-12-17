@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Api\RateLimits;
 use App\Audit\AuditContext;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
@@ -78,6 +79,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureMorphMap();
         $this->configureEventListeners();
         $this->configureApiDocs();
+        RateLimits::register();
     }
 
     /**

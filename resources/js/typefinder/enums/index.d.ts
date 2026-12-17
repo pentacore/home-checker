@@ -16,5 +16,6 @@ export type { RateType } from './RateType';
 export type { SplitMode } from './SplitMode';
 export type { SplitRule } from './SplitRule';
 export type { TokenAbility } from './TokenAbility';
+export type { TokenLifetime } from './TokenLifetime';
 export type { UtilityKind } from './UtilityKind';
 export type { ValuationKind } from './ValuationKind';

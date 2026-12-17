@@ -4,9 +4,10 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { TokenAbility } from '../enums';
+import type { TokenAbility, TokenLifetime } from '../enums';
 
 export type StoreApiTokenRequest = {
   name: string;
   abilities: TokenAbility[] | Record<string, TokenAbility>;
+  expires_in: TokenLifetime;
 };

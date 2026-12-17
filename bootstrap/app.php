@@ -17,6 +17,7 @@ use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StripNullBytes;
 use App\Invoices\Exceptions\CannotConfirm;
+use App\Invoices\Exceptions\DailyLimitReached;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Money\AmountTooLarge;
 use Illuminate\Database\DeadlockException;
@@ -121,6 +122,13 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => $e->getMessage(),
                     ...($e->errors === [] ? [] : ['errors' => $e->errors]),
                 ], $e->status);
+            }
+        });
+
+        // A household that has taken in its invoice files of the last 24 hours: 429, and when a file fits again.
+        $exceptions->render(function (DailyLimitReached $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => $e->getMessage()], 429, ['Retry-After' => (string) $e->retryAfterSeconds]);
             }
         });
 

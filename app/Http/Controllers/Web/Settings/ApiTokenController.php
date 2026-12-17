@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Settings;
 
 use App\Api\TokenAbility;
+use App\Api\TokenLifetime;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\StoreApiTokenRequest;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,8 +25,9 @@ final class ApiTokenController extends Controller
     #[TypefinderPage(
         component: 'settings/ApiTokens',
         props: [
-            'tokens' => 'list<array{id: int, name: string, abilities: list<string>, created_at: string, last_used_at: ?string}>',
+            'tokens' => 'list<array{id: int, name: string, abilities: list<string>, created_at: string, last_used_at: ?string, expires_at: ?string, expired: bool}>',
             'abilities' => 'list<string>',
+            'lifetimes' => 'list<string>',
         ],
     )]
     public function index(Request $request): Response
@@ -36,22 +39,32 @@ final class ApiTokenController extends Controller
                 'abilities' => array_values($token->abilities ?? []),
                 'created_at' => $token->created_at?->toIso8601String(),
                 'last_used_at' => $token->last_used_at?->toIso8601String(),
+                'expires_at' => $token->expires_at?->toIso8601String(),
+                // Sanctum refuses a token from the moment its expiry has passed.
+                'expired' => $token->expires_at?->isPast() ?? false,
             ])->all() ?? [],
             // Every ability a token can carry; `*` is not one of them.
             'abilities' => array_map(fn (TokenAbility $ability): string => $ability->value, TokenAbility::cases()),
+            // How long a new token may work; the page selects TokenLifetime::DEFAULT.
+            'lifetimes' => array_map(fn (TokenLifetime $lifetime): string => $lifetime->value, TokenLifetime::cases()),
         ]);
     }
 
     /**
-     * Creates a token with exactly the chosen abilities and flashes its plain text for the next response only.
-     * Sanctum keeps just a hash of it, so it cannot be shown again.
+     * Creates a token with exactly the chosen abilities and lifetime and flashes its plain text for the next response
+     * only. Sanctum keeps just a hash of it, so it cannot be shown again.
      */
     public function store(StoreApiTokenRequest $request): RedirectResponse
     {
         /** @var list<string> $abilities */
         $abilities = array_values($request->validated('abilities'));
+        $lifetime = TokenLifetime::from($request->string('expires_in')->toString());
 
-        $token = $request->user()?->createToken($request->string('name')->toString(), $abilities);
+        $token = $request->user()?->createToken(
+            $request->string('name')->toString(),
+            $abilities,
+            $lifetime->expiresAt(CarbonImmutable::now()),
+        );
 
         Inertia::flash('newToken', [
             'name' => $request->string('name')->toString(),
@@ -64,7 +77,7 @@ final class ApiTokenController extends Controller
     /**
      * Revokes one of the signed-in user's own tokens; the id of anyone else's token is a 404.
      */
-    public function destroy(Request $request, int $token): RedirectResponse
+    public function destroy(Request $request, string $token): RedirectResponse
     {
         $request->user()?->tokens()->whereKey($token)->firstOrFail()->delete();
 

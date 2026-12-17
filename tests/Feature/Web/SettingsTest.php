@@ -57,7 +57,7 @@ function signedInAndConfirmed(User $user): TestCase
 function createTokenThroughThePage(User $user, array $abilities, string $name = 'Claude'): string
 {
     signedInAndConfirmed($user)
-        ->post('/settings/api-tokens', ['name' => $name, 'abilities' => $abilities])
+        ->post('/settings/api-tokens', ['name' => $name, 'abilities' => $abilities, 'expires_in' => '90_days'])
         ->assertRedirect('/settings/api-tokens');
 
     $plain = '';
@@ -157,7 +157,7 @@ it('asks for the password before creating or revoking a token', function (): voi
 
 it('creates a token with exactly the chosen abilities and shows the plain token once', function (): void {
     signedInAndConfirmed($this->sam)
-        ->post('/settings/api-tokens', ['name' => 'Claude', 'abilities' => ['read', 'update']])
+        ->post('/settings/api-tokens', ['name' => 'Claude', 'abilities' => ['read', 'update'], 'expires_in' => 'never'])
         ->assertRedirect('/settings/api-tokens');
 
     $stored = PersonalAccessToken::query()->sole();
@@ -216,7 +216,7 @@ it('issues a token that works on the api and the mcp server with exactly the abi
 
 it('refuses to create a token with the wildcard or an unknown ability', function (array $abilities): void {
     signedInAndConfirmed($this->sam)
-        ->postJson('/settings/api-tokens', ['name' => 'Claude', 'abilities' => $abilities])
+        ->postJson('/settings/api-tokens', ['name' => 'Claude', 'abilities' => $abilities, 'expires_in' => '90_days'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['abilities.0']);
 
@@ -235,10 +235,12 @@ it('refuses to create a token without an ability or a name', function (array $pa
 
     expect(PersonalAccessToken::query()->count())->toBe(0);
 })->with([
-    'no abilities' => [['name' => 'Claude'], 'abilities'],
-    'empty abilities' => [['name' => 'Claude', 'abilities' => []], 'abilities'],
-    'no name' => [['abilities' => ['read']], 'name'],
-    'a name over 100 characters' => [['name' => str_repeat('a', 101), 'abilities' => ['read']], 'name'],
+    'no abilities' => [['name' => 'Claude', 'expires_in' => '90_days'], 'abilities'],
+    'empty abilities' => [['name' => 'Claude', 'abilities' => [], 'expires_in' => '90_days'], 'abilities'],
+    'no name' => [['abilities' => ['read'], 'expires_in' => '90_days'], 'name'],
+    'a name over 100 characters' => [['name' => str_repeat('a', 101), 'abilities' => ['read'], 'expires_in' => '90_days'], 'name'],
+    'no lifetime' => [['name' => 'Claude', 'abilities' => ['read']], 'expires_in'],
+    'an unknown lifetime' => [['name' => 'Claude', 'abilities' => ['read'], 'expires_in' => '7_days'], 'expires_in'],
 ]);
 
 it('lists only the tokens of the signed in user', function (): void {
@@ -279,3 +281,64 @@ it('does not revoke the token of another user', function (): void {
 it('answers not found for a token that does not exist', function (): void {
     signedInAndConfirmed($this->sam)->delete('/settings/api-tokens/999999')->assertNotFound();
 });
+
+it('makes a token that expires after the lifetime chosen, or never', function (string $lifetime, ?string $expiresAt): void {
+    Date::setTestNow('2026-12-17 10:00:00');
+
+    signedInAndConfirmed($this->sam)
+        ->post('/settings/api-tokens', ['name' => 'Claude', 'abilities' => ['read'], 'expires_in' => $lifetime])
+        ->assertRedirect('/settings/api-tokens');
+
+    expect(PersonalAccessToken::query()->sole()->expires_at?->toDateTimeString())->toBe($expiresAt);
+})->with([
+    '30 days' => ['30_days', '2027-01-16 10:00:00'],
+    '90 days' => ['90_days', '2027-03-17 10:00:00'],
+    'a year' => ['1_year', '2027-12-17 10:00:00'],
+    'never' => ['never', null],
+]);
+
+it('lists when each token expires and which have expired', function (): void {
+    Date::setTestNow('2026-12-17 10:00:00');
+    $this->sam->createToken('Old', ['read']);
+    $this->sam->createToken('Soon', ['read'], Date::parse('2027-01-01 00:00:00'));
+    $this->sam->createToken('Gone', ['read'], Date::parse('2026-12-17 09:59:59'));
+
+    signedInAndConfirmed($this->sam)->get('/settings/api-tokens')
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->has('tokens', 3)
+            ->where('tokens.0.name', 'Gone')
+            ->where('tokens.0.expired', true)
+            ->where('tokens.0.expires_at', Date::parse('2026-12-17 09:59:59')->toIso8601String())
+            ->where('tokens.1.name', 'Soon')
+            ->where('tokens.1.expired', false)
+            ->where('tokens.1.expires_at', Date::parse('2027-01-01 00:00:00')->toIso8601String())
+            ->where('tokens.2.name', 'Old')
+            ->where('tokens.2.expired', false)
+            ->where('tokens.2.expires_at', null)
+            ->where('lifetimes', ['30_days', '90_days', '1_year', 'never']));
+});
+
+it('refuses an expired token on the api and the mcp server, and keeps a token that has not expired or never does', function (?string $expiresAt, bool $works): void {
+    Date::setTestNow('2026-12-17 10:00:00');
+    $plain = $this->sam->createToken('t', ['read'], $expiresAt === null ? null : Date::parse($expiresAt))->plainTextToken;
+
+    resolve('auth')->forgetGuards();
+    $api = $this->withToken($plain)->getJson('/api/v1/me');
+    resolve('auth')->forgetGuards();
+    $mcp = $this->withToken($plain)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
+
+    expect($api->status())->toBe($works ? 200 : 401)
+        ->and($mcp->status())->toBe($works ? 200 : 401);
+})->with([
+    'expired a second ago' => ['2026-12-17 09:59:59', false],
+    'expires in a minute' => ['2026-12-17 10:01:00', true],
+    'never expires' => [null, true],
+]);
+
+it('answers not found for a token id too long for the database instead of failing', function (string $id): void {
+    signedInAndConfirmed($this->sam)->delete('/settings/api-tokens/'.$id)->assertNotFound();
+})->with([
+    '19 digits' => ['9999999999999999999'],
+    '20 digits' => ['99999999999999999999'],
+    '40 digits' => [str_repeat('9', 40)],
+]);

@@ -69,3 +69,31 @@ it('keeps the new token inside a phone screen and shows it once', function (): v
     $page->assertScript('document.querySelector(\'[data-testid="new-token"]\') === null')
         ->assertSee('Phone test');
 });
+
+it('makes a token with the lifetime chosen, 90 days unless changed, and marks an expired one', function (): void {
+    $this->member->createToken('Old robot', ['read'], Date::now()->subDay());
+
+    $page = visit('/settings/api-tokens')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    $page->assertScript(<<<'JS'
+        [...document.querySelectorAll('li')].some((item) => item.innerText.includes('Old robot')
+            && item.querySelector('[data-testid="token-expired"]')?.innerText.trim() === 'Upphörd')
+        JS)
+        ->assertScript(<<<'JS'
+            [...document.querySelectorAll('li')].filter((item) => item.querySelector('[data-testid="token-expired"]')).length === 1
+            JS)
+        ->assertScript("document.querySelector('[data-testid=\"token-lifetime\"]').innerText.includes('90 dagar')");
+
+    $page->type('#token-name', 'Short lived')->click('#ability-read');
+    $page->click('#token-lifetime');
+    $page->click('[role="option"]:has-text("30 dagar")');
+    $page->assertScript("document.querySelector('[data-testid=\"token-lifetime\"]').innerText.includes('30 dagar')");
+    $page->click('button[type="submit"]');
+
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"new-token\"]')"));
+    $page->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+
+    expect(PersonalAccessToken::query()->where('name', 'Short lived')->sole()->expires_at?->toDateString())
+        ->toBe(Date::now()->addDays(30)->toDateString());
+});

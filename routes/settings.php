@@ -36,8 +36,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::middleware(RequirePassword::class)->group(function (): void {
         Route::get('settings/api-tokens', [ApiTokenController::class, 'index'])->name('api-tokens.index');
         Route::post('settings/api-tokens', [ApiTokenController::class, 'store'])->name('api-tokens.store');
+        // At most 18 digits, as the API's ids: a longer number is no bigint and would fail in PostgreSQL.
         Route::delete('settings/api-tokens/{token}', [ApiTokenController::class, 'destroy'])
-            ->whereNumber('token')
+            ->where('token', '[0-9]{1,18}')
             ->name('api-tokens.destroy');
     });
 });

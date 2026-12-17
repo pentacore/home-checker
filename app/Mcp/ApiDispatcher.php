@@ -25,6 +25,11 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  */
 final readonly class ApiDispatcher
 {
+    /**
+     * The attribute that marks the API request of a tool call: the `/mcp` request that carries the call was already counted by the `api` rate limiter, so the API request is not counted again (`App\Api\RateLimits`). A request attribute is set only by the application, never by a client.
+     */
+    public const string COUNTED_BY_MCP = 'homechecker.counted_by_mcp';
+
     public function __construct(private Router $router, private Kernel $kernel, private AuthManager $auth, private AuditContext $audit) {}
 
     /**
@@ -105,12 +110,17 @@ final readonly class ApiDispatcher
             $server['CONTENT_TYPE'] = 'application/json';
         }
 
-        return Request::createFromBase(Request::create(
+        $request = Request::createFromBase(Request::create(
             $outer->getSchemeAndHttpHost().'/'.strtr($tool['uri'], $placeholders).($query === '' ? '' : '?'.$query),
             $tool['method'],
             server: $server,
             content: $hasBody ? json_encode($arguments['body'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null,
         ));
+
+        // One tool call per `/mcp` request (laravel/mcp takes no JSON-RPC batch), and that request was counted.
+        $request->attributes->set(self::COUNTED_BY_MCP, true);
+
+        return $request;
     }
 
     /**

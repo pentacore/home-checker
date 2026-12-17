@@ -9,10 +9,17 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { destroy, index, store } from '@/routes/api-tokens';
-import type { TokenAbility } from '@/typefinder/enums';
+import type { TokenAbility, TokenLifetime } from '@/typefinder/enums';
 
 const { t } = useTranslate();
 
@@ -22,6 +29,8 @@ type Token = {
     abilities: string[];
     created_at: string;
     last_used_at: string | null;
+    expires_at: string | null;
+    expired: boolean;
 };
 
 type NewToken = { name: string; token: string };
@@ -29,6 +38,7 @@ type NewToken = { name: string; token: string };
 const props = defineProps<{
     tokens: Token[];
     abilities: TokenAbility[];
+    lifetimes: TokenLifetime[];
 }>();
 
 defineOptions({
@@ -59,10 +69,31 @@ const abilityHelp: Record<TokenAbility, () => string> = {
 const abilityLabel = (ability: string): string =>
     abilityLabels[ability as TokenAbility]?.() ?? ability;
 
-const form = useForm<{ name: string; abilities: TokenAbility[] }>({
+const lifetimeLabels: Record<TokenLifetime, () => string> = {
+    '30_days': () => t('30 days'),
+    '90_days': () => t('90 days'),
+    '1_year': () => t('1 year'),
+    never: () => t('Never expires'),
+};
+
+// The lifetime a new token gets unless the person picks another (TokenLifetime::DEFAULT on the server).
+const defaultLifetime: TokenLifetime = '90_days';
+
+const form = useForm<{
+    name: string;
+    abilities: TokenAbility[];
+    expires_in: TokenLifetime;
+}>({
     name: '',
     abilities: [],
+    expires_in: defaultLifetime,
 });
+
+function chooseLifetime(value: unknown): void {
+    if (props.lifetimes.includes(value as TokenLifetime)) {
+        form.expires_in = value as TokenLifetime;
+    }
+}
 
 const abilitiesError = computed(
     () =>
@@ -237,6 +268,39 @@ function revoke(token: Token): void {
                     <InputError :message="abilitiesError" />
                 </fieldset>
 
+                <div class="grid gap-2">
+                    <Label for="token-lifetime">{{ t('Expires after') }}</Label>
+                    <Select
+                        :model-value="form.expires_in"
+                        @update:model-value="chooseLifetime"
+                    >
+                        <SelectTrigger
+                            id="token-lifetime"
+                            class="w-full sm:w-64"
+                            data-testid="token-lifetime"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="lifetime in props.lifetimes"
+                                :key="lifetime"
+                                :value="lifetime"
+                            >
+                                {{ lifetimeLabels[lifetime]() }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            t(
+                                'An expired token stops working. Make a new one when it does.',
+                            )
+                        }}
+                    </p>
+                    <InputError :message="form.errors.expires_in" />
+                </div>
+
                 <Button type="submit" :disabled="form.processing">
                     {{ t('Create token') }}
                 </Button>
@@ -266,7 +330,17 @@ function revoke(token: Token): void {
                     class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-start sm:justify-between"
                 >
                     <div class="min-w-0 space-y-2">
-                        <p class="font-medium break-words">{{ token.name }}</p>
+                        <p class="font-medium break-words">
+                            {{ token.name }}
+                            <Badge
+                                v-if="token.expired"
+                                variant="destructive"
+                                class="ml-1 align-middle"
+                                data-testid="token-expired"
+                            >
+                                {{ t('Expired') }}
+                            </Badge>
+                        </p>
                         <div class="flex flex-wrap gap-1">
                             <Badge
                                 v-for="ability in token.abilities"
@@ -290,6 +364,18 @@ function revoke(token: Token): void {
                                       })
                                     : t('Never used')
                             }}
+                            ·
+                            <span data-testid="token-expiry">{{
+                                token.expires_at === null
+                                    ? t('Never expires')
+                                    : token.expired
+                                      ? t('Expired :date', {
+                                            date: formatDate(token.expires_at),
+                                        })
+                                      : t('Expires :date', {
+                                            date: formatDate(token.expires_at),
+                                        })
+                            }}</span>
                         </p>
                     </div>
 

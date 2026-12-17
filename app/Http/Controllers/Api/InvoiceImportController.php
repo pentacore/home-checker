@@ -61,20 +61,17 @@ final class InvoiceImportController extends Controller
     /**
      * Upload Invoices
      *
-     * Takes 1 to 10 invoice PDFs into the caller's household and queues an AI to read each one; the token needs the `create` ability. Send them as `files[]` of a multipart request, or in JSON as `files`, a list of objects with a `filename` and the file as `content_base64` (standard alphabet, padded, no line breaks). A file that is not a PDF (it must start with `%PDF-`), is empty or is larger than 10 240 KB is refused with a 422 naming it, and then none of the files is kept. The PDF is sent to the AI provider this installation is configured with for reading invoices (application-wide configuration), and to no other. The answer (202) lists the created imports, each `queued`, or `failed` when the queue was unavailable (discard it and upload again); the AI saves nothing, it only fills in `extracted` for a person to review. Poll the import to see its status change. A file with the same bytes as an earlier import is kept and marked with `duplicate_of`.
+     * Takes 1 to 10 invoice PDFs into the caller's household and queues an AI to read each one; the token needs the `create` ability. Send them as `files[]` of a multipart request, or in JSON as `files`, a list of objects with a `filename` and the file as `content_base64` (standard alphabet, padded, no line breaks). A file that is not a PDF (it must start with `%PDF-`), is empty or is larger than 10 240 KB is refused with a 422 naming it, and then none of the files is kept. The PDF is sent to the AI provider this installation is configured with for reading invoices (application-wide configuration), and to no other. The answer (202) lists the created imports, each `queued`, or `failed` when the queue was unavailable (discard it and upload again); the AI saves nothing, it only fills in `extracted` for a person to review. Poll the import to see its status change. A file with the same bytes as an earlier import is kept and marked with `duplicate_of`. Each file is a paid call to the provider, so a member may send only a few uploads a minute and a household may take in only so many files in 24 hours (both configured by the installation); past either the answer is a 429 with `Retry-After`, and nothing of that upload is kept.
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
     #[ResponseDoc(422, 'No file, too many files, or a file that is not an acceptable PDF; the error on `files.<n>` names it.', type: 'array{message: string, errors: array<string, list<string>>}')]
+    #[ResponseDoc(429, 'Too many uploads this minute, or the household has taken in its files of the last 24 hours; `Retry-After` says when to try again.', type: 'array{message: string}')]
     public function store(StoreInvoiceImportRequest $request, InvoiceUploader $uploader): JsonResponse
     {
         $user = $request->user();
-        $household = $user->householdOrFail();
-        $imports = [];
 
-        foreach ($request->uploads() as $file) {
-            $imports[] = $uploader->store($household, $user, $file);
-        }
+        $imports = $uploader->storeAll($user->householdOrFail(), $user, $request->uploads());
 
         return InvoiceImportResource::collection(collect($imports))->response()->setStatusCode(202);
     }

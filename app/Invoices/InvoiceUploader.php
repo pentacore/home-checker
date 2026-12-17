@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Invoices;
 
 use App\Households\Household;
+use App\Invoices\Exceptions\DailyLimitReached;
 use App\Invoices\Jobs\ExtractInvoiceJob;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -33,59 +36,105 @@ final readonly class InvoiceUploader
     private const string BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
     /**
-     * Stores one file and queues its extraction.
+     * Stores one file and queues its extraction (see `storeAll()`).
      *
      * @param  UploadedFile|array{filename?: mixed, content_base64?: mixed}  $file  an upload, or a name and the content as base64 without line breaks
      *
      * @throws ValidationException when the file is refused (an error on `files`, naming the file)
+     * @throws DailyLimitReached when the household has taken in its files of the last 24 hours
      */
     public function store(Household $household, User $by, UploadedFile|array $file): InvoiceImport
     {
-        $problem = $this->problem($file);
+        return $this->storeAll($household, $by, [$file])[0];
+    }
 
-        if ($problem !== null) {
-            throw ValidationException::withMessages(['files' => [$problem]]);
+    /**
+     * Stores the files of one upload and queues an extraction for each.
+     *
+     * Each file is one paid call to the provider, so a household takes in at most `invoices.max_files_per_day` files in any
+     * 24 hours, counted from the imports it made (discarded and failed ones too). The whole upload fits or none of it is
+     * taken: the count is checked before anything is written, and again under the household's row lock (`for no key
+     * update`, as other capped writes take it) while the rows are made, so two uploads at once cannot both pass. A refusal
+     * stores no file and queues nothing. The extractions are queued after the rows are committed.
+     *
+     * @param  list<UploadedFile|array{filename?: mixed, content_base64?: mixed}>  $files
+     * @return list<InvoiceImport>
+     *
+     * @throws ValidationException when a file is refused (an error on `files`, naming the file); nothing is stored then
+     * @throws DailyLimitReached when the upload would go past the household's files of the last 24 hours
+     */
+    public function storeAll(Household $household, User $by, array $files): array
+    {
+        $this->ensureWithinDailyLimit($household, count($files));
+
+        foreach ($files as $file) {
+            $problem = $this->problem($file);
+
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['files' => [$problem]]);
+            }
         }
 
         $disk = InvoiceImport::disk();
         $directory = 'invoices/'.$household->id;
-        $name = Str::uuid().'.pdf';
-        $path = $directory.'/'.$name;
-
-        if ($file instanceof UploadedFile) {
-            $hash = (string) hash_file('sha256', (string) $file->getRealPath());
-            $size = (int) $file->getSize();
-            $stored = $disk->putFileAs($directory, $file, $name, 'private') !== false;
-        } else {
-            $content = $this->decode($file['content_base64'] ?? null);
-            $hash = hash('sha256', (string) $content);
-            $size = strlen((string) $content);
-            $stored = $content !== null && $disk->put($path, $content, 'private');
-        }
-
-        throw_unless($stored, RuntimeException::class, 'The invoice could not be stored.');
+        $written = [];
 
         try {
-            $import = $household->invoiceImports()->create([
-                'status' => InvoiceImportStatus::Queued,
-                'original_name' => self::cleanName($this->nameOf($file)),
-                'path' => $path,
-                'sha256' => $hash,
-                'size_bytes' => $size,
-                'created_by' => $by->id,
-            ]);
+            foreach ($files as $file) {
+                $name = Str::uuid().'.pdf';
+                $path = $directory.'/'.$name;
+
+                if ($file instanceof UploadedFile) {
+                    $hash = (string) hash_file('sha256', (string) $file->getRealPath());
+                    $size = (int) $file->getSize();
+                    $stored = $disk->putFileAs($directory, $file, $name, 'private') !== false;
+                } else {
+                    $content = $this->decode($file['content_base64'] ?? null);
+                    $hash = hash('sha256', (string) $content);
+                    $size = strlen((string) $content);
+                    $stored = $content !== null && $disk->put($path, $content, 'private');
+                }
+
+                throw_unless($stored, RuntimeException::class, 'The invoice could not be stored.');
+
+                $written[] = ['path' => $path, 'sha256' => $hash, 'size_bytes' => $size, 'original_name' => self::cleanName($this->nameOf($file))];
+            }
+
+            $imports = DB::transaction(function () use ($household, $by, $written): array {
+                Household::lockForWrites($household->id);
+                $this->ensureWithinDailyLimit($household, count($written));
+
+                return array_map(fn (array $file): InvoiceImport => $household->invoiceImports()->create([
+                    'status' => InvoiceImportStatus::Queued,
+                    'created_by' => $by->id,
+                    ...$file,
+                ]), $written);
+            });
         } catch (Throwable $throwable) {
-            $disk->delete($path);
+            $disk->delete(array_column($written, 'path'));
 
             throw $throwable;
         }
 
+        foreach ($imports as $import) {
+            $this->queue($import);
+        }
+
+        return $imports;
+    }
+
+    /**
+     * Queues the extraction of a stored import.
+     *
+     * A queue that is down must not turn an upload that is stored into a 500 and an import nobody will read. The import
+     * is marked failed with a fixed message (the exception's own text stays out of the row) and its file is kept, so the
+     * person sees it and can discard it and upload again.
+     */
+    private function queue(InvoiceImport $import): void
+    {
         try {
             dispatch(new ExtractInvoiceJob($import->id))->afterCommit();
         } catch (Throwable $throwable) {
-            // A queue that is down must not turn an upload that is stored into a 500 and an import nobody will read. The
-            // import is marked failed with a fixed message (the exception's own text stays out of the row) and its file is
-            // kept, so the person sees it and can discard it and upload again.
             Log::warning('An invoice could not be queued for extraction.', ['import' => $import->id, 'exception' => $throwable::class]);
 
             $import->refresh();
@@ -94,8 +143,37 @@ final readonly class InvoiceUploader
                 $import->update(['status' => InvoiceImportStatus::Failed, 'error' => (string) __('The invoice was stored but could not be queued for reading. Discard it and upload it again.')]);
             }
         }
+    }
 
-        return $import;
+    /**
+     * Refuses `$adding` more files when the household's imports of the last 24 hours and these would be more than
+     * `invoices.max_files_per_day`; `Retry-After` is when enough of the window's oldest imports have aged out.
+     *
+     * @throws DailyLimitReached
+     */
+    private function ensureWithinDailyLimit(Household $household, int $adding): void
+    {
+        $max = config()->integer('invoices.max_files_per_day');
+        $now = CarbonImmutable::now();
+        $since = $now->subDay();
+
+        /** @var list<CarbonImmutable> $made */
+        $made = $household->invoiceImports()
+            ->where('created_at', '>', $since)
+            ->oldest()
+            ->pluck('created_at')
+            ->all();
+
+        $excess = count($made) + $adding - $max;
+
+        if ($excess <= 0) {
+            return;
+        }
+
+        // The import whose ageing out makes room; an upload larger than the whole cap waits a full day.
+        $freedBy = $made[$excess - 1] ?? $now;
+
+        throw new DailyLimitReached(max(1, (int) $now->diffInSeconds($freedBy->addDay(), true)), $max);
     }
 
     /**

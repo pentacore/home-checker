@@ -35,7 +35,8 @@ use Illuminate\Support\Facades\Route;
 
 // Prefixed `api/v1` in bootstrap/app.php. Route names are stable: each becomes an MCP tool name.
 // SetLocale comes after authentication on purpose: it needs the user, and the `api` group runs before auth.
-Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
+// `throttle:api` counts every request of a token (or session member) together with its `/mcp` requests (App\Api\RateLimits).
+Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(function (): void {
     Route::get('me', [MeController::class, 'show'])->middleware('ability:read')->name('me.show');
     Route::patch('me', [MeController::class, 'update'])->middleware('ability:update')->name('me.update');
 
@@ -171,7 +172,11 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('import', '[0-9]{1,18}')
         ->middleware('ability:read')
         ->name('invoice-imports.file');
-    Route::post('invoice-imports', [InvoiceImportController::class, 'store'])->middleware('ability:create')->name('invoice-imports.store');
+    // Every stored file is a paid call to the AI provider: a member's uploads are limited per minute here (also for the
+    // MCP tool, whose in-process request passes this middleware) and a household's files per day in the uploader.
+    Route::post('invoice-imports', [InvoiceImportController::class, 'store'])
+        ->middleware(['ability:create', 'throttle:invoice-imports'])
+        ->name('invoice-imports.store');
     Route::post('invoice-imports/{import}/confirm', [InvoiceImportController::class, 'confirm'])
         ->where('import', '[0-9]{1,18}')
         ->middleware('ability:update')

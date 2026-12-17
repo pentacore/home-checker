@@ -18,6 +18,7 @@ use Laravel\Mcp\Server\Middleware\ValidateOrigin;
 //
 // The two guards go in front of the package's own middleware, which already reads the body. RejectCrossSiteRequests
 // is the one Origin check: the package's ValidateOrigin would also let in any loopback origin.
+// `throttle:api` counts the request against the token's one limit for the API and MCP together.
 // AddWwwAuthenticateHeader sits outside `auth:sanctum` so that it sees the 401 and can add its header.
 $route = Mcp::web('/mcp', HomeCheckerServer::class);
 $package = array_values(array_filter(
@@ -30,5 +31,7 @@ $route->setAction([...$route->getAction(), 'middleware' => [
     AddWwwAuthenticateHeader::class,
     'auth:sanctum',
     RequirePersonalAccessToken::class,
+    // One count with the API (App\Api\RateLimits): the API request of a tool call is not counted again.
+    'throttle:api',
     ...$package,
 ]]);
