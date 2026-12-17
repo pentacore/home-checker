@@ -16,6 +16,7 @@ use App\Costs\Listeners\RefreshOpenMonths;
 use App\Costs\MonthKey;
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
+use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
@@ -63,7 +64,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{contact}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -81,6 +82,13 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->costGroups()->findOrFail($id);
+        });
+
+        Route::bind('contact', function (string $id): Contact {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->contacts()->findOrFail($id);
         });
 
         Route::bind('item', function (string $id): CostItem {
@@ -140,6 +148,7 @@ class AppServiceProvider extends ServiceProvider
             'user' => User::class,
             'household' => Household::class,
             'member_income' => MemberIncome::class,
+            'contact' => Contact::class,
             'cost_group' => CostGroup::class,
             'cost_item' => CostItem::class,
             'cost_item_version' => CostItemVersion::class,

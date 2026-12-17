@@ -66,6 +66,148 @@
         }
     },
     {
+        "name": "homechecker_contacts_create",
+        "title": "Create Contact",
+        "description": "Create Contact. Adds a contact to the caller's household. The name is unique in the household.",
+        "route": "contacts.store",
+        "method": "POST",
+        "uri": "api/v1/contacts",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the contact, unique in the household.",
+                            "maxLength": 255
+                        }
+                    },
+                    "required": [
+                        "name"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_contacts_delete",
+        "title": "Delete Contact",
+        "description": "Delete Contact. Deletes a contact that no ledger entry names. A contact that paid for an entry or shares in one cannot be deleted, so the history of who owes whom stays whole.",
+        "route": "contacts.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/contacts/{contact}",
+        "path": [
+            "contact"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "contact": {
+                    "type": "integer",
+                    "description": "The id of a contact of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "contact"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_contacts_list",
+        "title": "List Contacts",
+        "description": "List Contacts. Returns the contacts of the caller's household, sorted by name.",
+        "route": "contacts.index",
+        "method": "GET",
+        "uri": "api/v1/contacts",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_contacts_update",
+        "title": "Update Contact",
+        "description": "Update Contact. Renames a contact. The new name is unique in the household. Ledger entries that name the contact show the new name.",
+        "route": "contacts.update",
+        "method": "PATCH",
+        "uri": "api/v1/contacts/{contact}",
+        "path": [
+            "contact"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "contact": {
+                    "type": "integer",
+                    "description": "The id of a contact of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The new name of the contact, unique in the household.",
+                            "maxLength": 255
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "contact"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_cost_groups_create",
         "title": "Create Cost Group",
         "description": "Create Cost Group. Adds a cost group to the caller's household. Its name is unique in the household; it goes last in the list unless `sort_order` says otherwise.",
@@ -726,6 +868,27 @@
             "readOnlyHint": false,
             "destructiveHint": false,
             "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_ledger_parties_list",
+        "title": "List Ledger Parties",
+        "description": "List Ledger Parties. Returns every household member and every contact of the caller's household as `{type, id, name}`, members first, each group sorted by name. A ledger entry names its payer and its shares by `type` and `id`.",
+        "route": "ledger-parties.index",
+        "method": "GET",
+        "uri": "api/v1/ledger/parties",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
             "openWorldHint": false
         }
     },

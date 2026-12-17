@@ -21,6 +21,7 @@
     ":name has no income in force for :month. Add an income that starts on or before that month.": ":name har ingen inkomst som gäller för :month. Lägg till en inkomst som börjar senast den månaden.",
     ":partner transfers to :payer": ":partner för över till :payer",
     "= :amount at :rate": "= :amount till kursen :rate",
+    "A contact that is named by a ledger entry cannot be deleted.": "En kontakt som finns med i en post i reskontran kan inte tas bort.",
     "A cost that is not one of the recurring ones, such as a present.": "En kostnad som inte hör till de återkommande, till exempel en present.",
     "A cost version that a stored month rests on cannot be deleted.": "En kostnadsversion som en sparad månad bygger på kan inte tas bort.",
     "A cost with month lines cannot be deleted.": "En kostnad med månadsrader kan inte tas bort.",

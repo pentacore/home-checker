@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use App\Costs\MonthKey;
 use App\Http\Controllers\Api\AuditController;
+use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\CostGroupController;
 use App\Http\Controllers\Api\CostItemController;
 use App\Http\Controllers\Api\CostItemVersionController;
 use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HouseholdController;
+use App\Http\Controllers\Api\LedgerPartyController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
@@ -45,6 +47,19 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('group', '[0-9]{1,18}')
         ->middleware('ability:delete')
         ->name('cost-groups.destroy');
+
+    Route::get('contacts', [ContactController::class, 'index'])->middleware('ability:read')->name('contacts.index');
+    Route::post('contacts', [ContactController::class, 'store'])->middleware('ability:create')->name('contacts.store');
+    Route::patch('contacts/{contact}', [ContactController::class, 'update'])
+        ->where('contact', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('contacts.update');
+    Route::delete('contacts/{contact}', [ContactController::class, 'destroy'])
+        ->where('contact', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('contacts.destroy');
+
+    Route::get('ledger/parties', [LedgerPartyController::class, 'index'])->middleware('ability:read')->name('ledger-parties.index');
 
     Route::get('cost-items', [CostItemController::class, 'index'])->middleware('ability:read')->name('cost-items.index');
     Route::get('cost-items/{item}', [CostItemController::class, 'show'])

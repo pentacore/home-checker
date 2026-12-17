@@ -21,6 +21,7 @@
     ":name has no income in force for :month. Add an income that starts on or before that month.": ":name has no income in force for :month. Add an income that starts on or before that month.",
     ":partner transfers to :payer": ":partner transfers to :payer",
     "= :amount at :rate": "= :amount at :rate",
+    "A contact that is named by a ledger entry cannot be deleted.": "A contact that is named by a ledger entry cannot be deleted.",
     "A cost that is not one of the recurring ones, such as a present.": "A cost that is not one of the recurring ones, such as a present.",
     "A cost version that a stored month rests on cannot be deleted.": "A cost version that a stored month rests on cannot be deleted.",
     "A cost with month lines cannot be deleted.": "A cost with month lines cannot be deleted.",
