@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Costs\HouseholdDefaults;
 use App\Households\Household;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
@@ -55,6 +56,7 @@ class AddMemberCommand extends Command
         $user = DB::transaction(function () use ($householdOption, $input, $plain): ?User {
             if ($householdOption === null) {
                 $household = Household::query()->create(['name' => 'Household']);
+                HouseholdDefaults::seed($household);
                 $isFirst = true;
             } else {
                 // Lock the row so two concurrent runs cannot both take the last place.

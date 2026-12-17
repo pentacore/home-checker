@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Households\Household;
 use App\Mcp\ToolCatalog;
+use App\Mcp\ToolMap;
 use App\Models\User;
 
 beforeEach(function (): void {
@@ -35,7 +36,8 @@ it('lists the tools without ever loading the api document generator', function (
     $this->app->bind(ToolCatalog::class, fn (): never => throw new LogicException('ToolCatalog must not be resolved on a /mcp request.'));
 
     $this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()
-        ->assertJsonCount(7, 'result.tools');
+        ->assertJsonCount(count(ToolMap::NAMES), 'result.tools')
+        ->assertJsonMissingPath('result.nextCursor');
     $this->postJson('/mcp', rpc('tools/call', ['name' => 'homechecker_me_show', 'arguments' => new stdClass]), $this->headers)->assertOk()
         ->assertJsonPath('result.isError', false);
 });

@@ -61,6 +61,15 @@ it('names the tools as the public contract says', function (): void {
         'household.update' => 'homechecker_household_update',
         'member-incomes.index' => 'homechecker_member_incomes_list',
         'member-incomes.store' => 'homechecker_member_incomes_create',
+        'cost-groups.index' => 'homechecker_cost_groups_list',
+        'cost-groups.store' => 'homechecker_cost_groups_create',
+        'cost-groups.update' => 'homechecker_cost_groups_update',
+        'cost-groups.destroy' => 'homechecker_cost_groups_delete',
+        'cost-items.index' => 'homechecker_cost_items_list',
+        'cost-items.show' => 'homechecker_cost_items_show',
+        'cost-items.store' => 'homechecker_cost_items_create',
+        'cost-items.update' => 'homechecker_cost_items_update',
+        'cost-items.destroy' => 'homechecker_cost_items_delete',
         'audit.index' => 'homechecker_audit_list',
     ]);
 });

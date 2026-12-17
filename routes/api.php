@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\AuditController;
+use App\Http\Controllers\Api\CostGroupController;
+use App\Http\Controllers\Api\CostItemController;
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
@@ -26,6 +28,32 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('member', '[0-9]{1,18}')
         ->middleware('ability:create')
         ->name('member-incomes.store');
+
+    Route::get('cost-groups', [CostGroupController::class, 'index'])->middleware('ability:read')->name('cost-groups.index');
+    Route::post('cost-groups', [CostGroupController::class, 'store'])->middleware('ability:create')->name('cost-groups.store');
+    Route::patch('cost-groups/{group}', [CostGroupController::class, 'update'])
+        ->where('group', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('cost-groups.update');
+    Route::delete('cost-groups/{group}', [CostGroupController::class, 'destroy'])
+        ->where('group', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('cost-groups.destroy');
+
+    Route::get('cost-items', [CostItemController::class, 'index'])->middleware('ability:read')->name('cost-items.index');
+    Route::get('cost-items/{item}', [CostItemController::class, 'show'])
+        ->where('item', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('cost-items.show');
+    Route::post('cost-items', [CostItemController::class, 'store'])->middleware('ability:create')->name('cost-items.store');
+    Route::patch('cost-items/{item}', [CostItemController::class, 'update'])
+        ->where('item', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('cost-items.update');
+    Route::delete('cost-items/{item}', [CostItemController::class, 'destroy'])
+        ->where('item', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('cost-items.destroy');
 
     Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Audit\Audited;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
 use App\Models\User;
 use Database\Factories\HouseholdFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -67,6 +69,26 @@ class Household extends Model
     public function contacts(): HasMany
     {
         return $this->hasMany(Contact::class);
+    }
+
+    /**
+     * The headings the household's recurring costs are listed under.
+     *
+     * @return HasMany<CostGroup, $this>
+     */
+    public function costGroups(): HasMany
+    {
+        return $this->hasMany(CostGroup::class);
+    }
+
+    /**
+     * The household's recurring costs.
+     *
+     * @return HasMany<CostItem, $this>
+     */
+    public function costItems(): HasMany
+    {
+        return $this->hasMany(CostItem::class);
     }
 
     /**

@@ -1,6 +1,8 @@
 {
     "2FA recovery codes": "2FA-återställningskoder",
     ":browser on :os": ":browser på :os",
+    "A cost with month lines cannot be deleted.": "En kostnad med månadsrader kan inte tas bort.",
+    "A group with costs in it cannot be deleted.": "En grupp som innehåller kostnader kan inte tas bort.",
     "A name helps you identify this passkey later.": "Ett namn hjälper dig att känna igen passkeyn senare.",
     "A new verification link has been sent to the email address you provided during registration.": "En ny verifieringslänk har skickats till den e-postadress du angav vid registreringen.",
     "A new verification link has been sent to your email address.": "En ny verifieringslänk har skickats till din e-postadress.",

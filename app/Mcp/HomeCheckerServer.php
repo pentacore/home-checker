@@ -31,6 +31,16 @@ final class HomeCheckerServer extends Server
         A tool's schema lists the fields nested inside a `body` field by name only, and long field descriptions only up to their first part: read the resource `homechecker://schema/tools/{tool}` for the full schema of a tool's body.
         MARKDOWN;
 
+    /**
+     * `tools/list` answers every tool in one page: a client that does not follow `nextCursor` would otherwise never see
+     * the tools after the 15th. One tool per API route keeps the list well under this.
+     */
+    #[Override]
+    public int $defaultPaginationLength = 200;
+
+    #[Override]
+    public int $maxPaginationLength = 200;
+
     #[Override]
     protected array $resources = [
         ToolBodySchema::class,

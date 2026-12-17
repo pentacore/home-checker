@@ -5,4 +5,6 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type { AuditChannel } from './AuditChannel';
+export type { SplitRule } from './SplitRule';
 export type { TokenAbility } from './TokenAbility';
+export type { UtilityKind } from './UtilityKind';

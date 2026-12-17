@@ -66,6 +66,401 @@
         }
     },
     {
+        "name": "homechecker_cost_groups_create",
+        "title": "Create Cost Group",
+        "description": "Create Cost Group. Adds a cost group to the caller's household. Its name is unique in the household; it goes last in the list unless `sort_order` says otherwise.",
+        "route": "cost-groups.store",
+        "method": "POST",
+        "uri": "api/v1/cost-groups",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the group, unique in the household.",
+                            "maxLength": 255
+                        },
+                        "default_split_rule": {
+                            "type": "string",
+                            "description": "How the costs in this group are split by default: `income_share` by the members' incomes, `equal` half each.",
+                            "enum": [
+                                "income_share",
+                                "equal"
+                            ]
+                        },
+                        "sort_order": {
+                            "type": "integer",
+                            "description": "Where the group comes in the list, lowest first; it goes last when left out.",
+                            "minimum": 0,
+                            "maximum": 1000000
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "default_split_rule"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_groups_delete",
+        "title": "Delete Cost Group",
+        "description": "Delete Cost Group. Deletes a cost group that holds no costs. A group with costs in it cannot be deleted: move or delete the costs first.",
+        "route": "cost-groups.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/cost-groups/{group}",
+        "path": [
+            "group"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "type": "integer",
+                    "description": "The id of a cost group of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "group"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_groups_list",
+        "title": "List Cost Groups",
+        "description": "List Cost Groups. Returns the cost groups of the caller's household in their list order, lowest `sort_order` first.",
+        "route": "cost-groups.index",
+        "method": "GET",
+        "uri": "api/v1/cost-groups",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_groups_update",
+        "title": "Update Cost Group",
+        "description": "Update Cost Group. Changes the cost group fields that are sent: its name, its default split rule and its place in the list. Fields left out stay as they are. The default split rule only applies to rules made afterwards; it does not change an existing one.",
+        "route": "cost-groups.update",
+        "method": "PATCH",
+        "uri": "api/v1/cost-groups/{group}",
+        "path": [
+            "group"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "type": "integer",
+                    "description": "The id of a cost group of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The new name of the group, unique in the household.",
+                            "maxLength": 255
+                        },
+                        "default_split_rule": {
+                            "type": "string",
+                            "description": "How the costs of new rules in this group are split by default: `income_share` or `equal`. It does not change an existing rule.",
+                            "enum": [
+                                "income_share",
+                                "equal"
+                            ]
+                        },
+                        "sort_order": {
+                            "type": "integer",
+                            "description": "Where the group comes in the list, lowest first.",
+                            "minimum": 0,
+                            "maximum": 1000000
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "group"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_items_create",
+        "title": "Create Cost Item",
+        "description": "Create Cost Item. Adds a recurring cost to a group of the caller's household. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. The currency and the utility kind cannot be changed afterwards.",
+        "route": "cost-items.store",
+        "method": "POST",
+        "uri": "api/v1/cost-items",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the cost, unique in the household.",
+                            "maxLength": 255
+                        },
+                        "cost_group_id": {
+                            "type": "integer",
+                            "description": "The group the cost is listed under; it must be a group of this household."
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals the cost is paid in. It cannot be changed afterwards.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "utility_kind": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                    "description": "Makes the cost a utility whose amount follows readings: `electricity`, or `metered` for a supply measured in a unit. It cannot be changed afterwards.",
+                                    "enum": [
+                                        "electricity",
+                                        "metered"
+                                    ]
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "utility_unit": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost.",
+                            "maxLength": 32
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "cost_group_id",
+                        "currency"
+                    ],
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_cost_items_create`."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_items_delete",
+        "title": "Delete Cost Item",
+        "description": "Delete Cost Item. Deletes a cost item that no month has a line of. An item that has month lines cannot be deleted, because the month keeps its history: give it a `last_month` instead.",
+        "route": "cost-items.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/cost-items/{item}",
+        "path": [
+            "item"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "type": "integer",
+                    "description": "The id of a cost item of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "item"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_items_list",
+        "title": "List Cost Items",
+        "description": "List Cost Items. Returns every cost item of the caller's household by name, including those that have ended (`last_month` set).",
+        "route": "cost-items.index",
+        "method": "GET",
+        "uri": "api/v1/cost-items",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_items_show",
+        "title": "Show Cost Item",
+        "description": "Show Cost Item. Returns one cost item of the caller's household.",
+        "route": "cost-items.show",
+        "method": "GET",
+        "uri": "api/v1/cost-items/{item}",
+        "path": [
+            "item"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "type": "integer",
+                    "description": "The id of a cost item of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "item"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_cost_items_update",
+        "title": "Update Cost Item",
+        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group and `last_month`, the first day of the last month it makes a line in (null takes the end away). The currency and the utility kind cannot be changed.",
+        "route": "cost-items.update",
+        "method": "PATCH",
+        "uri": "api/v1/cost-items/{item}",
+        "path": [
+            "item"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "type": "integer",
+                    "description": "The id of a cost item of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The new name of the cost, unique in the household.",
+                            "maxLength": 255
+                        },
+                        "cost_group_id": {
+                            "type": "integer",
+                            "description": "The group the cost is listed under; it must be a group of this household."
+                        },
+                        "last_month": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date",
+                            "description": "The first day of the last month the cost makes a line in, `Y-m-d`; null takes the end away.",
+                            "pattern": "^\\d{4}-\\d{2}-01$"
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "item"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_household_show",
         "title": "Get Household",
         "description": "Get Household. Returns the signed-in person's household with its members, who pays the bills and how the partner's transfer is rounded. Only the caller's own household is ever shown.",

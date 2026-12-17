@@ -5,6 +5,8 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { Contact } from './Contact';
+import type { CostGroup } from './CostGroup';
+import type { CostItem } from './CostItem';
 import type { User } from './User';
 
 export type Household = {
@@ -18,6 +20,8 @@ export type Household = {
   payer?: User | null;
   members?: User[];
   contacts?: Contact[];
+  cost_groups?: CostGroup[];
+  cost_items?: CostItem[];
 };
 
 export type HouseholdCreate = {

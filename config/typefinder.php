@@ -11,15 +11,16 @@ return [
     // without a generator run. Without this the generator re-adds the folder
     // to .gitignore on every run.
     'gitignore_generated' => false,
-    // The ability enum lives in app/Api and the audit channel enum in app/Audit, both outside the default
-    // app/Enums. A request rule that names an enum the generator does not emit imports a file that does not
-    // exist, with no warning; listing the folders emits TokenAbility and AuditChannel. See https://github.com/pentacore/Laravel-Typefinder/issues/275
+    // The ability enum lives in app/Api, the audit channel enum in app/Audit, the split rule in app/Costs and the
+    // utility kind in app/Utilities, all outside the default app/Enums. A request rule or resource that names an enum
+    // the generator does not emit imports a file that does not exist, with no warning; listing the folders emits
+    // TokenAbility, AuditChannel, SplitRule and UtilityKind. See https://github.com/pentacore/Laravel-Typefinder/issues/275
     'enums' => [
-        'paths' => [app_path('Enums'), app_path('Api'), app_path('Audit')],
+        'paths' => [app_path('Enums'), app_path('Api'), app_path('Audit'), app_path('Costs'), app_path('Utilities')],
     ],
-    // The household models live in app/Households; User's relations to them are typed instead of unknown.
+    // The household and cost models live in app/Households and app/Costs; User's relations to them are typed instead of unknown.
     'models' => [
-        'paths' => [app_path('Models'), app_path('Households')],
+        'paths' => [app_path('Models'), app_path('Households'), app_path('Costs')],
     ],
     // Enabled for SharedPageProps, the typed shape of the shared Inertia props
     // (HandleInertiaRequests::share()).

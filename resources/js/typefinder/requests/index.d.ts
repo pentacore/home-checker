@@ -8,7 +8,11 @@ export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
+export type { StoreCostGroupRequest } from './StoreCostGroupRequest';
+export type { StoreCostItemRequest } from './StoreCostItemRequest';
 export type { StoreMemberIncomeRequest } from './StoreMemberIncomeRequest';
 export type { TwoFactorAuthenticationRequest } from './TwoFactorAuthenticationRequest';
+export type { UpdateCostGroupRequest } from './UpdateCostGroupRequest';
+export type { UpdateCostItemRequest } from './UpdateCostItemRequest';
 export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';

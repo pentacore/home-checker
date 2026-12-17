@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Audit\AuditContext;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
 use App\Households\Household;
@@ -45,8 +47,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}` in a route is a member of the caller's own household, else the route is a 404:
-     * a person in another household is never revealed, nor are validation errors on their data.
+     * A `{member}`, `{group}` or `{item}` in a route is one of the caller's own household, else the route is a 404:
+     * a person or record of another household is never revealed, nor are validation errors on their data.
      */
     protected function configureRouteBindings(): void
     {
@@ -55,6 +57,20 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->members()->findOrFail($id);
+        });
+
+        Route::bind('group', function (string $id): CostGroup {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->costGroups()->findOrFail($id);
+        });
+
+        Route::bind('item', function (string $id): CostItem {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->costItems()->findOrFail($id);
         });
     }
 
@@ -68,6 +84,8 @@ class AppServiceProvider extends ServiceProvider
             'user' => User::class,
             'household' => Household::class,
             'member_income' => MemberIncome::class,
+            'cost_group' => CostGroup::class,
+            'cost_item' => CostItem::class,
         ]);
     }
 

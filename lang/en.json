@@ -1,6 +1,8 @@
 {
     "2FA recovery codes": "2FA recovery codes",
     ":browser on :os": ":browser on :os",
+    "A cost with month lines cannot be deleted.": "A cost with month lines cannot be deleted.",
+    "A group with costs in it cannot be deleted.": "A group with costs in it cannot be deleted.",
     "A name helps you identify this passkey later.": "A name helps you identify this passkey later.",
     "A new verification link has been sent to the email address you provided during registration.": "A new verification link has been sent to the email address you provided during registration.",
     "A new verification link has been sent to your email address.": "A new verification link has been sent to your email address.",

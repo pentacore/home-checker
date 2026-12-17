@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Api;
+
+use App\Utilities\UtilityKind;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+final class StoreCostItemRequest extends FormRequest
+{
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        $householdId = $this->user()?->household_id;
+
+        return [
+            /** The name of the cost, unique in the household. */
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('cost_items', 'name')->where('household_id', $householdId),
+            ],
+            /** The group the cost is listed under; it must be a group of this household. */
+            'cost_group_id' => [
+                'required',
+                'integer',
+                Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
+            ],
+            /** The ISO 4217 currency code in capitals the cost is paid in. It cannot be changed afterwards. */
+            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/'],
+            /** Makes the cost a utility whose amount follows readings: `electricity`, or `metered` for a supply measured in a unit. It cannot be changed afterwards. */
+            'utility_kind' => ['sometimes', 'nullable', Rule::enum(UtilityKind::class)],
+            /** The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost. */
+            'utility_unit' => [
+                Rule::requiredIf(fn (): bool => $this->input('utility_kind') === UtilityKind::Metered->value),
+                'prohibited_unless:utility_kind,'.UtilityKind::Metered->value,
+                'nullable',
+                'string',
+                'max:32',
+            ],
+        ];
+    }
+}

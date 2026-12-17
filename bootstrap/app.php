@@ -33,9 +33,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['ability' => RequireAbility::class]);
 
-        // Route binding runs before an unlisted route middleware, so a 404 from a `{member}` binding would be in the
-        // default locale. Authentication is earlier in the list, so the user is known by then.
+        // Route binding runs before an unlisted route middleware, so a 404 from a `{member}`, `{group}` or `{item}`
+        // binding would be in the default locale, and would come before the 403 of a token without the ability and tell
+        // that token which ids exist. Authentication is earlier in the list, so the user is known by then.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetLocale::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireAbility::class);
 
         $middleware->web(append: [
             HandleAppearance::class,

@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use App\Audit\Audited;
+use App\Costs\Events\CostRulesChanged;
+use App\Households\Household;
+use App\Utilities\UtilityKind;
+use Carbon\CarbonImmutable;
+use Database\Factories\CostItemFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * A recurring cost of the household, such as the rent or the electricity. Its amounts arrive as versions; the item
+ * itself only says what it is. Its currency and utility kind are fixed when it is made.
+ *
+ * `last_month` is the first day of the last month the item makes a line in; it makes none after it.
+ *
+ * @property int $id
+ * @property int $household_id
+ * @property int $cost_group_id
+ * @property string $name
+ * @property string $currency
+ * @property UtilityKind|null $utility_kind
+ * @property string|null $utility_unit
+ * @property CarbonImmutable|null $last_month
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'last_month'])]
+#[UseFactory(CostItemFactory::class)]
+class CostItem extends Model
+{
+    use Audited;
+
+    /** @use HasFactory<CostItemFactory> */
+    use HasFactory;
+
+    /**
+     * A change of the last month announces itself: the months after the earlier of the old and the new last month now
+     * plan differently.
+     */
+    protected static function booted(): void
+    {
+        static::updated(static function (self $item): void {
+            if (! $item->wasChanged('last_month')) {
+                return;
+            }
+
+            $rawPrevious = $item->getRawOriginal('last_month');
+            $previous = is_string($rawPrevious) ? CarbonImmutable::parse($rawPrevious) : null;
+            $earliest = match (true) {
+                ! $previous instanceof CarbonImmutable => $item->last_month,
+                $item->last_month === null => $previous,
+                default => $previous->min($item->last_month),
+            };
+
+            if (! $earliest instanceof CarbonImmutable) {
+                return;
+            }
+
+            event(new CostRulesChanged($item->household, $earliest->addMonthNoOverflow()->startOfMonth()));
+        });
+    }
+
+    /**
+     * An item's changes belong to its household.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        return $this->household_id;
+    }
+
+    /**
+     * @return BelongsTo<Household, $this>
+     */
+    public function household(): BelongsTo
+    {
+        return $this->belongsTo(Household::class);
+    }
+
+    /**
+     * @return BelongsTo<CostGroup, $this>
+     */
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(CostGroup::class, 'cost_group_id');
+    }
+
+    /**
+     * Whether a month holds a line of this item. Such an item cannot be deleted: a month keeps its history.
+     *
+     * The month tables arrive with the month feature; until then no item has a line.
+     */
+    public function hasMonthLines(): bool
+    {
+        return Schema::hasTable('cost_month_lines')
+            && DB::table('cost_month_lines')->where('cost_item_id', $this->id)->exists();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'utility_kind' => UtilityKind::class,
+            'last_month' => 'immutable_date',
+        ];
+    }
+}

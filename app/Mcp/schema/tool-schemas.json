@@ -1,1 +1,50 @@
-[]
+{
+    "homechecker_cost_items_create": {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "The name of the cost, unique in the household.",
+                "maxLength": 255
+            },
+            "cost_group_id": {
+                "type": "integer",
+                "description": "The group the cost is listed under; it must be a group of this household."
+            },
+            "currency": {
+                "type": "string",
+                "description": "The ISO 4217 currency code in capitals the cost is paid in. It cannot be changed afterwards.",
+                "pattern": "^[A-Z]{3}$"
+            },
+            "utility_kind": {
+                "anyOf": [
+                    {
+                        "type": "string",
+                        "description": "Makes the cost a utility whose amount follows readings: `electricity`, or `metered` for a supply measured in a unit. It cannot be changed afterwards.\n\n- `electricity`: Electricity: the bill is read as a cost, there is no unit to track.\n- `metered`: A metered supply such as water: readings carry a unit, for example m³.",
+                        "enum": [
+                            "electricity",
+                            "metered"
+                        ]
+                    },
+                    {
+                        "type": "null"
+                    }
+                ]
+            },
+            "utility_unit": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "description": "The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost.",
+                "maxLength": 32
+            }
+        },
+        "required": [
+            "name",
+            "cost_group_id",
+            "currency"
+        ],
+        "description": "The JSON request body."
+    }
+}
