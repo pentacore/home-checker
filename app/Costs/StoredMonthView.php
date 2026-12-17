@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
  * Works out how a stored month shows: every line's split, and what the month adds up to.
  *
  * An open month is calculated from its lines, the incomes in force and the household's rounding step as they are now,
- * with a line still waiting for its conversion counting zero. A line and a month that closed with frozen figures show
+ * with a line still waiting for its conversion counting zero (and flagged in `pendingConversions` of the totals). A line and a month that closed with frozen figures show
  * those, whatever the incomes and the rounding are now.
  */
 final class StoredMonthView
@@ -39,6 +39,7 @@ final class StoredMonthView
         $shares = [];
         $total = Money::zero($baseCurrency);
         $fromSavings = Money::zero($baseCurrency);
+        $pending = 0;
 
         foreach ($month->lines as $line) {
             // Until it is converted a line has no amount in the base currency, so it counts nothing and shares nothing.
@@ -54,6 +55,7 @@ final class StoredMonthView
             $shares[] = $share;
             $total = $total->plus($counted);
             $fromSavings = $fromSavings->plus($savings);
+            $pending += $base instanceof Money ? 0 : 1;
         }
 
         $override = $month->transfer_override_minor === null ? null : Money::of($month->transfer_override_minor, $baseCurrency);
@@ -63,7 +65,7 @@ final class StoredMonthView
             $month->status,
             $month->payer_id,
             $month->partner_id,
-            self::totals($month, $shares, $total, $fromSavings, $override),
+            self::totals($month, $shares, $total, $fromSavings, $override)->withPendingConversions($pending),
             $views,
             $month->transfer_received_at,
         );

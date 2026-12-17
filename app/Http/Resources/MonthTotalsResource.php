@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class MonthTotalsResource extends JsonResource
 {
     /**
-     * @return array{total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, partner_parts: MoneyResource, payer_remainder: MoneyResource}
+     * @return array{total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, partner_parts: MoneyResource, payer_remainder: MoneyResource, pending_conversions: int}
      */
     public function toArray(Request $request): array
     {
@@ -31,6 +31,8 @@ final class MonthTotalsResource extends JsonResource
             'partner_parts' => MoneyResource::make($this->resource->partnerParts),
             /** What the payer carries: the shared amount less the partner's transfer. */
             'payer_remainder' => MoneyResource::make($this->resource->payerRemainder),
+            /** How many lines still wait for their conversion to the base currency. Such a line counts zero in every figure here and in the transfer, so while this is above zero the figures are incomplete; 0 when every line is converted and for a month that is only planned. */
+            'pending_conversions' => $this->resource->pendingConversions,
         ];
     }
 }

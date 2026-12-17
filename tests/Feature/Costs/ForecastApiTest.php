@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
+use App\Costs\CostMonth;
+use App\Costs\CostMonthLine;
 use App\Costs\SplitRule;
 use App\Households\Household;
 use App\Households\MemberIncome;
@@ -209,4 +211,19 @@ it('answers a missing rate through the forecast tool as a tool error with the st
         ->and((string) $response->json('result.content.0.text'))->toContain('503')
         // A 5xx carries only its status text through MCP, never the reason of the rate source.
         ->and((string) $response->json('result.content.0.text'))->not->toContain('provider')->not->toContain('EUR');
+});
+
+it('reports a pending conversion of a stored month in the forecast', function (): void {
+    $december = CostMonth::factory()->for($this->household)->create(['month' => '2026-12-01']);
+    CostMonthLine::factory()->for($december, 'month')->create(['item_name' => 'Netflix', 'currency' => 'EUR', 'planned_minor' => 1299, 'base_minor' => null]);
+
+    $response = $this->withHeaders(forecastBearer($this->sam, 'read'))
+        ->getJson('/api/v1/forecast?from=2026-12&months=2')
+        ->assertOk()
+        ->assertJsonPath('data.0.status', 'open')
+        ->assertJsonPath('data.0.totals.pending_conversions', 1)
+        ->assertJsonPath('data.1.status', 'planned')
+        ->assertJsonPath('data.1.totals.pending_conversions', 0);
+
+    expect($response->json('data.0'))->not->toHaveKey('lines');
 });

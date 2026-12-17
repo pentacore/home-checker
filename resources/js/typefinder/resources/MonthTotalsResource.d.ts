@@ -12,4 +12,5 @@ export type MonthTotalsResource = {
   shared: MoneyResource;
   partner_parts: MoneyResource;
   payer_remainder: MoneyResource;
+  pending_conversions: number;
 };

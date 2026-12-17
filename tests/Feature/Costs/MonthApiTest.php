@@ -75,7 +75,8 @@ function closedNovember(): CostMonth
 
 it('lists months', function (): void {
     closedNovember();
-    CostMonth::factory()->for($this->household)->create(['month' => '2026-12-01']);
+    $december = CostMonth::factory()->for($this->household)->create(['month' => '2026-12-01']);
+    CostMonthLine::factory()->for($december, 'month')->create(['item_name' => 'Netflix', 'currency' => 'EUR', 'planned_minor' => 1299, 'base_minor' => null]);
     CostMonth::factory()->for($this->household)->create(['month' => '2026-10-01']);
 
     $response = $this->withHeaders(monthBearer($this->sam, 'read'))
@@ -84,6 +85,10 @@ it('lists months', function (): void {
         ->assertJsonCount(3, 'data')
         ->assertJsonPath('data.0.month', '2026-12')
         ->assertJsonPath('data.0.status', 'open')
+        // The summary has no lines, so it says that a conversion is still pending and its figures are incomplete.
+        ->assertJsonPath('data.0.totals.pending_conversions', 1)
+        ->assertJsonPath('data.1.totals.pending_conversions', 0)
+        ->assertJsonPath('data.2.totals.pending_conversions', 0)
         ->assertJsonPath('data.1.month', '2026-11')
         ->assertJsonPath('data.1.status', 'closed')
         ->assertJsonPath('data.1.payer_id', $this->sam->id)
@@ -206,7 +211,23 @@ it('shows a foreign line with its rate and a pending conversion', function (): v
         ->assertJsonPath('data.lines.0.rate_date', '2026-12-01')
         ->assertJsonPath('data.lines.1.base', null)
         ->assertJsonPath('data.lines.1.rate', null)
-        ->assertJsonPath('data.totals.total', ['minor' => 14939, 'currency' => 'SEK']);
+        ->assertJsonPath('data.totals.total', ['minor' => 14939, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.pending_conversions', 1);
+
+    // Once the conversion has succeeded nothing is pending.
+    $pending->update(['base_minor' => 11489, 'rate' => '11.50000000', 'rate_date' => '2026-12-01']);
+
+    $this->withHeaders(monthBearer($this->sam, 'read'))
+        ->getJson('/api/v1/months/2026-12')
+        ->assertOk()
+        ->assertJsonPath('data.totals.total', ['minor' => 14939 + 11489, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.pending_conversions', 0);
+
+    // A planned month, and a month without foreign lines, have none either.
+    $this->withHeaders(monthBearer($this->sam, 'read'))
+        ->getJson('/api/v1/months/2026-09')
+        ->assertOk()
+        ->assertJsonPath('data.totals.pending_conversions', 0);
 });
 
 it('opens a month', function (): void {
