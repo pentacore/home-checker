@@ -934,7 +934,7 @@
                         },
                         "total_minor": {
                             "type": "integer",
-                            "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999.",
+                            "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999, and no more than that either once converted to the base currency.",
                             "minimum": 1,
                             "maximum": 99999999999
                         },
@@ -1187,7 +1187,7 @@
                         },
                         "total_minor": {
                             "type": "integer",
-                            "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999.",
+                            "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999, and no more than that either once converted to the base currency.",
                             "minimum": 1,
                             "maximum": 99999999999
                         },
