@@ -256,7 +256,7 @@ it('stays usable while the currency is being typed in the amounts split', functi
         // The line under the shares is redrawn for the half-typed code: the amounts cannot be read without a currency.
         $page->script(waitUntilScript("document.querySelector('[data-testid=\"share-check\"]')?.dataset.status === 'invalid'"));
         $page->click('[data-testid="save-entry"]');
-        $page->script(waitUntilScript("document.body.textContent.includes('Enter a three-letter currency code.')"));
+        $page->script(waitUntilScript("document.body.innerText.includes('Enter a three-letter currency code.')"));
         $page->assertScript("document.querySelector('[data-testid=\"entry-form\"]') !== null");
     }
 

@@ -109,7 +109,7 @@ it('adds a version in the browser and keeps the old ones', function (): void {
 
     // A blank amount is refused in the form, before any request.
     $page->type('#version-amount', 'abc')->click('[data-testid="save-version"]');
-    $page->script(waitUntilScript("document.body.textContent.includes('Enter an amount like')"));
+    $page->script(waitUntilScript("document.body.innerText.includes('Enter an amount like')"));
 
     // The month the dialog starts in is the next one; a rise of the fee from then on.
     $page->type('#version-amount', '9 100,50')->click('[data-testid="save-version"]');

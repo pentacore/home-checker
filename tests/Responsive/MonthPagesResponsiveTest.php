@@ -113,7 +113,7 @@ it('sets the transfer by hand, marks it received and names the lines that stop a
     $page->click('[data-testid="set-override"]');
     $page->script(waitUntilScript("document.querySelector('#override-reason')"));
     $page->type('#override-amount', '2 500')->type('#override-reason', ' ')->click('button[type="submit"]:has-text("Save")');
-    $page->script(waitUntilScript("document.body.textContent.includes('Say why the transfer is set by hand.')"));
+    $page->script(waitUntilScript("document.body.innerText.includes('Say why the transfer is set by hand.')"));
 
     $page->type('#override-reason', 'Alex paid the cleaner')->click('button[type="submit"]:has-text("Save")');
     $page->script(waitUntilScript("document.querySelector('[data-testid=\"override-banner\"]')?.textContent.includes('Alex paid the cleaner')"));
