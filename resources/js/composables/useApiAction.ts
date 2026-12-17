@@ -5,6 +5,14 @@ import { useTranslate } from '@/composables/useTranslate';
 
 type FailedResponse = { status: number; data: string };
 
+/**
+ * One call at a time: `run` waits for the call before it, so the temporary
+ * `http.onError` handler of a call can only ever see the error of its own
+ * request. A call that is in flight holds the line for every component that
+ * uses `useApiAction`, not only the one that started it.
+ */
+let line: Promise<void> = Promise.resolve();
+
 type ErrorBody = {
     message?: unknown;
     errors?: Record<string, unknown>;
@@ -62,6 +70,17 @@ const responseOf = (error: unknown): FailedResponse | null =>
  * such as a month that cannot be closed. A 403, 404, 409 or 503 shows the
  * API's own message, which is in the member's language. Anything else (a 500,
  * a lost connection) shows one general message.
+ *
+ * useHttp keeps only the field errors of a 422, so the body is read through a
+ * temporary global `http.onError` handler. A global handler hears every
+ * request, so two safeguards keep a message from crossing to another call:
+ * calls run one after the other (see `line`), and the handler ignores an
+ * error whose `url` is not the URL of the request the call sent, which it
+ * learns from `http.onRequest`. The limitation: a call waits for the calls
+ * started before it, and a request that is not one of this call's, started
+ * in the very same moment as it, can be mistaken for it. Copy this pattern
+ * for any new place that needs the body of a 422; do not register a bare
+ * `http.onError` handler in a component.
  */
 export function useApiAction(): ApiAction {
     const { t } = useTranslate();
@@ -81,9 +100,30 @@ export function useApiAction(): ApiAction {
     ): Promise<boolean> {
         clear();
 
-        // useHttp keeps only the field errors of a 422, so its body is read here on its way past.
+        const previous = line;
+        let release: () => void = () => undefined;
+
+        line = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        await previous;
+
+        // The call's own URL is the first request that starts once it has its turn.
+        let ownUrl: string | null = null;
         let failed: FailedResponse | null = null;
+        const stopRequest = http.onRequest((config) => {
+            ownUrl ??= config.url;
+
+            return config;
+        });
         const stop = http.onError((error) => {
+            const url = (error as { url?: string }).url;
+
+            if (ownUrl !== null && url !== undefined && url !== ownUrl) {
+                return;
+            }
+
             failed = responseOf(error) ?? failed;
         });
 
@@ -132,6 +172,8 @@ export function useApiAction(): ApiAction {
             return false;
         } finally {
             stop();
+            stopRequest();
+            release();
         }
     }
 

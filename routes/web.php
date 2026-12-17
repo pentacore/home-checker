@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Costs\MonthKey;
+use App\Http\Controllers\Web\CostController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\MonthController;
+use App\Http\Controllers\Web\UtilityController;
 use Illuminate\Support\Facades\Route;
 
 // The app has no public page: guests land on the login page through the auth middleware of the dashboard.
@@ -19,6 +21,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('months/{month}', [MonthController::class, 'show'])
         ->where('month', MonthKey::ROUTE_PATTERN)
         ->name('month-pages.show');
+
+    // The API owns the names `cost-*` and `utility-readings.*`, so the pages are `cost-pages.*` and `utility-pages.*`.
+    Route::get('costs', [CostController::class, 'index'])->name('cost-pages.index');
+    Route::get('utilities', [UtilityController::class, 'index'])->name('utility-pages.index');
 });
 
 require __DIR__.'/settings.php';

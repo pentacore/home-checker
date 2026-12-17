@@ -25,6 +25,7 @@ function loadTranslations(string $locale): array
 function sameInBothLanguages(): array
 {
     return [
+        'kWh',
         'Laracasts',
         'Partner',
         'Passkeys',

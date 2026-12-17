@@ -58,15 +58,15 @@ export function formatMonth(key: string, locale?: string): string {
 }
 
 /**
- * Formats an exchange rate, a decimal string such as "11.4825000000", with
- * the trailing zeros dropped and the decimal mark of the language. Pure string
- * work: the rate is never read as a float.
+ * Formats a decimal string such as "11.4825000000" (an exchange rate, a price
+ * per kWh, a quantity), with the trailing zeros dropped and the decimal mark
+ * of the language. Pure string work: the decimal is never read as a float.
  */
-export function formatRate(rate: string, locale?: string): string {
-    const match = /^(\d+)(?:\.(\d*))?$/.exec(rate.trim());
+export function formatDecimal(value: string, locale?: string): string {
+    const match = /^(\d+)(?:\.(\d*))?$/.exec(value.trim());
 
     if (match === null) {
-        return rate;
+        return value;
     }
 
     const [, whole = '', fraction = ''] = match;
@@ -83,3 +83,6 @@ export function formatRate(rate: string, locale?: string): string {
 
     return `${whole}${decimal}${trimmed}`;
 }
+
+/** Formats an exchange rate; see formatDecimal. */
+export const formatRate = formatDecimal;

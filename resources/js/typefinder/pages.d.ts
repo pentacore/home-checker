@@ -4,7 +4,8 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { HouseholdResource, MeResource, MemberIncomeResource, MonthResource } from './resources';
+import type { CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, UtilityReadingResource } from './resources';
+import type { SplitRule } from './enums';
 import type { WrappedResource } from './helpers';
 
 export type SharedPageProps = {
@@ -18,10 +19,12 @@ export type SharedPageProps = {
 
 export type PageProps = {
   'Dashboard': { month: WrappedResource<MonthResource> | null; previous: WrappedResource<MonthResource> | null; currentMonth: string; members: { id: number; name: string }[]; problem: string | null };
+  'costs/Index': { groups: CostGroupResource[]; items: (CostItemResource & { current: CostItemVersionResource | null; versions: CostItemVersionResource[] })[]; splitRules: SplitRule[]; currentMonth: string; baseCurrency: string };
   'months/Index': { months: MonthResource[]; currentMonth: string; problem: string | null };
   'months/Show': { monthKey: string; month: WrappedResource<MonthResource> | null; groups: { id: number; name: string }[]; members: { id: number; name: string }[]; currentMonth: string; problem: string | null };
   'settings/ApiTokens': { tokens: { id: number; name: string; abilities: string[]; created_at: string; last_used_at: string | null }[]; abilities: string[] };
   'settings/Household': { me: WrappedResource<MeResource>; household: WrappedResource<HouseholdResource> | null; memberIncomes: { member_id: number; incomes: MemberIncomeResource[] }[] };
+  'utilities/Index': { items: CostItemResource[]; readings: { item_id: number; readings: UtilityReadingResource[] }[]; estimates: { item_id: number; month: string; amount: MoneyResource | null }[]; closedMonths: string[]; currentMonth: string };
 };
 
 export type PageName = keyof PageProps;

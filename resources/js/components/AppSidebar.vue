@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { CalendarDays, House, Settings } from '@lucide/vue';
+import { CalendarDays, House, Receipt, Settings, Zap } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -14,8 +14,10 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as costPages } from '@/routes/cost-pages';
 import { index as monthPages } from '@/routes/month-pages';
 import { edit as editProfile } from '@/routes/profile';
+import { index as utilityPages } from '@/routes/utility-pages';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -29,6 +31,18 @@ const mainNavItems: NavItem[] = [
         href: monthPages(),
         icon: CalendarDays,
         matchPrefix: '/months',
+    },
+    {
+        title: 'Costs',
+        href: costPages(),
+        icon: Receipt,
+        matchPrefix: '/costs',
+    },
+    {
+        title: 'Utilities',
+        href: utilityPages(),
+        icon: Zap,
+        matchPrefix: '/utilities',
     },
     {
         title: 'Settings',
