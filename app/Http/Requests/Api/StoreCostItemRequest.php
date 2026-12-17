@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api;
 
 use App\Costs\SplitRule;
+use App\Http\Rules\KnownCurrency;
 use App\Utilities\UtilityKind;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +36,7 @@ final class StoreCostItemRequest extends FormRequest
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
             /** The ISO 4217 currency code in capitals the cost is paid in. It cannot be changed afterwards. */
-            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
+            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D', new KnownCurrency],
             /** Makes the cost a utility whose amount follows readings: `electricity`, or `metered` for a supply measured in a unit. It cannot be changed afterwards. */
             'utility_kind' => ['sometimes', 'nullable', Rule::enum(UtilityKind::class)],
             /** The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost. */

@@ -6,6 +6,7 @@ namespace App\Http\Requests\Api;
 
 use App\Costs\MonthKey;
 use App\Costs\SplitRule;
+use App\Http\Rules\KnownCurrency;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -58,7 +59,7 @@ final class StoreMonthLineRequest extends FormRequest
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
             /** The ISO 4217 currency code in capitals the cost was paid in. */
-            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
+            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D', new KnownCurrency],
             /** What was paid in minor units (öre, cent) of `currency`: both the planned and the actual amount of the line. */
             'amount_minor' => ['required', 'integer', 'min:0', 'max:1000000000000'],
             /** How the cost is split: `income_share` or `equal`. */

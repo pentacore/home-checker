@@ -134,11 +134,7 @@ final readonly class EntryRecorder
         throw_if($totalMinor <= 0, InvalidLedgerEntry::totalNotPositive());
         throw_if($totalMinor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
 
-        try {
-            Currencies::fractionDigits($currency);
-        } catch (InvalidArgumentException) {
-            throw InvalidLedgerEntry::unknownCurrency($currency);
-        }
+        throw_unless(Currencies::exists($currency), InvalidLedgerEntry::unknownCurrency($currency));
 
         $total = Money::of($totalMinor, $currency);
         $payer = $data['payer'];

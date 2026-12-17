@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api;
 
+use App\Http\Rules\KnownCurrency;
 use App\Ledger\EntryKind;
 use App\Ledger\LedgerEntry;
 use App\Ledger\Party;
@@ -73,7 +74,7 @@ class StoreLedgerEntryRequest extends FormRequest
             /** The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999, and no more than that either once converted to the base currency. */
             'total_minor' => ['required', 'integer', 'min:1', 'max:'.LedgerEntry::MAX_MINOR],
             /** The ISO 4217 currency code in capitals the total was paid in. */
-            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
+            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D', new KnownCurrency],
             /** Units of the base currency per unit of `currency`, typed by hand as a decimal string above zero: the entry keeps it and is marked as having a rate by hand. Left out, the rate of `occurred_on` is used. Not allowed for an amount in the base currency. */
             'rate' => ['sometimes', 'nullable', 'regex:/^(?!0+(?:\.0+)?$)\d{1,10}(?:\.\d{1,8})?$/D'],
             /** How an expense is divided: `equal` (evenly, the remainder to the earlier parties), `amounts` (by `amount_minor` of each part, which must add up to the total) or `percentages` (by `percent` of each part, which must add up to exactly 100). Required for an expense and ignored for a debt or payment. */

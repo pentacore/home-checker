@@ -102,6 +102,15 @@ it('refuses a group of another household, a duplicate name and a currency that i
     expect(CostItem::query()->where('household_id', $this->household->id)->count())->toBe(1);
 });
 
+it('refuses a code that is no currency for an item', function (): void {
+    $this->withHeaders(itemBearer($this->sam, 'create'))
+        ->postJson('/api/v1/cost-items', ['name' => 'Bil', 'cost_group_id' => $this->housing->id, 'currency' => 'XYZ', ...$this->firstVersion])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.currency.0', 'Unknown currency code.');
+
+    expect(CostItem::query()->where('name', 'Bil')->exists())->toBeFalse();
+});
+
 it('answers 422, not 500, to a currency with a trailing newline', function (): void {
     // Laravel trims input before validation; without that the rule itself must still refuse the newline.
     $this->withoutMiddleware(TrimStrings::class);

@@ -415,3 +415,14 @@ it('refuses a hand-typed rate that overflows the base amount of a line, with 422
 
     expect(CostMonthLine::query()->where('item_name', 'Big')->exists())->toBeFalse();
 });
+
+it('refuses a code that is no currency for a one-off line', function (): void {
+    $month = lineDecember();
+
+    $this->withHeaders(lineBearer($this->sam, 'create'))
+        ->postJson(lineUrl($month), ['name' => 'Present', 'currency' => 'XYZ', 'amount_minor' => 39900, 'split_rule' => 'equal'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.currency.0', 'Unknown currency code.');
+
+    expect(CostMonthLine::query()->where('cost_month_id', $month->id)->count())->toBe(2);
+});

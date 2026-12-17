@@ -455,3 +455,14 @@ it('holds a shared lock on the contacts of an entry while it writes it', functio
 
     expect($locks)->not->toBeEmpty();
 });
+
+it('refuses a currency code that is no currency, before any rate is looked up', function (): void {
+    Http::fake();
+
+    expect(fn () => $this->recorder->record($this->household, $this->sam, recData(['currency' => 'XYZ', 'rate' => '10'])))
+        ->toThrow(InvalidLedgerEntry::class, '"XYZ" is not a currency code.');
+
+    Http::assertNothingSent();
+
+    expect(LedgerEntry::query()->count())->toBe(0);
+});

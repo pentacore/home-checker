@@ -833,3 +833,21 @@ it('pages through the entries with the cursor it hands out', function (): void {
     $this->withHeaders(ledgerBearer($this->sam, 'read'))->getJson('/api/v1/ledger/entries?cursor='.$previous)->assertOk()->assertJsonCount(50, 'data');
     $this->actingAs($this->sam)->get('/ledger?cursor='.$next)->assertOk();
 });
+
+it('refuses a code that is no currency with 422 on the currency, with or without a rate', function (): void {
+    Http::fake();
+    $headers = ledgerBearer($this->sam, 'create');
+
+    // Without a rate the source would answer 404, which is not "try again later"; with one the entry would be stored.
+    foreach ([[], ['rate' => '10.5']] as $extra) {
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/ledger/entries', ledgerBody(['currency' => 'XYZ', ...$extra]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency'])
+            ->assertJsonPath('errors.currency.0', 'Unknown currency code.');
+    }
+
+    Http::assertNothingSent();
+
+    expect(LedgerEntry::query()->count())->toBe(0);
+});
