@@ -9,6 +9,7 @@ use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
 use App\Costs\LineSource;
+use App\Costs\MonthOpener;
 use App\Costs\MonthStatus;
 use App\Costs\SplitRule;
 use App\Households\Household;
@@ -19,6 +20,7 @@ use App\Sheet\ParityReport;
 use App\Sheet\SheetData;
 use App\Sheet\SheetImporter;
 use App\Sheet\SheetImportFailed;
+use App\Utilities\UtilityEstimator;
 use App\Utilities\UtilityKind;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -309,6 +311,25 @@ it('does not migrate months from the current one on', function (): void {
         ->and(CostMonth::query()->where('month', '>=', '2026-12-01')->count())->toBe(0)
         // The rules run through the current month, so December can be opened from them.
         ->and(sheetVersions('Lån'))->toContain(['2026-12', 897000]);
+});
+
+it('gives an open month that exists before the import its estimates from the imported readings', function (): void {
+    // The daily command opened the current month before the import, with the incomes the sheet has.
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(4100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2200000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $december = resolve(MonthOpener::class)->open($this->household, CarbonImmutable::parse('2026-12-01'));
+
+    runSheetImport($this->household);
+
+    $electricity = CostMonthLine::query()->where('cost_month_id', $december->id)->where('item_name', 'El')->sole();
+    $water = CostMonthLine::query()->where('cost_month_id', $december->id)->where('item_name', 'Vatten')->sole();
+
+    expect($electricity->actual_minor)->toBeNull()
+        ->and($electricity->planned_minor)->toBe(UtilityEstimator::estimate(sheetItem('El'), CarbonImmutable::parse('2026-12-01'))?->minor)
+        ->and($electricity->planned_minor)->toBeGreaterThan(0)
+        ->and($water->planned_minor)->toBe(UtilityEstimator::estimate(sheetItem('Vatten'), CarbonImmutable::parse('2026-12-01'))?->minor)
+        ->and($water->planned_minor)->toBeGreaterThan(0)
+        ->and($december->fresh()?->status)->toBe(MonthStatus::Open);
 });
 
 it('records the import in the audit trail of the household', function (): void {

@@ -96,3 +96,48 @@ it('leaves a closed month and other months alone', function (): void {
         ->and($closed->fresh()?->planned_minor)->toBe(30000)
         ->and(CostMonthLine::query()->where('cost_month_id', $december->id)->sole()->actual_minor)->toBeNull();
 });
+
+it('refreshes the estimate of the later open months when a reading is saved', function (): void {
+    $before = CostMonth::factory()->for($this->household)->create(['month' => '2026-08-01']);
+    $beforeLine = CostMonthLine::factory()->for($before, 'month')->forItem($this->electricity)->create(['planned_minor' => 0, 'base_minor' => 0]);
+    $december = resolve(MonthOpener::class)->open($this->household, CarbonImmutable::parse('2026-12-01'));
+    $line = CostMonthLine::query()->where('cost_month_id', $december->id)->sole();
+
+    expect($line->planned_minor)->toBe(0);
+
+    // The reading of November is what December estimates from.
+    $this->withHeaders(flowBearer($this->sam, 'update'))
+        ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2026-11', ['inputs' => $this->inputs])
+        ->assertCreated();
+
+    expect($line->fresh()?->planned_minor)->toBe(44400)
+        ->and($line->fresh()?->base_minor)->toBe(44400)
+        ->and($line->fresh()?->actual_minor)->toBeNull();
+
+    $this->withHeaders(flowBearer($this->sam, 'read'))
+        ->getJson('/api/v1/months/2026-12')
+        ->assertOk()
+        ->assertJsonPath('data.lines.0.basis', 'estimate')
+        ->assertJsonPath('data.lines.0.planned', ['minor' => 44400, 'currency' => 'SEK']);
+
+    // A month before the reading cannot depend on it.
+    expect($beforeLine->fresh()?->planned_minor)->toBe(0);
+});
+
+it('leaves closed months and lines with an actual alone when it refreshes the later months', function (): void {
+    $october = CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-10-01']);
+    $closed = CostMonthLine::factory()->for($october, 'month')->forItem($this->electricity)->create(['planned_minor' => 30000, 'base_minor' => 30000]);
+    $november = CostMonth::factory()->for($this->household)->create(['month' => '2026-11-01']);
+    $settled = CostMonthLine::factory()->for($november, 'month')->forItem($this->electricity)->create(['planned_minor' => 30000, 'actual_minor' => 55000, 'base_minor' => 55000]);
+    $december = resolve(MonthOpener::class)->open($this->household, CarbonImmutable::parse('2026-12-01'));
+
+    $this->withHeaders(flowBearer($this->sam, 'update'))
+        ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2026-09', ['inputs' => $this->inputs])
+        ->assertCreated();
+
+    expect($closed->fresh()?->planned_minor)->toBe(30000)
+        ->and($closed->fresh()?->actual_minor)->toBeNull()
+        ->and($settled->fresh()?->planned_minor)->toBe(30000)
+        ->and($settled->fresh()?->actual_minor)->toBe(55000)
+        ->and(CostMonthLine::query()->where('cost_month_id', $december->id)->sole()->planned_minor)->toBe(44400);
+});

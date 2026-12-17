@@ -19,6 +19,8 @@ use App\Costs\MonthEditor;
 use App\Costs\MonthKey;
 use App\Costs\MonthOpener;
 use App\Costs\MonthParties;
+use App\Costs\MonthRefresher;
+use App\Costs\MonthStatus;
 use App\Costs\SplitRule;
 use App\Costs\StoredMonthView;
 use App\Households\Household;
@@ -74,6 +76,7 @@ final readonly class SheetImporter
         private MonthCloser $closer,
         private MonthEditor $editor,
         private LineConverter $converter,
+        private MonthRefresher $refresher,
     ) {}
 
     /**
@@ -133,6 +136,7 @@ final readonly class SheetImporter
         $rulesMonths = $this->monthsBetween($data->firstMonth, $current);
         $items = $this->importItems($data, $household, $rulesMonths);
         $readings = $this->importReadings($data, $items, $current);
+        $this->refreshOpenMonths($household);
 
         $report = [];
 
@@ -335,6 +339,23 @@ final readonly class SheetImporter
         }
 
         return $saved;
+    }
+
+    /**
+     * Brings the household's open months, the current one if the daily command opened it before the import, in line
+     * with the readings just saved: their utility lines were made when there were none and would stay at nothing.
+     */
+    private function refreshOpenMonths(Household $household): void
+    {
+        $months = CostMonth::query()
+            ->where('household_id', $household->id)
+            ->where('status', MonthStatus::Open->value)
+            ->orderBy('month')
+            ->get();
+
+        foreach ($months as $month) {
+            $this->refresher->refresh($month);
+        }
     }
 
     /**

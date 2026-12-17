@@ -8,6 +8,7 @@ use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
 use App\Costs\LineConverter;
 use App\Costs\MonthLock;
+use App\Costs\MonthRefresher;
 use App\Costs\MonthStatus;
 use App\Utilities\Events\UtilityReadingSaved;
 use Illuminate\Support\Facades\DB;
@@ -17,12 +18,40 @@ use Illuminate\Support\Facades\DB;
  * the line counts what the reading says and no longer rests on an estimate. A month that is not stored has no line to
  * change, and a closed month is never touched: the reading guard refuses a reading for it first, and a month that was
  * closed after the guard, before this ran, is found closed under the lock and left alone.
+ *
+ * The reading is also what the later open months estimate from, so those are refreshed too.
  */
 final readonly class ApplyUtilityReading
 {
-    public function __construct(private LineConverter $converter) {}
+    public function __construct(private LineConverter $converter, private MonthRefresher $refresher) {}
 
     public function handle(UtilityReadingSaved $event): void
+    {
+        $this->applyToOwnMonth($event);
+        $this->refreshLaterMonths($event);
+    }
+
+    /**
+     * What the reading is the estimate of: the open months after its own, where the utility has no actual yet. The
+     * refresher skips a line with an actual and a line a person has touched, and a closed month is never in the query.
+     */
+    private function refreshLaterMonths(UtilityReadingSaved $event): void
+    {
+        $reading = $event->reading;
+
+        $months = CostMonth::query()
+            ->where('household_id', $reading->item->household_id)
+            ->where('status', MonthStatus::Open->value)
+            ->where('month', '>', $reading->month->toDateString())
+            ->orderBy('month')
+            ->get();
+
+        foreach ($months as $month) {
+            $this->refresher->refresh($month);
+        }
+    }
+
+    private function applyToOwnMonth(UtilityReadingSaved $event): void
     {
         $reading = $event->reading;
         $item = $reading->item;
