@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Currency;
 
+use App\Money\AmountTooLarge;
 use App\Money\Currencies;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use OverflowException;
 
 /**
  * Converts money between currencies. A rate is units of the target currency per unit
@@ -28,6 +30,7 @@ final readonly class CurrencyConverter
      *
      * @throws RateUnavailable when the source has no rate
      * @throws InvalidArgumentException for a malformed currency code or override rate
+     * @throws AmountTooLarge when the converted amount does not fit in a 64-bit integer
      */
     public function convert(Money $original, string $to, CarbonInterface $date, ?string $overrideRate = null): Conversion
     {
@@ -122,6 +125,7 @@ final readonly class CurrencyConverter
      * @param  string  $rate  Units of `$to` per unit of the original, a positive decimal string (a `Conversion::$rate`).
      *
      * @throws InvalidArgumentException for a malformed currency code or rate
+     * @throws AmountTooLarge when the converted amount does not fit in a 64-bit integer
      */
     public function applyRate(Money $original, string $to, string $rate): Money
     {
@@ -135,7 +139,11 @@ final readonly class CurrencyConverter
             default => $rate,
         };
 
-        return Money::of($original->multiplyBy($scaled)->minor, $to);
+        try {
+            return Money::of($original->multiplyBy($scaled)->minor, $to);
+        } catch (OverflowException) {
+            throw AmountTooLarge::inCurrency($to);
+        }
     }
 
     /**

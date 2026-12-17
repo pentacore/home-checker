@@ -9,6 +9,7 @@ use App\Currency\RateUnavailable;
 use App\Households\Household;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Models\User;
+use App\Money\AmountTooLarge;
 use App\Money\Currencies;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
@@ -107,6 +108,7 @@ final readonly class EntryRecorder
         $currency = $data['currency'];
 
         throw_if($totalMinor <= 0, InvalidLedgerEntry::totalNotPositive());
+        throw_if($totalMinor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
 
         try {
             Currencies::fractionDigits($currency);
@@ -224,7 +226,11 @@ final readonly class EntryRecorder
         } catch (InvalidArgumentException) {
             // Only a rate typed by hand can be malformed: the currencies were checked above.
             throw InvalidLedgerEntry::invalidRate((string) $rate);
+        } catch (AmountTooLarge) {
+            throw InvalidLedgerEntry::totalTooLarge($household->base_currency);
         }
+
+        throw_if($conversion->converted->minor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
 
         return [$conversion->converted, $conversion->rate, $conversion->rateDate, $conversion->overridden];
     }

@@ -390,3 +390,28 @@ it('lists a one-off line without a group under the same group whatever the langu
 
     expect(CostMonthLine::query()->where('cost_month_id', $month->id)->where('item_name', 'Present')->pluck('group_name')->all())->toBe(['Övrigt', 'Övrigt']);
 });
+
+it('refuses a hand-typed rate that overflows the base amount of a line, with 422 and the line unchanged', function (): void {
+    Http::fake(['api.frankfurter.dev/*' => Http::response('{"amount":1.0,"base":"JPY","date":"2026-12-01","rates":{"SEK":0.07}}')]);
+    $month = lineDecember();
+    $line = CostMonthLine::factory()->for($month, 'month')->create(['item_name' => 'Import', 'currency' => 'JPY', 'planned_minor' => 1000000000000, 'actual_minor' => 1000000000000, 'base_minor' => 1000, 'rate' => '0.01000000', 'rate_date' => '2026-12-01', 'rate_overridden' => true]);
+
+    // JPY has no minor unit: 1e12 x 999 999 x 100 does not fit in 64 bits. A rate that does fit but is absurd is refused too.
+    foreach (['999999', '50000'] as $rate) {
+        $this->withHeaders(lineBearer($this->sam, 'update'))
+            ->patchJson(lineUrl($month, $line), ['rate' => $rate])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'The amount is too large once converted to SEK.');
+    }
+
+    expect($line->fresh()?->base_minor)->toBe(1000)
+        ->and($line->fresh()?->rate)->toBe('0.01000000');
+
+    // A one-off line that would count for more than a line may be typed as is refused on creation, too: it is not written.
+    $this->withHeaders(lineBearer($this->sam, 'create'))
+        ->postJson(lineUrl($month), ['name' => 'Big', 'currency' => 'JPY', 'amount_minor' => 1000000000000, 'split_rule' => 'equal'])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'The amount is too large once converted to SEK.');
+
+    expect(CostMonthLine::query()->where('item_name', 'Big')->exists())->toBeFalse();
+});

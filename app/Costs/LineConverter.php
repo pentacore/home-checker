@@ -6,6 +6,7 @@ namespace App\Costs;
 
 use App\Currency\CurrencyConverter;
 use App\Currency\RateUnavailable;
+use App\Money\AmountTooLarge;
 
 /**
  * Converts the amount a line counts into the household's base currency, at the rate of the line's day.
@@ -16,6 +17,12 @@ use App\Currency\RateUnavailable;
  */
 final readonly class LineConverter
 {
+    /**
+     * The most a line may count for in the base currency, in minor units: what the requests let a line be typed as, so
+     * that a rate cannot make a line count for more than that, and the lines of a month add up far below a bigint.
+     */
+    public const int MAX_BASE_MINOR = 1_000_000_000_000;
+
     public function __construct(private CurrencyConverter $converter) {}
 
     /**
@@ -35,6 +42,8 @@ final readonly class LineConverter
     /**
      * Sets `base_minor`, `rate` and `rate_date` of the line from what it counts now, in the base currency of the
      * household of its month. The line is not saved.
+     *
+     * @throws AmountTooLarge when the line would count for more than `MAX_BASE_MINOR` in the base currency
      */
     public function convert(CostMonthLine $line): void
     {
@@ -59,6 +68,8 @@ final readonly class LineConverter
 
             return;
         }
+
+        throw_if($conversion->converted->minor > self::MAX_BASE_MINOR, AmountTooLarge::inCurrency($baseCurrency));
 
         $line->base_minor = $conversion->converted->minor;
         $line->rate = $conversion->rate;

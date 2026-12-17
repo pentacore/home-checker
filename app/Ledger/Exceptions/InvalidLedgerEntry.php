@@ -62,6 +62,11 @@ final class InvalidLedgerEntry extends RuntimeException
         return new self(__('The total is worth less than the smallest unit of the base currency.'));
     }
 
+    public static function totalTooLarge(string $currency): self
+    {
+        return new self(__('The total is too large once converted to :currency.', ['currency' => $currency]));
+    }
+
     public static function foreignParty(): self
     {
         return new self(__('Everyone in an entry must be a member or contact of the household.'));

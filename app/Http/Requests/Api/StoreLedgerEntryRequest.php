@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api;
 
 use App\Ledger\EntryKind;
+use App\Ledger\LedgerEntry;
 use App\Ledger\Party;
 use App\Ledger\PartyType;
 use App\Ledger\SplitMode;
@@ -69,8 +70,8 @@ class StoreLedgerEntryRequest extends FormRequest
             'payer' => ['required', 'array:type,id'],
             'payer.type' => ['required', 'string', Rule::enum(PartyType::class)],
             'payer.id' => ['required', 'integer', 'min:1', 'max:999999999999999999'],
-            /** The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999. */
-            'total_minor' => ['required', 'integer', 'min:1', 'max:99999999999'],
+            /** The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999, and no more than that either once converted to the base currency. */
+            'total_minor' => ['required', 'integer', 'min:1', 'max:'.LedgerEntry::MAX_MINOR],
             /** The ISO 4217 currency code in capitals the total was paid in. */
             'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
             /** Units of the base currency per unit of `currency`, typed by hand as a decimal string above zero: the entry keeps it and is marked as having a rate by hand. Left out, the rate of `occurred_on` is used. Not allowed for an amount in the base currency. */
@@ -84,7 +85,7 @@ class StoreLedgerEntryRequest extends FormRequest
             'parts.*.party.type' => ['required', 'string', Rule::enum(PartyType::class)],
             'parts.*.party.id' => ['required', 'integer', 'min:1', 'max:999999999999999999'],
             /** The part in minor units of `currency`, for the split `amounts`. */
-            'parts.*.amount_minor' => ['sometimes', 'integer', 'min:0', 'max:99999999999'],
+            'parts.*.amount_minor' => ['sometimes', 'integer', 'min:0', 'max:'.LedgerEntry::MAX_MINOR],
             /** The part as a percentage, for the split `percentages`, such as `33.33`: a decimal string above zero. */
             'parts.*.percent' => ['sometimes', 'regex:/^\d{1,3}(?:\.\d{1,6})?$/D'],
         ];

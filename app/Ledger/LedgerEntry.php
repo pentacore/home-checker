@@ -53,6 +53,12 @@ class LedgerEntry extends Model
     use HasFactory;
 
     /**
+     * The most an entry may be, in minor units, in its own currency and in the base currency. Any number of entries a
+     * household can write (the cap times 90 million still fits in a bigint) therefore sums without overflow.
+     */
+    public const int MAX_MINOR = 99_999_999_999;
+
+    /**
      * An entry's changes belong to its household.
      */
     public function auditHouseholdId(): ?int

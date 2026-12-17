@@ -677,3 +677,67 @@ it('is exposed as mcp tools', function (): void {
         ->and(Audit::query()->where('auditable_type', 'ledger_entry')->where('auditable_id', $id)->sole()->tool)->toBe('homechecker_ledger_entries_create')
         ->and(Audit::query()->where('auditable_type', 'ledger_entry')->where('auditable_id', $id)->sole()->channel)->toBe('mcp');
 });
+
+it('refuses an amount that overflows 64 bits once converted, with 422 and no rows', function (): void {
+    Http::fake();
+    $headers = ledgerBearer($this->sam, 'create');
+    $auditsBefore = Audit::query()->count();
+
+    // JPY has no minor unit, so the rate is shifted by 100 before it multiplies: 99 999 999 999 x 999 999 x 100 is far beyond a bigint.
+    $this->withHeaders($headers)
+        ->postJson('/api/v1/ledger/entries', ledgerBody(['currency' => 'JPY', 'total_minor' => 99999999999, 'rate' => '999999']))
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'The total is too large once converted to SEK.']);
+
+    // The same through MCP is an error result, not a JSON-RPC error or a 5xx.
+    $this->postJson('/mcp', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'homechecker_ledger_entries_create', 'arguments' => ['body' => ledgerBody(['currency' => 'JPY', 'total_minor' => 99999999999, 'rate' => '999999'])]],
+    ], ledgerBearer($this->sam, 'create'))->assertOk()->assertJsonPath('result.isError', true);
+
+    expect(LedgerEntry::query()->count())->toBe(0)
+        ->and(LedgerShare::query()->count())->toBe(0)
+        ->and(Audit::query()->count())->toBe($auditsBefore);
+});
+
+it('refuses a base total above the cap even when it fits in 64 bits', function (): void {
+    Http::fake();
+
+    // 99 999 999 999 EUR minor units at 1 000 000 is 1e17 in SEK: a valid bigint, but not a sane amount.
+    $this->withHeaders(ledgerBearer($this->sam, 'create'))
+        ->postJson('/api/v1/ledger/entries', ledgerBody(['currency' => 'EUR', 'total_minor' => 99999999999, 'rate' => '1000000']))
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'The total is too large once converted to SEK.']);
+
+    expect(LedgerEntry::query()->count())->toBe(0);
+});
+
+it('keeps the balances working however many entries sit at the cap', function (): void {
+    Http::fake();
+    $headers = ledgerBearer($this->sam, 'create');
+
+    // The largest entry there is, in the base currency and (at a rate of exactly 1) in a foreign one.
+    foreach (range(1, 5) as $n) {
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/ledger/entries', ledgerBody(['kind' => 'debt', 'total_minor' => 99999999999, 'parts' => [['party' => ledgerParty($this->alex)]]]))
+            ->assertCreated();
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/ledger/entries', ledgerBody(['kind' => 'debt', 'currency' => 'EUR', 'rate' => '1', 'total_minor' => 99999999999, 'parts' => [['party' => ledgerParty($this->alex)]]]))
+            ->assertCreated();
+    }
+
+    $balances = $this->withHeaders(ledgerBearer($this->sam, 'read'))->getJson('/api/v1/ledger/balances')->assertOk();
+
+    expect($balances->json('data.0.amount'))->toBe(['minor' => 10 * 99999999999, 'currency' => 'SEK']);
+});
+
+it('refuses a duplicate party in an entry with 422', function (): void {
+    $this->withHeaders(ledgerBearer($this->sam, 'create'))
+        ->postJson('/api/v1/ledger/entries', ledgerBody(['parts' => [['party' => ledgerParty($this->sam)], ['party' => ledgerParty($this->alex)], ['party' => ledgerParty($this->alex)]]]))
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'A person can only appear once in an entry.']);
+
+    expect(LedgerEntry::query()->count())->toBe(0);
+});
