@@ -14,7 +14,8 @@ use DateTimeInterface;
  * What the household workbook says, read from the cached values of its tabs and in kronor turned into minor units.
  *
  * The workbook has seven tabs, each with a header row and then a row per month, the month in column A (a date, or its
- * Excel serial). Översikt holds the totals and the partner's amount of each month, Ekonomi the two incomes (row 2,
+ * Excel serial). Översikt holds the totals and the partner's amount of each month (and a column per group, found by
+ * its header: see `GROUP_COLUMNS`), Ekonomi the two incomes (row 2,
  * the payer in B and the partner in C), Lägenhet and Försäkringar & Tjänster a column per cost from column C, Lån the
  * loan (Total in D, interest in E, amortisation in F, other in G, a comment in H), El the electricity inputs (price in
  * C to E, kWh in G, grid fee in H) and Vatten the water inputs (price in B, usage in C).
@@ -37,6 +38,14 @@ final readonly class SheetData
 
     public const string SERVICES = 'Försäkringar & Tjänster';
 
+    /**
+     * The group columns of Översikt that the import sets against the app's lines, found by their header (row 1) and not
+     * by position: a column whose header is not there is not compared.
+     *
+     * @var list<string>
+     */
+    public const array GROUP_COLUMNS = ['Avgift', 'Lån', 'El', 'Vatten', 'Övrigt'];
+
     /** The currency of the sheet. */
     public const string CURRENCY = 'SEK';
 
@@ -44,7 +53,7 @@ final readonly class SheetData
     private const string EPOCH = '1899-12-30';
 
     /**
-     * @param  array<string, array{partner: Money, total: Money, electricity: Money, water: Money}>  $overview  The total and the partner's amount the sheet gives each month, and what its overview shows for the electricity and the water.
+     * @param  array<string, array{partner: Money, total: Money, electricity: Money, water: Money, groups: array<string, Money>}>  $overview  The total and the partner's amount the sheet gives each month, what its overview shows for the electricity and the water, and the amount of each group column it has (`GROUP_COLUMNS`, by header; a blank cell is zero).
      * @param  array<string, array<string, Money|null>>  $housing  The apartment costs: by column name, by month; null is a blank cell.
      * @param  array<string, array<string, Money|null>>  $services  The insurance and service costs, the same way.
      * @param  array<string, array{planned: Money, total: Money, savings: Money, hardcoded: bool, comment: string|null}>  $loan  By month. `planned` is what the loan costs by the rules: the tab's total, or for a month the sheet hardcodes interest plus amortisation rounded to a whole krona. `total` is the tab's total and `savings` the part of the bill that is paid from savings; a hardcoded month's bill is `total` plus `savings`.
@@ -74,13 +83,21 @@ final readonly class SheetData
         $incomeRow = self::rows($sheets, self::INCOMES)[1] ?? [];
 
         $overview = [];
+        $groupColumns = self::groupColumns($overviewRows[0] ?? []);
 
         foreach (self::monthRows($overviewRows) as $key => [$number, $row]) {
+            $groups = [];
+
+            foreach ($groupColumns as $name => $column) {
+                $groups[$name] = self::cell(self::OVERVIEW, $row, $column, $number) ?? Money::zero(self::CURRENCY);
+            }
+
             $overview[$key] = [
                 'partner' => self::cell(self::OVERVIEW, $row, 2, $number) ?? Money::zero(self::CURRENCY),
                 'total' => self::cell(self::OVERVIEW, $row, 3, $number) ?? Money::zero(self::CURRENCY),
                 'electricity' => self::cell(self::OVERVIEW, $row, 6, $number) ?? Money::zero(self::CURRENCY),
                 'water' => self::cell(self::OVERVIEW, $row, 7, $number) ?? Money::zero(self::CURRENCY),
+                'groups' => $groups,
             ];
         }
 
@@ -161,6 +178,28 @@ final readonly class SheetData
     private static function rows(array $sheets, string $tab): array
     {
         return $sheets[$tab] ?? throw SheetImportFailed::missingTab($tab);
+    }
+
+    /**
+     * Where each of `GROUP_COLUMNS` is in the overview's header row, by its name; a name the header does not have (in
+     * the first column it appears in from column E) is left out.
+     *
+     * @param  list<mixed>  $header
+     * @return array<string, int>
+     */
+    private static function groupColumns(array $header): array
+    {
+        $columns = [];
+
+        foreach ($header as $column => $label) {
+            $name = is_string($label) ? mb_trim($label) : null;
+
+            if ($column >= 4 && in_array($name, self::GROUP_COLUMNS, true) && ! isset($columns[$name])) {
+                $columns[$name] = $column;
+            }
+        }
+
+        return $columns;
     }
 
     /**

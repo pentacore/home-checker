@@ -199,7 +199,8 @@ it('keeps the sheets transfer as an override with a reason where it differs from
 
     expect($august->transfer_override_minor)->toBe(252000)
         ->and($august->calculated_transfer_minor)->toBe(280000)
-        ->and($august->transfer_override_reason)->toBe('Imported from the sheet, which gave 2520 kr; the calculation gives 2800 kr.')
+        // The first month's 36 % is named as what it is.
+        ->and($august->transfer_override_reason)->toBe('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
         // The sheet's September agrees with the calculation: nothing to override.
         ->and($september->transfer_override_minor)->toBeNull()
         ->and($september->transfer_override_reason)->toBeNull()
@@ -220,7 +221,7 @@ it('reports parity per month and flags an unexplained difference', function (): 
         ->and($report->months[0]->overridden)->toBeTrue()
         ->and($report->months[0]->sheetTransfer->minor)->toBe(252000)
         ->and($report->months[0]->appCalculatedTransfer->minor)->toBe(280000)
-        ->and($report->months[0]->explanation)->toBe('Imported from the sheet, which gave 2520 kr; the calculation gives 2800 kr.')
+        ->and($report->months[0]->explanation)->toBe('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
         ->and($report->months[1]->overridden)->toBeFalse()
         ->and($report->months[1]->explanation)->toBeNull()
         ->and($report->months[1]->sheetTotal->minor)->toBe(1946200)
@@ -245,6 +246,53 @@ it('flags a total that differs from the sheet beyond its rounding', function ():
         ->and($report->written)->toBeFalse()
         ->and(CostItem::query()->count())->toBe(0)
         ->and(CostMonth::query()->count())->toBe(0);
+});
+
+it('flags a month whose group columns differ from the lines of their groups, though its total agrees', function (): void {
+    $sheets = FakeWorkbook::sheets();
+    // September's sheet counts 300 kr of the apartment under Övrigt: the total is the same, the groups are not.
+    $sheets['Översikt'][2][4] -= 300;
+    $sheets['Översikt'][2][8] += 300;
+
+    $report = runSheetImport($this->household, $sheets);
+
+    expect($report->hasUnexplainedDifference())->toBeTrue()
+        ->and($report->months[1]->sheetTotal->minor)->toBe($report->months[1]->appTotal->minor + 25)
+        ->and($report->months[1]->unexplained)->toBeTrue()
+        ->and($report->months[1]->explanation)->toBe("The sheet's Avgift is 4900 kr and the lines of Boende add up to 5199.75 kr. The sheet's Övrigt is 744 kr and the lines of Övrigt add up to 444 kr.")
+        ->and($report->months[0]->unexplained)->toBeFalse()
+        ->and($report->months[2]->unexplained)->toBeFalse()
+        ->and($report->written)->toBeFalse()
+        ->and(CostMonth::query()->count())->toBe(0);
+});
+
+it('flags a utility or loan column that differs from its line by a krona or more, and accepts less', function (int $column, int|float $change, bool $unexplained): void {
+    $sheets = FakeWorkbook::sheets();
+    // Moved from Övrigt, so October's total still agrees.
+    $sheets['Översikt'][3][$column] += $change;
+    $sheets['Översikt'][3][8] -= $change;
+
+    $report = runSheetImport($this->household, $sheets);
+
+    expect($report->months[2]->unexplained)->toBe($unexplained);
+})->with([
+    'loan off by a krona' => [5, 1, true],
+    'electricity off by a krona' => [6, 1, true],
+    'water off by a krona' => [7, -1, true],
+    'water off by half a krona' => [7, 0.5, false],
+]);
+
+it('compares only the group columns the overview names in its header', function (): void {
+    $sheets = FakeWorkbook::sheets();
+    $sheets['Översikt'][0][4] = 'Fee';
+    $sheets['Översikt'][2][4] -= 300;
+    $sheets['Översikt'][2][8] += 300;
+
+    $report = runSheetImport($this->household, $sheets);
+
+    // Without its Avgift column the move shows only in Övrigt.
+    expect($report->months[1]->unexplained)->toBeTrue()
+        ->and($report->months[1]->explanation)->toBe("The sheet's Övrigt is 744 kr and the lines of Övrigt add up to 444 kr.");
 });
 
 it('is atomic', function (): void {

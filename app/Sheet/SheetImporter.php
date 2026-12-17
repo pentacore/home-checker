@@ -73,6 +73,9 @@ final readonly class SheetImporter
 
     private const string UTILITY_GROUP = 'El & vatten';
 
+    /** The first month of the sheet gave the partner a fixed share of its total, rounded up to ten kronor. */
+    private const int FIRST_MONTH_PERCENT = 36;
+
     public function __construct(
         private MonthOpener $opener,
         private MonthCloser $closer,
@@ -390,11 +393,19 @@ final readonly class SheetImporter
             $reason = null;
 
             if (! $calculated->equals($sheet['partner'])) {
-                $reason = sprintf(
-                    'Imported from the sheet, which gave %s kr; the calculation gives %s kr.',
-                    SheetData::formatKronor($sheet['partner']),
-                    SheetData::formatKronor($calculated),
-                );
+                $reason = $month->equalTo($data->firstMonth) && $this->isFirstMonthShare($sheet['partner'], $sheet['total'])
+                    ? sprintf(
+                        'Imported from the sheet, which gave %s kr (%d %% of its total of %s kr, rounded up to ten); the calculation gives %s kr.',
+                        SheetData::formatKronor($sheet['partner']),
+                        self::FIRST_MONTH_PERCENT,
+                        SheetData::formatKronor($sheet['total']),
+                        SheetData::formatKronor($calculated),
+                    )
+                    : sprintf(
+                        'Imported from the sheet, which gave %s kr; the calculation gives %s kr.',
+                        SheetData::formatKronor($sheet['partner']),
+                        SheetData::formatKronor($calculated),
+                    );
                 $stored = $this->editor->update($stored, ['transfer_override' => ['amount_minor' => $sheet['partner']->minor, 'reason' => $reason]]);
             }
 
@@ -407,7 +418,10 @@ final readonly class SheetImporter
 
         $appTotal = Money::of((int) $closed->shared_total_minor, $household->base_currency);
         $difference = abs($appTotal->minor - $sheet['total']->minor);
-        $unexplained = $difference >= 100 * self::ROUNDED_COLUMNS;
+        $problems = $difference >= 100 * self::ROUNDED_COLUMNS ? [$this->differenceMessage($sheet['total'], $appTotal)] : [];
+        $problems = [...$problems, ...$this->groupDifferences($closed, $sheet['groups'])];
+
+        $unexplained = $problems !== [];
 
         return new ParityMonth(
             month: $month,
@@ -416,9 +430,63 @@ final readonly class SheetImporter
             sheetTransfer: $sheet['partner'],
             appCalculatedTransfer: Money::of((int) $closed->calculated_transfer_minor, $household->base_currency),
             overridden: $reason !== null,
-            explanation: $unexplained ? $this->differenceMessage($sheet['total'], $appTotal) : $reason,
+            explanation: $unexplained ? implode(' ', $problems) : $reason,
             unexplained: $unexplained,
         );
+    }
+
+    /**
+     * Whether the sheet's partner amount is the first month's fixed share of its total, rounded up to ten kronor.
+     */
+    private function isFirstMonthShare(Money $partner, Money $total): bool
+    {
+        // Ten kronor are 1 000 öre; the percentage is applied in integers and rounded up to the next 1 000 öre.
+        $share = intdiv($total->minor * self::FIRST_MONTH_PERCENT + 100 * 1000 - 1, 100 * 1000) * 1000;
+
+        return $total->minor > 0 && $partner->minor === $share;
+    }
+
+    /**
+     * The group columns of the overview set against the closed month's lines: Avgift against the lines of Boende, Lån
+     * of Lån and Övrigt of Övrigt, El and Vatten against their items' lines, each line counted as it counts in the total
+     * (less what comes from savings). Each column is one figure the sheet may have rounded to a whole krona, so a
+     * difference of a krona or more is not explained. A column the overview does not have is not compared.
+     *
+     * @param  array<string, Money>  $sheetGroups  By column name.
+     * @return list<string> What differs, a sentence per column.
+     */
+    private function groupDifferences(CostMonth $closed, array $sheetGroups): array
+    {
+        $lines = $closed->lines()->get();
+        $columns = [
+            'Avgift' => ['group_name', self::HOUSING_GROUP],
+            'Lån' => ['group_name', self::LOAN_GROUP],
+            'El' => ['item_name', self::ELECTRICITY_ITEM],
+            'Vatten' => ['item_name', self::WATER_ITEM],
+            'Övrigt' => ['group_name', HouseholdDefaults::FALLBACK_GROUP],
+        ];
+        $problems = [];
+
+        foreach ($columns as $column => [$field, $name]) {
+            $sheet = $sheetGroups[$column] ?? null;
+
+            if (! $sheet instanceof Money) {
+                continue;
+            }
+
+            $app = $lines->where($field, $name)->sum(fn (CostMonthLine $line): int => (int) $line->base_minor - $line->from_savings_minor);
+
+            if (abs($app - $sheet->minor) >= 100) {
+                $problems[] = __("The sheet's :column is :sheet kr and the lines of :name add up to :app kr.", [
+                    'column' => $column,
+                    'sheet' => SheetData::formatKronor($sheet),
+                    'name' => $name,
+                    'app' => SheetData::formatKronor(Money::of($app, $closed->household->base_currency)),
+                ]);
+            }
+        }
+
+        return $problems;
     }
 
     private function differenceMessage(Money $sheet, Money $app): string

@@ -882,6 +882,7 @@
     "The sheet is in kronor, but the household counts in :currency.": "The sheet is in kronor, but the household counts in :currency.",
     "The sheet starts in :first, so there is no month to import up to :last.": "The sheet starts in :first, so there is no month to import up to :last.",
     "The sheet totals :sheet and the lines add up to :app.": "The sheet totals :sheet and the lines add up to :app.",
+    "The sheet's :column is :sheet kr and the lines of :name add up to :app kr.": "The sheet's :column is :sheet kr and the lines of :name add up to :app kr.",
     "The split rule is required.": "The split rule is required.",
     "The term that has not started yet is removed. Months before it are not affected.": "The term that has not started yet is removed. Months before it are not affected.",
     "The total is :percent % from what this cost counted the month before (:previous). Check the amount.": "The total is :percent % from what this cost counted the month before (:previous). Check the amount.",
