@@ -67,4 +67,14 @@ final class SheetImportFailed extends RuntimeException
     {
         return new self(__('The month :month could not be imported: :reason', ['month' => MonthKey::format($month), 'reason' => $reason]));
     }
+
+    public static function monthExists(CarbonInterface $month): self
+    {
+        return new self(__('The household already has the month :month, which the import would make again. The sheet cannot be imported over it.', ['month' => MonthKey::format($month)]));
+    }
+
+    public static function noMonthToImport(CarbonInterface $first, CarbonInterface $last): self
+    {
+        return new self(__('The sheet starts in :first, so there is no month to import up to :last.', ['first' => MonthKey::format($first), 'last' => MonthKey::format($last)]));
+    }
 }

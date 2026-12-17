@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
 use App\Households\Household;
+use App\Households\MemberIncome;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
 use Tests\Support\FakeWorkbook;
@@ -77,6 +78,18 @@ it('migrates only up to the month it is given', function (): void {
     $this->artisan('homechecker:import-sheet', ['file' => $this->workbook, '--through' => '2026-09'])->assertExitCode(0);
 
     expect(CostMonth::query()->count())->toBe(2);
+});
+
+it('refuses a last month before the first month of the sheet and writes nothing', function (): void {
+    FakeWorkbook::write(FakeWorkbook::sheets(), $this->workbook);
+
+    $this->artisan('homechecker:import-sheet', ['file' => $this->workbook, '--through' => '2026-07'])
+        ->expectsOutputToContain('2026-07')
+        ->assertExitCode(1);
+
+    expect(CostMonth::query()->count())->toBe(0)
+        ->and(CostItem::query()->count())->toBe(0)
+        ->and(MemberIncome::query()->count())->toBe(0);
 });
 
 it('refuses a month that is not YYYY-MM, a missing file and a second import', function (): void {

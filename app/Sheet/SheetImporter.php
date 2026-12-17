@@ -9,8 +9,10 @@ use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\Exceptions\MonthAlreadyExists;
 use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\Exceptions\MonthCannotClose;
+use App\Costs\Exceptions\MonthInFuture;
 use App\Costs\HouseholdDefaults;
 use App\Costs\LineConverter;
 use App\Costs\LineSource;
@@ -87,10 +89,10 @@ final readonly class SheetImporter
      */
     public function import(SheetData $data, Household $household, CarbonImmutable $through, bool $dryRun): ParityReport
     {
-        $this->assertReady($household);
-
         $current = CarbonImmutable::now()->startOfMonth();
         $last = $through->startOfMonth()->min($current->subMonthNoOverflow());
+
+        $this->assertReady($data, $household, $last);
 
         DB::beginTransaction();
 
@@ -116,7 +118,7 @@ final readonly class SheetImporter
     /**
      * @throws SheetImportFailed
      */
-    private function assertReady(Household $household): void
+    private function assertReady(SheetData $data, Household $household, CarbonImmutable $last): void
     {
         try {
             MonthParties::for($household);
@@ -126,6 +128,17 @@ final readonly class SheetImporter
 
         throw_if($household->costItems()->exists(), SheetImportFailed::alreadyHasCosts());
         throw_if($household->base_currency !== SheetData::CURRENCY, SheetImportFailed::notKronor($household->base_currency));
+        throw_if($last->lessThan($data->firstMonth), SheetImportFailed::noMonthToImport($data->firstMonth, $last));
+
+        // A month the household opened itself would be opened a second time; only a month from the current one on may exist.
+        $existing = $household->costMonths()
+            ->whereBetween('month', [$data->firstMonth->toDateString(), $last->toDateString()])
+            ->orderBy('month')
+            ->first();
+
+        if ($existing instanceof CostMonth) {
+            throw SheetImportFailed::monthExists($existing->month);
+        }
     }
 
     private function run(SheetData $data, Household $household, CarbonImmutable $current, CarbonImmutable $last): ParityReport
@@ -150,10 +163,10 @@ final readonly class SheetImporter
     }
 
     /**
-     * The payer's and the partner's income from the first month of the sheet, each kept as it is when the member already
-     * has one equal to the sheet's.
+     * The payer's and the partner's income from the first month of the sheet, each kept as it is when the income in
+     * force for the member at that month is equal to the sheet's.
      *
-     * @throws SheetImportFailed when a member has an income that differs
+     * @throws SheetImportFailed when a member has no income in force at the first month, or one that differs
      */
     private function importIncomes(SheetData $data, MonthParties $parties): void
     {
@@ -166,9 +179,10 @@ final readonly class SheetImporter
                 continue;
             }
 
-            $equal = $existing->first(fn (MemberIncome $stored): bool => $stored->amount->equals($income) && $stored->valid_from->toDateString() <= $data->firstMonth->toDateString());
+            // The income in force at the first month is the latest one that has begun by then, not just any equal one.
+            $inForce = $existing->last(fn (MemberIncome $stored): bool => $stored->valid_from->toDateString() <= $data->firstMonth->toDateString());
 
-            throw_unless($equal instanceof MemberIncome, SheetImportFailed::differentIncome($member->name, $existing->first()->amount ?? $income, $income, $data->firstMonth));
+            throw_unless($inForce instanceof MemberIncome && $inForce->amount->equals($income), SheetImportFailed::differentIncome($member->name, ($inForce ?? $existing->firstOrFail())->amount, $income, $data->firstMonth));
         }
     }
 
@@ -387,7 +401,7 @@ final readonly class SheetImporter
             }
 
             $closed = $this->closer->close($stored, $parties->payer);
-        } catch (MonthCannotBePlanned|MonthCannotClose $exception) {
+        } catch (MonthCannotBePlanned|MonthCannotClose|MonthAlreadyExists|MonthInFuture $exception) {
             throw SheetImportFailed::monthFailed($month, $exception->getMessage());
         } catch (ValidationException $invalid) {
             throw SheetImportFailed::monthFailed($month, implode(' ', $invalid->validator->errors()->all()));

@@ -8,6 +8,7 @@ use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\Events\CostRulesChanged;
 use App\Costs\LineSource;
 use App\Costs\MonthOpener;
 use App\Costs\MonthStatus;
@@ -25,6 +26,7 @@ use App\Utilities\UtilityKind;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Support\Facades\Event;
 use Tests\Support\FakeWorkbook;
 
 beforeEach(function (): void {
@@ -301,6 +303,82 @@ it('keeps an income equal to the sheets and aborts on a different one', function
 
     expect(fn (): ParityReport => runSheetImport($other))->toThrow(SheetImportFailed::class, 'income')
         ->and($other->costItems()->count())->toBe(0);
+});
+
+it('aborts when an older equal income is superseded by a different one before the first month', function (): void {
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(4100000, 'SEK'), 'valid_from' => '2026-01-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3900000, 'SEK'), 'valid_from' => '2026-06-01']);
+
+    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, 'income')
+        ->and(CostItem::query()->count())->toBe(0)
+        ->and(CostMonth::query()->count())->toBe(0)
+        ->and(MemberIncome::query()->count())->toBe(2);
+});
+
+it('keeps an income in force at the first month that equals the sheets, whatever starts after it', function (): void {
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3900000, 'SEK'), 'valid_from' => '2026-01-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(4100000, 'SEK'), 'valid_from' => '2026-07-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(4500000, 'SEK'), 'valid_from' => '2026-10-01']);
+
+    runSheetImport($this->household);
+
+    expect(MemberIncome::query()->where('user_id', $this->sam->id)->count())->toBe(3)
+        ->and(CostMonth::query()->count())->toBe(4);
+});
+
+it('refuses a household that already has a month inside the import range', function (): void {
+    CostMonth::factory()->for($this->household)->create(['month' => '2026-09-01']);
+
+    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, '2026-09')
+        ->and(CostItem::query()->count())->toBe(0)
+        ->and(MemberIncome::query()->count())->toBe(0)
+        ->and(CostMonth::query()->count())->toBe(1);
+
+    app()->setLocale('sv');
+
+    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, 'Hushållet har redan månaden');
+});
+
+it('does not mind an open month outside the import range', function (): void {
+    CostMonth::factory()->for($this->household)->create(['month' => '2026-12-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(4100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2200000, 'SEK'), 'valid_from' => '2026-08-01']);
+
+    expect(runSheetImport($this->household)->written)->toBeTrue();
+});
+
+it('maps a month the opener refuses to a failed import', function (string $refusal): void {
+    // Something changes between the check and the opening of the first month, as the first cost is made.
+    $done = false;
+    Event::listen(CostRulesChanged::class, function () use (&$done, $refusal): void {
+        if ($done) {
+            return;
+        }
+
+        $done = true;
+
+        if ($refusal === 'exists') {
+            CostMonth::factory()->for($this->household)->create(['month' => '2026-08-01']);
+        } else {
+            $this->travelTo('2026-07-01 10:00:00');
+        }
+    });
+
+    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, '2026-08')
+        ->and(CostItem::query()->count())->toBe(0)
+        ->and(CostMonth::query()->count())->toBe(0)
+        ->and(MemberIncome::query()->count())->toBe(0);
+})->with(['the month exists' => 'exists', 'the month has not begun' => 'future']);
+
+it('refuses a last month before the first month of the sheet', function (): void {
+    expect(fn (): ParityReport => runSheetImport($this->household, through: '2026-07-01'))->toThrow(SheetImportFailed::class, '2026-07')
+        ->and(CostItem::query()->count())->toBe(0)
+        ->and(CostMonth::query()->count())->toBe(0)
+        ->and(MemberIncome::query()->count())->toBe(0);
+
+    app()->setLocale('sv');
+
+    expect(fn (): ParityReport => runSheetImport($this->household, through: '2026-07-01'))->toThrow(SheetImportFailed::class, 'Arket börjar');
 });
 
 it('does not migrate months from the current one on', function (): void {
