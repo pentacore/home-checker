@@ -12,8 +12,8 @@ use Throwable;
 
 /**
  * Asks the configured laravel/ai provider to read the PDF, as an attachment with a structured-output schema, and
- * normalises the answer. The provider and model come from `config('invoices')` only; with none configured it fails
- * rather than fall back to a default provider, because the invoice is personal data. For the same reason the provider
+ * normalises the answer. The provider and model come from `config('invoices')` only; with none configured, or one without an API key, it fails
+ * rather than fall back to a default provider or send the file unauthenticated, because the invoice is personal data. For the same reason the provider
  * gets a neutral file name, not the one the person uploaded it under.
  */
 final class LaravelAiInvoiceExtractor implements InvoiceExtractor
@@ -23,13 +23,16 @@ final class LaravelAiInvoiceExtractor implements InvoiceExtractor
      */
     public const string PROVIDER_FILE_NAME = 'invoice.pdf';
 
+    /** Drivers of laravel/ai that authenticate without an `ai.providers.<name>.key`. */
+    private const array DRIVERS_WITHOUT_KEY = ['ollama', 'bedrock'];
+
     public function extract(string $absolutePath, string $originalName): ExtractedInvoice
     {
         $provider = config('invoices.provider');
         $model = config('invoices.model');
         $timeout = config('invoices.timeout');
 
-        throw_unless(is_string($provider) && $provider !== '', ExtractionFailed::notConfigured());
+        throw_unless(is_string($provider) && $provider !== '' && $this->hasCredentials($provider), ExtractionFailed::notConfigured());
         throw_unless(is_file($absolutePath) && is_readable($absolutePath), ExtractionFailed::unreadableFile());
 
         try {
@@ -48,6 +51,26 @@ final class LaravelAiInvoiceExtractor implements InvoiceExtractor
 
             throw ExtractionFailed::providerFailed($throwable);
         }
+    }
+
+    /**
+     * Whether the named provider exists in `config('ai.providers')` and has what it needs to authenticate: an API key,
+     * except for a provider that is local (`ollama`) or uses AWS credentials (`bedrock`). Without it the PDF would be
+     * sent to the provider unauthenticated, to fail there.
+     */
+    private function hasCredentials(string $provider): bool
+    {
+        $config = config('ai.providers.'.$provider);
+
+        if (! is_array($config)) {
+            return false;
+        }
+
+        if (in_array($config['driver'] ?? null, self::DRIVERS_WITHOUT_KEY, true)) {
+            return true;
+        }
+
+        return is_string($config['key'] ?? null) && $config['key'] !== '';
     }
 
     /**

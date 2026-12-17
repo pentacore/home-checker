@@ -10,6 +10,7 @@ use App\Money\Money;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Files\Document;
@@ -31,6 +32,7 @@ beforeEach(function (): void {
     config([
         'invoices.provider' => 'anthropic',
         'invoices.model' => 'a-test-model',
+        'ai.providers.anthropic.key' => 'sk-test-key',
     ]);
 });
 
@@ -47,7 +49,8 @@ it('maps a provider answer through the normaliser', function (): void {
         'total' => '1 234,50',
         'vat' => null,
         'kwh' => null,
-        'price_per_kwh_ore' => null,
+        'price_per_kwh' => null,
+        'price_per_kwh_unit' => null,
         'grid_fee' => null,
         'quantity' => '14,2',
         'unit' => 'm3',
@@ -101,6 +104,57 @@ it('fails with a clear message when no provider is configured', function (): voi
     InvoiceAgent::assertNeverPrompted();
 
     File::delete($path);
+});
+
+it('sends nothing when the provider has no api key or does not exist', function (string $provider, array $config): void {
+    config(['invoices.provider' => $provider, ...$config]);
+    InvoiceAgent::fake()->preventStrayPrompts();
+    $path = syntheticPdf();
+
+    expect(fn () => resolve(InvoiceExtractor::class)->extract($path, 'x.pdf'))
+        ->toThrow(ExtractionFailed::class, 'No AI provider is configured for reading invoices.');
+
+    InvoiceAgent::assertNeverPrompted();
+
+    File::delete($path);
+})->with([
+    'key unset' => ['anthropic', ['ai.providers.anthropic.key' => null]],
+    'key empty' => ['anthropic', ['ai.providers.anthropic.key' => '']],
+    'no such provider' => ['nonesuch', []],
+]);
+
+it('lets a provider that needs no api key read invoices', function (string $provider, array $config): void {
+    config(['invoices.provider' => $provider, ...$config]);
+    InvoiceAgent::fake([['supplier' => 'X', 'document_type' => 'invoice', 'currency' => 'SEK', 'total' => '10']]);
+    $path = syntheticPdf();
+
+    expect(resolve(InvoiceExtractor::class)->extract($path, 'x.pdf')->supplier)->toBe('X');
+
+    File::delete($path);
+})->with([
+    'ollama (local)' => ['ollama', ['ai.providers.ollama.key' => '']],
+    'bedrock (aws credentials)' => ['bedrock', ['ai.providers.bedrock.key' => null]],
+]);
+
+it('tells the model what an invoice number is not, what to read as the total and which unit the price is in', function (): void {
+    $agent = new InvoiceAgent;
+    $instructions = $agent->instructions();
+    $schema = $agent->schema(new JsonSchemaTypeFactory);
+    $unit = $schema['price_per_kwh_unit']->toArray();
+
+    expect($instructions)
+        ->toContain('fakturanummer')
+        ->toContain('OCR')
+        ->toContain('betalningsreferens')
+        ->toContain('Att betala')
+        ->toContain('öresavrundning')
+        ->toContain('förfallodatum')
+        ->toContain('kreditfaktura')
+        ->toContain('nätavgift')
+        ->toContain('Never invent')
+        ->and(array_keys($schema))->toContain('price_per_kwh', 'price_per_kwh_unit')
+        ->and(array_keys($schema))->not->toContain('price_per_kwh_ore')
+        ->and($unit['enum'])->toBe(['ore', 'kr']);
 });
 
 it('fails with a clear message when the file cannot be read', function (): void {

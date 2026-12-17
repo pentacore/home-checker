@@ -27,7 +27,8 @@ function providerPayload(array $overrides = []): array
         'total' => '1 234,50',
         'vat' => '246,90',
         'kwh' => '812,5',
-        'price_per_kwh_ore' => '98,5',
+        'price_per_kwh' => '98,5',
+        'price_per_kwh_unit' => 'ore',
         'grid_fee' => '310',
         'quantity' => null,
         'unit' => null,
@@ -282,4 +283,39 @@ it('does not throw when it loads a malformed stored shape', function (): void {
         ->and($invoice->vat)->toBeNull()
         ->and($invoice->flags)->toBe([])
         ->and($invoice->raw)->toBe('{}');
+});
+
+it('converts the unit price to ore from the unit the invoice prints it in', function (): void {
+    $ore = InvoiceNormaliser::fromProvider(providerPayload(['price_per_kwh' => '98,5', 'price_per_kwh_unit' => 'ore']));
+    $kronor = InvoiceNormaliser::fromProvider(providerPayload(['price_per_kwh' => '0,985', 'price_per_kwh_unit' => 'kr']));
+    $words = InvoiceNormaliser::fromProvider(providerPayload(['price_per_kwh' => '1,2', 'price_per_kwh_unit' => ' Öre/kWh ']));
+    $sek = InvoiceNormaliser::fromProvider(providerPayload(['price_per_kwh' => '1,20', 'price_per_kwh_unit' => 'SEK/kWh']));
+
+    expect($ore->pricePerKwhOre)->toBe('98.5')
+        ->and($kronor->pricePerKwhOre)->toBe('98.5')
+        ->and($words->pricePerKwhOre)->toBe('1.2')
+        ->and($sek->pricePerKwhOre)->toBe('120')
+        ->and($ore->flags)->toBe([]);
+});
+
+it('has no unit price when the unit is missing or unknown, instead of guessing between ore and kronor', function (): void {
+    foreach ([null, '', 'kwh', 'eur'] as $unit) {
+        $invoice = InvoiceNormaliser::fromProvider(providerPayload(['price_per_kwh' => '0,985', 'price_per_kwh_unit' => $unit]));
+
+        expect($invoice->pricePerKwhOre)->toBeNull($unit ?? 'null')
+            ->and($invoice->total?->minor)->toBe(123450);
+    }
+});
+
+it('strips format and zero-width characters from the supplier and invoice number', function (): void {
+    $invoice = InvoiceNormaliser::fromProvider(providerPayload([
+        'supplier' => "Elbolaget\u{200B} Exempel\u{202E} AB\u{FEFF}",
+        'invoice_number' => "F-\u{200D}1001\u{2066}",
+    ]));
+    $plain = InvoiceNormaliser::fromProvider(providerPayload());
+
+    expect($invoice->supplier)->toBe('Elbolaget Exempel AB')
+        ->and($invoice->invoiceNumber)->toBe('F-1001')
+        ->and($invoice->raw)->not->toContain('200b')
+        ->and($invoice->supplier)->toBe($plain->supplier);
 });

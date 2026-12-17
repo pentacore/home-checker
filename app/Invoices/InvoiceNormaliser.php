@@ -27,7 +27,7 @@ final class InvoiceNormaliser
      */
     private const array FIELDS = [
         'supplier', 'document_type', 'invoice_number', 'period_start', 'period_end', 'issue_date', 'due_date',
-        'currency', 'total', 'vat', 'kwh', 'price_per_kwh_ore', 'grid_fee', 'quantity', 'unit',
+        'currency', 'total', 'vat', 'kwh', 'price_per_kwh', 'price_per_kwh_unit', 'grid_fee', 'quantity', 'unit',
     ];
 
     /**
@@ -87,7 +87,7 @@ final class InvoiceNormaliser
         $vat = self::optionalMoney($payload['vat'] ?? null, $currency, $credit, $ambiguous);
         $gridFee = self::optionalMoney($payload['grid_fee'] ?? null, $currency, $credit, $ambiguous);
         $kwh = self::quantity($payload['kwh'] ?? null, $ambiguous);
-        $pricePerKwhOre = self::quantity($payload['price_per_kwh_ore'] ?? null, $ambiguous);
+        $pricePerKwhOre = self::pricePerKwhOre($payload['price_per_kwh'] ?? null, $payload['price_per_kwh_unit'] ?? null, $ambiguous);
         $quantity = self::quantity($payload['quantity'] ?? null, $ambiguous);
 
         if ($ambiguous) {
@@ -227,6 +227,35 @@ final class InvoiceNormaliser
     }
 
     /**
+     * The energy price in öre per kWh. The provider gives the price as printed and the unit it is printed in (`ore` or
+     * `kr`); the conversion is done here, in string arithmetic, so the model never converts. A price whose unit is
+     * missing or is neither is null: öre and kronor differ by a factor of 100 and the text does not say which.
+     */
+    private static function pricePerKwhOre(mixed $price, mixed $unit, bool &$ambiguous): ?string
+    {
+        $price = self::quantity($price, $ambiguous);
+        $unit = self::text($unit, 32);
+
+        if ($price === null || $unit === null || ! is_numeric($price)) {
+            return null;
+        }
+
+        $unit = str_replace(['/kwh', ' ', '.'], '', mb_strtolower($unit));
+
+        if (in_array($unit, ['ore', 'öre'], true)) {
+            return $price;
+        }
+
+        if (! in_array($unit, ['kr', 'kronor', 'sek'], true)) {
+            return null;
+        }
+
+        $ore = bcmul($price, '100', 10);
+
+        return str_contains($ore, '.') ? rtrim(rtrim($ore, '0'), '.') : $ore;
+    }
+
+    /**
      * A canonical decimal string (`-?digits` with an optional `.digits`) from a number or from text such as "1 234,50",
      * "1.234,50" or "1,234.50", or null when it is none. The last of `.` and `,` is the decimal mark when both occur;
      * a mark that repeats separates thousands. A single mark is the decimal mark, except when exactly three digits
@@ -346,7 +375,7 @@ final class InvoiceNormaliser
     }
 
     /**
-     * Trimmed text without control characters (a null byte cannot be stored in the database), or null when empty or no
+     * Trimmed text without control, format (zero width, direction overrides) and unassigned characters (a null byte cannot be stored in the database), or null when empty or no
      * text or number.
      */
     private static function text(mixed $value, int $max = self::MAX_TEXT): ?string
@@ -366,7 +395,9 @@ final class InvoiceNormaliser
 
     private static function clean(string $value): string
     {
-        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', mb_scrub($value));
+        // Control, format (zero width, bidi overrides) and unassigned characters, as `InvoiceUploader::cleanName()` strips them;
+        // `\s` is kept, and `trim()` below takes the ends, so that the duplicate check compares what a person reads.
+        $text = preg_replace('/(?!\s)\p{C}/u', '', mb_scrub($value));
 
         return trim(is_string($text) ? $text : '');
     }
