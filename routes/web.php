@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\AuditController;
 use App\Http\Controllers\Web\CostController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\ForecastController;
+use App\Http\Controllers\Web\LedgerController;
 use App\Http\Controllers\Web\MonthController;
 use App\Http\Controllers\Web\UtilityController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('months/{month}', [MonthController::class, 'show'])
         ->where('month', MonthKey::ROUTE_PATTERN)
         ->name('month-pages.show');
+
+    // The API owns the names `ledger-entries.*` and `ledger-balances.*`, so the page is `ledger-pages.*`.
+    Route::get('ledger', [LedgerController::class, 'index'])->name('ledger-pages.index');
 
     // The API owns the names `cost-*` and `utility-readings.*`, so the pages are `cost-pages.*` and `utility-pages.*`.
     Route::get('costs', [CostController::class, 'index'])->name('cost-pages.index');

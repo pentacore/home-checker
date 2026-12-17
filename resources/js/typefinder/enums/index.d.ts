@@ -5,8 +5,11 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type { AuditChannel } from './AuditChannel';
+export type { EntryKind } from './EntryKind';
 export type { LineSource } from './LineSource';
 export type { MonthStatus } from './MonthStatus';
+export type { PartyType } from './PartyType';
+export type { SplitMode } from './SplitMode';
 export type { SplitRule } from './SplitRule';
 export type { TokenAbility } from './TokenAbility';
 export type { UtilityKind } from './UtilityKind';

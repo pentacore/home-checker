@@ -11,6 +11,8 @@ export type { CostItemVersion, CostItemVersionCreate, CostItemVersionUpdate } fr
 export type { CostMonth, CostMonthCreate, CostMonthUpdate } from './CostMonth';
 export type { CostMonthLine, CostMonthLineCreate, CostMonthLineUpdate } from './CostMonthLine';
 export type { Household, HouseholdCreate, HouseholdUpdate } from './Household';
+export type { LedgerEntry, LedgerEntryCreate, LedgerEntryUpdate } from './LedgerEntry';
+export type { LedgerShare, LedgerShareCreate, LedgerShareUpdate } from './LedgerShare';
 export type { MemberIncome, MemberIncomeCreate, MemberIncomeUpdate } from './MemberIncome';
 export type { User, UserCreate, UserUpdate } from './User';
 export type { UtilityReading, UtilityReadingCreate, UtilityReadingUpdate } from './UtilityReading';

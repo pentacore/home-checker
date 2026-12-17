@@ -31,6 +31,7 @@ function sameInBothLanguages(): array
         'MCP',
         'Partner',
         'Passkeys',
+        'Person',
         'Status',
         'System',
     ];

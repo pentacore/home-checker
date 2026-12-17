@@ -8,6 +8,7 @@ import type { Contact } from './Contact';
 import type { CostGroup } from './CostGroup';
 import type { CostItem } from './CostItem';
 import type { CostMonth } from './CostMonth';
+import type { LedgerEntry } from './LedgerEntry';
 import type { User } from './User';
 
 export type Household = {
@@ -24,6 +25,7 @@ export type Household = {
   cost_groups?: CostGroup[];
   cost_items?: CostItem[];
   cost_months?: CostMonth[];
+  ledger_entries?: LedgerEntry[];
 };
 
 export type HouseholdCreate = {

@@ -5,14 +5,19 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type { AuditResource } from './AuditResource';
+export type { ContactResource } from './ContactResource';
 export type { CostGroupResource } from './CostGroupResource';
 export type { CostItemResource } from './CostItemResource';
 export type { CostItemVersionResource } from './CostItemVersionResource';
 export type { HouseholdResource } from './HouseholdResource';
+export type { LedgerBalanceResource } from './LedgerBalanceResource';
+export type { LedgerEntryResource } from './LedgerEntryResource';
+export type { LedgerShareResource } from './LedgerShareResource';
 export type { MeResource } from './MeResource';
 export type { MemberIncomeResource } from './MemberIncomeResource';
 export type { MoneyResource } from './MoneyResource';
 export type { MonthLineResource } from './MonthLineResource';
 export type { MonthResource } from './MonthResource';
 export type { MonthTotalsResource } from './MonthTotalsResource';
+export type { PartyResource } from './PartyResource';
 export type { UtilityReadingResource } from './UtilityReadingResource';

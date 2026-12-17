@@ -19,15 +19,27 @@ final class ListLedgerEntriesRequest extends FormRequest
      */
     public function filters(): array
     {
-        /** @var array{kind?: string, party?: string, with?: string, from?: string, to?: string} $validated */
+        /** @var array<string, mixed> $validated */
         $validated = $this->validated();
 
+        return self::filtersOf($validated);
+    }
+
+    /**
+     * The filters of the listing from query parameters that passed `rules()`, as the entry query takes them. The ledger
+     * page reads its own query through this, so it asks for exactly what the API accepts.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{kind?: EntryKind, party?: Party, with?: Party, from?: string, to?: string}
+     */
+    public static function filtersOf(array $validated): array
+    {
         return [
-            ...(isset($validated['kind']) ? ['kind' => EntryKind::from($validated['kind'])] : []),
-            ...(isset($validated['party']) ? ['party' => Party::fromKey($validated['party'])] : []),
-            ...(isset($validated['with']) ? ['with' => Party::fromKey($validated['with'])] : []),
-            ...(isset($validated['from']) ? ['from' => $validated['from']] : []),
-            ...(isset($validated['to']) ? ['to' => $validated['to']] : []),
+            ...(is_string($validated['kind'] ?? null) ? ['kind' => EntryKind::from($validated['kind'])] : []),
+            ...(is_string($validated['party'] ?? null) ? ['party' => Party::fromKey($validated['party'])] : []),
+            ...(is_string($validated['with'] ?? null) ? ['with' => Party::fromKey($validated['with'])] : []),
+            ...(is_string($validated['from'] ?? null) ? ['from' => $validated['from']] : []),
+            ...(is_string($validated['to'] ?? null) ? ['to' => $validated['to']] : []),
         ];
     }
 

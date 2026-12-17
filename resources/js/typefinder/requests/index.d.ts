@@ -6,19 +6,24 @@
 
 export type { ForecastRequest, ForecastRequestQuery } from './ForecastRequest';
 export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
+export type { ListLedgerEntriesRequest, ListLedgerEntriesRequestQuery } from './ListLedgerEntriesRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
+export type { StoreContactRequest } from './StoreContactRequest';
 export type { StoreCostGroupRequest } from './StoreCostGroupRequest';
 export type { StoreCostItemRequest } from './StoreCostItemRequest';
 export type { StoreCostItemVersionRequest } from './StoreCostItemVersionRequest';
+export type { StoreLedgerEntryRequest } from './StoreLedgerEntryRequest';
 export type { StoreMemberIncomeRequest } from './StoreMemberIncomeRequest';
 export type { StoreMonthLineRequest } from './StoreMonthLineRequest';
 export type { StoreMonthRequest } from './StoreMonthRequest';
 export type { TwoFactorAuthenticationRequest } from './TwoFactorAuthenticationRequest';
+export type { UpdateContactRequest } from './UpdateContactRequest';
 export type { UpdateCostGroupRequest } from './UpdateCostGroupRequest';
 export type { UpdateCostItemRequest } from './UpdateCostItemRequest';
 export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
+export type { UpdateLedgerEntryRequest } from './UpdateLedgerEntryRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
 export type { UpdateMonthLineRequest } from './UpdateMonthLineRequest';
 export type { UpdateMonthRequest } from './UpdateMonthRequest';
