@@ -57,7 +57,7 @@ final readonly class ElectricityInputs
     {
         $value = $data[$key] ?? null;
 
-        if (! is_string($value) || preg_match('/^\d+(?:\.\d+)?$/', $value) !== 1) {
+        if (! is_string($value) || preg_match('/^\d+(?:\.\d+)?$/D', $value) !== 1) {
             throw new InvalidArgumentException(sprintf('"%s" must be a non-negative decimal string.', $key));
         }
 

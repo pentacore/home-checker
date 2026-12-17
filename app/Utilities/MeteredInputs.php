@@ -29,7 +29,7 @@ final readonly class MeteredInputs
 
         throw_if(! is_int($price) || $price < 0, InvalidArgumentException::class, '"unit_price_minor" must be a non-negative integer.');
 
-        throw_if(! is_string($quantity) || preg_match('/^\d+(?:\.\d+)?$/', $quantity) !== 1, InvalidArgumentException::class, '"quantity" must be a non-negative decimal string.');
+        throw_if(! is_string($quantity) || preg_match('/^\d+(?:\.\d+)?$/D', $quantity) !== 1, InvalidArgumentException::class, '"quantity" must be a non-negative decimal string.');
 
         return new self($price, $quantity);
     }

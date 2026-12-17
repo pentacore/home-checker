@@ -16,6 +16,7 @@ use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
@@ -284,6 +285,20 @@ it('validates a new line and the day of a line', function (): void {
         ->patchJson(lineUrl($month, lineNamed($month, 'Bredband')), ['occurred_on' => '2026-01-05'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('occurred_on');
+
+    expect(CostMonthLine::query()->where('cost_month_id', $month->id)->count())->toBe(2);
+});
+
+it('answers 422, not 500, to a line currency with a trailing newline', function (): void {
+    // Laravel trims input before validation; without that the rule itself must still refuse the newline.
+    $this->withoutMiddleware(TrimStrings::class);
+
+    $month = lineDecember();
+
+    $this->withHeaders(lineBearer($this->sam, 'create'))
+        ->postJson(lineUrl($month), ['name' => 'Present', 'currency' => "SEK\n", 'amount_minor' => 39900, 'split_rule' => 'equal'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['currency']);
 
     expect(CostMonthLine::query()->where('cost_month_id', $month->id)->count())->toBe(2);
 });

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Utilities\Events\UtilityReadingSaved;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function (): void {
@@ -143,6 +144,18 @@ it('rejects inputs of the wrong kind', function (): void {
         ->putJson(readingUrl($this->electricity, '2026-08'), [])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['inputs']);
+
+    expect(UtilityReading::query()->count())->toBe(0);
+});
+
+it('answers 422, not 500, to a decimal with a trailing newline', function (): void {
+    // Laravel trims input before validation; without that the rule itself must still refuse the newline.
+    $this->withoutMiddleware(TrimStrings::class);
+
+    $this->withHeaders(readingBearer($this->sam, 'update'))
+        ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => [...$this->electricityInputs, 'kwh' => "192.404\n"]])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['inputs.kwh']);
 
     expect(UtilityReading::query()->count())->toBe(0);
 });

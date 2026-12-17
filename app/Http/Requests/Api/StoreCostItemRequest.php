@@ -35,7 +35,7 @@ final class StoreCostItemRequest extends FormRequest
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
             /** The ISO 4217 currency code in capitals the cost is paid in. It cannot be changed afterwards. */
-            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/'],
+            'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
             /** Makes the cost a utility whose amount follows readings: `electricity`, or `metered` for a supply measured in a unit. It cannot be changed afterwards. */
             'utility_kind' => ['sometimes', 'nullable', Rule::enum(UtilityKind::class)],
             /** The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost. */
@@ -58,7 +58,7 @@ final class StoreCostItemRequest extends FormRequest
             /** How the first version splits the cost: `income_share` or `equal`. It is the group's default split rule when left out. */
             'split_rule' => ['sometimes', 'required', Rule::enum(SplitRule::class)],
             /** The first day of the month the first version starts in, `Y-m-d`. */
-            'valid_from' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^\d{4}-\d{2}-01$/'],
+            'valid_from' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^[1-9]\d{3}-\d{2}-01$/D'],
         ];
     }
 }

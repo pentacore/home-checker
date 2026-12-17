@@ -37,7 +37,7 @@ final class StoreCostItemVersionRequest extends FormRequest
                 'required',
                 'string',
                 'date_format:Y-m-d',
-                'regex:/^\d{4}-\d{2}-01$/',
+                'regex:/^[1-9]\d{3}-\d{2}-01$/D',
                 Rule::unique('cost_item_versions', 'valid_from')->where('cost_item_id', $item instanceof CostItem ? $item->id : null),
             ],
         ];

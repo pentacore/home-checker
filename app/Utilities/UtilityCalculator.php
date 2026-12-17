@@ -57,7 +57,7 @@ final class UtilityCalculator
      */
     private static function decimal(string $value): string
     {
-        throw_if(! is_numeric($value) || preg_match('/^\d+(?:\.\d+)?$/', $value) !== 1, InvalidArgumentException::class, sprintf('"%s" is not a non-negative decimal string.', $value));
+        throw_if(! is_numeric($value) || preg_match('/^\d+(?:\.\d+)?$/D', $value) !== 1, InvalidArgumentException::class, sprintf('"%s" is not a non-negative decimal string.', $value));
 
         return $value;
     }

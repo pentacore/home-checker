@@ -27,7 +27,7 @@ final class StoreMemberIncomeRequest extends FormRequest
             'currency' => [
                 'required',
                 'string',
-                'regex:/^[A-Z]{3}$/',
+                'regex:/^[A-Z]{3}$/D',
                 $this->isBaseCurrency(...),
             ],
             /** The first day this income is in force, `Y-m-d`; a member has one income per date. */

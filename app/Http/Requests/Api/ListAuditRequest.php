@@ -22,7 +22,7 @@ final class ListAuditRequest extends FormRequest
              *
              * @query
              */
-            'auditable_type' => ['sometimes', 'string', 'regex:/^[a-z][a-z_]{0,63}$/'],
+            'auditable_type' => ['sometimes', 'string', 'regex:/^[a-z][a-z_]{0,63}$/D'],
             /**
              * Only changes to the record with this id; usually sent together with `auditable_type`.
              *

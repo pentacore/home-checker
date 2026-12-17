@@ -12,6 +12,7 @@ use App\Households\Household;
 use App\Mcp\ToolManifest;
 use App\Models\User;
 use App\Utilities\UtilityKind;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
@@ -99,6 +100,36 @@ it('refuses a group of another household, a duplicate name and a currency that i
         ->assertJsonValidationErrors(['currency']);
 
     expect(CostItem::query()->where('household_id', $this->household->id)->count())->toBe(1);
+});
+
+it('answers 422, not 500, to a currency with a trailing newline', function (): void {
+    // Laravel trims input before validation; without that the rule itself must still refuse the newline.
+    $this->withoutMiddleware(TrimStrings::class);
+
+    $this->withHeaders(itemBearer($this->sam, 'create'))
+        ->postJson('/api/v1/cost-items', ['name' => 'Bil', 'cost_group_id' => $this->housing->id, 'currency' => "SEK\n", ...$this->firstVersion])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['currency']);
+
+    expect(CostItem::query()->count())->toBe(0);
+});
+
+it('answers 422, not 500, to a first month in the year 0000', function (): void {
+    $this->withHeaders(itemBearer($this->sam, 'create'))
+        ->postJson('/api/v1/cost-items', ['name' => 'Bil', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK', 'amount_minor' => 1000, 'valid_from' => '0000-01-01'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['valid_from']);
+
+    expect(CostItem::query()->count())->toBe(0);
+});
+
+it('answers 422, not 500, to a last month in the year 0000', function (): void {
+    $item = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Hyra']);
+
+    $this->withHeaders(itemBearer($this->sam, 'update'))
+        ->patchJson('/api/v1/cost-items/'.$item->id, ['last_month' => '0000-01-01'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['last_month']);
 });
 
 it('answers 409 when an item is inserted by a concurrent request after validation', function (): void {

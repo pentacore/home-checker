@@ -41,7 +41,7 @@ final class UpdateCostItemRequest extends FormRequest
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
             /** The first day of the last month the cost makes a line in, `Y-m-d`; null takes the end away. */
-            'last_month' => ['sometimes', 'nullable', 'string', 'date_format:Y-m-d', 'regex:/^\d{4}-\d{2}-01$/'],
+            'last_month' => ['sometimes', 'nullable', 'string', 'date_format:Y-m-d', 'regex:/^[1-9]\d{3}-\d{2}-01$/D'],
         ];
     }
 }

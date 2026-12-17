@@ -42,19 +42,19 @@ final class UpdateUtilityReadingRequest extends FormRequest
             /** The month's inputs, by the kind of the item: `spot_ore`, `variable_ore`, `markup_ore`, `kwh` and `grid_fee_minor` for `electricity`; `unit_price_minor` and `quantity` for `metered`. */
             'inputs' => ['required', 'array'],
             /** Electricity: the spot price in öre per kWh, a non-negative decimal string with up to 4 decimals. */
-            'inputs.spot_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/'],
+            'inputs.spot_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/D'],
             /** Electricity: the variable price in öre per kWh, a non-negative decimal string with up to 4 decimals. */
-            'inputs.variable_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/'],
+            'inputs.variable_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/D'],
             /** Electricity: the supplier's markup in öre per kWh, a non-negative decimal string with up to 4 decimals. */
-            'inputs.markup_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/'],
+            'inputs.markup_ore' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,6}(\.\d{1,4})?$/D'],
             /** Electricity: the kWh used in the month, a non-negative decimal string with up to 9 digits and 3 decimals. */
-            'inputs.kwh' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,9}(\.\d{1,3})?$/'],
+            'inputs.kwh' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'string', 'regex:/^\d{1,9}(\.\d{1,3})?$/D'],
             /** Electricity: the month's grid fee in minor units, in the currency of the item. */
             'inputs.grid_fee_minor' => [Rule::requiredIf($electricity), Rule::prohibitedIf(! $electricity), 'integer', 'min:0', 'max:1000000000000'],
             /** Metered supply: the price of one unit in minor units, in the currency of the item. */
             'inputs.unit_price_minor' => [Rule::requiredIf($metered), Rule::prohibitedIf(! $metered), 'integer', 'min:0', 'max:1000000000'],
             /** Metered supply: the quantity used in the month in the unit of the item, a non-negative decimal string with up to 9 digits and 3 decimals. */
-            'inputs.quantity' => [Rule::requiredIf($metered), Rule::prohibitedIf(! $metered), 'string', 'regex:/^\d{1,9}(\.\d{1,3})?$/'],
+            'inputs.quantity' => [Rule::requiredIf($metered), Rule::prohibitedIf(! $metered), 'string', 'regex:/^\d{1,9}(\.\d{1,3})?$/D'],
         ];
     }
 

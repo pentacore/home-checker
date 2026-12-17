@@ -170,6 +170,15 @@ it('validates the amount, the split rule and the date of a version', function ()
     $post([...$valid, 'amount_minor' => PHP_INT_MAX, 'valid_from' => '2026-09-01'])->assertCreated()->assertJsonPath('data.amount.minor', PHP_INT_MAX);
 });
 
+it('answers 422, not 500, to a version starting in the year 0000', function (): void {
+    $this->withHeaders(versionBearer($this->sam, 'create'))
+        ->postJson('/api/v1/cost-items/'.$this->rent->id.'/versions', ['amount_minor' => 1000, 'split_rule' => 'equal', 'valid_from' => '0000-01-01'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['valid_from']);
+
+    expect($this->rent->versions()->count())->toBe(0);
+});
+
 it('rejects a valid_from that is not the first of a month', function (): void {
     foreach (['2026-08-02', '2026-08-31', '2026-02-28', '2026-08-1'] as $date) {
         $this->withHeaders(versionBearer($this->sam, 'create'))

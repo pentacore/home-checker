@@ -6,6 +6,7 @@ use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
@@ -203,6 +204,18 @@ it('allows the same date for a different member', function (): void {
             'valid_from' => '2026-08-01',
         ])
         ->assertCreated();
+});
+
+it('answers 422, not 500, to an income currency with a trailing newline', function (): void {
+    // Laravel trims input before validation; without that the rule itself must still refuse the newline.
+    $this->withoutMiddleware(TrimStrings::class);
+
+    $this->withHeaders(bearer($this->sam, 'create'))
+        ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', ['amount_minor' => 3800000, 'currency' => "SEK\n", 'valid_from' => '2026-08-01'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['currency']);
+
+    expect(MemberIncome::query()->count())->toBe(0);
 });
 
 it('rejects a negative income', function (): void {

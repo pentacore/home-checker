@@ -60,7 +60,7 @@ final class UpdateMonthLineRequest extends FormRequest
             /** The day the cost was incurred, `Y-m-d`, within the month. It decides the exchange rate, unless one was typed. */
             'occurred_on' => ['sometimes', 'required', 'date_format:Y-m-d', $this->withinMonth(...)],
             /** An exchange rate typed by hand, units of the base currency per unit of the cost's currency, a positive decimal string: the line keeps it however its amount changes. Null takes it away and converts at the day's rate again. Only for a cost in another currency than the base currency. */
-            'rate' => ['sometimes', 'nullable', 'string', 'regex:/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,8})?$/'],
+            'rate' => ['sometimes', 'nullable', 'string', 'regex:/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,8})?$/D'],
             /** The part of the cost paid from savings, in the base currency: from 0 to what the line costs there. */
             'from_savings_minor' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000000000000'],
             /** A note on the line; null takes it away. */
