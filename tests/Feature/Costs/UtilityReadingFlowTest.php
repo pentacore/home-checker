@@ -41,6 +41,22 @@ function flowBearer(User $user, string ...$abilities): array
     return ['Authorization' => 'Bearer '.$user->createToken('t', array_values($abilities))->plainTextToken];
 }
 
+it('takes the bank mark off a line when a reading sets its actual', function (): void {
+    $month = resolve(MonthOpener::class)->open($this->household, CarbonImmutable::parse('2026-12-01'));
+    $line = CostMonthLine::query()->where('cost_month_id', $month->id)->sole();
+    $line->setActualFromMortgage(1);
+    $line->save();
+
+    expect($line->fresh()->actual_from_mortgage)->toBeTrue();
+
+    $this->withHeaders(flowBearer($this->sam, 'update'))
+        ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2026-12', ['inputs' => $this->inputs])
+        ->assertSuccessful();
+
+    expect($line->fresh()->actual_from_mortgage)->toBeFalse()
+        ->and($line->fresh()->actual_minor)->not->toBe(1);
+});
+
 it('puts a saved utility reading into the open months line', function (): void {
     $month = resolve(MonthOpener::class)->open($this->household, CarbonImmutable::parse('2026-12-01'));
     $line = CostMonthLine::query()->where('cost_month_id', $month->id)->sole();

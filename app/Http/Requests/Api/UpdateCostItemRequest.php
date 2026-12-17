@@ -68,7 +68,7 @@ final class UpdateCostItemRequest extends FormRequest
             function (Validator $validator): void {
                 $item = $this->route('item');
 
-                if (! $item instanceof CostItem || $this->input('mortgage_id') === null) {
+                if (! $item instanceof CostItem || $this->input('mortgage_id') === null || $validator->errors()->has('mortgage_id')) {
                     return;
                 }
 

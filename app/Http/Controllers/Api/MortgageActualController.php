@@ -43,7 +43,7 @@ final class MortgageActualController extends Controller
     /**
      * Save Mortgage Actual
      *
-     * Saves what the bank reported for a loan part in a month, `month` being `YYYY-MM`: `interest_minor` and `amortisation_minor` in minor units of the household's base currency, and an optional `note`. It creates the month's actual (201) or replaces it (200). The month is from the part's opening month to the current month. The actual replaces the calculated interest and amortisation of that month in every projection and the balance carries on from it, so the Loan line (the cost linked to the mortgage) of the open months from this month on is planned again; when every part that is active in the month has an actual, the Loan line of that open month counts their sum as paid, unless the line already has an actual of its own or an invoice. A closed month's stored line is never touched: saving or replacing an actual for a closed month changes the mortgage data only. The token needs the `update` ability.
+     * Saves what the bank reported for a loan part in a month, `month` being `YYYY-MM`: `interest_minor` and `amortisation_minor` in minor units of the household's base currency, and an optional `note`. It creates the month's actual (201) or replaces it (200). The month is from the part's opening month to the current month. The actual replaces the calculated interest and amortisation of that month in every projection and the balance carries on from it, so the Loan line (the cost linked to the mortgage) of the open months from this month on is planned again; when every part that is active in the month has an actual, the Loan line of that open month counts their sum as paid (the line's actual), and a later correction of an actual moves it again. A line whose actual a person typed, or an invoice set, is never changed, and neither is a closed month's stored line: saving or replacing an actual for a closed month changes the mortgage data only. An actual for a month in which the projection has no row for that part (before the part's opening month is rejected, but for example after the part was paid off) is stored and has no effect on any month. The token needs the `update` ability.
      */
     #[PathParameter('part', "The id of a part of the caller's mortgage.", example: 1)]
     #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-08')]
@@ -84,7 +84,7 @@ final class MortgageActualController extends Controller
     /**
      * Delete Mortgage Actual
      *
-     * Deletes the actual of a loan part for a month, `month` being `YYYY-MM`: the projection calculates that month again, and the Loan line of the open months from it on is planned again. A line that already counts the bank's amount as paid keeps it. The token needs the `delete` ability.
+     * Deletes the actual of a loan part for a month, `month` being `YYYY-MM`: the projection calculates that month again, and the Loan line of the open months from it on is planned again. A line that counts the bank's sum as paid goes back to its plan when not every part has an actual for the month any more; a line with an actual a person typed or an invoice set keeps it. The token needs the `delete` ability.
      */
     #[PathParameter('part', "The id of a part of the caller's mortgage.", example: 1)]
     #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-08')]

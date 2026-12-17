@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Brings an open month in line with the cost rules as they stand now, so a rule change reaches the month it is
@@ -14,13 +15,15 @@ use Illuminate\Support\Facades\DB;
  * A cost linked to the mortgage is planned at the mortgage's payment for the month where the mortgage has one, and at its
  * version otherwise; the line remembers which (`planned_from_mortgage`).
  *
- * A line with an actual and a line that is not a rule line are never touched, nor is a closed month. A line a person
- * has put a note, a part from savings or a rate of their own on is not untouched either: it stays even when its item
- * has ended. Names and the group stay as they were when the line was made.
+ * A line with an actual and a line that is not a rule line are never touched, nor is a closed month; the exception is a line
+ * whose actual the bank's figures set (`actual_from_mortgage`), which follows them: it takes a corrected sum, and goes back to
+ * its plan when not every active part has reported any more. Where every part has, a line without an actual takes the sum.
+ * A line a person has put a note, a part from savings or a rate of their own on is not untouched either: it stays even when
+ * its item has ended. Names and the group stay as they were when the line was made.
  */
 final readonly class MonthRefresher
 {
-    public function __construct(private LineConverter $converter) {}
+    public function __construct(private LineConverter $converter, private LineEditor $editor) {}
 
     /**
      * Refreshes the month in one transaction, on the month as it is stored now: a month that has been closed since is left alone.
@@ -46,12 +49,16 @@ final readonly class MonthRefresher
             $lines = $locked->lines()->get();
 
             foreach ($lines as $line) {
-                if ($line->source !== LineSource::Rule || $line->cost_item_id === null || $line->actual_minor !== null) {
+                // A line the bank's figures set (`actual_from_mortgage`) follows them; any other actual is a person's or an
+                // invoice's and is never touched.
+                $bank = $line->actual_from_mortgage && $line->actual_minor !== null;
+
+                if ($line->source !== LineSource::Rule || $line->cost_item_id === null || ($line->actual_minor !== null && ! $bank)) {
                     continue;
                 }
 
                 if (! isset($amounts[$line->cost_item_id])) {
-                    if (! $this->carriesWhatSomeoneTyped($line)) {
+                    if (! $bank && ! $this->carriesWhatSomeoneTyped($line)) {
                         $line->delete();
                     }
 
@@ -59,6 +66,12 @@ final readonly class MonthRefresher
                 }
 
                 $amount = $amounts[$line->cost_item_id][1];
+
+                // The item is not (or no longer) planned from the mortgage in this month: what the bank said stays.
+                if ($bank && $amount->basis !== 'mortgage') {
+                    continue;
+                }
+
                 $line->planned_minor = $amount->original->minor;
                 $line->planned_from_mortgage = $amount->basis === 'mortgage';
                 $line->split_rule = $amount->splitRule;
@@ -68,6 +81,8 @@ final readonly class MonthRefresher
                     $this->converter->convert($line);
                     $line->save();
                 }
+
+                $this->followBank($line, $amount);
             }
 
             $present = $lines->pluck('cost_item_id')->filter()->flip();
@@ -83,6 +98,31 @@ final readonly class MonthRefresher
                 $locked->lines()->save($line);
             }
         });
+    }
+
+    /**
+     * The bank's sum is the actual of the Loan line when every part that is active in the month has reported, and the line is
+     * the plan otherwise: a line the bank's figures set follows them (a corrected sum replaces it, a deleted actual clears it),
+     * a line with no actual takes the sum. A line with an invoice, and one with more from savings than the sum, are left as they
+     * are. Goes through the line editor, which keeps the audit trail and the conversion.
+     */
+    private function followBank(CostMonthLine $line, PlannedAmount $amount): void
+    {
+        if ($amount->basis !== 'mortgage' || $line->invoice_import_id !== null) {
+            return;
+        }
+
+        $bank = $amount->actual?->minor;
+
+        if ($bank === $line->actual_minor) {
+            return;
+        }
+
+        try {
+            $this->editor->update($line, ['actual_minor' => $bank, 'actual_from_mortgage' => true]);
+        } catch (ValidationException) {
+            // More from savings than the bank's amount: the line stays as it is, for a person to correct.
+        }
     }
 
     /**

@@ -72,7 +72,10 @@ final readonly class LineEditor
      * null gives it back to the day's rate. `name` and `split_rule` belong to a one-off line only: the request refuses
      * them for any other.
      *
-     * @param  array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: SplitRule, invoice_import_id?: int|null}  $changes
+     * An `actual_minor` in the changes is a person's amount (or an invoice's) and takes the line's mark as the bank's amount
+     * away, even when it is the same figure; only the mortgage code passes `actual_from_mortgage` as true with it.
+     *
+     * @param  array{actual_minor?: int|null, actual_from_mortgage?: bool, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: SplitRule, invoice_import_id?: int|null}  $changes
      *
      * @throws MonthIsClosed
      * @throws ValidationException when a rate is given for a line in the base currency, or the savings are above the cost
@@ -85,6 +88,14 @@ final readonly class LineEditor
             $current = $locked->lines()->whereKey($line->id)->lockForUpdate()->firstOrFail();
 
             $current->fill(array_intersect_key($changes, array_flip(['actual_minor', 'from_savings_minor', 'note', 'split_rule', 'invoice_import_id'])));
+
+            if (array_key_exists('actual_minor', $changes)) {
+                if (($changes['actual_from_mortgage'] ?? false) === true && $changes['actual_minor'] !== null) {
+                    $current->setActualFromMortgage($changes['actual_minor']);
+                } else {
+                    $current->actual_from_mortgage = false;
+                }
+            }
 
             if (array_key_exists('name', $changes)) {
                 $current->item_name = $changes['name'];

@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Costs\Events\CostRulesChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreMortgageScenarioRequest;
 use App\Http\Requests\Api\UpdateMortgageScenarioRequest;
 use App\Http\Resources\MortgageScenarioResource;
 use App\Http\Rules\AssumptionRules;
+use App\Mortgage\Assumption;
+use App\Mortgage\AssumptionType;
 use App\Mortgage\Mortgage;
 use App\Mortgage\MortgageScenario;
+use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\PathParameter;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
@@ -92,11 +96,20 @@ final class MortgageScenarioController extends Controller
             $attributes['assumptions'] = $this->assumptions($request->validated('assumptions'));
         }
 
-        DB::transaction(function () use ($scenario, $attributes): void {
-            MortgageScenario::query()->whereKey($scenario->id)->lockForUpdate()->firstOrFail();
+        $from = DB::transaction(function () use ($scenario, $attributes): ?CarbonImmutable {
+            $locked = MortgageScenario::query()->whereKey($scenario->id)->lockForUpdate()->firstOrFail();
+            $before = $locked->assumptions;
 
             $scenario->update($attributes);
+
+            // The forecast of the household follows the baseline alone: another scenario's change reaches no line.
+            return $locked->is_baseline ? $this->firstChangedPaymentMonth($before, $scenario->assumptions) : null;
         });
+
+        if ($from instanceof CarbonImmutable) {
+            // The open months from the earliest changed assumption on plan again on the baseline as it is now.
+            event(new CostRulesChanged($scenario->mortgage->household, $from));
+        }
 
         return MortgageScenarioResource::make($scenario);
     }
@@ -123,6 +136,39 @@ final class MortgageScenarioController extends Controller
 
             return response()->noContent();
         });
+    }
+
+    /**
+     * The earliest month of an assumption that was added, removed or changed: the old and the new list are compared entry by
+     * entry. A valuation moves no payment, so it is no reason for a month to plan again.
+     *
+     * @param  list<array<string, int|string|null>>  $before
+     * @param  list<array<string, int|string|null>>  $after
+     */
+    private function firstChangedPaymentMonth(array $before, array $after): ?CarbonImmutable
+    {
+        // Each entry is read as an assumption and written back, so the same assumption compares equal however it was stored.
+        $keyed = function (array $list): array {
+            $keyed = [];
+
+            foreach ($list as $entry) {
+                $assumption = Assumption::fromArray($entry);
+                $keyed[json_encode($assumption->toArray(), JSON_THROW_ON_ERROR)] = $assumption;
+            }
+
+            return $keyed;
+        };
+        $old = $keyed($before);
+        $new = $keyed($after);
+        $months = [];
+
+        foreach ([...array_diff_key($old, $new), ...array_diff_key($new, $old)] as $assumption) {
+            if ($assumption->type !== AssumptionType::Valuation) {
+                $months[] = $assumption->month;
+            }
+        }
+
+        return $months === [] ? null : min($months);
     }
 
     /**

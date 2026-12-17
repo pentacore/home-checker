@@ -176,17 +176,24 @@ it('refuses to delete a part that has actuals', function (): void {
     $this->withHeaders(actualBearer($this->sam, 'delete'))->deleteJson('/api/v1/mortgage/parts/'.$this->part->id)->assertNoContent();
 });
 
-it('takes the lock of the part, so a double put is one row', function (): void {
+it('takes the lock of the part before it looks for the months actual', function (): void {
     $queries = [];
     DB::listen(function ($query) use (&$queries): void {
         $queries[] = $query->sql;
     });
 
     $this->withHeaders(actualBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', $this->body)->assertCreated();
+    $this->withHeaders(actualBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', $this->body)->assertOk();
 
-    expect(collect($queries)->contains(fn (string $sql): bool => str_contains($sql, 'from "mortgage_parts"') && str_contains($sql, 'for update')))->toBeTrue();
+    $locks = collect($queries)->filter(fn (string $sql): bool => str_contains($sql, 'from "mortgage_parts"') && str_contains($sql, 'for update'));
 
-    // A second request that lost the race to the unique index is a conflict, not a server error.
+    // One lock per request, so two puts of one month run one after the other and the second replaces the first.
+    expect($locks)->toHaveCount(2)
+        ->and(MortgageActual::query()->where('mortgage_part_id', $this->part->id)->count())->toBe(1);
+});
+
+it('answers 409, not 500, when a put loses the unique index to another request', function (): void {
+    // Only the index is left to decide when the lock was not enough (a row slipped in between the look and the insert).
     MortgageActual::creating(function (MortgageActual $actual): void {
         static $slipped = false;
 

@@ -22,7 +22,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * in `currency`, the item's; `base_minor` is the counted amount in the household's base currency at `rate`, null while
  * the conversion is pending. `partner_ratio` and `partner_part_minor` are frozen when the month closes.
  * `planned_from_mortgage` says the planned amount is what the mortgage's baseline projection had for the month and not the
- * cost's version.
+ * cost's version. `actual_from_mortgage` says the actual amount is the bank's sum for the month, written by the mortgage code
+ * (`setActualFromMortgage()`), not typed by a person: any other write of `actual_minor` clears it, so only such a line is
+ * moved or given back to its plan when the bank's figures change.
  *
  * @property int $id
  * @property int $cost_month_id
@@ -36,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $planned_minor
  * @property int|null $actual_minor
  * @property bool $planned_from_mortgage
+ * @property bool $actual_from_mortgage
  * @property CarbonImmutable $occurred_on
  * @property string|null $rate
  * @property CarbonImmutable|null $rate_date
@@ -49,7 +52,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
+#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
 #[UseFactory(CostMonthLineFactory::class)]
 class CostMonthLine extends Model
 {
@@ -61,13 +64,43 @@ class CostMonthLine extends Model
     /** The most characters a line's note may have; the line API refuses a longer one. */
     public const int NOTE_MAX_LENGTH = 1000;
 
+    /** Set by `setActualFromMortgage()` for the save that follows, so that the hook below keeps the mark. */
+    private bool $mortgageWritesActual = false;
+
+    /**
+     * Whoever writes `actual_minor` other than the mortgage code (a person through the line editor, an invoice, a utility reading,
+     * the sheet import, a plain model update) takes the mark away: the amount is then not the bank's to move.
+     */
+    protected static function booted(): void
+    {
+        static::saving(static function (self $line): void {
+            if (! $line->mortgageWritesActual && $line->isDirty('actual_minor')) {
+                $line->actual_from_mortgage = false;
+            }
+        });
+
+        static::saved(static function (self $line): void {
+            $line->mortgageWritesActual = false;
+        });
+    }
+
+    /**
+     * Sets the actual to the bank's sum for the month and marks it so (or clears both with null). Not saved.
+     */
+    public function setActualFromMortgage(?int $minor): void
+    {
+        $this->actual_minor = $minor;
+        $this->actual_from_mortgage = $minor !== null;
+        $this->mortgageWritesActual = true;
+    }
+
     /**
      * The line a cost makes in a month, from what the rules or the month's reading give: the planned amount, and the
      * reading total as the actual when the month has a reading. Nothing is converted or saved yet.
      */
     public static function forPlannedAmount(PlannedAmount $amount, CarbonImmutable $month, int $sortOrder): self
     {
-        return new self([
+        $line = new self([
             'cost_item_id' => $amount->item->id,
             'source' => LineSource::Rule,
             'item_name' => $amount->item->name,
@@ -75,13 +108,20 @@ class CostMonthLine extends Model
             'split_rule' => $amount->splitRule,
             'currency' => $amount->original->currency,
             'planned_minor' => $amount->original->minor,
-            'actual_minor' => $amount->actual?->minor,
+            'actual_minor' => $amount->basis === 'mortgage' ? null : $amount->actual?->minor,
             'planned_from_mortgage' => $amount->basis === 'mortgage',
             'occurred_on' => $month,
             'rate_overridden' => false,
             'from_savings_minor' => 0,
             'sort_order' => $sortOrder,
         ]);
+
+        // The bank's sum, when every part has reported, is the line's actual and says where it comes from.
+        if ($amount->basis === 'mortgage' && $amount->actual instanceof Money) {
+            $line->setActualFromMortgage($amount->actual->minor);
+        }
+
+        return $line;
     }
 
     /**
@@ -142,6 +182,7 @@ class CostMonthLine extends Model
             'rate_overridden' => 'boolean',
             'planned_minor' => 'integer',
             'planned_from_mortgage' => 'boolean',
+            'actual_from_mortgage' => 'boolean',
             'actual_minor' => 'integer',
             'base_minor' => 'integer',
             'from_savings_minor' => 'integer',

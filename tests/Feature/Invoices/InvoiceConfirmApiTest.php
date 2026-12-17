@@ -112,6 +112,19 @@ it('confirms through the api and the line carries the invoice link', function ()
         ->and($audit->new_values['invoice_import_id'])->toBe($this->import->id);
 });
 
+it('takes the bank mark off a line when an invoice sets its actual', function (): void {
+    // A line whose actual the mortgage set: an invoice amount is not the bank's to move any more.
+    $this->electricityLine->setActualFromMortgage(77700);
+    $this->electricityLine->save();
+
+    expect($this->electricityLine->fresh()->actual_from_mortgage)->toBeTrue();
+
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
+
+    expect($this->electricityLine->fresh()->actual_from_mortgage)->toBeFalse()
+        ->and($this->electricityLine->fresh()->invoice_import_id)->toBe($this->import->id);
+});
+
 it('shows the review of an import that waits for review', function (): void {
     $this->electricityLine->update(['actual_minor' => 100000]);
     $november = InvoiceFixtures::import($this->household, ['status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice(['period_start' => '2027-01-01', 'period_end' => '2027-01-31', 'total' => '2 500,00'])->toArray()]);
