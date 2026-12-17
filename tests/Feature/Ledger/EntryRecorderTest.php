@@ -17,6 +17,8 @@ use App\Ledger\PartyType;
 use App\Ledger\SplitMode;
 use App\Models\User;
 use App\Money\Money;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -384,4 +386,72 @@ it('answers an invalid entry with a 422 and its reason on the api', function ():
     $this->getJson('/api/v1/ledger-invalid-probe')
         ->assertStatus(422)
         ->assertExactJson(['message' => 'An entry needs at least one share.']);
+});
+
+it('locks the entry before it replaces or removes it', function (): void {
+    $entry = $this->recorder->record($this->household, $this->sam, recData());
+
+    $statements = function (Closure $run): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $run();
+        DB::disableQueryLog();
+
+        return array_column(DB::getQueryLog(), 'query');
+    };
+
+    $replaced = $statements(fn () => $this->recorder->replace($entry, $this->sam, recData(['total_minor' => 4000])));
+    $removed = $statements(fn () => $this->recorder->remove($entry));
+
+    foreach ([$replaced, $removed] as $queries) {
+        $lock = array_search(true, array_map(fn (string $sql): bool => str_contains($sql, 'from "ledger_entries"') && str_contains($sql, 'for update'), $queries), true);
+        $firstShareWrite = array_search(true, array_map(fn (string $sql): bool => preg_match('/^(insert into|delete from) "ledger_shares"/', $sql) === 1, $queries), true);
+
+        expect($lock)->toBeInt()
+            ->and($firstShareWrite)->toBeInt()
+            ->and($lock)->toBeLessThan($firstShareWrite);
+    }
+});
+
+it('answers a replace or remove of an entry that is gone with not found, not a foreign key error', function (): void {
+    $entry = $this->recorder->record($this->household, $this->sam, recData());
+    $stale = LedgerEntry::query()->findOrFail($entry->id);
+
+    // Another request got there first.
+    $this->recorder->remove($entry);
+
+    expect(fn () => $this->recorder->replace($stale, $this->sam, recData(['total_minor' => 4000])))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $this->recorder->remove($stale))->toThrow(ModelNotFoundException::class)
+        ->and(LedgerEntry::query()->count())->toBe(0)
+        ->and(LedgerShare::query()->count())->toBe(0);
+});
+
+it('refuses a contact that was deleted while the rate was being fetched', function (): void {
+    $gone = Contact::factory()->for($this->household)->create(['name' => 'Gone']);
+
+    // The contact is deleted between the check of the parties and the transaction that writes the entry.
+    Http::fake(['api.frankfurter.dev/*' => function () use ($gone) {
+        Contact::query()->whereKey($gone->id)->delete();
+
+        return Http::response('{"amount":1.0,"base":"EUR","date":"2026-12-10","rates":{"SEK":11.5}}');
+    }]);
+
+    expect(fn () => $this->recorder->record($this->household, $this->sam, recData([
+        'currency' => 'EUR',
+        'parts' => [['party' => recMember($this->sam)], ['party' => recContact($gone)]],
+    ])))->toThrow(InvalidLedgerEntry::class, 'Everyone in an entry must be a member or contact of the household.');
+
+    expect(LedgerEntry::query()->count())->toBe(0)
+        ->and(LedgerShare::query()->count())->toBe(0);
+});
+
+it('holds a shared lock on the contacts of an entry while it writes it', function (): void {
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $this->recorder->record($this->household, $this->sam, recData(['parts' => [['party' => recMember($this->sam)], ['party' => recContact($this->mormor)]]]));
+    DB::disableQueryLog();
+
+    $locks = array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'from "contacts"') && str_contains($sql, 'for share'));
+
+    expect($locks)->not->toBeEmpty();
 });

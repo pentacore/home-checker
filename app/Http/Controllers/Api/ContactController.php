@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 #[Group('Contacts', 'People without a login, such as a grandparent, who can pay for or share in a ledger entry.')]
 final class ContactController extends Controller
@@ -73,12 +74,19 @@ final class ContactController extends Controller
     #[ResponseDoc(409, 'The contact is named by a ledger entry.', type: 'array{message: string}')]
     public function destroy(Contact $contact): JsonResponse|Response
     {
-        if ($contact->isInUse()) {
-            return response()->json(['message' => __('A contact that is named by a ledger entry cannot be deleted.')], 409);
-        }
+        // The contact is locked while it is looked for in the ledger, and the recorder takes a shared lock on the contacts
+        // of an entry before it writes it: of a delete and a new entry for the contact, one waits for the other, and the
+        // delete then either sees the entry (409) or the entry sees no contact (422).
+        return DB::transaction(function () use ($contact): JsonResponse|Response {
+            $locked = Contact::query()->whereKey($contact->id)->where('household_id', $contact->household_id)->lockForUpdate()->firstOrFail();
 
-        $contact->delete();
+            if ($locked->isInUse()) {
+                return response()->json(['message' => __('A contact that is named by a ledger entry cannot be deleted.')], 409);
+            }
 
-        return response()->noContent();
+            $locked->delete();
+
+            return response()->noContent();
+        });
     }
 }

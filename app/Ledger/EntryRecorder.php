@@ -14,6 +14,7 @@ use App\Money\Currencies;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -30,7 +31,7 @@ use InvalidArgumentException;
  * hold a share of their own.
  *
  * @phpstan-type EntryInput array{kind: EntryKind, occurred_on: CarbonInterface|string, description: string, payer: Party, total_minor: int, currency: string, rate?: ?string, split: SplitMode, parts: list<array{party: Party, amount_minor?: int, percent?: string}>}
- * @phpstan-type PlannedEntry array{attributes: array<string, mixed>, shares: list<array{party: Party, amount_minor: int, base_amount_minor: int}>}
+ * @phpstan-type PlannedEntry array{payer: Party, attributes: array<string, mixed>, shares: list<array{party: Party, amount_minor: int, base_amount_minor: int}>}
  */
 final readonly class EntryRecorder
 {
@@ -50,6 +51,8 @@ final readonly class EntryRecorder
         $plan = $this->plan($household, $data);
 
         return DB::transaction(function () use ($household, $by, $plan): LedgerEntry {
+            $this->assertStillBelong($household, $plan);
+
             $entry = new LedgerEntry($plan['attributes']);
             $entry->household_id = $household->id;
             $entry->created_by = $by->id;
@@ -70,32 +73,53 @@ final readonly class EntryRecorder
      *
      * @throws InvalidLedgerEntry as `record`
      * @throws RateUnavailable as `record`
+     * @throws ModelNotFoundException when the entry has been deleted by now
      */
     public function replace(LedgerEntry $entry, User $by, array $data): LedgerEntry
     {
         $household = $entry->household;
         $plan = $this->plan($household, $data);
 
-        return DB::transaction(function () use ($entry, $plan): LedgerEntry {
-            $entry->fill($plan['attributes']);
-            $entry->save();
+        return DB::transaction(function () use ($entry, $household, $plan): LedgerEntry {
+            // The entry as it is now, under the lock: another edit or a delete that got here first has finished.
+            $locked = $this->lock($entry);
+            $this->assertStillBelong($household, $plan);
 
-            $this->deleteShares($entry);
-            $this->writeShares($entry, $plan['shares']);
+            $locked->fill($plan['attributes']);
+            $locked->save();
 
-            return $entry->unsetRelation('shares')->load('shares');
+            $this->deleteShares($locked);
+            $this->writeShares($locked, $plan['shares']);
+
+            return $locked->unsetRelation('shares')->load('shares');
         });
     }
 
     /**
      * Deletes the entry with its shares, each one audited.
+     *
+     * @throws ModelNotFoundException when the entry has been deleted by now
      */
     public function remove(LedgerEntry $entry): void
     {
         DB::transaction(function () use ($entry): void {
-            $this->deleteShares($entry);
-            $entry->delete();
+            $locked = $this->lock($entry);
+
+            $this->deleteShares($locked);
+            $locked->delete();
         });
+    }
+
+    /**
+     * The entry as it is stored now, locked until the transaction ends. A replace that races another replace or a delete
+     * of the same entry waits here, so the shares of one never get written between the deleting and the writing of the
+     * other (two sets on one entry, or shares for an entry that is gone).
+     *
+     * @throws ModelNotFoundException when it has been deleted by now
+     */
+    private function lock(LedgerEntry $entry): LedgerEntry
+    {
+        return LedgerEntry::query()->whereKey($entry->id)->where('household_id', $entry->household_id)->lockForUpdate()->firstOrFail();
     }
 
     /**
@@ -143,6 +167,7 @@ final readonly class EntryRecorder
         }
 
         return [
+            'payer' => $payer,
             'attributes' => [
                 'kind' => $data['kind'],
                 'occurred_on' => $occurredOn,
@@ -160,11 +185,27 @@ final readonly class EntryRecorder
     }
 
     /**
+     * The same check as `assertBelongToHousehold`, again inside the transaction and with the contacts locked against a
+     * delete: `plan` checked before a rate was fetched, which can take a while, and a contact deleted meanwhile would be
+     * left as the party of an entry. A contact deleted after this point waits for the transaction (the delete first
+     * looks for entries that name the contact, and finds this one).
+     *
+     * @param  PlannedEntry  $plan
+     *
+     * @throws InvalidLedgerEntry when one of the parties is not a member or contact of the household any more
+     */
+    private function assertStillBelong(Household $household, array $plan): void
+    {
+        $this->assertBelongToHousehold($household, [$plan['payer'], ...array_map(fn (array $share): Party => $share['party'], $plan['shares'])], lock: true);
+    }
+
+    /**
      * @param  list<Party>  $parties
+     * @param  bool  $lock  Hold a shared lock on the contacts until the transaction ends.
      *
      * @throws InvalidLedgerEntry when one of them is not a member or contact of the household
      */
-    private function assertBelongToHousehold(Household $household, array $parties): void
+    private function assertBelongToHousehold(Household $household, array $parties, bool $lock = false): void
     {
         foreach ([PartyType::Member, PartyType::Contact] as $type) {
             $ids = array_values(array_unique(array_map(fn (Party $party): int => $party->id, array_filter($parties, fn (Party $party): bool => $party->type === $type))));
@@ -173,9 +214,12 @@ final readonly class EntryRecorder
                 continue;
             }
 
+            // A lock cannot go with count(*), so the rows are read.
             $known = match ($type) {
                 PartyType::Member => $household->members()->whereIn('id', $ids)->count(),
-                PartyType::Contact => $household->contacts()->whereIn('id', $ids)->count(),
+                PartyType::Contact => $lock
+                    ? count($household->contacts()->whereIn('id', $ids)->sharedLock()->pluck('id')->all())
+                    : $household->contacts()->whereIn('id', $ids)->count(),
             };
 
             throw_if($known !== count($ids), InvalidLedgerEntry::foreignParty());

@@ -5,8 +5,14 @@ declare(strict_types=1);
 use App\Audit\Audit;
 use App\Households\Contact;
 use App\Households\Household;
+use App\Ledger\EntryKind;
+use App\Ledger\EntryRecorder;
+use App\Ledger\Party;
+use App\Ledger\PartyType;
+use App\Ledger\SplitMode;
 use App\Mcp\ToolManifest;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     $this->household = Household::factory()->create(['name' => 'Home']);
@@ -188,4 +194,50 @@ it('requires the matching ability', function (): void {
     $this->withHeaders(contactBearer($this->sam, 'update'))->deleteJson('/api/v1/contacts/'.$contact->id)->assertForbidden();
 
     expect($contact->fresh()->name)->toBe('Anna');
+});
+
+it('records the deletion of a contact in the audit trail', function (): void {
+    $mormor = Contact::factory()->for($this->household)->create(['name' => 'Mormor']);
+
+    $this->withHeaders(contactBearer($this->sam, 'delete'))
+        ->deleteJson('/api/v1/contacts/'.$mormor->id)
+        ->assertNoContent();
+
+    $audit = Audit::query()->where('auditable_type', 'contact')->where('auditable_id', $mormor->id)->where('event', 'deleted')->sole();
+
+    expect($audit->channel)->toBe('api')
+        ->and($audit->household_id)->toBe($this->household->id)
+        ->and($audit->user_id)->toBe($this->sam->id)
+        ->and($audit->old_values)->toMatchArray(['name' => 'Mormor']);
+});
+
+it('refuses to delete a contact that an entry names, and locks the contact while it decides', function (): void {
+    $mormor = Contact::factory()->for($this->household)->create(['name' => 'Mormor']);
+    resolve(EntryRecorder::class)->record($this->household, $this->sam, [
+        'kind' => EntryKind::Debt,
+        'occurred_on' => '2026-12-10',
+        'description' => 'Lunch',
+        'payer' => Party::of(PartyType::Contact, $mormor->id),
+        'total_minor' => 5000,
+        'currency' => 'SEK',
+        'split' => SplitMode::Equal,
+        'parts' => [['party' => Party::of(PartyType::Member, $this->sam->id)]],
+    ]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $this->withHeaders(contactBearer($this->sam, 'delete'))
+        ->deleteJson('/api/v1/contacts/'.$mormor->id)
+        ->assertStatus(409)
+        ->assertExactJson(['message' => 'A contact that is named by a ledger entry cannot be deleted.']);
+    DB::disableQueryLog();
+
+    $queries = array_column(DB::getQueryLog(), 'query');
+    $lock = array_search(true, array_map(fn (string $sql): bool => str_contains($sql, 'from "contacts"') && str_contains($sql, 'for update'), $queries), true);
+    $usage = array_search(true, array_map(fn (string $sql): bool => str_contains($sql, 'from "ledger_entries"'), $queries), true);
+
+    expect(Contact::query()->whereKey($mormor->id)->exists())->toBeTrue()
+        ->and($lock)->toBeInt()
+        ->and($usage)->toBeInt()
+        ->and($lock)->toBeLessThan($usage);
 });
