@@ -176,6 +176,36 @@ it('refuses a crafted cursor and other odd list input', function (): void {
     $this->withHeaders($headers)->getJson('/api/v1/invoice-imports?cursor[]=1')->assertUnprocessable();
 });
 
+it('clears what the AI read and the name when an import is discarded', function (): void {
+    $import = InvoiceFixtures::import($this->household, [
+        'status' => InvoiceImportStatus::Extracted,
+        'original_name' => 'Anna Svensson el.pdf',
+        'extracted' => FakeInvoiceExtractor::invoice()->toArray(),
+        'error' => 'Something the AI said.',
+    ]);
+    $headers = InvoiceFixtures::bearer($this->sam, 'read', 'delete');
+
+    $this->withHeaders($headers)->deleteJson('/api/v1/invoice-imports/'.$import->id)
+        ->assertOk()
+        ->assertJsonPath('data.status', 'discarded')
+        ->assertJsonPath('data.extracted', null)
+        ->assertJsonPath('data.error', null)
+        ->assertJsonPath('data.flags', [])
+        ->assertJsonPath('data.original_name', 'invoice.pdf');
+
+    $row = $import->fresh();
+    $list = $this->withHeaders($headers)->getJson('/api/v1/invoice-imports?status=discarded')->assertOk();
+
+    // The row stays for the audit trail, without anything personal that was on it.
+    expect($row?->extracted)->toBeNull()
+        ->and($row?->error)->toBeNull()
+        ->and($row?->original_name)->toBe('invoice.pdf')
+        ->and($row?->sha256)->toBe($import->sha256)
+        ->and($list->json('data.0.extracted'))->toBeNull()
+        ->and($list->json('data.0.original_name'))->toBe('invoice.pdf')
+        ->and($list->getContent())->not->toContain('Anna Svensson')->not->toContain('Elbolaget');
+});
+
 it('discards an import and deletes its file', function (): void {
     $import = InvoiceFixtures::import($this->household);
     $path = $import->path;
@@ -233,6 +263,31 @@ it('does not let a late extraction replace a discard', function (): void {
 
     expect($import->fresh()?->status)->toBe(InvoiceImportStatus::Discarded)
         ->and($import->fresh()?->extracted)->toBeNull();
+});
+
+it('refuses to return a large pdf as json and still streams it', function (): void {
+    $pdf = "%PDF-1.4\n".str_repeat('x', 1024 * 1024);
+    $import = InvoiceFixtures::import($this->household, [], $pdf);
+    $headers = InvoiceFixtures::bearer($this->sam, 'read');
+
+    $streamed = $this->withHeaders($headers)->get('/api/v1/invoice-imports/'.$import->id.'/file')->assertOk()->streamedContent();
+    $refused = $this->withHeaders([...$headers, 'Accept' => 'application/json'])->get('/api/v1/invoice-imports/'.$import->id.'/file')
+        ->assertStatus(413)
+        ->assertJsonStructure(['message']);
+
+    expect($refused->json('message'))->toContain('1 MiB')
+        ->and($streamed)->toBe($pdf);
+
+    $tool = $this->postJson('/mcp', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => 'homechecker_invoice_imports_file', 'arguments' => ['import' => $import->id]],
+    ], InvoiceFixtures::bearer($this->sam, 'read'))->assertOk();
+
+    expect($tool->json('result.isError'))->toBeTrue()
+        ->and(json_decode((string) $tool->json('result.content.0.text'), true)['status'])->toBe(413)
+        ->and((string) $tool->json('result.content.0.text'))->not->toContain('JVBER');
 });
 
 it('streams the pdf and returns json with base64 on request', function (): void {
@@ -332,8 +387,9 @@ it('is audited', function (): void {
         ->and($audits[0]->token_id)->not->toBeNull()
         ->and($audits[0]->new_values)->toHaveKeys(['status', 'original_name', 'sha256', 'size_bytes'])
         ->and($audits[0]->new_values)->not->toHaveKey('path')
-        ->and($audits[1]->old_values)->toBe(['status' => 'queued'])
-        ->and($audits[1]->new_values)->toBe(['status' => 'discarded']);
+        ->and($audits[1]->old_values)->toHaveKey('status', 'queued')
+        ->and($audits[1]->new_values)->toHaveKey('status', 'discarded')
+        ->and($audits[1]->new_values)->not->toHaveKey('extracted');
 });
 
 it('audits the extraction as the console and keeps the path out', function (): void {
@@ -360,7 +416,10 @@ it('is exposed as mcp tools', function (): void {
     expect(ToolMap::NAMES['invoice-imports.store'])->toBe('homechecker_invoice_imports_upload')
         ->and($manifest->tool('homechecker_invoice_imports_upload')['annotations']['openWorldHint'] ?? null)->toBeTrue()
         ->and($manifest->tool('homechecker_invoice_imports_list')['annotations']['openWorldHint'] ?? null)->toBeFalse()
-        ->and($manifest->tool('homechecker_invoice_imports_file')['annotations']['readOnlyHint'] ?? null)->toBeTrue();
+        ->and($manifest->tool('homechecker_invoice_imports_file')['annotations']['readOnlyHint'] ?? null)->toBeTrue()
+        // Confirming overwrites a line's actual amount and can reopen and close a month.
+        ->and($manifest->tool('homechecker_invoice_imports_confirm')['annotations']['destructiveHint'] ?? null)->toBeTrue()
+        ->and($manifest->tool('homechecker_invoice_imports_upload')['annotations']['destructiveHint'] ?? null)->toBeFalse();
 
     Queue::fake();
     $call = fn (string $tool, array|stdClass $arguments, string ...$abilities) => $this->postJson('/mcp', [
