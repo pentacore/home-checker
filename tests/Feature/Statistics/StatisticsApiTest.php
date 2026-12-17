@@ -855,9 +855,10 @@ it('refuses text that is not utf-8 with a 422 and never a 500', function (string
 })->with([
     'group' => ['/api/v1/statistics/items?group=%FF'],
     'group after text' => ['/api/v1/statistics/items?group=Bo%C3%A9%E9nde'],
-    'a month' => ['/api/v1/statistics/overview?from=2026-%FF'],
+    // No rule reads these, so without the middleware each would be a 200: only it refuses them.
+    'a parameter nothing reads' => ['/api/v1/statistics/overview?from=2026-08&unread=%FF'],
     'a key' => ['/api/v1/statistics/items?gr%FFoup=Boende'],
-    'an array element' => ['/api/v1/statistics/items?group[]=%C0%AF'],
+    'an array element' => ['/api/v1/statistics/overview?unread[]=%C0%AF'],
 ]);
 
 it('reads a group with text that is valid utf-8', function (): void {

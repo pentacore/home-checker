@@ -57,11 +57,13 @@ export function statisticsQuery(
 }
 
 /**
- * Visits the statistics page with a query. The deferred requests of the page in flight are cancelled first, so the answer
- * to an earlier tab or range can never arrive after, and replace, the one that was asked for last.
+ * Visits the statistics page with a query. The requests in flight are cancelled first, so the answer to an earlier tab or
+ * range can never arrive after, and replace, the one that was asked for last; the prefetches are left, since they are for
+ * links the person has not followed and stay valid. (Inertia 3 itself cancels the deferred requests of a page a visit leaves,
+ * the sidebar link and the breadcrumb included; this is for the requests it does not know are stale.)
  */
 export function visitStatistics(query: StatisticsQuery): void {
-    router.cancelAll();
+    router.cancelAll({ prefetch: false });
     router.get(
         index({ query: statisticsQuery(query) }),
         {},

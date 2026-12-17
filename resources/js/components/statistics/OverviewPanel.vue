@@ -8,6 +8,7 @@ import { formatMoney, formatMonth } from '@/composables/useFormat';
 import type { MoneyAmount } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { formatMoneyCompact } from '@/lib/mortgage';
+import { plural } from '@/lib/plural';
 import { formatMonthShort, groupSeries } from '@/lib/statistics';
 import type { OverviewResource } from '@/typefinder/resources';
 
@@ -219,9 +220,12 @@ const differs = (id: number, today: number | null): string =>
                         <tr data-testid="overview-totals">
                             <th scope="row" class="px-3 py-2 text-left">
                                 {{
-                                    t('All :count months', {
-                                        count: overview.totals.months.length,
-                                    })
+                                    plural(
+                                        t,
+                                        overview.totals.months.length,
+                                        'The only month',
+                                        'All :count months',
+                                    )
                                 }}
                             </th>
                             <td

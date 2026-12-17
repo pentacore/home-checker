@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     direction,
     formatMonthShort,
@@ -8,10 +8,16 @@ import {
     rangeIsOrdered,
     signedPercent,
     statisticsQuery,
+    visitStatistics,
 } from '@/lib/statistics';
 
+const { cancelAll, get } = vi.hoisted(() => ({
+    cancelAll: vi.fn(),
+    get: vi.fn(),
+}));
+
 vi.mock('@inertiajs/vue3', () => ({
-    router: { cancelAll: vi.fn(), get: vi.fn() },
+    router: { cancelAll, get },
     usePage: () => ({ props: { locale: 'en' } }),
 }));
 
@@ -120,5 +126,36 @@ describe('groupSeries', () => {
             },
             { name: 'Mat', points: [{ x: '2026-10', y: 50 }] },
         ]);
+    });
+});
+
+describe('visitStatistics', () => {
+    beforeEach(() => {
+        cancelAll.mockClear();
+        get.mockClear();
+    });
+
+    it('cancels what is in flight, but not the prefetches, before every visit', () => {
+        visitStatistics({ tab: 'items' });
+        visitStatistics({ from: '2026-01', to: '2026-02' });
+
+        const cancels = cancelAll.mock;
+        const visits = get.mock;
+
+        expect(cancels.calls).toEqual([
+            [{ prefetch: false }],
+            [{ prefetch: false }],
+        ]);
+        expect(visits.calls).toHaveLength(2);
+        // Each cancel happens before the visit it belongs to, and the second visit's cancel is after the first visit.
+        expect(cancels.invocationCallOrder[0]).toBeLessThan(
+            visits.invocationCallOrder[0],
+        );
+        expect(cancels.invocationCallOrder[1]).toBeGreaterThan(
+            visits.invocationCallOrder[0],
+        );
+        expect(cancels.invocationCallOrder[1]).toBeLessThan(
+            visits.invocationCallOrder[1],
+        );
     });
 });

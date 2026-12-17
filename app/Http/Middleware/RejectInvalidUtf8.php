@@ -24,9 +24,20 @@ final class RejectInvalidUtf8
      */
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless(self::isValid($request->all()), 422, __('The request contains text that is not valid UTF-8.'));
+        abort_unless(self::isValid($request->all()), 422, $this->message());
 
         return $next($request);
+    }
+
+    /**
+     * The refusal in both languages, Swedish first. The middleware is the first of the global stack, before the user (and with
+     * them the locale) is known, so it cannot answer in the caller's language: both are said rather than a guess.
+     */
+    private function message(): string
+    {
+        $key = 'The request contains text that is not valid UTF-8.';
+
+        return trans($key, [], 'sv').' / '.trans($key, [], 'en');
     }
 
     /**

@@ -19,6 +19,7 @@ use App\Http\Resources\Statistics\UtilitiesResource;
 use App\Http\Resources\Statistics\YearOverYearResource;
 use App\Statistics\ChangesSince;
 use App\Statistics\ClosedMonths;
+use App\Statistics\HouseholdParties;
 use App\Statistics\InterestSeries;
 use App\Statistics\ItemSeries;
 use App\Statistics\MonthSeries;
@@ -43,16 +44,13 @@ final class StatisticsController extends Controller
         $household = $this->household($request);
         $closed = new ClosedMonths($household);
         $range = $closed->resolve($request->fromMonth(), $request->toMonth());
-        $members = $household->members()->orderBy('id')->pluck('id');
-        $partner = $household->payer_id !== null && $members->count() === 2 && $members->contains($household->payer_id)
-            ? $members->first(fn (int $id): bool => $id !== $household->payer_id)
-            : null;
+        $parties = HouseholdParties::of($household);
 
         return OverviewResource::make([
             'currency' => $household->base_currency,
             'range' => $range,
-            'payer_id' => $household->payer_id,
-            'partner_id' => $partner,
+            'payer_id' => $parties->payerId,
+            'partner_id' => $parties->partnerId,
             'overview' => MonthSeries::load($closed, $range),
         ]);
     }

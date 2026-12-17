@@ -38,6 +38,16 @@ const exact = (minor: number): string =>
 const axis = (minor: number): string =>
     formatMoneyCompact({ minor, currency: currency.value }, props.locale);
 
+/**
+ * The years to pick from: the years with a closed month, and the year asked for when it is none of them (1950 in the address),
+ * so the picker shows what the page shows instead of a blank. Latest first.
+ */
+const options = computed(() =>
+    props.year === null || props.years.includes(props.year)
+        ? props.years
+        : [...props.years, props.year].sort((a, b) => b - a),
+);
+
 /** The two years as lines over the months of the year (01 to 12). */
 const series = computed(() => [
     {
@@ -70,7 +80,7 @@ const series = computed(() => [
                 </SelectTrigger>
                 <SelectContent>
                     <SelectItem
-                        v-for="option in years"
+                        v-for="option in options"
                         :key="option"
                         :value="String(option)"
                     >

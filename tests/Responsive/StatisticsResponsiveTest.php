@@ -204,19 +204,162 @@ it('changes the range and the since month in the browser', function (): void {
     $page->assertScript("document.querySelector('[data-testid=\"months-compared\"]').innerText.includes('2026 against 2025: 2 months')");
 });
 
-it('keeps the last range asked for when it is changed twice in a row', function (): void {
+/**
+ * A script that makes the browser send every deferred-figures request (a partial reload, `X-Inertia-Partial-Data`) for an
+ * address holding `$needle` only after `$delayMs`, and nothing at all if it was aborted in the meantime: a slow answer, on
+ * purpose, so that a stale one could arrive after a newer one. The visit itself (the page without its figures) is not
+ * delayed. It keeps `window.__held` (the requests held back), `window.__fired` (each when its time came, and whether it had
+ * been aborted: an unsent request keeps its ready state after `abort()`, so the abort is recorded) and `window.__loaded`
+ * (the answers that came).
+ */
+function delayDeferredRequestsScript(string $needle, int $delayMs): string
+{
+    $needle = json_encode($needle, JSON_THROW_ON_ERROR);
+
+    return <<<JS
+        (() => {
+            const open = XMLHttpRequest.prototype.open;
+            const send = XMLHttpRequest.prototype.send;
+            const setHeader = XMLHttpRequest.prototype.setRequestHeader;
+            const abort = XMLHttpRequest.prototype.abort;
+            XMLHttpRequest.prototype.abort = function () {
+                this.__aborted = true;
+                return abort.call(this);
+            };
+            XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                this.__url = String(url);
+                this.__partial = false;
+                return open.call(this, method, url, ...rest);
+            };
+            XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+                if (name.toLowerCase() === 'x-inertia-partial-data') {
+                    this.__partial = true;
+                }
+                return setHeader.call(this, name, value);
+            };
+            XMLHttpRequest.prototype.send = function (...args) {
+                if (!this.__partial || !this.__url.includes({$needle})) {
+                    return send.apply(this, args);
+                }
+                window.__held = (window.__held || []).concat([this.__url]);
+                this.addEventListener('load', () => { window.__loaded = (window.__loaded || []).concat([this.__url]); });
+                setTimeout(() => {
+                    window.__fired = (window.__fired || []).concat([this.__url + ' aborted=' + !!this.__aborted]);
+                    if (!this.__aborted) {
+                        send.apply(this, args);
+                    }
+                }, {$delayMs});
+            };
+        })()
+    JS;
+}
+
+/** A script that sets a field the way typing does, so that the app sees it. */
+function setFieldScript(string $id, string $value): string
+{
+    return "(() => { const input = document.getElementById('{$id}'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '{$value}'); input.dispatchEvent(new Event('input', { bubbles: true })); })()";
+}
+
+it('keeps the last range asked for when it is changed twice in a row, though the first answer is slow', function (): void {
     $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());
     $page->script(waitUntilScript(STATISTICS_READY['overview']));
 
-    // Two ranges asked for before the first answer can have come: only the second may be on the page, whatever the order of the answers.
-    $page->script("(async () => { const pause = () => new Promise((resolve) => setTimeout(resolve, 20)); const set = (id, value) => { const input = document.getElementById(id); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); }; set('statistics-from', '2026-01'); await pause(); document.querySelector('[data-testid=\"apply-range\"]').click(); await pause(); set('statistics-from', '2026-09'); await pause(); document.querySelector('[data-testid=\"apply-range\"]').click(); })()");
+    // The answer to the first range takes 1.5 s; the second range is asked for at once. The first answer must not land after it.
+    $page->script(delayDeferredRequestsScript('from=2026-01', 1500));
+    $page->script(setFieldScript('statistics-from', '2026-01'));
+    $page->script("document.querySelector('[data-testid=\"apply-range\"]').click()");
+    // The first visit has landed and its figures are on their way (held back) before the second range is asked for.
+    $page->script(waitUntilScript("window.location.search === '?from=2026-01&to=2026-11'"));
+    $page->script('new Promise((resolve) => setTimeout(resolve, 300))');
+    $page->script(setFieldScript('statistics-from', '2026-09'));
+    $page->script("document.querySelector('[data-testid=\"apply-range\"]').click()");
     $page->script(waitUntilScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 3"));
-    $page->script('new Promise((resolve) => setTimeout(resolve, 600))');
+    $page->script('new Promise((resolve) => setTimeout(resolve, 2200))');
 
-    $page->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 3")
+    // The figures of the first range were held back, and were taken back (aborted) before they could be sent.
+    $page->assertScript("(window.__held || []).length === 1 && window.__fired[0].endsWith('aborted=true') && (window.__loaded || []).length === 0")
+        ->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 3")
         ->assertScript("window.location.search === '?from=2026-09&to=2026-11'")
         ->assertScript("document.querySelector('#statistics-from').value === '2026-09'");
+});
+
+it('does not let the figures of the range the person left land on the page they went to through the sidebar', function (): void {
+    $page = visit('/statistics')->on()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // A slow answer for a range, and before it comes the person follows the sidebar link to the statistics without a range.
+    $page->script(delayDeferredRequestsScript('from=2026-09', 1500));
+    $page->script(setFieldScript('statistics-from', '2026-09'));
+    $page->script("document.querySelector('[data-testid=\"apply-range\"]').click()");
+    $page->script(waitUntilScript("window.location.search === '?from=2026-09&to=2026-11'"));
+    $page->script('new Promise((resolve) => setTimeout(resolve, 300))');
+    $page->script("[...document.querySelectorAll('a')].find((link) => new URL(link.href).pathname === '/statistics' && new URL(link.href).search === '').click()");
+    $page->script(waitUntilScript("window.location.search === '' && document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 12"));
+    $page->script('new Promise((resolve) => setTimeout(resolve, 2200))');
+
+    // The figures of the range that was left were held back and taken back before they could be sent; the default page is
+    // still the default page: twelve months and the default range in the fields.
+    $page->assertScript("(window.__held || []).length === 1 && window.__fired[0].endsWith('aborted=true') && (window.__loaded || []).length === 0")
+        ->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 12")
+        ->assertScript("document.querySelector('#statistics-from').value === '2025-12' && document.querySelector('#statistics-to').value === '2026-11'");
+});
+
+it('shows the range the server fell back to in the fields and says so', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // 323 months is more than the 240 the statistics read: the server drops the range and lands on the default page, whose
+    // range is the very one that was there before, so no prop changes.
+    $page->script(setFieldScript('statistics-from', '2000-01'));
+    $page->click('[data-testid="apply-range"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"range-fallback\"]')?.innerText === 'The range you asked for could not be used, so another range is shown.'"));
+
+    $page->assertScript("document.querySelector('#statistics-from').value === '2025-12' && document.querySelector('#statistics-to').value === '2026-11'")
+        ->assertScript("window.location.search === ''");
+
+    // A range that is taken carries no such message.
+    $page->script(setFieldScript('statistics-from', '2026-09'));
+    $page->click('[data-testid="apply-range"]');
+    $page->script(waitUntilScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 3"));
+
+    $page->assertScript("document.querySelector('[data-testid=\"range-fallback\"]') === null")
+        ->assertScript("document.querySelector('#statistics-from').value === '2026-09'");
+});
+
+it('points every aria-controls at an element that exists, whatever the tab and whether a row is open', function (): void {
+    $page = visit('/statistics?tab=items')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['items']));
+
+    $dangling = "[...document.querySelectorAll('[aria-controls]')].filter((element) => document.getElementById(element.getAttribute('aria-controls')) === null).length";
+
+    // Rows closed, then one open: the open row has its series, the closed ones name nothing.
+    $page->assertScript("document.querySelectorAll('[data-testid=\"toggle-series\"]').length > 0")
+        ->assertScript("{$dangling} === 0")
+        ->assertScript("document.querySelectorAll('[data-testid=\"toggle-series\"][aria-controls]').length === 0");
+
+    $page->script("document.querySelector('[data-testid=\"toggle-series\"]').click()");
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"item-series\"]')"));
+
+    $page->assertScript("{$dangling} === 0")
+        ->assertScript("document.querySelectorAll('[data-testid=\"toggle-series\"][aria-controls]').length === 1")
+        ->assertScript("document.getElementById(document.querySelector('[data-testid=\"toggle-series\"][aria-controls]').getAttribute('aria-controls')) === document.querySelector('[data-testid=\"item-series\"]')");
+
+    // The tabs: a trigger names its panel only when the panel is there.
+    $page->assertScript("document.querySelectorAll('[role=\"tab\"][aria-controls]').length === 1")
+        ->assertScript("document.querySelector('[role=\"tab\"][aria-controls]').dataset.tab === 'items'");
+});
+
+it('shows the year that was asked for in the picker even when no month of it is closed', function (): void {
+    $page = visit('/statistics?tab=year-over-year&year=1950')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript("document.querySelector('#statistics-year')?.innerText.trim() !== ''"));
+
+    $page->assertScript("document.querySelector('#statistics-year').innerText.trim() === '1950'")
+        ->assertScript("document.querySelector('[data-testid=\"year-panel\"]').innerText.includes('0 months')");
 });
 
 it('flags the month whose transfer was set by hand', function (): void {
@@ -265,9 +408,9 @@ it('tells the bank figures from the projection by more than colour', function ()
         ->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2026-05\"]').innerText.includes('Bank figures')")
         ->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2027-03\"]').dataset.basis === 'projected'")
         ->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2027-03\"]').innerText.includes('Projected')")
-        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-faded\"]').innerText === 'Lighter bars: Projected'")
+        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-faded\"]').innerText === 'Lighter bars: Projected or partly projected'")
         ->assertScript("document.querySelector('[data-testid=\"lump-sum-note\"]').innerText.includes('A lump sum paid off in a what-if is not included')")
-        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-data\"]').textContent.includes('(Projected)')")
+        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-data\"]').textContent.includes('(Projected or partly projected)')")
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
 });
 

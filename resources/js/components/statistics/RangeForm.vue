@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,15 +31,51 @@ const from = ref(props.from ?? '');
 const to = ref(props.to ?? '');
 const error = ref('');
 
+/** The range the person asked for with the button, until the visit that carries it has finished. */
+const requested = ref<{ from: string; to: string } | null>(null);
+/** Said when the server did not take the range that was asked for and fell back to another. */
+const notice = ref('');
+
+const showProps = (): void => {
+    from.value = props.from ?? '';
+    to.value = props.to ?? '';
+    error.value = '';
+};
+
 // A visit (a tab, Back) brings its own range in.
-watch(
-    () => [props.from, props.to],
-    () => {
-        from.value = props.from ?? '';
-        to.value = props.to ?? '';
-        error.value = '';
-    },
-);
+watch(() => [props.from, props.to], showProps);
+
+// The fields show what the page has after every visit that has finished, not only when the range in the props changed: the
+// server drops a range it cannot read (a month that is none, more than 240 months) and the page it lands on may have the very
+// range that was there before, so nothing would change and the fields would keep the dropped one. A partial reload (the
+// deferred figures arriving) is no visit of the page and leaves what is being typed alone.
+const stopListening = router.on('finish', (event) => {
+    const visit = event.detail.visit;
+
+    if (visit.cancelled || visit.interrupted || visit.only.length > 0) {
+        return;
+    }
+
+    void nextTick(() => {
+        showProps();
+
+        const asked = requested.value;
+        requested.value = null;
+        notice.value =
+            asked !== null &&
+            !(
+                props.explicit &&
+                props.from === asked.from &&
+                props.to === asked.to
+            )
+                ? t(
+                      'The range you asked for could not be used, so another range is shown.',
+                  )
+                : '';
+    });
+});
+
+onBeforeUnmount(stopListening);
 
 const apply = (): void => {
     if (!rangeIsOrdered(from.value, to.value)) {
@@ -48,6 +85,8 @@ const apply = (): void => {
     }
 
     error.value = '';
+    notice.value = '';
+    requested.value = { from: from.value, to: to.value };
     emit('apply', from.value, to.value);
 };
 </script>
@@ -97,5 +136,13 @@ const apply = (): void => {
             </Button>
         </div>
         <InputError class="min-[30rem]:col-span-2" :message="error" />
+        <p
+            v-if="notice"
+            class="text-sm text-amber-700 min-[30rem]:col-span-2 dark:text-amber-300"
+            role="status"
+            data-testid="range-fallback"
+        >
+            {{ notice }}
+        </p>
     </form>
 </template>

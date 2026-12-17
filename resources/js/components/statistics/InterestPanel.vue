@@ -12,7 +12,8 @@ import type { InterestResource } from '@/typefinder/resources';
 /**
  * The mortgage's interest and amortisation month by month, past and future: a month is the bank's figures when every
  * loan part reported them and the baseline projection otherwise. The two are told apart by a lighter bar, a line in the
- * legend and a word in the table, never by colour alone. The amortisation is the instalment: a lump sum is not in it.
+ * legend and a word in the table, never by colour alone. A month where only some parts have bank figures is lighter too (its
+ * figure is not final), so the legend says "projected or partly projected" and the table tells the two apart. The amortisation is the instalment: a lump sum is not in it.
  */
 const props = defineProps<{
     interest: InterestResource;
@@ -143,7 +144,7 @@ const partName = (id: number): string =>
                 :format-x="(label) => formatMonthShort(label, locale)"
                 :x-heading="t('Month')"
                 :total-label="t('Payment')"
-                :faded-label="t('Projected')"
+                :faded-label="t('Projected or partly projected')"
             />
         </section>
 

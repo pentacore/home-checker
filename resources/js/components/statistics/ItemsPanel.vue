@@ -15,6 +15,7 @@ import {
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { formatMoneyCompact } from '@/lib/mortgage';
+import { plural } from '@/lib/plural';
 import { formatMonthShort } from '@/lib/statistics';
 import type { ItemsResource } from '@/typefinder/resources';
 
@@ -132,7 +133,9 @@ const series = computed(() =>
                 }}
             </template>
             <template v-else>
-                {{ t(':count items', { count: items.total_items }) }}
+                {{
+                    plural(t, items.total_items, ':count item', ':count items')
+                }}
             </template>
         </p>
 
@@ -223,7 +226,11 @@ const series = computed(() =>
                                             :aria-expanded="
                                                 open.has(keyOf(item))
                                             "
-                                            :aria-controls="`series-${items.items.indexOf(item)}`"
+                                            :aria-controls="
+                                                open.has(keyOf(item))
+                                                    ? `series-${items.items.indexOf(item)}`
+                                                    : undefined
+                                            "
                                             data-testid="toggle-series"
                                             @click="toggle(keyOf(item))"
                                         >
@@ -278,9 +285,12 @@ const series = computed(() =>
                                             class="block text-xs text-muted-foreground"
                                         >
                                             {{
-                                                t(':count months', {
-                                                    count: item.months.length,
-                                                })
+                                                plural(
+                                                    t,
+                                                    item.months.length,
+                                                    ':count month',
+                                                    ':count months',
+                                                )
                                             }}
                                         </span>
                                     </td>

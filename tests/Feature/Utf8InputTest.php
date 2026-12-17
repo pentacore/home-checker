@@ -27,17 +27,21 @@ it('refuses text that is not utf-8 in a query string with a 422 instead of faili
     $this->withHeaders(utf8Bearer($this->sam, 'read'))
         ->getJson('/api/v1/statistics/items?group=%FF')
         ->assertStatus(422)
-        ->assertJsonPath('message', 'The request contains text that is not valid UTF-8.');
+        ->assertJsonPath('message', 'Begäran innehåller text som inte är giltig UTF-8. / The request contains text that is not valid UTF-8.');
 });
 
-it('refuses text that is not utf-8 in a form body, in a key and deep in an array', function (): void {
+it('refuses text that is not utf-8 in a form body, in a key and deep in an array, even where no rule reads it', function (): void {
     $server = $this->transformHeadersToServerVars([...utf8Bearer($this->sam, 'create'), 'Accept' => 'application/json']);
 
-    $this->call('POST', '/api/v1/contacts', ['name' => "Mor\xFFmor"], server: $server)->assertStatus(422);
-    $this->call('POST', '/api/v1/contacts', ["na\xFFme" => 'Mormor'], server: $server)->assertStatus(422);
-    $this->call('POST', '/api/v1/contacts', ['name' => ['a' => ['b' => "\xC0\xAF"]]], server: $server)->assertStatus(422);
+    // The name is valid and the rest is read by no rule, so only the middleware stands between these and a 201.
+    $this->call('POST', '/api/v1/contacts', ['name' => 'Mormor', 'note' => "Mor\xFFmor"], server: $server)->assertStatus(422);
+    $this->call('POST', '/api/v1/contacts', ['name' => 'Mormor', "no\xFFte" => 'x'], server: $server)->assertStatus(422);
+    $this->call('POST', '/api/v1/contacts', ['name' => 'Mormor', 'note' => ['a' => ['b' => "\xC0\xAF"]]], server: $server)->assertStatus(422);
 
     expect(Contact::query()->count())->toBe(0);
+
+    // The same body without the bytes is made.
+    $this->call('POST', '/api/v1/contacts', ['name' => 'Mormor', 'note' => 'ok'], server: $server)->assertCreated();
 });
 
 it('accepts text that is valid utf-8', function (): void {
@@ -47,6 +51,13 @@ it('accepts text that is valid utf-8', function (): void {
         ->assertJsonPath('data.name', 'Åsa Öberg 🏠');
 });
 
-it('refuses text that is not utf-8 in the query of a web page', function (): void {
+it('refuses text that is not utf-8 in the query of a web page, whatever the page reads', function (): void {
     $this->call('GET', '/login?redirect=%FF')->assertStatus(422);
+    $this->call('GET', '/login?redirect=ok')->assertOk();
+});
+
+it('answers in both languages, since it runs before the callers language is known', function (): void {
+    $message = $this->withHeaders(utf8Bearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview?x=%FF')->assertStatus(422)->json('message');
+
+    expect($message)->toBe('Begäran innehåller text som inte är giltig UTF-8. / The request contains text that is not valid UTF-8.');
 });

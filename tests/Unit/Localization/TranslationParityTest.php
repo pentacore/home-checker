@@ -115,6 +115,17 @@ it('has a translation for every literal key the frontend looks up', function ():
             '/\b(?:title|description|buttonText|label)\s*:\s*(?:\'((?:[^\'\\\\]|\\\\.)*)\'|"((?:[^"\\\\]|\\\\.)*)")/',
         ];
 
+        // plural(t, count, 'one key', 'other key'): both keys are looked up.
+        preg_match_all('/\bplural\(\s*t\s*,\s*[^,]+,\s*\'((?:[^\'\\\\]|\\\\.)*)\'\s*,\s*\'((?:[^\'\\\\]|\\\\.)*)\'/', $source, $plurals, PREG_SET_ORDER);
+
+        foreach ($plurals as $plural) {
+            foreach ([$plural[1], $plural[2]] as $key) {
+                if (! array_key_exists(stripcslashes($key), $known)) {
+                    $missing[] = "{$file->getRelativePathname()}: {$key}";
+                }
+            }
+        }
+
         foreach ($patterns as $pattern) {
             preg_match_all($pattern, $source, $matches, PREG_SET_ORDER);
 

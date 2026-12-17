@@ -20,6 +20,7 @@ use App\Http\Resources\Statistics\YearOverYearResource;
 use App\Http\Rules\StatisticsRules;
 use App\Statistics\ChangesSince;
 use App\Statistics\ClosedMonths;
+use App\Statistics\HouseholdParties;
 use App\Statistics\InterestSeries;
 use App\Statistics\ItemSeries;
 use App\Statistics\MonthRange;
@@ -115,7 +116,9 @@ final class StatisticsController extends Controller
             'closedMonths' => [],
             'years' => [],
             'members' => [],
-            'hasClosedMonths' => $closed->latest() instanceof CarbonImmutable,
+            // The lookups the page itself needs are closures: a deferred reload asks for one prop only, and Inertia does not call
+            // the closures of the others, so it does not run their queries again.
+            'hasClosedMonths' => fn (): bool => $closed->latest() instanceof CarbonImmutable,
             'baseCurrency' => $household->base_currency,
         ];
 
@@ -138,20 +141,16 @@ final class StatisticsController extends Controller
     private function overview(Request $request, Household $household, ClosedMonths $closed, ?CarbonImmutable $from, ?CarbonImmutable $to): array
     {
         $range = $this->rangeOf($request, fn (): ?MonthRange => $closed->resolve($from, $to));
-        $members = $household->members()->orderBy('id')->get(['id', 'name']);
-        $memberIds = $members->pluck('id');
-        $partner = $household->payer_id !== null && $memberIds->count() === 2 && $memberIds->contains($household->payer_id)
-            ? $memberIds->first(fn (int $id): bool => $id !== $household->payer_id)
-            : null;
+        $parties = HouseholdParties::of($household);
 
         return [
             ...$this->echoed($range),
-            'members' => $members->map(fn ($member): array => ['id' => $member->id, 'name' => $member->name])->values()->all(),
+            'members' => $parties->members->map(fn ($member): array => ['id' => $member->id, 'name' => $member->name])->values()->all(),
             'overview' => $this->deferred(fn (): JsonResource => OverviewResource::make([
                 'currency' => $household->base_currency,
                 'range' => $range,
-                'payer_id' => $household->payer_id,
-                'partner_id' => $partner,
+                'payer_id' => $parties->payerId,
+                'partner_id' => $parties->partnerId,
                 'overview' => MonthSeries::load($closed, $range),
             ])),
         ];
@@ -163,7 +162,7 @@ final class StatisticsController extends Controller
     private function items(Request $request, Household $household, ClosedMonths $closed, ?CarbonImmutable $from, ?CarbonImmutable $to, ?string $group): array
     {
         $range = $this->rangeOf($request, fn (): ?MonthRange => $closed->resolve($from, $to));
-        $groups = $range instanceof MonthRange
+        $groups = fn (): array => $range instanceof MonthRange
             ? $closed->linesIn($range)->distinct()->orderBy('l.group_name')->pluck('l.group_name')->map(fn (mixed $name): string => (string) $name)->all()
             : [];
 
@@ -184,7 +183,7 @@ final class StatisticsController extends Controller
      */
     private function changes(Request $request, Household $household, ClosedMonths $closed, ?string $since): array
     {
-        $months = $closed->months()->orderByDesc('m.month')->selectRaw("to_char(m.month, 'YYYY-MM') as month_key")->pluck('month_key')->map(fn (mixed $key): string => (string) $key)->all();
+        $months = fn (): array => $closed->months()->orderByDesc('m.month')->selectRaw("to_char(m.month, 'YYYY-MM') as month_key")->pluck('month_key')->map(fn (mixed $key): string => (string) $key)->all();
         $since ??= $this->rangeOf($request, fn (): ?MonthRange => $closed->resolve(null, null))?->fromKey();
 
         return [
@@ -202,8 +201,12 @@ final class StatisticsController extends Controller
      */
     private function yearOverYear(Household $household, ClosedMonths $closed, ?int $year): array
     {
-        $years = $closed->months()->selectRaw('distinct extract(year from m.month)::int as year_number')->orderByDesc('year_number')->pluck('year_number')->map(fn (mixed $number): int => (int) $number)->all();
-        $year ??= $years[0] ?? null;
+        $loaded = null;
+        // Looked up at most once: for the default year here, and reused by the picker of a full visit; with a year asked for, only by the picker.
+        $years = function () use ($closed, &$loaded): array {
+            return $loaded ??= $closed->months()->selectRaw('distinct extract(year from m.month)::int as year_number')->orderByDesc('year_number')->pluck('year_number')->map(fn (mixed $number): int => (int) $number)->all();
+        };
+        $year ??= $years()[0] ?? null;
 
         return [
             'year' => $year,
