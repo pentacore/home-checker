@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { CostItemVersionResource } from './CostItemVersionResource';
 import type { UtilityKind } from '../enums';
 
 export type CostItemResource = {
@@ -14,4 +15,5 @@ export type CostItemResource = {
   utility_kind: UtilityKind | null;
   utility_unit: string | null;
   last_month: string | null;
+  versions?: CostItemVersionResource[];
 };

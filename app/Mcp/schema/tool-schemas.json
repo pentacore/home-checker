@@ -38,12 +38,36 @@
                 ],
                 "description": "The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost.",
                 "maxLength": 32
+            },
+            "amount_minor": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "description": "The cost of the first version in minor units (öre, cent), in the currency of the item. Required for a fixed cost; a utility takes none, its amount comes from readings.",
+                "minimum": 0,
+                "maximum": 9.223372036854776e+18
+            },
+            "split_rule": {
+                "type": "string",
+                "description": "How the first version splits the cost: `income_share` or `equal`. It is the group's default split rule when left out.",
+                "enum": [
+                    "income_share",
+                    "equal"
+                ]
+            },
+            "valid_from": {
+                "type": "string",
+                "format": "date",
+                "description": "The first day of the month the first version starts in, `Y-m-d`.",
+                "pattern": "^\\d{4}-\\d{2}-01$"
             }
         },
         "required": [
             "name",
             "cost_group_id",
-            "currency"
+            "currency",
+            "valid_from"
         ],
         "description": "The JSON request body."
     }

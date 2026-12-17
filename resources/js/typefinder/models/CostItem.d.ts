@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { CostGroup } from './CostGroup';
+import type { CostItemVersion } from './CostItemVersion';
 import type { Household } from './Household';
 import type { UtilityKind } from '../enums';
 
@@ -21,6 +22,7 @@ export type CostItem = {
   updated_at: string | null;
   household?: Household | null;
   group?: CostGroup | null;
+  versions?: CostItemVersion[];
 };
 
 export type CostItemCreate = {

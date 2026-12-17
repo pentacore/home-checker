@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Costs;
+
+use App\Audit\Audited;
+use App\Costs\Events\CostRulesChanged;
+use App\Money\AsMoney;
+use App\Money\Money;
+use Carbon\CarbonImmutable;
+use Database\Factories\CostItemVersionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * What a cost item costs and how it is split, in force from `valid_from`, the first day of a month, until the next
+ * version of the item. A change is a new version: an old one is never edited, only deleted while no month rests on it.
+ *
+ * `amount_minor` is null only for a utility item, whose amount is estimated from readings. `currency` is the item's.
+ * Read the money through `amount`, which is null when there is no amount.
+ *
+ * @property int $id
+ * @property int $cost_item_id
+ * @property int|null $amount_minor
+ * @property string $currency
+ * @property Money|null $amount
+ * @property SplitRule $split_rule
+ * @property CarbonImmutable $valid_from
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+#[Fillable(['amount_minor', 'currency', 'split_rule', 'valid_from'])]
+#[UseFactory(CostItemVersionFactory::class)]
+class CostItemVersion extends Model
+{
+    use Audited;
+
+    /** @use HasFactory<CostItemVersionFactory> */
+    use HasFactory;
+
+    /**
+     * Adding or deleting a version announces itself: the months from its `valid_from` on now plan differently.
+     */
+    protected static function booted(): void
+    {
+        $announce = static function (self $version): void {
+            event(new CostRulesChanged($version->item->household, $version->valid_from));
+        };
+
+        static::created($announce);
+        static::deleted($announce);
+    }
+
+    /**
+     * A version's changes belong to the household of its item.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        $householdId = $this->item()->value('household_id');
+
+        return is_numeric($householdId) ? (int) $householdId : null;
+    }
+
+    /**
+     * @return BelongsTo<CostItem, $this>
+     */
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(CostItem::class, 'cost_item_id');
+    }
+
+    /**
+     * Whether the version can be deleted: no month may rest on it. A version is only safe to delete when it starts
+     * after the latest month the household has stored.
+     *
+     * The month tables arrive with the month feature; until then no month exists and every version is deletable. This
+     * is the one place that rule is decided.
+     */
+    public function isDeletable(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'amount' => AsMoney::class.':amount_minor,currency',
+            'amount_minor' => 'integer',
+            'split_rule' => SplitRule::class,
+            'valid_from' => 'immutable_date',
+        ];
+    }
+}

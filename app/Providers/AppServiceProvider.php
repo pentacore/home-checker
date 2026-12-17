@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Audit\AuditContext;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
+use App\Costs\CostItemVersion;
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
 use App\Households\Household;
@@ -18,6 +19,7 @@ use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -47,7 +49,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}` or `{item}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{item}` or `{version}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data.
      */
     protected function configureRouteBindings(): void
@@ -72,6 +74,15 @@ class AppServiceProvider extends ServiceProvider
 
             return $caller->householdOrFail()->costItems()->findOrFail($id);
         });
+
+        // A version is looked up through the item of the same route, which is bound before it, so a version of
+        // another item or household is a 404 too.
+        Route::bind('version', function (string $id, RoutingRoute $route): CostItemVersion {
+            $item = $route->parameter('item');
+            throw_unless($item instanceof CostItem, ModelNotFoundException::class);
+
+            return $item->versions()->findOrFail($id);
+        });
     }
 
     /**
@@ -86,6 +97,7 @@ class AppServiceProvider extends ServiceProvider
             'member_income' => MemberIncome::class,
             'cost_group' => CostGroup::class,
             'cost_item' => CostItem::class,
+            'cost_item_version' => CostItemVersion::class,
         ]);
     }
 

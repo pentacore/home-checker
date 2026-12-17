@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -93,6 +94,16 @@ class CostItem extends Model
     public function group(): BelongsTo
     {
         return $this->belongsTo(CostGroup::class, 'cost_group_id');
+    }
+
+    /**
+     * The item's versions: what it costs and how it is split, from each `valid_from` on.
+     *
+     * @return HasMany<CostItemVersion, $this>
+     */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(CostItemVersion::class);
     }
 
     /**

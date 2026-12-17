@@ -16,6 +16,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 #[Group('Cost Items', "The household's recurring costs, such as the rent or the electricity. The amounts come as versions; an item says what the cost is.")]
 final class CostItemController extends Controller
@@ -49,13 +51,28 @@ final class CostItemController extends Controller
     /**
      * Create Cost Item
      *
-     * Adds a recurring cost to a group of the caller's household. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. The currency and the utility kind cannot be changed afterwards.
+     * Adds a recurring cost to a group of the caller's household, together with its first version: `amount_minor`, `split_rule` (the group's default split rule when left out) and `valid_from`, the first day of a month. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. A utility takes no `amount_minor`: its amount comes from readings. The currency and the utility kind cannot be changed afterwards.
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(409, 'An item with this name was made at the same moment.', type: 'array{message: string}')]
     public function store(StoreCostItemRequest $request): JsonResponse
     {
-        $item = $request->user()->householdOrFail()->costItems()->create($request->validated());
+        $attributes = $request->validated();
+
+        $item = DB::transaction(function () use ($request, $attributes): CostItem {
+            $item = $request->user()->householdOrFail()->costItems()->create(
+                Arr::except($attributes, ['amount_minor', 'split_rule', 'valid_from']),
+            );
+
+            $item->versions()->create([
+                'amount_minor' => $attributes['amount_minor'] ?? null,
+                'currency' => $item->currency,
+                'split_rule' => $attributes['split_rule'] ?? $item->group->default_split_rule,
+                'valid_from' => $attributes['valid_from'],
+            ]);
+
+            return $item->load('versions');
+        });
 
         return CostItemResource::make($item)->response()->setStatusCode(201);
     }

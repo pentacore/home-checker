@@ -58,6 +58,7 @@ it('gives a household that already exists the four groups when the tables are cr
     $other = Household::factory()->create();
 
     // Back to before the migration: the tables go (DDL is transactional here) and the migration runs again.
+    Schema::drop('cost_item_versions');
     Schema::drop('cost_items');
     Schema::drop('cost_groups');
     (require database_path('migrations/2026_12_17_110000_create_cost_groups_and_items_tables.php'))->up();

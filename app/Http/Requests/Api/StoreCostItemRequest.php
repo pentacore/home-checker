@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api;
 
+use App\Costs\SplitRule;
 use App\Utilities\UtilityKind;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -17,6 +18,7 @@ final class StoreCostItemRequest extends FormRequest
     public function rules(): array
     {
         $householdId = $this->user()?->household_id;
+        $isUtility = fn (): bool => $this->filled('utility_kind');
 
         return [
             /** The name of the cost, unique in the household. */
@@ -44,6 +46,19 @@ final class StoreCostItemRequest extends FormRequest
                 'string',
                 'max:32',
             ],
+            /** The cost of the first version in minor units (öre, cent), in the currency of the item. Required for a fixed cost; a utility takes none, its amount comes from readings. */
+            'amount_minor' => [
+                Rule::requiredIf(fn (): bool => ! $isUtility()),
+                Rule::prohibitedIf($isUtility),
+                'nullable',
+                'integer',
+                'min:0',
+                'max:'.PHP_INT_MAX,
+            ],
+            /** How the first version splits the cost: `income_share` or `equal`. It is the group's default split rule when left out. */
+            'split_rule' => ['sometimes', 'required', Rule::enum(SplitRule::class)],
+            /** The first day of the month the first version starts in, `Y-m-d`. */
+            'valid_from' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^\d{4}-\d{2}-01$/'],
         ];
     }
 }

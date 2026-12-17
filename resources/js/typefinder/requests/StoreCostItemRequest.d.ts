@@ -4,7 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { UtilityKind } from '../enums';
+import type { SplitRule, UtilityKind } from '../enums';
 
 export type StoreCostItemRequest = {
   name: string;
@@ -12,4 +12,7 @@ export type StoreCostItemRequest = {
   currency: string;
   utility_kind?: UtilityKind | null;
   utility_unit?: string | null;
+  amount_minor?: number | null;
+  split_rule?: SplitRule;
+  valid_from: string;
 };

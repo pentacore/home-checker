@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\CostGroupController;
 use App\Http\Controllers\Api\CostItemController;
+use App\Http\Controllers\Api\CostItemVersionController;
 use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
@@ -54,6 +55,19 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->where('item', '[0-9]{1,18}')
         ->middleware('ability:delete')
         ->name('cost-items.destroy');
+
+    Route::get('cost-items/{item}/versions', [CostItemVersionController::class, 'index'])
+        ->where('item', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('cost-item-versions.index');
+    Route::post('cost-items/{item}/versions', [CostItemVersionController::class, 'store'])
+        ->where('item', '[0-9]{1,18}')
+        ->middleware('ability:create')
+        ->name('cost-item-versions.store');
+    Route::delete('cost-items/{item}/versions/{version}', [CostItemVersionController::class, 'destroy'])
+        ->where(['item' => '[0-9]{1,18}', 'version' => '[0-9]{1,18}'])
+        ->middleware('ability:delete')
+        ->name('cost-item-versions.destroy');
 
     Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });

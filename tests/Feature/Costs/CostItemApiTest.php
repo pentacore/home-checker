@@ -23,6 +23,9 @@ beforeEach(function (): void {
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->utilities = CostGroup::factory()->for($this->household)->create(['name' => 'El & vatten']);
 
+    // The first version every new item is made with: `amount_minor` is for a fixed cost only, a utility takes none.
+    $this->firstVersion = ['amount_minor' => 1000000, 'valid_from' => '2026-08-01'];
+
     $this->otherHousehold = Household::factory()->create(['name' => 'Other']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
     $this->foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Foreign']);
@@ -41,19 +44,21 @@ function itemBearer(User $user, string ...$abilities): array
 
 it('creates an item in one of the households groups', function (): void {
     $this->withHeaders(itemBearer($this->sam, 'create'))
-        ->postJson('/api/v1/cost-items', ['name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK'])
+        ->postJson('/api/v1/cost-items', ['name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK', ...$this->firstVersion])
         ->assertCreated()
         ->assertJsonPath('data.name', 'Hyra')
         ->assertJsonPath('data.cost_group_id', $this->housing->id)
         ->assertJsonPath('data.currency', 'SEK')
         ->assertJsonPath('data.utility_kind', null)
         ->assertJsonPath('data.utility_unit', null)
-        ->assertJsonPath('data.last_month', null);
+        ->assertJsonPath('data.last_month', null)
+        ->assertJsonPath('data.versions.0.amount.minor', 1000000);
 
     $item = CostItem::query()->firstOrFail();
 
     expect($item->household_id)->toBe($this->household->id)
-        ->and($item->cost_group_id)->toBe($this->housing->id);
+        ->and($item->cost_group_id)->toBe($this->housing->id)
+        ->and($item->versions()->count())->toBe(1);
 
     $this->withHeaders(itemBearer($this->alex, 'read'))
         ->getJson('/api/v1/cost-items')
@@ -109,7 +114,7 @@ it('answers 409 when an item is inserted by a concurrent request after validatio
     });
 
     $response = $this->withHeaders(itemBearer($this->sam, 'create'))
-        ->postJson('/api/v1/cost-items', ['name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK'])
+        ->postJson('/api/v1/cost-items', ['name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK', ...$this->firstVersion])
         ->assertStatus(409)
         ->assertExactJson(['message' => 'This entry already exists.']);
 
@@ -140,13 +145,13 @@ it('rejects a metered item without a unit and an electricity item with one', fun
     expect(CostItem::query()->count())->toBe(0);
 
     $this->withHeaders(itemBearer($this->sam, 'create'))
-        ->postJson('/api/v1/cost-items', ['name' => 'Vatten', 'cost_group_id' => $this->utilities->id, 'currency' => 'SEK', 'utility_kind' => 'metered', 'utility_unit' => 'm³'])
+        ->postJson('/api/v1/cost-items', ['name' => 'Vatten', 'cost_group_id' => $this->utilities->id, 'currency' => 'SEK', 'utility_kind' => 'metered', 'utility_unit' => 'm³', 'valid_from' => '2026-08-01'])
         ->assertCreated()
         ->assertJsonPath('data.utility_kind', 'metered')
         ->assertJsonPath('data.utility_unit', 'm³');
 
     $this->withHeaders(itemBearer($this->sam, 'create'))
-        ->postJson('/api/v1/cost-items', ['name' => 'El', 'cost_group_id' => $this->utilities->id, 'currency' => 'SEK', 'utility_kind' => 'electricity'])
+        ->postJson('/api/v1/cost-items', ['name' => 'El', 'cost_group_id' => $this->utilities->id, 'currency' => 'SEK', 'utility_kind' => 'electricity', 'valid_from' => '2026-08-01'])
         ->assertCreated()
         ->assertJsonPath('data.utility_kind', 'electricity')
         ->assertJsonPath('data.utility_unit', null);
@@ -308,7 +313,7 @@ it('does not show another households items', function (): void {
 
 it('is audited with the channel', function (): void {
     $this->withHeaders(itemBearer($this->sam, 'create'))
-        ->postJson('/api/v1/cost-items', ['name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK'])
+        ->postJson('/api/v1/cost-items', ['name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK', ...$this->firstVersion])
         ->assertCreated();
 
     $created = Audit::query()->where('auditable_type', 'cost_item')->latest('id')->firstOrFail();

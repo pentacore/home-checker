@@ -10,6 +10,7 @@ export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
 export type { StoreCostGroupRequest } from './StoreCostGroupRequest';
 export type { StoreCostItemRequest } from './StoreCostItemRequest';
+export type { StoreCostItemVersionRequest } from './StoreCostItemVersionRequest';
 export type { StoreMemberIncomeRequest } from './StoreMemberIncomeRequest';
 export type { TwoFactorAuthenticationRequest } from './TwoFactorAuthenticationRequest';
 export type { UpdateCostGroupRequest } from './UpdateCostGroupRequest';

@@ -7,6 +7,7 @@ namespace App\Http\Resources;
 use App\Costs\CostItem;
 use App\Utilities\UtilityKind;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -15,7 +16,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class CostItemResource extends JsonResource
 {
     /**
-     * @return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, last_month: string|null}
+     * `versions` is a collection of resources, which Typefinder reads as `unknown[]` from `@return`; its own tag says what it holds.
+     *
+     * @return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, last_month: string|null, versions?: AnonymousResourceCollection}
+     *
+     * @typefinder-return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: \App\Utilities\UtilityKind|null, utility_unit: string|null, last_month: string|null, versions?: list<CostItemVersionResource>}
      */
     public function toArray(Request $request): array
     {
@@ -32,6 +37,8 @@ final class CostItemResource extends JsonResource
             'utility_unit' => $this->resource->utility_unit,
             /** The first day of the last month the cost makes a line in, `Y-m-d`; null while it has no end. */
             'last_month' => $this->resource->last_month?->toDateString(),
+            /** The versions of the cost, the one in force from the latest `valid_from` first; only in the answer to creating the cost, which holds its first version. */
+            'versions' => CostItemVersionResource::collection($this->whenLoaded('versions')),
         ];
     }
 }

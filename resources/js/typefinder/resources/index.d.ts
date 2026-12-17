@@ -7,6 +7,7 @@
 export type { AuditResource } from './AuditResource';
 export type { CostGroupResource } from './CostGroupResource';
 export type { CostItemResource } from './CostItemResource';
+export type { CostItemVersionResource } from './CostItemVersionResource';
 export type { HouseholdResource } from './HouseholdResource';
 export type { MeResource } from './MeResource';
 export type { MemberIncomeResource } from './MemberIncomeResource';
