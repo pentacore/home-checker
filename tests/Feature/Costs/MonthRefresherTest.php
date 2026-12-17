@@ -19,6 +19,7 @@ use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
@@ -130,6 +131,42 @@ it('keeps the line of an ended item when it has an actual', function (): void {
 
     expect(refresherLines($month))->toHaveCount(2)
         ->and(refresherLines($month)['Bredband']->actual_minor)->toBe(39900);
+});
+
+it('keeps the line of an ended item once a person has put a note, savings or a rate on it', function (): void {
+    Http::fake(['api.frankfurter.dev/*' => Http::response('{"amount":1.0,"base":"EUR","date":"2026-12-01","rates":{"SEK":11.5}}')]);
+    $month = refresherMonth();
+    $netflix = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Netflix', 'currency' => 'EUR']);
+    CostItemVersion::factory()->for($netflix, 'item')->create(['amount_minor' => 1299, 'valid_from' => '2026-08-01']);
+    $loan = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Lån']);
+    CostItemVersion::factory()->for($loan, 'item')->create(['amount_minor' => 1908600, 'valid_from' => '2026-08-01']);
+    resolve(MonthRefresher::class)->refresh($month);
+
+    refresherLines($month)['Bredband']->update(['note' => 'Cancelled mid-month']);
+    refresherLines($month)['Lån']->update(['from_savings_minor' => 400000]);
+    refresherLines($month)['Netflix']->update(['rate_overridden' => true, 'rate' => '10.00000000', 'base_minor' => 12990]);
+
+    foreach ([$this->broadband, $netflix, $loan] as $item) {
+        $item->update(['last_month' => '2026-11-01']);
+    }
+
+    // The untouched line of an ended item goes, and these three, which carry what someone typed, stay as they were.
+    $lines = refresherLines($month);
+
+    expect($lines->keys()->sort()->values()->all())->toBe(['Avgift', 'Bredband', 'Lån', 'Netflix'])
+        ->and($lines['Bredband']->note)->toBe('Cancelled mid-month')
+        ->and($lines['Lån']->from_savings_minor)->toBe(400000)
+        ->and($lines['Netflix']->rate_overridden)->toBeTrue()
+        ->and($lines['Netflix']->base_minor)->toBe(12990);
+
+    // And one with nothing typed on it is untouched and goes.
+    $untouched = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Parkering']);
+    CostItemVersion::factory()->for($untouched, 'item')->create(['amount_minor' => 60000, 'valid_from' => '2026-08-01']);
+    resolve(MonthRefresher::class)->refresh($month);
+    expect(refresherLines($month))->toHaveKey('Parkering');
+    $untouched->update(['last_month' => '2026-11-01']);
+
+    expect(refresherLines($month))->not->toHaveKey('Parkering');
 });
 
 it('does not duplicate a line an item already has, whatever its source', function (): void {

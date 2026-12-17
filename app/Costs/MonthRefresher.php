@@ -9,10 +9,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Brings an open month in line with the cost rules as they stand now, so a rule change reaches the month it is
  * effective in: lines without an actual take the planned amount and split rule of the version in force, an item that
- * has come into force gets a line, and a rule line without an actual whose item is no longer in force goes.
+ * has come into force gets a line, and an untouched rule line whose item is no longer in force goes.
  *
- * A line with an actual and a line that is not a rule line are never touched, nor is a closed month. Names and the
- * group stay as they were when the line was made.
+ * A line with an actual and a line that is not a rule line are never touched, nor is a closed month. A line a person
+ * has put a note, a part from savings or a rate of their own on is not untouched either: it stays even when its item
+ * has ended. Names and the group stay as they were when the line was made.
  */
 final readonly class MonthRefresher
 {
@@ -43,7 +44,9 @@ final readonly class MonthRefresher
                 }
 
                 if (! isset($amounts[$line->cost_item_id])) {
-                    $line->delete();
+                    if (! $this->carriesWhatSomeoneTyped($line)) {
+                        $line->delete();
+                    }
 
                     continue;
                 }
@@ -72,5 +75,13 @@ final readonly class MonthRefresher
                 $locked->lines()->save($line);
             }
         });
+    }
+
+    /**
+     * Whether a person has put something on the line besides its amount: a note, a part from savings or a rate of their own.
+     */
+    private function carriesWhatSomeoneTyped(CostMonthLine $line): bool
+    {
+        return $line->note !== null || $line->from_savings_minor > 0 || $line->rate_overridden;
     }
 }

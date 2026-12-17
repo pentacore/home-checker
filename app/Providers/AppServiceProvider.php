@@ -11,6 +11,7 @@ use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
 use App\Costs\Events\CostRulesChanged;
+use App\Costs\Listeners\ApplyUtilityReading;
 use App\Costs\Listeners\RefreshOpenMonths;
 use App\Costs\MonthKey;
 use App\Currency\FrankfurterRateSource;
@@ -18,6 +19,7 @@ use App\Currency\RateSource;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
+use App\Utilities\Events\UtilityReadingSaved;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
@@ -58,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{group}`, `{item}` or `{version}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{group}`, `{item}`, `{version}` or `{line}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -94,6 +96,16 @@ class AppServiceProvider extends ServiceProvider
             return $item->versions()->findOrFail($id);
         });
 
+        // A line is looked up through the month of the same route, which is bound before it, and the household of the
+        // caller: a line of another month or household is a 404 too.
+        Route::bind('line', function (string $id, RoutingRoute $route): CostMonthLine {
+            $caller = request()->user();
+            $month = $route->parameter('month');
+            throw_unless($caller instanceof User && $month instanceof CarbonImmutable, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->costMonths()->where('month', $month->toDateString())->firstOrFail()->lines()->findOrFail($id);
+        });
+
         // A `{month}` is the first day of a month given as `YYYY-MM`: anything else is a 404. The routes constrain it too.
         Route::bind('month', function (string $key): CarbonImmutable {
             try {
@@ -105,12 +117,14 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A change of the cost rules reaches the open months it is effective in. The listener is not discovered: it lives with
-     * the costs, outside `app/Listeners`.
+     * A change of the cost rules reaches the open months it is effective in, and a saved utility reading reaches the line of
+     * its utility in the open month it is for. The listeners are not discovered: they live with the costs, outside
+     * `app/Listeners`.
      */
     protected function configureEventListeners(): void
     {
         Event::listen(CostRulesChanged::class, RefreshOpenMonths::class);
+        Event::listen(UtilityReadingSaved::class, ApplyUtilityReading::class);
     }
 
     /**

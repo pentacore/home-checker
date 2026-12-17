@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Audit\Audited;
+use App\Costs\Exceptions\MonthNotOpened;
 use App\Households\Household;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -49,6 +50,18 @@ class CostMonth extends Model
 
     /** @use HasFactory<CostMonthFactory> */
     use HasFactory;
+
+    /**
+     * The month the household has opened, by its first day.
+     *
+     * @throws MonthNotOpened when the household has not opened it: a planned month has no lines, no transfer and nothing to close
+     */
+    public static function openedBy(Household $household, CarbonImmutable $month): self
+    {
+        $stored = $household->costMonths()->where('month', $month->toDateString())->first();
+
+        return $stored instanceof self ? $stored : throw MonthNotOpened::for($month);
+    }
 
     /**
      * A month's changes belong to its household.

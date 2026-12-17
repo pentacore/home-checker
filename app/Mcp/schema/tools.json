@@ -892,6 +892,288 @@
         }
     },
     {
+        "name": "homechecker_month_lines_create",
+        "title": "Add Month Line",
+        "description": "Add Month Line. Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Other costs`. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.",
+        "route": "month-lines.store",
+        "method": "POST",
+        "uri": "api/v1/months/{month}/lines",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "What the cost is, for example `Present`.",
+                            "maxLength": 255
+                        },
+                        "cost_group_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "The group the cost is listed under, a group of this household; its name is kept on the line. Left out, the line is listed under `Other costs`."
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals the cost was paid in.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "What was paid in minor units (öre, cent) of `currency`: both the planned and the actual amount of the line.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "split_rule": {
+                            "type": "string",
+                            "description": "How the cost is split: `income_share` or `equal`.",
+                            "enum": [
+                                "income_share",
+                                "equal"
+                            ]
+                        },
+                        "occurred_on": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date",
+                            "description": "The day the cost was incurred, `Y-m-d`, within the month; the first of the month when left out. It decides the exchange rate."
+                        },
+                        "from_savings_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "The part of the cost paid from savings, in the base currency; at most what the line costs there.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on the line.",
+                            "maxLength": 1000
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "currency",
+                        "amount_minor",
+                        "split_rule"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_month_lines_delete",
+        "title": "Delete Month Line",
+        "description": "Delete Month Line. Deletes a one-off line of an open month of the caller's household, `month` being `YYYY-MM`. A line from the rules, the import of the sheet or an imported invoice cannot be deleted (422): it is corrected through its actual amount, `actual_minor` of the update, and a cost that has ended leaves its months by itself. The token needs the `delete` ability.",
+        "route": "month-lines.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/months/{month}/lines/{line}",
+        "path": [
+            "month",
+            "line"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "line": {
+                    "type": "integer",
+                    "description": "The id of a line of the month, of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "month",
+                "line"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_month_lines_update",
+        "title": "Update Month Line",
+        "description": "Update Month Line. Changes a line of an open month of the caller's household, `month` being `YYYY-MM`. Only the fields that are sent change. `actual_minor` is what was paid, in the currency of the cost; null returns the line to its planned amount. `from_savings_minor` is the part paid from savings, from 0 to the cost in the base currency. `rate` is an exchange rate typed by hand, a decimal string: the line keeps it however its amount or day changes, and null takes it away and converts at the day's rate again. `occurred_on` is a day within the month and decides the day's rate. `name` and `split_rule` can be changed on a one-off line only; a line from the rules keeps the name and split of its cost, and is corrected through its actual amount. The answer is the line with what it counts, its shares and its basis. The token needs the `update` ability.",
+        "route": "month-lines.update",
+        "method": "PATCH",
+        "uri": "api/v1/months/{month}/lines/{line}",
+        "path": [
+            "month",
+            "line"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "line": {
+                    "type": "integer",
+                    "description": "The id of a line of the month, of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "actual_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "The amount that was paid in minor units of the cost's currency; null returns the line to its planned amount.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "occurred_on": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The day the cost was incurred, `Y-m-d`, within the month. It decides the exchange rate, unless one was typed."
+                        },
+                        "rate": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "An exchange rate typed by hand, units of the base currency per unit of the cost's currency, a positive decimal string: the line keeps it however its amount changes. Null takes it away and converts at the day's rate again. Only for a cost in another currency than the base currency.",
+                            "pattern": "^(?!0+(\\.0+)?$)\\d{1,6}(\\.\\d{1,8})?$"
+                        },
+                        "from_savings_minor": {
+                            "type": "integer",
+                            "description": "The part of the cost paid from savings, in the base currency: from 0 to what the line costs there.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on the line; null takes it away.",
+                            "maxLength": 1000
+                        },
+                        "name": {
+                            "type": "string",
+                            "description": "The new name, for a one-off line only: a line from the rules keeps the name of its cost.",
+                            "maxLength": 255
+                        },
+                        "split_rule": {
+                            "type": "string",
+                            "description": "How the line is split, `income_share` or `equal`, for a one-off line only: a line from the rules keeps the split of its cost.",
+                            "enum": [
+                                "income_share",
+                                "equal"
+                            ]
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month",
+                "line"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_months_close",
+        "title": "Close Month",
+        "description": "Close Month. Closes an open month of the caller's household, `month` being `YYYY-MM`, and freezes it: every line that still waits for its exchange rate is converted first, and the month is refused (422) with the lines named if a rate cannot be had, or if a line takes more from savings than it costs, or if the transfer set by hand is above the shared amount. Then each line's partner ratio and part, the month's shared total and the calculated transfer are fixed, so that nothing changes when incomes, cost rules or the rounding step change later. A closed month answers 409 to every change but marking the transfer as received, until it is reopened. The answer is the month in full. The token needs the `update` ability.",
+        "route": "months.close",
+        "method": "POST",
+        "uri": "api/v1/months/{month}/close",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_months_list",
         "title": "List Months",
         "description": "List Months. Returns the months the caller's household has opened, the latest first, as a summary: each month's `status` (`open` or `closed`), its `totals` and its `transfer`, which is what the partner moves; the lines are left out, ask for a month to see them. Months still to come are not listed: see the forecast for them. The token needs the `read` ability.",
@@ -953,6 +1235,41 @@
         }
     },
     {
+        "name": "homechecker_months_reopen",
+        "title": "Reopen Month",
+        "description": "Reopen Month. Reopens a closed month of the caller's household, `month` being `YYYY-MM`, so that its lines can be changed again. The frozen figures are cleared and worked out once more when the month is closed again; the exchange rates of the lines, the transfer override and whether the transfer was received stay. The change is recorded with who made it. The answer is the month in full. The token needs the `update` ability.",
+        "route": "months.reopen",
+        "method": "POST",
+        "uri": "api/v1/months/{month}/reopen",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_months_show",
         "title": "Show Month",
         "description": "Show Month. Returns one month of the caller's household in full, `month` being `YYYY-MM`, with its lines, their split, its totals and its transfer. A month the household has opened is shown as it is stored. Any other month is calculated from the cost rules in force then and nothing is stored: its `status` is `planned` and its lines have no id. A utility with no reading for its month is estimated from the last three before it, and an amount in a foreign currency is converted at today's rate. The token needs the `read` ability.",
@@ -984,6 +1301,55 @@
             "readOnlyHint": true,
             "destructiveHint": false,
             "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_months_update",
+        "title": "Update Month",
+        "description": "Update Month. Changes what an opened month of the caller's household says about the transfer, `month` being `YYYY-MM`. `transfer_override` is the transfer the partner makes instead of the calculated one, `{amount_minor, reason}`, in the base currency: the reason is required and not blank, the amount from 0 to the month's shared amount, and the calculated transfer stays beside it; null takes the override away. An override is for an open month only. `transfer_received` marks the partner's transfer as received (true) or not (false), and is allowed on a closed month too. The answer is the month in full. The token needs the `update` ability.",
+        "route": "months.update",
+        "method": "PATCH",
+        "uri": "api/v1/months/{month}",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "transfer_override": {
+                            "type": "object",
+                            "description": "The transfer the partner makes instead of the calculated one, with the reason; null takes an override away. Only while the month is open, and never above the month's shared amount. Fields: amount_minor, reason."
+                        },
+                        "transfer_received": {
+                            "type": "boolean",
+                            "description": "Marks the partner's transfer as received (true, now) or not received (false); allowed on a closed month too."
+                        }
+                    },
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_months_update`."
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
             "openWorldHint": false
         }
     },

@@ -40,6 +40,12 @@ final class ToolMap
         'months.index' => 'homechecker_months_list',
         'months.show' => 'homechecker_months_show',
         'months.store' => 'homechecker_months_open',
+        'months.update' => 'homechecker_months_update',
+        'months.close' => 'homechecker_months_close',
+        'months.reopen' => 'homechecker_months_reopen',
+        'month-lines.store' => 'homechecker_month_lines_create',
+        'month-lines.update' => 'homechecker_month_lines_update',
+        'month-lines.destroy' => 'homechecker_month_lines_delete',
         'forecast.show' => 'homechecker_forecast_show',
         'audit.index' => 'homechecker_audit_list',
     ];

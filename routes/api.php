@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\HouseholdController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
+use App\Http\Controllers\Api\MonthLineController;
 use App\Http\Controllers\Api\UtilityReadingController;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
@@ -89,6 +90,31 @@ Route::middleware(['auth:sanctum', SetLocale::class])->group(function (): void {
         ->middleware('ability:read')
         ->name('months.show');
     Route::post('months', [MonthController::class, 'store'])->middleware('ability:create')->name('months.store');
+    Route::patch('months/{month}', [MonthController::class, 'update'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->middleware('ability:update')
+        ->name('months.update');
+    Route::post('months/{month}/close', [MonthController::class, 'close'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->middleware('ability:update')
+        ->name('months.close');
+    Route::post('months/{month}/reopen', [MonthController::class, 'reopen'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->middleware('ability:update')
+        ->name('months.reopen');
+
+    Route::post('months/{month}/lines', [MonthLineController::class, 'store'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->middleware('ability:create')
+        ->name('month-lines.store');
+    Route::patch('months/{month}/lines/{line}', [MonthLineController::class, 'update'])
+        ->where(['month' => MonthKey::ROUTE_PATTERN, 'line' => '[0-9]{1,18}'])
+        ->middleware('ability:update')
+        ->name('month-lines.update');
+    Route::delete('months/{month}/lines/{line}', [MonthLineController::class, 'destroy'])
+        ->where(['month' => MonthKey::ROUTE_PATTERN, 'line' => '[0-9]{1,18}'])
+        ->middleware('ability:delete')
+        ->name('month-lines.destroy');
 
     Route::get('forecast', [ForecastController::class, 'show'])->middleware('ability:read')->name('forecast.show');
 

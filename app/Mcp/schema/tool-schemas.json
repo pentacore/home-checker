@@ -71,6 +71,34 @@
         ],
         "description": "The JSON request body."
     },
+    "homechecker_months_update": {
+        "type": "object",
+        "properties": {
+            "transfer_override": {
+                "type": "object",
+                "description": "The transfer the partner makes instead of the calculated one, with the reason; null takes an override away. Only while the month is open, and never above the month's shared amount.",
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer",
+                        "description": "The transfer in minor units of the base currency, from 0 to the shared amount of the month.",
+                        "minimum": 0,
+                        "maximum": 1000000000000
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why the transfer is set by hand: required, and not blank.",
+                        "pattern": "\\S",
+                        "maxLength": 1000
+                    }
+                }
+            },
+            "transfer_received": {
+                "type": "boolean",
+                "description": "Marks the partner's transfer as received (true, now) or not received (false); allowed on a closed month too."
+            }
+        },
+        "description": "The JSON request body."
+    },
     "homechecker_utility_readings_update": {
         "type": "object",
         "properties": {

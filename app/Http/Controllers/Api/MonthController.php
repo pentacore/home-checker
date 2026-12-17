@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Costs\CostMonth;
+use App\Costs\MonthCloser;
+use App\Costs\MonthEditor;
 use App\Costs\MonthOpener;
 use App\Costs\MonthPlanner;
 use App\Costs\MonthView;
@@ -12,6 +14,7 @@ use App\Costs\StoredMonthView;
 use App\Households\MemberIncome;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreMonthRequest;
+use App\Http\Requests\Api\UpdateMonthRequest;
 use App\Http\Resources\MonthResource;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Attributes\Group;
@@ -88,5 +91,63 @@ final class MonthController extends Controller
             ->withLines()
             ->response()
             ->setStatusCode(201);
+    }
+
+    /**
+     * Update Month
+     *
+     * Changes what an opened month of the caller's household says about the transfer, `month` being `YYYY-MM`. `transfer_override` is the transfer the partner makes instead of the calculated one, `{amount_minor, reason}`, in the base currency: the reason is required and not blank, the amount from 0 to the month's shared amount, and the calculated transfer stays beside it; null takes the override away. An override is for an open month only. `transfer_received` marks the partner's transfer as received (true) or not (false), and is allowed on a closed month too. The answer is the month in full. The token needs the `update` ability.
+     */
+    #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-12')]
+    #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The month is not a `YYYY-MM`, or the signed-in person belongs to no household.', type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The month has not been opened yet, or an override is asked of a closed month.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The override has no reason, or is below zero or above the shared amount of the month.', type: 'array{message: string, errors: array<string, list<string>>}')]
+    public function update(UpdateMonthRequest $request, CarbonImmutable $month, MonthEditor $editor): MonthResource
+    {
+        $stored = CostMonth::openedBy($request->user()->householdOrFail(), $month);
+
+        return $this->shown($editor->update($stored, $request->changes()));
+    }
+
+    /**
+     * Close Month
+     *
+     * Closes an open month of the caller's household, `month` being `YYYY-MM`, and freezes it: every line that still waits for its exchange rate is converted first, and the month is refused (422) with the lines named if a rate cannot be had, or if a line takes more from savings than it costs, or if the transfer set by hand is above the shared amount. Then each line's partner ratio and part, the month's shared total and the calculated transfer are fixed, so that nothing changes when incomes, cost rules or the rounding step change later. A closed month answers 409 to every change but marking the transfer as received, until it is reopened. The answer is the month in full. The token needs the `update` ability.
+     */
+    #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-12')]
+    #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The month is not a `YYYY-MM`, or the signed-in person belongs to no household.', type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The month has not been opened yet, or is closed already, or was closed at the same moment.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'A rate is unavailable, savings are above a cost, the transfer set by hand is above the shared amount, or a member has no income in force for the month: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    public function close(Request $request, CarbonImmutable $month, MonthCloser $closer): MonthResource
+    {
+        $stored = CostMonth::openedBy($request->user()->householdOrFail(), $month);
+
+        return $this->shown($closer->close($stored, $request->user()));
+    }
+
+    /**
+     * Reopen Month
+     *
+     * Reopens a closed month of the caller's household, `month` being `YYYY-MM`, so that its lines can be changed again. The frozen figures are cleared and worked out once more when the month is closed again; the exchange rates of the lines, the transfer override and whether the transfer was received stay. The change is recorded with who made it. The answer is the month in full. The token needs the `update` ability.
+     */
+    #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-12')]
+    #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The month is not a `YYYY-MM`, or the signed-in person belongs to no household.', type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The month has not been opened yet, or is open already.', type: 'array{message: string}')]
+    public function reopen(Request $request, CarbonImmutable $month, MonthCloser $closer): MonthResource
+    {
+        $stored = CostMonth::openedBy($request->user()->householdOrFail(), $month);
+
+        return $this->shown($closer->reopen($stored));
+    }
+
+    /**
+     * A stored month in full, as it is shown.
+     */
+    private function shown(CostMonth $month): MonthResource
+    {
+        return MonthResource::make(StoredMonthView::of($month))->withLines();
     }
 }

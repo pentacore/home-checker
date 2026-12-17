@@ -6,6 +6,7 @@ namespace App\Costs;
 
 use App\Households\MemberIncome;
 use App\Money\Money;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 
 /**
@@ -44,7 +45,8 @@ final class StoredMonthView
         foreach ($month->lines as $line) {
             // Until it is converted a line has no amount in the base currency, so it counts nothing and shares nothing.
             $base = $line->base_minor === null ? null : Money::of($line->base_minor, $baseCurrency);
-            $savings = $base instanceof Money ? Money::of($line->from_savings_minor, $baseCurrency) : Money::zero($baseCurrency);
+            // A line never counts more from savings than it costs, even if its cost fell after the savings were set.
+            $savings = $base instanceof Money ? Money::of(min($line->from_savings_minor, $base->minor), $baseCurrency) : Money::zero($baseCurrency);
             $counted = $base ?? Money::zero($baseCurrency);
 
             $share = $line->partner_ratio !== null && $line->partner_part_minor !== null
@@ -69,6 +71,22 @@ final class StoredMonthView
             $views,
             $month->transfer_received_at,
         );
+    }
+
+    /**
+     * One stored line of a month as it is shown.
+     *
+     * @throws Exceptions\MonthCannotBePlanned when the line splits by income and a member has no income in force then
+     */
+    public static function lineOf(CostMonth $month, CostMonthLine $line): MonthLineView
+    {
+        foreach (self::of($month)->lines as $view) {
+            if ($view->id === $line->id) {
+                return $view;
+            }
+        }
+
+        throw new ModelNotFoundException;
     }
 
     private static function frozenShare(Money $base, Money $savings, string $ratio, int $partnerPartMinor): LineShare

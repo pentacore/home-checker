@@ -10,12 +10,27 @@ use App\Currency\RateUnavailable;
 /**
  * Converts the amount a line counts into the household's base currency, at the rate of the line's day.
  *
- * A rate typed by hand (`rate_overridden`) is used as it stands. When no rate can be had the line is left unconverted
- * (`base_minor` null) and the month stays usable: closing a month is what insists on every line being converted.
+ * A rate typed by hand (`rate_overridden`) is used as it stands, however often the line is recalculated: only `withRate()`
+ * with null gives the line back to the day's rate. When no rate can be had the line is left unconverted (`base_minor`
+ * null) and the month stays usable: closing a month is what insists on every line being converted.
  */
 final readonly class LineConverter
 {
     public function __construct(private CurrencyConverter $converter) {}
+
+    /**
+     * Sets the rate of the line by hand, or hands it back to the day's rate with null, and converts the line. The line
+     * is not saved.
+     *
+     * @param  string|null  $rate  Units of the base currency per unit of the line's currency, a positive decimal string; null clears a rate typed by hand.
+     */
+    public function withRate(CostMonthLine $line, ?string $rate): void
+    {
+        $line->rate_overridden = $rate !== null;
+        $line->rate = $rate;
+
+        $this->convert($line);
+    }
 
     /**
      * Sets `base_minor`, `rate` and `rate_date` of the line from what it counts now, in the base currency of the
@@ -30,6 +45,7 @@ final readonly class LineConverter
             $line->base_minor = $effective->minor;
             $line->rate = null;
             $line->rate_date = null;
+            $line->rate_overridden = false;
 
             return;
         }
