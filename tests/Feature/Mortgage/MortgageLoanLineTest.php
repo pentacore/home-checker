@@ -561,7 +561,25 @@ it('moves a line the bank figures set when the actual is corrected', function ()
 
     $this->withHeaders(loanBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-08')
         ->assertJsonPath('data.lines.0.actual.minor', 991000)
+        ->assertJsonPath('data.lines.0.actual_from_mortgage', true)
         ->assertJsonPath('data.totals.total.minor', 991000);
+});
+
+it('shows on the month line whether its actual is the bank figures, and only then', function (): void {
+    linkLoan($this);
+    $august = loanMonth('2026-08');
+    $read = fn (string $month) => $this->withHeaders(loanBearer($this->sam, 'read'))->getJson('/api/v1/months/'.$month)->assertOk();
+
+    // Planned from the mortgage but with no bank figure yet, and a month that is only planned: not marked.
+    $read('2026-08')->assertJsonPath('data.lines.0.actual_from_mortgage', false);
+    $read('2026-10')->assertJsonPath('data.lines.0.actual_from_mortgage', false);
+
+    putActual($this, $this->part, '2026-08', 590000)->assertCreated();
+    $read('2026-08')->assertJsonPath('data.lines.0.actual_from_mortgage', true);
+
+    // A person's own amount takes the mark away.
+    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 990000])->assertOk();
+    $read('2026-08')->assertJsonPath('data.lines.0.actual_from_mortgage', false);
 });
 
 it('gives the line back to the calculation when the actual is deleted', function (): void {

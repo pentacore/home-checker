@@ -15,7 +15,8 @@ use Carbon\CarbonImmutable;
  * `original` is what the line counts in the currency of the cost (the actual amount when there is one, else the planned
  * one) and `base` that in the household's base currency, null while the conversion is pending. `basis` says where the
  * amount comes from: `rule`, `estimate` for a utility estimated from earlier readings, `mortgage` for the payment of the
- * mortgage the item is linked to, `no_data` for a utility with nothing to go on. `invoiceId` and `invoiceName` are the invoice the actual amount was confirmed from, when one was.
+ * mortgage the item is linked to, `no_data` for a utility with nothing to go on. `invoiceId` and `invoiceName` are the invoice the actual amount was confirmed from, when one was. `actualFromMortgage` says the
+ * actual amount is the bank's sum for the month, set from the mortgage's actuals and not typed by a person.
  */
 final readonly class MonthLineView
 {
@@ -43,6 +44,7 @@ final readonly class MonthLineView
         public string $basis,
         public ?int $invoiceId = null,
         public ?string $invoiceName = null,
+        public bool $actualFromMortgage = false,
     ) {}
 
     public static function fromPlanned(PlannedLine $line): self

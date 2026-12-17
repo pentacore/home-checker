@@ -26,6 +26,7 @@ use App\Utilities\UtilityKind;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\FakeWorkbook;
 
@@ -171,6 +172,23 @@ it('carries the hardcoded loan month as an actual over plan with savings and a n
         ->and($october->from_savings_minor)->toBe(0)
         ->and($october->note)->toBeNull()
         ->and(CostMonth::query()->where('month', '2026-09-01')->sole()->shared_total_minor)->toBe(1946175);
+});
+
+it('takes the mark of the bank figures away from a loan line it writes, also when the amount is the same', function (): void {
+    // A line the bank's figures set (flagged) already holds the exact amount the sheet then states: the write changes nothing,
+    // so the saving hook, which only looks at a changed amount, would leave the mark on a figure the sheet now vouches for.
+    Event::listen('eloquent.created: '.CostMonthLine::class, function (CostMonthLine $line): void {
+        if ($line->item_name === 'Lån' && $line->month->month->format('Y-m') === '2026-09') {
+            DB::table('cost_month_lines')->where('id', $line->id)->update(['actual_minor' => 1700000, 'actual_from_mortgage' => true]);
+        }
+    });
+
+    runSheetImport($this->household);
+
+    $september = sheetLine('2026-09', 'Lån');
+
+    expect($september->actual_minor)->toBe(1700000)
+        ->and($september->actual_from_mortgage)->toBeFalse();
 });
 
 it('keeps the sheets transfer as an override with a reason where it differs from the calculation', function (): void {

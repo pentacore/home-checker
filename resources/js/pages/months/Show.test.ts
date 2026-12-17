@@ -53,10 +53,14 @@ const line = {
     partner_part: money(279248),
     payer_part: money(505302),
     basis: 'rule',
+    actual_from_mortgage: false,
     invoice: null,
 } satisfies NonNullable<MonthResource['lines']>[number];
 
-function monthPage(status: MonthResource['status']) {
+function monthPage(
+    status: MonthResource['status'],
+    lines: NonNullable<MonthResource['lines']> = [line],
+) {
     const month: MonthResource = {
         month: '2026-11',
         status,
@@ -77,7 +81,7 @@ function monthPage(status: MonthResource['status']) {
             effective: money(279300),
             received_at: null,
         },
-        lines: [line],
+        lines,
     };
 
     return mount(Show, {
@@ -103,6 +107,28 @@ const controls = (wrapper: ReturnType<typeof monthPage>) => ({
     close: wrapper.find('[data-testid="close-month"]').exists(),
     reopen: wrapper.find('[data-testid="reopen-month"]').exists(),
     received: wrapper.find('#transfer-received').exists(),
+});
+
+describe('the marker for a line the bank figures set', () => {
+    it('shows only on a line whose actual is the bank figures', () => {
+        const marker = '[data-testid="line-bank-figures"]';
+        const bank = {
+            ...line,
+            id: 2,
+            name: 'Lån',
+            actual: money(990000),
+            actual_from_mortgage: true,
+        };
+        const wrapper = monthPage('open', [line, bank]);
+
+        expect(wrapper.findAll(marker)).toHaveLength(1);
+        expect(wrapper.find('[data-line="Lån"]').find(marker).text()).toBe(
+            'From the bank figures',
+        );
+        expect(wrapper.find('[data-line="Avgift"]').find(marker).exists()).toBe(
+            false,
+        );
+    });
 });
 
 describe('the month page by status', () => {

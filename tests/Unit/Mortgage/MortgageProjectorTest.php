@@ -543,18 +543,23 @@ it('stays quick with many assumptions on many scenarios', function (): void {
     }
 
     $projector = MortgageProjector::for($this->mortgage);
-    $started = microtime(true);
-    $rows = 0;
+    $without = array_map(fn (): MortgageScenario => MortgageScenario::make(['assumptions' => []]), $scenarios);
 
-    foreach ($scenarios as $scenario) {
-        $rows += count($projector->project($scenario)->months);
-    }
+    // The yardstick is the same projection without a single assumption, measured here, so a slow machine slows both: what
+    // the guard looks for is the cost per assumption growing, not a number of seconds.
+    $started = hrtime(true);
+    $baselineRows = array_sum(array_map(fn (MortgageScenario $scenario): int => count($projector->project($scenario)->months), $without));
+    $baseline = hrtime(true) - $started;
 
-    $seconds = microtime(true) - $started;
+    $started = hrtime(true);
+    $rows = array_sum(array_map(fn (MortgageScenario $scenario): int => count($projector->project($scenario)->months), $scenarios));
+    $loaded = hrtime(true) - $started;
 
-    // 6 scenarios x 3 parts that never pay off: about 20 000 rows. Generous: it takes a fraction of this.
+    // 6 scenarios x 3 parts that never pay off: about 20 000 rows each time. 600 assumptions may cost a little more than the
+    // plain run, but a projector that rescans the assumptions for every row or month costs many times as much.
     expect($rows)->toBeGreaterThan(20000)
-        ->and($seconds)->toBeLessThan(5.0);
+        ->and($baselineRows)->toBeGreaterThan(20000)
+        ->and($loaded)->toBeLessThan($baseline * 5);
 });
 
 it('answers the value of the home for every month of a hundred years quickly, and the same in any order', function (): void {
@@ -571,10 +576,25 @@ it('answers the value of the home for every month of a hundred years quickly, an
         $months[] = CarbonImmutable::parse('2026-08-01')->addMonthsNoOverflow($i);
     }
 
-    $started = microtime(true);
     $path = $projector->project($scenario);
+
+    $started = hrtime(true);
     $forward = array_map(fn (CarbonImmutable $month): ?int => $path->valuationAt($month)?->minor, $months);
-    $seconds = microtime(true) - $started;
+    $lookups = hrtime(true) - $started;
+
+    // The yardstick is the arithmetic one month needs at least (two big multiplications to move the growth factor on one
+    // month), done for each of the 1200 months here, so a slow machine slows both. It is a guard against a gross regression (a lookup that
+    // grows with the number of months it has to cross), not a benchmark: it measures about 4 times the yardstick today.
+    $started = hrtime(true);
+    $factor = '12032500';
+    $other = '12000000';
+
+    for ($i = 0; $i < 1200; $i++) {
+        $factor = bcmul($factor, '12032500', 0);
+        $other = bcmul($other, '12000000', 0);
+    }
+
+    $yardstick = hrtime(true) - $started;
 
     $other = $projector->project($scenario);
     $backward = [];
@@ -585,7 +605,7 @@ it('answers the value of the home for every month of a hundred years quickly, an
 
     ksort($backward);
 
-    expect($seconds)->toBeLessThan(3.0)
+    expect($lookups)->toBeLessThan($yardstick * 15)
         ->and($forward[0])->toBe(500000000)
         // January 2027 (index 5) starts the growth: a month later it is 5 000 000 kr x (1 + 3.25 / 1200), rounded half up.
         ->and($forward[5])->toBe(500000000)

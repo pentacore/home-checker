@@ -138,6 +138,16 @@ function unlink(): void {
                     )
                 }}
             </p>
+            <p
+                class="text-sm text-muted-foreground"
+                data-testid="loan-unlink-note"
+            >
+                {{
+                    t(
+                        "Unlinking gives the open months back to the cost's own amount. A line the bank figures have already set keeps its amount and its From the bank figures mark until you change it, because it has an actual.",
+                    )
+                }}
+            </p>
             <Button
                 type="button"
                 size="sm"

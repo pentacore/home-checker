@@ -141,12 +141,14 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // What is left of a race after the lock order (DECISIONS.md, "Lock order"): a deadlock (40P01) or a serialization
-        // failure (40001) rolled the request back whole, so the client can send it again. Any other database error stays a 500.
+        // failure (40001) rolled back the transaction of the write, so the client must look at the state before it sends the
+        // request again: a few endpoints refresh the open months after that transaction has committed, so their write may
+        // have stood. Any other database error stays a 500.
         $exceptions->render(function (QueryException|DeadlockException $e, Request $request) {
             $concurrent = $e instanceof DeadlockException || in_array((string) $e->getCode(), ['40001', '40P01'], true);
 
             if ($concurrent && $request->is('api/*', 'mcp')) {
-                return response()->json(['message' => __('Another change was saved at the same moment. Try again.')], 409);
+                return response()->json(['message' => __('The request conflicted with another change; check the current state before trying again.')], 409);
             }
         });
     })->create();

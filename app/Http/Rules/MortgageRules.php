@@ -70,7 +70,9 @@ final class MortgageRules
     {
         return static function (string $attribute, mixed $value, Closure $fail): void {
             if (! is_int($value) && (! is_string($value) || preg_match('/^\d{1,18}$/D', $value) !== 1)) {
-                $fail(__('validation.integer', ['attribute' => $attribute]));
+                // The validator fills `:attribute` with the field's display name, as for the built-in `integer` rule next to this one,
+                // so a value both refuse (5.5) gets the same message once instead of two that name the field differently.
+                $fail('validation.integer')->translate();
             }
         };
     }
@@ -120,7 +122,7 @@ final class MortgageRules
                 $year = is_string($value) ? (int) mb_substr($value, 0, 4) : 0;
 
                 if ($year < 1900 || $year > 2100) {
-                    $fail(__('validation.date_format', ['attribute' => $attribute, 'format' => 'Y-m']));
+                    $fail('validation.date_format')->translate(['format' => 'Y-m']);
                 }
             },
         ];

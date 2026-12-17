@@ -14,6 +14,7 @@ use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\RateType;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
@@ -597,4 +598,14 @@ it('locks the part before it counts its terms', function (): void {
     expect($lock)->toBeInt()
         ->and($count)->toBeInt()
         ->and($lock)->toBeLessThan($count);
+});
+
+it('keeps a binding end before the opening month out of the database as well', function (): void {
+    $part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->fixed('2029-08-31')->create(['opening_month' => '2026-08-01']);
+
+    // The same day as the opening month is allowed, the day before is not.
+    DB::table('mortgage_parts')->where('id', $part->id)->update(['rate_binding_ends_on' => '2026-08-01']);
+
+    expect(fn () => DB::table('mortgage_parts')->where('id', $part->id)->update(['rate_binding_ends_on' => '2026-07-31']))
+        ->toThrow(QueryException::class, 'mortgage_parts_binding_not_before_opening');
 });

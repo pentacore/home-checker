@@ -116,6 +116,18 @@ const columns = computed(() => (props.editable ? 7 : 6));
                                 {{ t('From the mortgage') }}
                             </Badge>
                             <Badge
+                                v-if="line.actual_from_mortgage"
+                                variant="outline"
+                                :title="
+                                    t(
+                                        'The actual amount is the sum of the bank figures for the month, and follows them if they are corrected.',
+                                    )
+                                "
+                                data-testid="line-bank-figures"
+                            >
+                                {{ t('From the bank figures') }}
+                            </Badge>
+                            <Badge
                                 v-if="line.basis === 'no_data'"
                                 variant="outline"
                             >

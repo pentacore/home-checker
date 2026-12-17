@@ -15,9 +15,10 @@ use Carbon\CarbonImmutable;
  * rounded up to two decimals (so a value shown above a band's edge is above it). `crossings` are the months ahead in which
  * the baseline's credit, against the unchanged valuation the loan to value uses today, enters a band that requires another
  * percent (at most 24); the app does not predict a revaluation, and an estimate or an assumed growth never counts.
- * `warnings` are machine keys: `no_valuation`, `no_rule` (no rule in force), `no_band` (the rules in force lack the band
- * from 0, so the requirement may be missing), `below_requirement`, `crossing_ahead` (the first crossing is within twelve
- * months) and `valuation_old` (the valuation is five years old).
+ * `warnings` are machine keys: `no_valuation`, `no_rule` (no rule in force), `no_band` (the rules in force are incomplete: no band
+ * covers the loan to value, or none starts at 0, so the requirement may be missing), `below_requirement`, `crossing_ahead`
+ * (the first crossing is within twelve months) and `valuation_old` (the valuation is five years old, so a revaluation may be allowed: earlier only after a considerable change in market value
+ * for reasons other than general price trends).
  */
 final readonly class AmortisationStatus
 {

@@ -72,7 +72,7 @@ const sentence = (key: StatusWarning): string => {
             );
         case 'valuation_old':
             return t(
-                'The valuation is five years old, so a new revaluation may be allowed: five years after the purchase or after the last revaluation that changed the amortisation, and earlier only after a considerable change in market value. Ask your bank. A new value can change the loan to value and with it the requirement.',
+                'The valuation is five years old, so a new revaluation may be allowed: five years after the purchase or after the last revaluation that changed the amortisation, and earlier only after a considerable change in market value for reasons other than general price trends. Ask your bank. A new value can change the loan to value and with it the requirement.',
             );
     }
 };

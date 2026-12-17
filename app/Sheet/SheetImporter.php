@@ -445,6 +445,8 @@ final readonly class SheetImporter
                 $this->settleUtility($line, $name === self::ELECTRICITY_ITEM ? $overview['electricity'] : $overview['water'], isset($readings[$name][$key]), array_key_exists($key, $name === self::ELECTRICITY_ITEM ? $data->electricity : $data->water));
             } elseif ($name === self::LOAN_ITEM && $loan !== null && $loan['hardcoded']) {
                 $line->actual_minor = $loan['total']->plus($loan['savings'])->minor;
+                // Explicitly, like `LineEditor`: the saving hook only looks at a changed amount, and this one may equal the bank's.
+                $line->actual_from_mortgage = false;
                 $line->from_savings_minor = $loan['savings']->minor;
                 $line->note = $loan['comment'];
                 $this->converter->convert($line);
@@ -465,6 +467,7 @@ final readonly class SheetImporter
 
         $line->planned_minor = $value->minor;
         $line->actual_minor = $value->minor;
+        $line->actual_from_mortgage = false;
         $line->source = LineSource::Sheet;
         $line->note = $hasRow ? null : self::CARRIED_FORWARD;
 

@@ -32,22 +32,22 @@ function concurrencyRoute(string $state, bool $inTransaction): string
     return $uri;
 }
 
-it('answers a deadlock with a 409 the client can retry', function (bool $inTransaction): void {
+it('answers a deadlock with a 409 that tells the client to look first', function (bool $inTransaction): void {
     $this->actingAs($this->english)->getJson(concurrencyRoute('40P01', $inTransaction))
         ->assertConflict()
-        ->assertExactJson(['message' => 'Another change was saved at the same moment. Try again.']);
+        ->assertExactJson(['message' => 'The request conflicted with another change; check the current state before trying again.']);
 })->with(['in a transaction' => true, 'as a plain statement' => false]);
 
-it('answers a serialization failure with a 409 the client can retry', function (bool $inTransaction): void {
+it('answers a serialization failure with a 409 that tells the client to look first', function (bool $inTransaction): void {
     $this->actingAs($this->english)->getJson(concurrencyRoute('40001', $inTransaction))
         ->assertConflict()
-        ->assertExactJson(['message' => 'Another change was saved at the same moment. Try again.']);
+        ->assertExactJson(['message' => 'The request conflicted with another change; check the current state before trying again.']);
 })->with(['in a transaction' => true, 'as a plain statement' => false]);
 
 it('says it in Swedish to a Swedish caller', function (): void {
     $this->actingAs($this->swedish)->getJson(concurrencyRoute('40P01', true))
         ->assertConflict()
-        ->assertExactJson(['message' => 'En annan ändring sparades i samma ögonblick. Försök igen.']);
+        ->assertExactJson(['message' => 'Begäran kolliderade med en annan ändring. Kontrollera nuläget innan du försöker igen.']);
 });
 
 it('leaves any other database error a 500', function (): void {

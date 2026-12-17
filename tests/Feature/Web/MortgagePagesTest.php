@@ -209,6 +209,32 @@ it('renders an empty state before a mortgage exists', function (): void {
         ->and(MortgageScenario::query()->count())->toBe(0);
 });
 
+it('renders a home with its valuations before a mortgage exists', function (): void {
+    $property = Property::factory()->for($this->household)->create(['name' => 'Villa Solsidan']);
+    PropertyValuation::factory()->for($property, 'property')->create(['valued_on' => '2024-03-01', 'amount_minor' => 450000000, 'kind' => ValuationKind::Purchase]);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('mortgage/Index')
+            ->where('property.data.name', 'Villa Solsidan')
+            ->has('valuations', 1)
+            ->where('valuations.0.kind', 'purchase')
+            ->where('valuations.0.amount', ['minor' => 450000000, 'currency' => 'SEK'])
+            ->where('mortgage', null)
+            ->where('scenarios', [])
+            ->where('amortisation', null)
+            ->where('projection', null)
+            ->where('loanLine', null)
+            ->where('costItems', [])
+            ->has('rules', 6));
+
+    // A read never writes: the page did not make a mortgage or a baseline scenario to show the home.
+    expect(Mortgage::query()->count())->toBe(0)
+        ->and(MortgageScenario::query()->count())->toBe(0);
+});
+
 it('renders a mortgage that has no part, no property and no valuation yet', function (): void {
     $mortgage = Mortgage::factory()->for($this->household)->create();
     $mortgage->ensureBaseline();

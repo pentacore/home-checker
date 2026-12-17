@@ -163,6 +163,7 @@ final class StoredMonthView
             basis: self::basis($line),
             invoiceId: $line->invoice_import_id,
             invoiceName: $line->invoiceImport?->original_name,
+            actualFromMortgage: $line->actual_from_mortgage,
         );
     }
 
