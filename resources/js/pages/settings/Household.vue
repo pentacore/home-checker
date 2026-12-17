@@ -228,6 +228,18 @@ function addIncome(): void {
             </div>
         </section>
 
+        <section class="space-y-4" data-testid="invoice-ai-notice">
+            <Heading
+                variant="small"
+                :title="t('Invoice import')"
+                :description="
+                    t(
+                        'An invoice PDF you upload is sent to the AI provider this installation is configured with, so that an AI can read it, and to no other. An invoice can hold names, addresses and customer numbers.',
+                    )
+                "
+            />
+        </section>
+
         <p v-if="!household" class="text-sm text-muted-foreground">
             {{ t('You are not a member of a household yet.') }}
         </p>

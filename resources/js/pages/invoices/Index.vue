@@ -108,7 +108,7 @@ function askToDiscard(invoice: InvoiceImportResource): void {
                 <AlertDescription>
                     {{
                         t(
-                            'The invoice file is sent to the AI provider the household has configured. An invoice can hold names, addresses and customer numbers.',
+                            'The invoice file is sent to the AI provider this installation is configured with. An invoice can hold names, addresses and customer numbers.',
                         )
                     }}
                 </AlertDescription>
