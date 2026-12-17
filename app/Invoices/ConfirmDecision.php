@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Invoices;
 
 use App\Costs\SplitRule;
-use App\Money\Money;
 use Carbon\CarbonImmutable;
 
 /**
  * What a person decided when confirming an invoice: the month, the amount to put there (which may differ from what the
  * AI read), and the one place it goes. Built from the request; the confirmer trusts nothing in it that is an id.
+ *
+ * `amountMinor` and `currency` are what the person typed; either may be null, and the confirmer then takes what the AI
+ * read from the import it has locked (a person who leaves the amount out accepts the total, in its currency). They are
+ * never filled in from anything else here: what was not typed and was not read is refused.
  *
  * `target` is `line` (`lineId`, a line of the month), `item` (`itemId`, the item's line of the month), `new_item`
  * (`name`, `costGroupId` and `splitRule`: a cost made from this invoice, valid from the month) or `one_off` (`name`,
@@ -24,7 +27,8 @@ final readonly class ConfirmDecision
      */
     public function __construct(
         public CarbonImmutable $month,
-        public Money $amount,
+        public ?int $amountMinor,
+        public ?string $currency,
         public string $target,
         public ?CarbonImmutable $occurredOn = null,
         public ?int $lineId = null,

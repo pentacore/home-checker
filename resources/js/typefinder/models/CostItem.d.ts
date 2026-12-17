@@ -8,6 +8,7 @@ import type { CostGroup } from './CostGroup';
 import type { CostItemVersion } from './CostItemVersion';
 import type { CostMonthLine } from './CostMonthLine';
 import type { Household } from './Household';
+import type { SupplierMatch } from './SupplierMatch';
 import type { UtilityKind } from '../enums';
 import type { UtilityReading } from './UtilityReading';
 
@@ -26,6 +27,7 @@ export type CostItem = {
   group?: CostGroup | null;
   versions?: CostItemVersion[];
   readings?: UtilityReading[];
+  supplier_matches?: SupplierMatch[];
   month_lines?: CostMonthLine[];
 };
 

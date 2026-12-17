@@ -140,7 +140,9 @@
                             "integer",
                             "null"
                         ],
-                        "description": "For `new_item` (required) and `one_off` (optional, `Övrigt` when left out): a group of the household."
+                        "description": "For `new_item` (required) and `one_off` (optional, `Övrigt` when left out): a group of the household.",
+                        "minimum": 1,
+                        "maximum": 1.0e+18
                     },
                     "split_rule": {
                         "type": "string",

@@ -7,6 +7,7 @@ namespace App\Costs;
 use App\Audit\Audited;
 use App\Costs\Events\CostRulesChanged;
 use App\Households\Household;
+use App\Invoices\SupplierMatch;
 use App\Utilities\UtilityKind;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -56,6 +57,11 @@ class CostItem extends Model
         static::deleting(static function (self $item): void {
             foreach ($item->readings()->get() as $reading) {
                 $reading->delete();
+            }
+
+            // Through the model, so each remembered supplier's deletion is audited; the database cascade is only a backstop.
+            foreach ($item->supplierMatches()->get() as $match) {
+                $match->delete();
             }
 
             $versions = $item->versions()->orderBy('valid_from')->get();
@@ -134,6 +140,16 @@ class CostItem extends Model
     public function readings(): HasMany
     {
         return $this->hasMany(UtilityReading::class);
+    }
+
+    /**
+     * The suppliers whose invoices were last put on this item.
+     *
+     * @return HasMany<SupplierMatch, $this>
+     */
+    public function supplierMatches(): HasMany
+    {
+        return $this->hasMany(SupplierMatch::class);
     }
 
     /**

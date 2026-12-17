@@ -95,3 +95,33 @@ it('ignores an item that has ended and a remembered match of another household',
     expect($ended->last_month?->toDateString())->toBe('2026-09-01')
         ->and((new InvoiceMatcher)->suggest($this->household, $invoice))->toBeNull();
 });
+
+it('does not match by containment on a name or key that says too little', function (): void {
+    matcherItem('Elnät El');
+    matcherItem('E');
+    $matcher = new InvoiceMatcher;
+
+    // "el" is a whole word of the item "elnat el", and "e" of nothing worth matching: neither is enough on its own.
+    expect($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'El AB'])))->toBeNull()
+        ->and($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'E'])))->toBeNull()
+        ->and($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'AB HB'])))->toBeNull()
+        ->and($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => '...'])))->toBeNull();
+});
+
+it('counts letters and digits, not spaces, when it judges a name too short', function (): void {
+    $eon = matcherItem('E.ON Energi');
+    $matcher = new InvoiceMatcher;
+
+    // "e on" is three letters: short, but enough to be a company's name as a whole word.
+    expect(InvoiceMatcher::supplierKey('E.ON AB'))->toBe('e on')
+        ->and($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'E.ON AB']))?->id)->toBe($eon->id)
+        ->and($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'E ON']))?->id)->toBe($eon->id)
+        ->and($matcher->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'E O'])))->toBeNull();
+});
+
+it('still suggests what a person remembered for a short supplier name', function (): void {
+    $item = matcherItem('Elnät');
+    SupplierMatch::factory()->for($this->household)->create(['supplier_key' => 'el', 'cost_item_id' => $item->id]);
+
+    expect((new InvoiceMatcher)->suggest($this->household, FakeInvoiceExtractor::invoice(['supplier' => 'El AB']))?->id)->toBe($item->id);
+});

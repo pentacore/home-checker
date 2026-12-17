@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * A saved utility reading becomes the actual amount of the utility's line in the household's open month it is for, so
  * the line counts what the reading says and no longer rests on an estimate. A month that is not stored has no line to
- * change, and a closed month is never touched: the reading guard refuses a reading for it first, and a month that was
+ * change, a line that carries a confirmed invoice keeps the invoice's amount, and a closed month is never touched: the reading guard refuses a reading for it first, and a month that was
  * closed after the guard, before this ran, is found closed under the lock and left alone.
  *
  * The reading is also what the later open months estimate from, so those are refreshed too.
@@ -75,7 +75,8 @@ final readonly class ApplyUtilityReading
 
             $line = $locked->lines()->where('cost_item_id', $item->id)->lockForUpdate()->first();
 
-            if (! $line instanceof CostMonthLine) {
+            // A confirmed invoice is the stronger fact: its line keeps the invoice's amount, and its link and note stay true.
+            if (! $line instanceof CostMonthLine || $line->invoice_import_id !== null) {
                 return;
             }
 

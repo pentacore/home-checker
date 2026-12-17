@@ -26,7 +26,8 @@ final class ConfirmInvoiceImportRequest extends FormRequest
     private const array TARGETS = ['line', 'item', 'new_item', 'one_off'];
 
     /**
-     * What the person decided, as the confirmer takes it. Whole numbers that arrived as numeric strings are cast here,
+     * What the person decided, as the confirmer takes it. An amount or currency that was left out stays null: the
+     * confirmer fills it in from the import it has locked, and refuses when that has none. Whole numbers that arrived as numeric strings are cast here,
      * after validation, so nothing downstream sees a string where it expects an int.
      */
     public function decision(): ConfirmDecision
@@ -34,15 +35,12 @@ final class ConfirmInvoiceImportRequest extends FormRequest
         /** @var array{month: string, amount_minor?: int|string|null, currency?: string|null, occurred_on?: string|null, target: array{type: 'line'|'item'|'new_item'|'one_off', line_id?: int|string, item_id?: int|string, name?: string, cost_group_id?: int|string|null, split_rule?: string}} $validated */
         $validated = $this->validated();
         $target = $validated['target'];
-        $total = $this->extracted()?->total;
-        $amount = ($validated['amount_minor'] ?? null) === null
-            ? $total
-            : Money::of((int) $validated['amount_minor'], $validated['currency'] ?? ($total instanceof Money ? $total->currency : 'SEK'));
         $occurredOn = $validated['occurred_on'] ?? null;
 
         return new ConfirmDecision(
             month: MonthKey::parse($validated['month']),
-            amount: $amount ?? Money::zero('SEK'),
+            amountMinor: ($validated['amount_minor'] ?? null) === null ? null : (int) $validated['amount_minor'],
+            currency: $validated['currency'] ?? null,
             target: $target['type'],
             occurredOn: $occurredOn === null ? null : (CarbonImmutable::createFromFormat('!Y-m-d', $occurredOn) ?: null),
             lineId: isset($target['line_id']) ? (int) $target['line_id'] : null,
@@ -109,6 +107,8 @@ final class ConfirmInvoiceImportRequest extends FormRequest
                 Rule::requiredIf($type === 'new_item'),
                 'nullable',
                 'integer',
+                'min:1',
+                'max:999999999999999999',
                 $group,
             ],
             /** For `new_item` and `one_off`: how the cost is split, `income_share` or `equal`. */
@@ -125,7 +125,9 @@ final class ConfirmInvoiceImportRequest extends FormRequest
     }
 
     /**
-     * What the AI read and the person left out must still be there: an amount to use, in a currency to use.
+     * Early, friendly checks against the import the route found: what the AI read and the person left out must still be
+     * there, an amount to use in a currency to use. The confirmer makes the same checks again on the import it has locked,
+     * and is the authority: an import that was still `queued` here may have been read since.
      *
      * @return array<int, Closure(Validator): void>
      */

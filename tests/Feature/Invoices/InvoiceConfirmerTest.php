@@ -72,9 +72,14 @@ function confirmerImport(array $fields = [], ?Household $household = null): Invo
  */
 function confirmerDecision(string $target, array $overrides = []): ConfirmDecision
 {
+    // `amount` is a shorthand for what a person typed: a Money, or null to accept what was read.
+    $typed = array_key_exists('amount', $overrides) ? $overrides['amount'] : Money::of(123450, 'SEK');
+    unset($overrides['amount']);
+
     return new ConfirmDecision(...[
         'month' => CarbonImmutable::parse('2026-12-01'),
-        'amount' => Money::of(123450, 'SEK'),
+        'amountMinor' => $typed?->minor,
+        'currency' => $typed?->currency,
         'target' => $target,
         ...$overrides,
     ]);
@@ -610,4 +615,112 @@ it('writes only audited models', function (): void {
         ->and($types)->toContain('cost_month_line')->toContain('invoice_import')
         ->and(Audit::query()->where('auditable_type', 'cost_month_line')->where('auditable_id', confirmerLineOf($month, $this->electricity)->id)->where('event', 'updated')->latest('id')->first()?->new_values)
         ->toMatchArray(['actual_minor' => 123450, 'note' => 'Invoice F-1001']);
+});
+
+it('takes the amount and currency from the import it has locked, not from the one the request found', function (): void {
+    $month = confirmerMonth();
+    $before = null;
+    // What the request saw: still queued. By the time the confirmer has the lock the job has read the invoice.
+    $flip = function (array $fields) use (&$before): InvoiceImport {
+        $stale = InvoiceFixtures::import($this->household);
+        DB::table('invoice_imports')->where('id', $stale->id)->update(['status' => 'extracted', 'extracted' => json_encode(FakeInvoiceExtractor::invoice($fields)->toArray())]);
+        $before = confirmerSnapshot();
+
+        return $stale;
+    };
+    $nothing = ['amountMinor' => null, 'currency' => null, 'itemId' => $this->electricity->id];
+
+    // No amount typed and none read: refused, not booked as zero.
+    $noTotal = $flip(['total' => null]);
+
+    try {
+        resolve(InvoiceConfirmer::class)->confirm($noTotal, confirmerDecision('item', $nothing), $this->sam);
+        $this->fail('An invoice with no total was booked.');
+    } catch (CannotConfirm $cannotConfirm) {
+        expect($cannotConfirm->status)->toBe(422)->and($cannotConfirm->errors)->toHaveKey('amount_minor');
+    }
+
+    expect(confirmerSnapshot())->toBe($before);
+
+    // An amount typed with no currency and none read: refused, not booked in kronor.
+    $noCurrency = $flip(['total' => null, 'currency' => null]);
+
+    try {
+        resolve(InvoiceConfirmer::class)->confirm($noCurrency, confirmerDecision('item', [...$nothing, 'amountMinor' => 5000]), $this->sam);
+        $this->fail('An amount without a currency was booked.');
+    } catch (CannotConfirm $cannotConfirm) {
+        expect($cannotConfirm->errors)->toHaveKey('currency');
+    }
+
+    // A credit note's total is a magnitude: it is not taken as an amount.
+    $credit = $flip(['document_type' => 'credit_note', 'total' => '-300,00']);
+
+    expect(fn () => resolve(InvoiceConfirmer::class)->confirm($credit, confirmerDecision('item', $nothing), $this->sam))->toThrow(CannotConfirm::class)
+        ->and(confirmerSnapshot())->toBe($before);
+
+    // The currency read is the one an amount typed without one is in; no 'SEK' is assumed.
+    Http::fake(['api.frankfurter.dev/*' => Http::response('{"amount":1.0,"base":"EUR","date":"2026-12-01","rates":{"SEK":11.5}}')]);
+    $euros = $flip(['currency' => 'EUR', 'total' => '100,00']);
+
+    resolve(InvoiceConfirmer::class)->confirm($euros, confirmerDecision('item', [...$nothing, 'amountMinor' => 10000]), $this->sam);
+
+    expect(confirmerLineOf($month, $this->electricity)->actual_minor)->toBe(115000)
+        ->and(confirmerLineOf($month, $this->electricity)->note)->toBe('Invoice F-1001 (EUR 100.00)');
+
+    // And with nothing typed at all, the locked total is booked in its own currency.
+    $other = confirmerMonth('2026-11-01');
+    $plain = $flip(['currency' => 'EUR', 'total' => '20,00', 'invoice_number' => 'F-9']);
+
+    $result = resolve(InvoiceConfirmer::class)->confirm($plain, confirmerDecision('one_off', ['amount' => null, 'name' => 'Abroad', 'splitRule' => SplitRule::Equal, 'month' => CarbonImmutable::parse('2026-11-01')]), $this->sam);
+
+    expect($result->line->original)->toEqual(Money::of(2000, 'EUR'))
+        ->and($other->refresh()->lines()->where('item_name', 'Abroad')->sole()->currency)->toBe('EUR');
+});
+
+it('refuses a bare confirm of an import that was not read, as a conflict', function (): void {
+    confirmerMonth();
+    $queued = InvoiceFixtures::import($this->household);
+    $before = confirmerSnapshot();
+
+    try {
+        resolve(InvoiceConfirmer::class)->confirm($queued, confirmerDecision('item', ['amountMinor' => null, 'currency' => null, 'itemId' => $this->electricity->id]), $this->sam);
+        $this->fail('A queued import was confirmed.');
+    } catch (CannotConfirm $cannotConfirm) {
+        expect($cannotConfirm->status)->toBe(409);
+    }
+
+    expect(confirmerSnapshot())->toBe($before);
+});
+
+it('deletes the remembered suppliers of a cost through the model, so the deletion is audited', function (): void {
+    $item = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Soptunna']);
+    $match = SupplierMatch::factory()->for($this->household)->create(['cost_item_id' => $item->id, 'supplier_key' => 'sopor']);
+
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'delete'))->deleteJson('/api/v1/cost-items/'.$item->id)->assertNoContent();
+
+    $audit = Audit::query()->where('auditable_type', 'supplier_match')->where('auditable_id', $match->id)->where('event', 'deleted')->sole();
+
+    expect(SupplierMatch::query()->count())->toBe(0)
+        ->and($audit->channel)->toBe('api')
+        ->and($audit->user_id)->toBe($this->sam->id)
+        ->and($audit->old_values['supplier_key'])->toBe('sopor');
+});
+
+it('keeps the amount of an invoiced line when a utility reading is saved later', function (): void {
+    $elec = CostItem::factory()->for($this->household)->for($this->group, 'group')->electricity()->create(['name' => 'Elnät']);
+    CostItemVersion::factory()->for($elec, 'item')->create(['split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
+    $month = confirmerMonth();
+    $line = confirmerLineOf($month, $elec);
+    $import = confirmerImport(['supplier' => 'Elnät AB']);
+
+    resolve(InvoiceConfirmer::class)->confirm($import, confirmerDecision('item', ['itemId' => $elec->id, 'amount' => Money::of(55500, 'SEK')]), $this->sam);
+
+    // A reading for the month arrives afterwards. The invoice stays the line's amount, its link and its note.
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
+        ->putJson('/api/v1/cost-items/'.$elec->id.'/readings/2026-12', ['inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000]])
+        ->assertCreated();
+
+    expect($line->refresh()->actual_minor)->toBe(55500)
+        ->and($line->invoice_import_id)->toBe($import->id)
+        ->and($line->note)->toBe('Invoice F-1001');
 });

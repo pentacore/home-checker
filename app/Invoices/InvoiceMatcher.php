@@ -23,7 +23,7 @@ final readonly class InvoiceMatcher
     /** Words that only say what kind of company a supplier is. */
     private const array LEGAL_SUFFIXES = ['ab', 'hb', 'ltd', 'gmbh'];
 
-    /** A name shorter than this says too little to match by (it would be a part of nearly every supplier). */
+    /** A name or key with fewer letters and digits than this (spaces not counted) says too little to match by: it would be part of nearly every supplier. */
     private const int MIN_NAME_LENGTH = 3;
 
     /**
@@ -65,13 +65,18 @@ final readonly class InvoiceMatcher
             }
         }
 
+        // A supplier key that is too short matches nothing by containment, only by what a person remembered.
+        if ($this->significantLength($key) < self::MIN_NAME_LENGTH) {
+            return null;
+        }
+
         $best = null;
         $bestLength = 0;
 
         foreach ($active as $item) {
             $name = self::supplierKey($item->name);
 
-            if (mb_strlen($name) < self::MIN_NAME_LENGTH || mb_strlen($name) <= $bestLength) {
+            if ($this->significantLength($name) < self::MIN_NAME_LENGTH || mb_strlen($name) <= $bestLength) {
                 continue;
             }
 
@@ -82,5 +87,13 @@ final readonly class InvoiceMatcher
         }
 
         return $best;
+    }
+
+    /**
+     * How many letters and digits a normalised name has, spaces not counted.
+     */
+    private function significantLength(string $key): int
+    {
+        return mb_strlen(str_replace(' ', '', $key));
     }
 }

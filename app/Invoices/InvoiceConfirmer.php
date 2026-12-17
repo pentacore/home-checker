@@ -66,6 +66,9 @@ final readonly class InvoiceConfirmer
                 throw CannotConfirm::notWaiting($locked->status);
             }
 
+            // From the import as it is now, not from the one the request found: it may have been read in between.
+            $amount = $this->amountOf($decision, $invoice);
+
             // `no key update` keeps this from blocking the inserts that only reference the household.
             $household = Household::query()->lock('for no key update')->findOrFail($locked->household_id);
 
@@ -88,9 +91,9 @@ final readonly class InvoiceConfirmer
             }
 
             $line = match ($decision->target) {
-                'line', 'item' => $this->putOnExistingLine($month, $household, $decision, $invoice, $locked),
-                'new_item' => $this->putOnNewItem($month, $household, $decision, $invoice, $locked),
-                default => $this->addOneOffLine($month, $household, $decision, $invoice, $locked),
+                'line', 'item' => $this->putOnExistingLine($month, $household, $decision, $amount, $invoice, $locked),
+                'new_item' => $this->putOnNewItem($month, $household, $decision, $amount, $invoice, $locked),
+                default => $this->addOneOffLine($month, $household, $decision, $amount, $invoice, $locked),
             };
 
             $this->rememberSupplier($household, $decision, $invoice, $line);
@@ -110,6 +113,43 @@ final readonly class InvoiceConfirmer
 
             return new Confirmation($locked, $month->month, StoredMonthView::lineOf($stored, $line));
         });
+    }
+
+    /**
+     * The amount to book: what the person typed, completed from what the AI read on the locked import. A person who
+     * typed no amount accepts the total, in its currency; one who typed an amount without a currency means the
+     * invoice's. Nothing is invented: with no total read (or a credit note's, which is a magnitude and would raise the
+     * cost it credits) the person must give the amount, and with no currency read, the currency.
+     *
+     * @throws CannotConfirm 422 when the amount or the currency is missing and was not read
+     */
+    private function amountOf(ConfirmDecision $decision, ExtractedInvoice $invoice): Money
+    {
+        $total = $invoice->total;
+
+        if ($decision->amountMinor === null) {
+            if ($invoice->documentType === 'credit_note') {
+                throw CannotConfirm::invalid('amount_minor', __('A credit note has no amount to put on a line. Enter the amount the line should count.'));
+            }
+
+            if (! $total instanceof Money) {
+                throw CannotConfirm::invalid('amount_minor', __('The AI read no total from this invoice. Enter the amount.'));
+            }
+
+            if ($decision->currency !== null && $decision->currency !== $total->currency) {
+                throw CannotConfirm::invalid('currency', __('The total the AI read is in :currency. To use another currency, enter the amount too.', ['currency' => $total->currency]));
+            }
+
+            return $total;
+        }
+
+        $currency = $decision->currency ?? $total?->currency;
+
+        if ($currency === null) {
+            throw CannotConfirm::invalid('currency', __('The AI read no currency from this invoice. Enter the currency.'));
+        }
+
+        return Money::of($decision->amountMinor, $currency);
     }
 
     /**
@@ -134,7 +174,7 @@ final readonly class InvoiceConfirmer
     /**
      * The invoice's amount as the actual of a line the person named, directly (`line`) or through its cost (`item`).
      */
-    private function putOnExistingLine(CostMonth $month, Household $household, ConfirmDecision $decision, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
+    private function putOnExistingLine(CostMonth $month, Household $household, ConfirmDecision $decision, Money $amount, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
     {
         $line = $decision->target === 'line' ? $this->lineByIdInMonth($month, $decision) : $this->lineOfItem($month, $household, $decision);
 
@@ -142,7 +182,7 @@ final readonly class InvoiceConfirmer
             throw CannotConfirm::lineHasInvoice($line->invoice_import_id);
         }
 
-        return $this->putAmountOnLine($line, $decision, $invoice, $import);
+        return $this->putAmountOnLine($line, $decision, $amount, $invoice, $import);
     }
 
     private function lineByIdInMonth(CostMonth $month, ConfirmDecision $decision): CostMonthLine
@@ -176,7 +216,7 @@ final readonly class InvoiceConfirmer
      * Makes the cost the invoice is the first of, valid from the month with the invoice's amount, and puts the amount on
      * its line, which the new cost makes in the open month.
      */
-    private function putOnNewItem(CostMonth $month, Household $household, ConfirmDecision $decision, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
+    private function putOnNewItem(CostMonth $month, Household $household, ConfirmDecision $decision, Money $amount, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
     {
         $name = (string) $decision->name;
         $group = $household->costGroups()->whereKey((int) $decision->costGroupId)->first();
@@ -189,10 +229,10 @@ final readonly class InvoiceConfirmer
             throw CannotConfirm::invalid('target.name', __('A cost with this name already exists.'));
         }
 
-        $item = $household->costItems()->create(['cost_group_id' => $group->id, 'name' => $name, 'currency' => $decision->amount->currency]);
+        $item = $household->costItems()->create(['cost_group_id' => $group->id, 'name' => $name, 'currency' => $amount->currency]);
         $item->versions()->create([
-            'amount_minor' => $decision->amount->minor,
-            'currency' => $decision->amount->currency,
+            'amount_minor' => $amount->minor,
+            'currency' => $amount->currency,
             'split_rule' => $decision->splitRule ?? $group->default_split_rule,
             'valid_from' => $month->month,
         ]);
@@ -200,10 +240,10 @@ final readonly class InvoiceConfirmer
         // The new version has reached the open month through the rule listener: the line is there.
         $line = $month->lines()->where('cost_item_id', $item->id)->lockForUpdate()->firstOrFail();
 
-        return $this->putAmountOnLine($line, $decision, $invoice, $import);
+        return $this->putAmountOnLine($line, $decision, $amount, $invoice, $import);
     }
 
-    private function addOneOffLine(CostMonth $month, Household $household, ConfirmDecision $decision, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
+    private function addOneOffLine(CostMonth $month, Household $household, ConfirmDecision $decision, Money $amount, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
     {
         if ($decision->costGroupId !== null && ! $household->costGroups()->whereKey($decision->costGroupId)->exists()) {
             throw CannotConfirm::invalid('target.cost_group_id', __('The group does not exist.'));
@@ -212,8 +252,8 @@ final readonly class InvoiceConfirmer
         return $this->lines->add($month, [
             'name' => (string) $decision->name,
             'cost_group_id' => $decision->costGroupId,
-            'currency' => $decision->amount->currency,
-            'amount_minor' => $decision->amount->minor,
+            'currency' => $amount->currency,
+            'amount_minor' => $amount->minor,
             'split_rule' => $decision->splitRule ?? throw CannotConfirm::invalid('target.split_rule', __('The split rule is required.')),
             'occurred_on' => $decision->occurredOn?->toDateString(),
             'note' => $this->note(null, $invoice, $import, null),
@@ -226,9 +266,8 @@ final readonly class InvoiceConfirmer
      * Sets the line's actual to the invoice's amount (converted into the line's own currency at the line's day when the
      * invoice is in another), links the invoice and adds it to the note. Nothing else on the line changes.
      */
-    private function putAmountOnLine(CostMonthLine $line, ConfirmDecision $decision, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
+    private function putAmountOnLine(CostMonthLine $line, ConfirmDecision $decision, Money $amount, ExtractedInvoice $invoice, InvoiceImport $import): CostMonthLine
     {
-        $amount = $decision->amount;
         $converted = null;
 
         if ($amount->currency !== $line->currency) {
