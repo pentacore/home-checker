@@ -26,7 +26,7 @@ final class MonthLineController extends Controller
     /**
      * Add Month Line
      *
-     * Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Other costs`. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.
+     * Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Övrigt`. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.
      */
     #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-12')]
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]

@@ -38,7 +38,7 @@ final readonly class LineEditor
         return DB::transaction(function () use ($month, $data): CostMonthLine {
             $locked = MonthLock::open($month);
             $groupId = $data['cost_group_id'] ?? null;
-            $groupName = $groupId === null ? __('Other costs') : $locked->household->costGroups()->findOrFail($groupId)->name;
+            $groupName = $groupId === null ? HouseholdDefaults::FALLBACK_GROUP : $locked->household->costGroups()->findOrFail($groupId)->name;
             $line = new CostMonthLine([
                 'cost_item_id' => null,
                 'source' => LineSource::Manual,

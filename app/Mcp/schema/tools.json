@@ -894,7 +894,7 @@
     {
         "name": "homechecker_month_lines_create",
         "title": "Add Month Line",
-        "description": "Add Month Line. Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Other costs`. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.",
+        "description": "Add Month Line. Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Övrigt`. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.",
         "route": "month-lines.store",
         "method": "POST",
         "uri": "api/v1/months/{month}/lines",
@@ -926,7 +926,7 @@
                                 "integer",
                                 "null"
                             ],
-                            "description": "The group the cost is listed under, a group of this household; its name is kept on the line. Left out, the line is listed under `Other costs`."
+                            "description": "The group the cost is listed under, a group of this household; its name is kept on the line. Left out, the line is listed under `Övrigt`."
                         },
                         "currency": {
                             "type": "string",

@@ -361,3 +361,17 @@ it('audits a line change with who and channel', function (): void {
         ->and($audit->new_values['actual_minor'])->toBe(810000)
         ->and($audit->new_values['note'])->toBe('Higher');
 });
+
+it('lists a one-off line without a group under the same group whatever the language of the member', function (): void {
+    $month = lineDecember();
+    $line = ['name' => 'Present', 'currency' => 'SEK', 'amount_minor' => 39900, 'split_rule' => 'equal'];
+
+    foreach ([$this->sam, $this->alex] as $member) {
+        $this->withHeaders(lineBearer($member, 'create'))
+            ->postJson(lineUrl($month), $line)
+            ->assertCreated()
+            ->assertJsonPath('data.group', 'Övrigt');
+    }
+
+    expect(CostMonthLine::query()->where('cost_month_id', $month->id)->where('item_name', 'Present')->pluck('group_name')->all())->toBe(['Övrigt', 'Övrigt']);
+});

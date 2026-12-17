@@ -12,6 +12,13 @@ use App\Households\Household;
 final class HouseholdDefaults
 {
     /**
+     * The name of the last default group, and of the group a one-off line without a group is listed under. A fixed
+     * Swedish name, never translated: group names are snapshots kept on the lines, and members of one household may
+     * use different languages.
+     */
+    public const string FALLBACK_GROUP = 'Övrigt';
+
+    /**
      * The groups a household starts with, in order, and the rule each splits by.
      *
      * @var array<string, SplitRule>
@@ -20,7 +27,7 @@ final class HouseholdDefaults
         'Boende' => SplitRule::IncomeShare,
         'Lån' => SplitRule::IncomeShare,
         'El & vatten' => SplitRule::Equal,
-        'Övrigt' => SplitRule::Equal,
+        self::FALLBACK_GROUP => SplitRule::Equal,
     ];
 
     /**

@@ -50,7 +50,7 @@ final class StoreMonthLineRequest extends FormRequest
         return [
             /** What the cost is, for example `Present`. */
             'name' => ['required', 'string', 'max:255'],
-            /** The group the cost is listed under, a group of this household; its name is kept on the line. Left out, the line is listed under `Other costs`. */
+            /** The group the cost is listed under, a group of this household; its name is kept on the line. Left out, the line is listed under `Övrigt`. */
             'cost_group_id' => [
                 'sometimes',
                 'nullable',
