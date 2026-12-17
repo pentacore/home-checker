@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web;
 
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /**
  * What the pages that are driven by their query string share: the query is validated by the API's own rules, so the
@@ -20,13 +22,14 @@ trait ValidatesPageQuery
      * The validated query parameters of the request, by the given rules.
      *
      * @param  array<string, ValidationRule|array<mixed>|string>  $rules
+     * @param  list<callable(\Illuminate\Validation\Validator): void>  $after  checks that need the whole query, such as a range that runs backwards
      * @return array<string, mixed>
      *
      * @throws HttpResponseException a redirect to `$route` without the parameters that failed
      */
-    private function validatedQuery(Request $request, array $rules, string $route): array
+    private function validatedQuery(Request $request, array $rules, string $route, array $after = []): array
     {
-        $validator = Validator::make($request->query(), $rules);
+        $validator = Validator::make($request->query(), $rules)->after($after);
 
         if ($validator->fails()) {
             $kept = array_diff_key($request->query(), $validator->errors()->messages());
@@ -35,5 +38,25 @@ trait ValidatesPageQuery
         }
 
         return $validator->validated();
+    }
+
+    /**
+     * What `$resolve` returns. A validation error it throws (a check only the lookup can make, such as the longest range) is
+     * answered like a failed rule: by a redirect to `$route` without the parameters it names.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $resolve
+     * @return T
+     *
+     * @throws HttpResponseException a redirect to `$route` without the parameters that failed
+     */
+    private function resolvedQuery(Request $request, string $route, Closure $resolve): mixed
+    {
+        try {
+            return $resolve();
+        } catch (ValidationException $validationException) {
+            throw new HttpResponseException(to_route($route, array_diff_key($request->query(), $validationException->errors())));
+        }
     }
 }

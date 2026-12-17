@@ -1,0 +1,307 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Households\Household;
+use App\Models\User;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgageActual;
+use App\Mortgage\MortgagePart;
+use App\Mortgage\MortgagePartTerm;
+use App\Utilities\UtilityReading;
+use Tests\Support\StatisticsFixtures;
+
+/*
+ * The statistics page on a phone: nothing may push the page wider than the window (the tables scroll inside their own
+ * boxes), the tabs and the range work in the browser, a month whose transfer was set by hand is flagged, and a change
+ * is told by arrows and signs. Every assertion reads the text the page has drawn (innerText), never the Inertia payload.
+ */
+
+beforeEach(function (): void {
+    $this->travelTo('2026-12-17 10:00:00');
+
+    // The browser reaches the app on a random local port; Sanctum treats a request as first party by host and port.
+    config()->set('sanctum.stateful', ['127.0.0.1:*']);
+
+    $this->household = Household::factory()->create(['name' => 'Home', 'base_currency' => 'SEK']);
+    $this->member = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
+    User::factory()->inHousehold($this->household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);
+    $this->household->update(['payer_id' => $this->member->id]);
+
+    $power = CostItem::factory()->for($this->household)->for(CostGroup::factory()->for($this->household)->create(['name' => 'Boende']), 'group')->electricity()->create(['name' => 'El']);
+
+    // Fourteen closed months (2025-10 to 2026-11) over eight cost groups, so the stacked bars have to fold some of them. The
+    // rent rises after May 2026, a streaming service ends after May 2026 and a dog insurance starts in October 2026.
+    $groups = ['Boende', 'Mat', 'Resor', 'Nöje', 'Hälsa', 'Hund', 'Barn', 'Övrigt med ett mycket långt gruppnamn som måste radbrytas'];
+
+    foreach (range(0, 13) as $step) {
+        $month = sprintf('%04d-%02d', 2025 + intdiv(9 + $step, 12), (9 + $step) % 12 + 1);
+        $lines = [];
+
+        foreach ($groups as $position => $group) {
+            $lines[] = ['name' => $position === 0 ? 'Avgift' : 'Post '.($position + 1), 'group' => $group, 'base' => (8 - $position) * 100000 + ($position === 0 && $month > '2026-05' ? 100000 : 0), 'partner' => (8 - $position) * 30000];
+        }
+
+        $lines[] = ['name' => 'El', 'group' => 'Boende', 'base' => 120000 + $step * 1000, 'partner' => 40000, 'item' => $power];
+
+        if ($month <= '2026-05') {
+            $lines[] = ['name' => 'Netflix', 'group' => 'Nöje', 'base' => 17900, 'partner' => 8000];
+        }
+
+        if ($month >= '2026-10') {
+            $lines[] = ['name' => 'Hundförsäkring', 'group' => 'Hund', 'base' => 45000, 'partner' => 20000];
+        }
+
+        // September 2026: the transfer was agreed by hand and not calculated.
+        StatisticsFixtures::month($this->household, $month, $lines, $month === '2026-09'
+            ? ['transfer_override_minor' => 900000, 'transfer_override_reason' => 'Alex paid the deposit']
+            : []);
+
+        UtilityReading::factory()->for($power, 'item')->create(['month' => $month.'-01']);
+    }
+
+    // The mortgage: the bank reported the months up to October, the rest is projected.
+    $mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
+    $mortgage->ensureBaseline();
+
+    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Rörligt', 'opening_month' => '2026-01-01', 'opening_balance_minor' => 100000000]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-01-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 100000]);
+
+    foreach (range(1, 10) as $number) {
+        MortgageActual::factory()->for($part, 'part')->create(['month' => sprintf('2026-%02d-01', $number), 'interest_minor' => 330000 - $number * 300, 'amortisation_minor' => 100000]);
+    }
+
+    $this->actingAs($this->member);
+});
+
+/** The condition under which a tab has drawn its figures. */
+const STATISTICS_READY = [
+    'overview' => "document.querySelector('[data-testid=\"overview-table\"] tbody tr')",
+    'items' => "document.querySelector('[data-testid=\"items-table\"] tbody tr')",
+    'changes' => "document.querySelector('[data-testid=\"changes-table\"] tbody tr')",
+    'year-over-year' => "document.querySelector('[data-testid=\"year-table\"] tbody tr')",
+    'utilities' => "document.querySelector('[data-testid^=\"utility-table-\"] tbody tr')",
+    'interest' => "document.querySelector('[data-testid=\"interest-table\"] tbody tr')",
+];
+
+it('fits every statistics tab inside a phone screen', function (string $tab): void {
+    $page = visit('/statistics?tab='.$tab.($tab === 'changes' ? '&since=2025-10' : ''))->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY[$tab]));
+
+    $page->assertScript('window.innerWidth', 375)
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth')
+        // The wide tables scroll inside their own boxes, the tabs too: nothing pushes the page sideways.
+        ->assertScript("(() => { const box = document.querySelector('[data-testid=\"statistics-tabs\"]'); return box.scrollWidth > box.clientWidth && getComputedStyle(box).overflowX === 'auto'; })()")
+        ->assertScript("[...document.querySelectorAll('main table')].every((table) => { const box = table.parentElement; return getComputedStyle(box).overflowX === 'auto' || box.scrollWidth <= box.clientWidth; })");
+})->with(['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest']);
+
+it('draws the stacked bars, folds the smallest groups and keeps the numbers beneath', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    $page->assertScript("document.querySelectorAll('[data-testid=\"stacked-bar-canvas\"] svg path').length > 0")
+        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-canvas\"]').getAttribute('role') === 'img' && document.querySelector('[data-testid=\"stacked-bar-canvas\"]').getAttribute('aria-label').includes('December 2025')")
+        // Eight groups: six entries in the legend, the last naming the three folded into it; every group still in the totals table.
+        ->assertScript("document.querySelectorAll('[data-testid=\"stacked-bar-legend\"] li').length === 6")
+        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-other\"]').innerText.startsWith('Other groups: ')")
+        ->assertScript("document.querySelectorAll('[data-testid=\"group-totals\"] tbody tr').length === 8")
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+});
+
+it('switches tabs in the browser and Back goes back', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    $page->assertScript("document.querySelector('[data-tab=\"overview\"]').getAttribute('data-state') === 'active'")
+        ->assertScript("document.querySelector('[role=\"tablist\"]') !== null && document.querySelectorAll('[role=\"tab\"]').length === 6 && document.querySelector('[role=\"tabpanel\"]') !== null");
+
+    $page->click('[data-tab="items"]');
+    $page->script(waitUntilScript(STATISTICS_READY['items']));
+
+    // The rendered table is the items' and the overview's is gone; the address carries the tab.
+    $page->assertScript("window.location.search === '?tab=items'")
+        ->assertScript("document.querySelector('[data-tab=\"items\"]').getAttribute('data-state') === 'active'")
+        ->assertScript("document.querySelector('[data-testid=\"overview-table\"]') === null")
+        ->assertScript("document.querySelector('[data-testid=\"items-table\"]').innerText.includes('Hundförsäkring')")
+        ->assertScript("document.querySelector('[data-testid=\"items-count\"]').innerText.includes('items')");
+
+    $page->script('window.history.back()');
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    $page->assertScript("window.location.search === ''")
+        ->assertScript("document.querySelector('[data-tab=\"overview\"]').getAttribute('data-state') === 'active'")
+        ->assertScript("document.querySelector('[data-testid=\"items-table\"]') === null");
+});
+
+it('moves between the tabs with the keyboard', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // Arrow keys move the focus, Enter picks the tab: a tab is not visited on every key press.
+    $page->script("document.querySelector('[data-tab=\"overview\"]').focus()");
+    $page->keys('[data-tab="overview"]', 'ArrowRight');
+    $page->assertScript("document.activeElement.getAttribute('data-tab') === 'items'");
+    $page->keys('[data-tab="items"]', 'Enter');
+    $page->script(waitUntilScript(STATISTICS_READY['items']));
+
+    $page->assertScript("window.location.search === '?tab=items'");
+});
+
+it('changes the range and the since month in the browser', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // The 12 latest closed months by default.
+    $page->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 12")
+        ->assertScript("document.querySelector('#statistics-from').value === '2025-12' && document.querySelector('#statistics-to').value === '2026-11'");
+
+    $page->type('#statistics-from', '2026-08')->click('[data-testid="apply-range"]');
+    $page->script(waitUntilScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 4"));
+
+    $page->assertScript("window.location.search === '?from=2026-08&to=2026-11'")
+        ->assertScript("document.querySelector('[data-testid=\"overview-table\"] tbody tr').dataset.month === '2026-08'")
+        ->assertScript("document.querySelector('[data-testid=\"overview-totals\"]').innerText.includes('All 4 months')")
+        ->assertScript("document.querySelector('#statistics-from').value === '2026-08'");
+
+    // The range travels to the next tab, and back to the default on request.
+    $page->click('[data-tab="utilities"]');
+    $page->script(waitUntilScript(STATISTICS_READY['utilities']));
+    $page->assertScript("window.location.search === '?from=2026-08&tab=utilities&to=2026-11'")
+        ->assertScript("document.querySelectorAll('[data-testid^=\"utility-table-\"] tbody tr').length === 4");
+
+    $page->click('[data-testid="reset-range"]');
+    $page->script(waitUntilScript("document.querySelectorAll('[data-testid^=\"utility-table-\"] tbody tr').length === 12"));
+    $page->assertScript("window.location.search === '?tab=utilities'");
+
+    // A range that runs backwards is refused in the form, before any request.
+    $page->script("(() => { const set = (id, value) => { const input = document.getElementById(id); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); }; set('statistics-from', '2026-10'); set('statistics-to', '2026-02'); })()");
+    $page->click('[data-testid="apply-range"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"range-form\"]').innerText.includes('The last month must not be before the first month.')"));
+
+    $page->assertScript("window.location.search === '?tab=utilities'");
+
+    // The month to compare with is picked from the closed months.
+    $page->click('[data-tab="changes"]');
+    $page->script(waitUntilScript(STATISTICS_READY['changes']));
+    $page->click('#statistics-since');
+    $page->script(waitUntilScript("document.querySelectorAll('[role=\"option\"]').length === 14"));
+    $page->click('[role="option"]:has-text("May 2026")');
+    $page->script(waitUntilScript("window.location.search === '?since=2026-05&tab=changes'"));
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"changes-summary\"]').innerText.includes('May 2026')"));
+
+    $page->assertScript("document.querySelector('[data-testid=\"changes-panel\"]').innerText.includes('Each item in May 2026 against the same item in November 2026')");
+
+    // The year is picked too.
+    $page->click('[data-tab="year-over-year"]');
+    $page->script(waitUntilScript(STATISTICS_READY['year-over-year']));
+    $page->assertScript("document.querySelector('[data-testid=\"months-compared\"]').innerText.includes('2026 against 2025: 2 months')");
+});
+
+it('keeps the last range asked for when it is changed twice in a row', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // Two ranges asked for before the first answer can have come: only the second may be on the page, whatever the order of the answers.
+    $page->script("(async () => { const pause = () => new Promise((resolve) => setTimeout(resolve, 20)); const set = (id, value) => { const input = document.getElementById(id); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); }; set('statistics-from', '2026-01'); await pause(); document.querySelector('[data-testid=\"apply-range\"]').click(); await pause(); set('statistics-from', '2026-09'); await pause(); document.querySelector('[data-testid=\"apply-range\"]').click(); })()");
+    $page->script(waitUntilScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 3"));
+    $page->script('new Promise((resolve) => setTimeout(resolve, 600))');
+
+    $page->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] tbody tr').length === 3")
+        ->assertScript("window.location.search === '?from=2026-09&to=2026-11'")
+        ->assertScript("document.querySelector('#statistics-from').value === '2026-09'");
+});
+
+it('flags the month whose transfer was set by hand', function (): void {
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // September only: its row has the flag, the figure and the reason; no other row has one.
+    $page->assertScript("document.querySelectorAll('[data-testid=\"override-flag\"]').length === 1")
+        ->assertScript("document.querySelector('[data-month=\"2026-09\"]').dataset.override === 'true'")
+        ->assertScript("document.querySelector('[data-month=\"2026-09\"]').innerText.includes('Set by hand') && document.querySelector('[data-month=\"2026-09\"]').innerText.includes('SEK\u00a09,000.00')")
+        ->assertScript("document.querySelector('[data-month=\"2026-10\"]').dataset.override === 'false' && !document.querySelector('[data-month=\"2026-10\"]').innerText.includes('Set by hand')")
+        ->assertScript("document.querySelector('[data-testid=\"override-notes\"]').innerText.includes('Alex paid the deposit')")
+        // The two parts add up to the shared amount in the row, written out in the table.
+        ->assertScript("document.querySelector('[data-testid=\"overview-table\"]').innerText.includes('payer + partner = shared') === false && document.querySelector('[data-testid=\"overview-panel\"]').innerText.includes('payer + partner = shared')");
+});
+
+it('tells an increase and a decrease by arrows and signs as well as colour', function (): void {
+    $page = visit('/statistics?tab=changes&since=2026-05')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['changes']));
+
+    // The rent rose by 1 000 kronor, the streaming service ended, the dog insurance is new.
+    $up = "document.querySelector('[data-item=\"Avgift\"] [data-direction]')";
+    $down = "document.querySelector('[data-item=\"Netflix\"] [data-direction]')";
+
+    $page->assertScript("{$up}.dataset.direction === 'up' && {$up}.querySelector('[data-testid=\"change-amount\"]').innerText === '+SEK\u00a01,000.00'")
+        ->assertScript("{$up}.querySelector('svg') !== null && {$up}.textContent.includes('Increase')")
+        ->assertScript("{$down}.dataset.direction === 'down' && {$down}.querySelector('[data-testid=\"change-amount\"]').innerText === '-SEK\u00a0179.00'")
+        ->assertScript("{$down}.querySelector('svg') !== null && {$down}.textContent.includes('Decrease')")
+        ->assertScript("document.querySelector('[data-item=\"Netflix\"]').dataset.status === 'ended' && document.querySelector('[data-item=\"Netflix\"]').innerText.includes('Ended')")
+        ->assertScript("document.querySelector('[data-item=\"Hundförsäkring\"]').dataset.status === 'new'")
+        // An item that did not move says so.
+        ->assertScript("document.querySelector('[data-item=\"Post 3\"]').dataset.status === 'unchanged'")
+        ->assertScript("document.querySelector('[data-testid=\"total-change\"] [data-testid=\"change-amount\"]').innerText.startsWith('+SEK')")
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+});
+
+it('tells the bank figures from the projection by more than colour', function (): void {
+    $page = visit('/statistics?tab=interest')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['interest']));
+
+    // 12 months before and after the current month: the bank has reported up to October, the rest is projected.
+    $page->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2026-05\"]').dataset.basis === 'actual'")
+        ->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2026-05\"]').innerText.includes('Bank figures')")
+        ->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2027-03\"]').dataset.basis === 'projected'")
+        ->assertScript("document.querySelector('[data-testid=\"interest-table\"] [data-month=\"2027-03\"]').innerText.includes('Projected')")
+        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-faded\"]').innerText === 'Lighter bars: Projected'")
+        ->assertScript("document.querySelector('[data-testid=\"lump-sum-note\"]').innerText.includes('A lump sum paid off in a what-if is not included')")
+        ->assertScript("document.querySelector('[data-testid=\"stacked-bar-data\"]').textContent.includes('(Projected)')")
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+});
+
+it('says why there is nothing to show', function (): void {
+    $empty = Household::factory()->create(['name' => 'Empty', 'base_currency' => 'SEK']);
+    $other = User::factory()->inHousehold($empty)->create(['name' => 'Ensam', 'locale' => 'en']);
+    User::factory()->inHousehold($empty)->create(['name' => 'Partner']);
+    $empty->update(['payer_id' => $other->id]);
+    $this->actingAs($other);
+
+    $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"statistics-empty\"]')"));
+
+    $page->assertScript("document.querySelector('[data-testid=\"statistics-empty\"]').dataset.reason === 'closed-months'")
+        ->assertScript("document.querySelector('[data-testid=\"statistics-empty\"]').innerText.includes('Statistics read the months you have closed')")
+        ->assertScript("document.querySelector('[data-testid=\"statistics-empty\"] a').getAttribute('href') === '/months'");
+
+    // The interest has its own state: no mortgage.
+    $page->click('[data-tab="interest"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"statistics-empty\"][data-reason=\"mortgage\"]')"));
+    $page->assertScript("document.querySelector('[data-testid=\"statistics-empty\"] a').getAttribute('href') === '/mortgage'")
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+});
+
+it('shows the page in Swedish', function (): void {
+    $this->member->update(['locale' => 'sv']);
+
+    $page = visit('/statistics?tab=changes&since=2026-05')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['changes']));
+
+    $page->assertScript("document.querySelector('h1').innerText === 'Statistik'")
+        ->assertScript("document.querySelector('[data-tab=\"year-over-year\"]').innerText === 'År mot år'")
+        ->assertScript("document.querySelector('[data-item=\"Netflix\"]').innerText.includes('Upphörde')")
+        ->assertScript("document.querySelector('[data-testid=\"changes-summary\"]').innerText.includes('maj 2026')");
+});

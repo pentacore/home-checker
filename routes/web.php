@@ -11,6 +11,7 @@ use App\Http\Controllers\Web\InvoiceImportController;
 use App\Http\Controllers\Web\LedgerController;
 use App\Http\Controllers\Web\MonthController;
 use App\Http\Controllers\Web\MortgageController;
+use App\Http\Controllers\Web\StatisticsController;
 use App\Http\Controllers\Web\UtilityController;
 use Illuminate\Support\Facades\Route;
 
@@ -47,6 +48,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // The API owns the names `mortgage.*` and `property.*`, so the page is `mortgage-pages.index`.
     Route::get('mortgage', [MortgageController::class, 'index'])->name('mortgage-pages.index');
+
+    // The API owns the names `statistics.*`, so the page is `statistics-pages.index`.
+    Route::get('statistics', [StatisticsController::class, 'index'])->name('statistics-pages.index');
 });
 
 require __DIR__.'/settings.php';

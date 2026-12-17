@@ -5,6 +5,13 @@ import VisLine from '@unovis/vue/components/line';
 import VisTooltip from '@unovis/vue/components/tooltip';
 import VisXYContainer from '@unovis/vue/containers/xy-container';
 import { computed } from 'vue';
+import {
+    colorOf as themeColor,
+    escapeHtml,
+    labelsOf,
+    tickIndexes,
+} from '@/components/charts/chartData';
+import type { ChartSeries } from '@/components/charts/chartData';
 import { useTranslate } from '@/composables/useTranslate';
 
 /**
@@ -19,19 +26,6 @@ import { useTranslate } from '@/composables/useTranslate';
  * - The values are numbers for the picture only (minor units of money are fine); `formatAxis` may round them off.
  * - It fills the width of its container and never widens the page; the table scrolls inside its own box.
  */
-export type ChartPoint = {
-    /** The label of the point on the x axis; a series may skip a label the others have. */
-    x: string;
-    y: number;
-};
-
-export type ChartSeries = {
-    name: string;
-    /** `chart-1` to `chart-6`, or a CSS colour; the next token of the theme when left out. */
-    color?: string;
-    points: ChartPoint[];
-};
-
 const props = withDefaults(
     defineProps<{
         series: ChartSeries[];
@@ -61,34 +55,11 @@ const props = withDefaults(
 
 const { t } = useTranslate();
 
-const TOKENS = [
-    'chart-1',
-    'chart-2',
-    'chart-3',
-    'chart-4',
-    'chart-5',
-    'chart-6',
-];
-
 /** The CSS colour of a series. */
-const colorOf = (series: ChartSeries, index: number): string => {
-    const color = series.color ?? TOKENS[index % TOKENS.length] ?? 'chart-1';
+const colorOf = (series: ChartSeries, index: number): string =>
+    themeColor(series.color, index);
 
-    return TOKENS.includes(color) ? `var(--${color})` : color;
-};
-
-/** The x labels of every series, in the order they first appear. */
-const labels = computed<string[]>(() => {
-    const seen = new Set<string>();
-
-    for (const series of props.series) {
-        for (const point of series.points) {
-            seen.add(point.x);
-        }
-    }
-
-    return [...seen];
-});
+const labels = computed<string[]>(() => labelsOf(props.series));
 
 type Row = { index: number; label: string; values: (number | null)[] };
 
@@ -111,39 +82,14 @@ const writeAxis = (value: number): string =>
 const writeValue = (value: number | null): string =>
     value === null ? '' : props.formatValue(value);
 
-/** A few evenly spread labels, so that they never run into each other on a phone. */
-const tickValues = computed<number[]>(() => {
-    const count = labels.value.length;
-    const widest = Math.max(
-        0,
-        ...labels.value.map((label) => props.formatX(label).length),
-    );
-    const most = widest > 6 ? 4 : 6;
-
-    if (count <= most) {
-        return labels.value.map((_label, index) => index);
-    }
-
-    const step = (count - 1) / (most - 1);
-
-    return [
-        ...new Set(
-            Array.from({ length: most }, (_v, i) => Math.round(i * step)),
-        ),
-    ];
-});
+const tickValues = computed<number[]>(() =>
+    tickIndexes(labels.value, props.formatX),
+);
 
 const tickLabel = (value: number | Date): string =>
     typeof value === 'number' && Number.isInteger(value)
         ? props.formatX(labels.value[value] ?? '')
         : '';
-
-const escapeHtml = (text: string): string =>
-    text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
 
 /** The tooltip of the point under the pointer: its label and every series' value there. */
 const tooltip = (row: Row): string => {

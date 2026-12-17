@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from 'vite-plus/test';
+import {
+    direction,
+    formatMonthShort,
+    formatSignedMoney,
+    groupSeries,
+    monthName,
+    rangeIsOrdered,
+    signedPercent,
+    statisticsQuery,
+} from '@/lib/statistics';
+
+vi.mock('@inertiajs/vue3', () => ({
+    router: { cancelAll: vi.fn(), get: vi.fn() },
+    usePage: () => ({ props: { locale: 'en' } }),
+}));
+
+describe('statisticsQuery', () => {
+    it('keeps what is set and leaves the default tab and the empty values out', () => {
+        expect(
+            statisticsQuery({
+                tab: 'overview',
+                from: '2026-01',
+                to: '',
+                since: null,
+                year: undefined,
+                group: null,
+            }),
+        ).toEqual({ from: '2026-01' });
+        expect(statisticsQuery({ tab: 'year-over-year', year: 2025 })).toEqual({
+            tab: 'year-over-year',
+            year: 2025,
+        });
+    });
+});
+
+/** Intl puts a no-break space between a code and the number. */
+const plain = (text: string): string => text.replaceAll('\u00a0', ' ');
+
+describe('formatSignedMoney', () => {
+    it('writes the sign of every amount but zero', () => {
+        expect(
+            plain(formatSignedMoney({ minor: 120000, currency: 'SEK' }, 'en')),
+        ).toBe('+SEK 1,200.00');
+        expect(
+            plain(formatSignedMoney({ minor: -30000, currency: 'SEK' }, 'en')),
+        ).toBe('-SEK 300.00');
+        expect(
+            plain(formatSignedMoney({ minor: 0, currency: 'SEK' }, 'en')),
+        ).toBe('SEK 0.00');
+    });
+
+    it('takes the fraction digits from the currency', () => {
+        expect(formatSignedMoney({ minor: 5000, currency: 'JPY' }, 'en')).toBe(
+            '+¥5,000',
+        );
+    });
+});
+
+describe('signedPercent', () => {
+    it('writes the string as it is with its sign, and a dash for none', () => {
+        expect(signedPercent('12.50', 'en')).toBe('+12.5 %');
+        expect(signedPercent('-3.00', 'en')).toBe('−3 %');
+        expect(signedPercent('0.00', 'en')).toBe('0 %');
+        expect(signedPercent(null, 'en')).toBe('–');
+        expect(signedPercent('12.50', 'sv')).toBe('+12,5 %');
+    });
+
+    it('never rounds through a float', () => {
+        expect(signedPercent('33.33', 'en')).toBe('+33.33 %');
+        expect(signedPercent('0.01', 'en')).toBe('+0.01 %');
+    });
+});
+
+describe('direction', () => {
+    it('says which way an amount moved', () => {
+        expect([direction(5), direction(-5), direction(0)]).toEqual([
+            'up',
+            'down',
+            'flat',
+        ]);
+    });
+});
+
+describe('months', () => {
+    it('writes a month for an axis and by its number', () => {
+        expect(formatMonthShort('2026-12', 'en')).toBe('Dec 26');
+        expect(monthName('03', 'en')).toBe('Mar');
+        expect(rangeIsOrdered('2026-01', '2026-01')).toBe(true);
+        expect(rangeIsOrdered('2026-02', '2026-01')).toBe(false);
+        expect(rangeIsOrdered('', '2026-01')).toBe(true);
+    });
+});
+
+describe('groupSeries', () => {
+    it('makes a series of each group with a point for the months it has', () => {
+        const months = [
+            {
+                month: '2026-10',
+                groups: [
+                    { name: 'Boende', total: { minor: 100 } },
+                    { name: 'Mat', total: { minor: 50 } },
+                ],
+            },
+            {
+                month: '2026-11',
+                groups: [{ name: 'Boende', total: { minor: 110 } }],
+            },
+        ];
+
+        expect(
+            groupSeries(months, [{ name: 'Boende' }, { name: 'Mat' }]),
+        ).toEqual([
+            {
+                name: 'Boende',
+                points: [
+                    { x: '2026-10', y: 100 },
+                    { x: '2026-11', y: 110 },
+                ],
+            },
+            { name: 'Mat', points: [{ x: '2026-10', y: 50 }] },
+        ]);
+    });
+});

@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import {
     CalendarDays,
+    ChartColumn,
     FileText,
     HandCoins,
     History,
@@ -33,6 +34,7 @@ import { index as ledgerPages } from '@/routes/ledger-pages';
 import { index as monthPages } from '@/routes/month-pages';
 import { index as mortgagePages } from '@/routes/mortgage-pages';
 import { edit as editProfile } from '@/routes/profile';
+import { index as statisticsPages } from '@/routes/statistics-pages';
 import { index as utilityPages } from '@/routes/utility-pages';
 import type { NavItem } from '@/types';
 
@@ -89,6 +91,12 @@ const mainNavItems: NavItem[] = [
         href: historyPages(),
         icon: History,
         matchPrefix: '/history',
+    },
+    {
+        title: 'Statistics',
+        href: statisticsPages(),
+        icon: ChartColumn,
+        matchPrefix: '/statistics',
     },
     {
         title: 'Settings',
