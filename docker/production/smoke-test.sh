@@ -37,11 +37,13 @@ docker run -d --name "$id-pg" --network "$net" \
     postgres:18-alpine > /dev/null
 docker run -d --name "$id-valkey" --network "$net" valkey/valkey:alpine > /dev/null
 
+# Over TCP (-h): while it initialises, the image runs a temporary server that listens on its socket only and then restarts,
+# so a socket check can pass just before the real server goes down.
 for _ in $(seq 1 60); do
-    docker exec "$id-pg" pg_isready -q -d home_checker -U app && break
+    docker exec "$id-pg" pg_isready -q -h 127.0.0.1 -d home_checker -U app && break
     sleep 1
 done
-docker exec "$id-pg" pg_isready -q -d home_checker -U app || fail "PostgreSQL did not become ready"
+docker exec "$id-pg" pg_isready -q -h 127.0.0.1 -d home_checker -U app || fail "PostgreSQL did not become ready"
 
 env_args=(
     -e "APP_KEY=base64:$(head -c 32 /dev/urandom | base64)"
