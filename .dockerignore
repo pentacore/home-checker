@@ -1,0 +1,36 @@
+# Keep the build context to what the production image needs: the source, the lock files and the
+# committed types. Dependencies are installed in the image, and nothing local or private goes in.
+.git
+.github
+.claude
+.ai
+.superpowers
+.env
+.env.*
+!.env.example
+.idea
+.vscode
+node_modules
+vendor
+public/build
+public/hot
+bootstrap/ssr
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/*
+resources/js/actions
+resources/js/routes
+resources/js/wayfinder
+docs
+tests
+compose.yaml
+docker/8.5
+docker/pgsql
+CLAUDE.md
+AGENTS.md
+boost.json
+.mcp.json

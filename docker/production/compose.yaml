@@ -1,0 +1,119 @@
+# An example production stack for the image CI publishes (ghcr.io/pentacore/home-checker): the web, queue and scheduler roles, the
+# one-shot migrate role, PostgreSQL and Valkey. Copy this folder's compose.yaml next to a `.env` that holds the settings below
+# (see `.env.example` in the repository for every key), then:
+#   docker compose up -d
+# Compose reads `.env` here twice: to fill the `${...}` values of this file and, through env_file, as the containers' own
+# environment. TLS and the public host belong to the reverse proxy in front of the web port, which listens on localhost only.
+#
+# Required in `.env`: APP_KEY (php artisan key:generate --show), APP_URL (the public https address), SANCTUM_STATEFUL_DOMAINS
+# (its host), DB_DATABASE, DB_USERNAME, DB_PASSWORD, and TRUSTED_PROXIES (the proxy's address or range). Also set
+# SESSION_SECURE_COOKIE=true, MAIL_*, and INVOICE_AI_PROVIDER, INVOICE_AI_MODEL and the provider's key for invoice import.
+name: home-checker-production
+
+x-app: &app
+    image: '${HOME_CHECKER_IMAGE:-ghcr.io/pentacore/home-checker:main}'
+    restart: unless-stopped
+    env_file: .env
+    environment: &app-environment
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        DB_CONNECTION: pgsql
+        DB_HOST: pgsql
+        DB_PORT: '5432'
+        REDIS_HOST: valkey
+        REDIS_CLIENT: phpredis
+        SESSION_DRIVER: redis
+        CACHE_STORE: redis
+        QUEUE_CONNECTION: redis
+    volumes:
+        # The private disk: invoice PDFs. Back this volume up with the database.
+        - storage:/app/storage/app
+    networks:
+        - internal
+
+services:
+    # Runs once per deploy and exits; the other roles wait for it.
+    migrate:
+        <<: *app
+        restart: 'no'
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: migrate
+        depends_on:
+            pgsql:
+                condition: service_healthy
+
+    web:
+        <<: *app
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: web
+        ports:
+            - '127.0.0.1:${WEB_PORT:-8080}:8080'
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+            valkey:
+                condition: service_started
+
+    queue:
+        <<: *app
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: queue
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+            valkey:
+                condition: service_started
+
+    scheduler:
+        <<: *app
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: scheduler
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+            valkey:
+                condition: service_started
+
+    pgsql:
+        image: 'postgres:18-alpine'
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: '${DB_DATABASE:?set DB_DATABASE}'
+            POSTGRES_USER: '${DB_USERNAME:?set DB_USERNAME}'
+            POSTGRES_PASSWORD: '${DB_PASSWORD:?set DB_PASSWORD}'
+        volumes:
+            - pgsql:/var/lib/postgresql
+        networks:
+            - internal
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -q -d "$$POSTGRES_DB" -U "$$POSTGRES_USER"']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    # Sessions, cache and the queue (the invoice extraction jobs): append-only persistence keeps queued jobs over a restart.
+    valkey:
+        image: 'valkey/valkey:alpine'
+        restart: unless-stopped
+        command: ['valkey-server', '--appendonly', 'yes']
+        volumes:
+            - valkey:/data
+        networks:
+            - internal
+        healthcheck:
+            test: ['CMD', 'valkey-cli', 'ping']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+networks:
+    internal:
+
+volumes:
+    pgsql:
+    valkey:
+    storage:
