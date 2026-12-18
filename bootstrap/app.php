@@ -17,6 +17,7 @@ use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StripNullBytes;
+use App\Http\TrustedProxies;
 use App\Invoices\Exceptions\CannotConfirm;
 use App\Invoices\Exceptions\DailyLimitReached;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
@@ -31,6 +32,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Env;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -43,6 +45,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+
+        // Behind a reverse proxy that ends TLS, the proxies named in `TRUSTED_PROXIES` (a real environment variable: this runs
+        // before the config is loaded) say which scheme and client address a request had. Unset, no proxy is trusted.
+        $trustedProxies = Env::get('TRUSTED_PROXIES');
+        $trustedProxies = TrustedProxies::parse(is_string($trustedProxies) ? $trustedProxies : null);
+
+        if ($trustedProxies !== null) {
+            $middleware->trustProxies(at: $trustedProxies);
+        }
 
         // A first-party browser session (cookies and CSRF) calls the API as itself; every
         // other client sends a personal access token as a bearer token.

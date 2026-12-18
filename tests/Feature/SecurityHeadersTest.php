@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Households\Household;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -53,6 +54,22 @@ it('sends strict transport security only over https', function (): void {
         ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
 
     $this->get('http://localhost/login')->assertHeaderMissing('Strict-Transport-Security');
+});
+
+it('sends strict transport security behind a trusted proxy that ends tls, and not behind one that is not trusted', function (): void {
+    $forwarded = ['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_PROTO' => 'https', 'HTTP_X_FORWARDED_FOR' => '203.0.113.7'];
+
+    $this->call('GET', 'http://localhost/login', [], [], [], $forwarded)->assertHeaderMissing('Strict-Transport-Security');
+
+    TrustProxies::at('10.0.0.0/8');
+
+    try {
+        $this->call('GET', 'http://localhost/login', [], [], [], $forwarded)->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+        // A request that does not come from the trusted range keeps its own scheme.
+        $this->call('GET', 'http://localhost/login', [], [], [], [...$forwarded, 'REMOTE_ADDR' => '198.51.100.9'])->assertHeaderMissing('Strict-Transport-Security');
+    } finally {
+        TrustProxies::flushState();
+    }
 });
 
 it('keeps the headers a response set itself, as the invoice pdf does', function (): void {
