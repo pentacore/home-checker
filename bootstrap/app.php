@@ -47,13 +47,26 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         // Behind a reverse proxy that ends TLS, the proxies named in `TRUSTED_PROXIES` (a real environment variable: this runs
-        // before the config is loaded) say which scheme and client address a request had. Unset, no proxy is trusted.
+        // before the config is loaded) say which scheme and client address a request had, and nothing else: the forwarded host,
+        // port and prefix stay untrusted, so a client cannot choose the host that password reset links are built from. Unset,
+        // no proxy is trusted.
         $trustedProxies = Env::get('TRUSTED_PROXIES');
         $trustedProxies = TrustedProxies::parse(is_string($trustedProxies) ? $trustedProxies : null);
 
         if ($trustedProxies !== null) {
-            $middleware->trustProxies(at: $trustedProxies);
+            $middleware->trustProxies(at: $trustedProxies, headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
         }
+
+        // The Host header is the client's too, and links in mail (the password reset) are built from it: only the host of
+        // `APP_URL` is answered, and localhost and 127.0.0.1 for the container's own health check. Any other Host is a 400.
+        // The framework skips this in the `local` environment and in the test suites.
+        $middleware->trustHosts(
+            at: fn (): array => array_map(
+                fn (string $host): string => '^'.preg_quote($host).'$',
+                array_values(array_filter([parse_url((string) config('app.url'), PHP_URL_HOST), 'localhost', '127.0.0.1'], is_string(...))),
+            ),
+            subdomains: false,
+        );
 
         // A first-party browser session (cookies and CSRF) calls the API as itself; every
         // other client sends a personal access token as a bearer token.
