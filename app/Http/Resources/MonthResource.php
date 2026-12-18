@@ -34,12 +34,7 @@ final class MonthResource extends JsonResource
     }
 
     /**
-     * `lines` is a `Resource::collection()`, which Typefinder types `unknown[]` from `@return`; the `@typefinder-return`
-     * tag says what it holds. See https://github.com/pentacore/Laravel-Typefinder/issues/276
-     *
      * @return array{month: string, status: 'planned'|'open'|'closed', payer_id: int, partner_id: int, totals: MonthTotalsResource, transfer: array{calculated: MoneyResource, override: MoneyResource|null, override_reason: string|null, effective: MoneyResource, received_at: string|null}, lines?: AnonymousResourceCollection}
-     *
-     * @typefinder-return array{month: string, status: 'planned'|'open'|'closed', payer_id: int, partner_id: int, totals: MonthTotalsResource, transfer: array{calculated: MoneyResource, override: MoneyResource|null, override_reason: string|null, effective: MoneyResource, received_at: string|null}, lines?: list<MonthLineResource>}
      */
     public function toArray(Request $request): array
     {

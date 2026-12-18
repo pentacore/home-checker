@@ -34,7 +34,7 @@
     },
     "devDependencies": {
         "@laravel/vite-plugin-wayfinder": "^0.1.3",
-        "@pentacore/vite-plugin-laravel-typefinder": "^8.7.5",
+        "@pentacore/vite-plugin-laravel-typefinder": "^8.8.0",
         "@stylistic/eslint-plugin": "^6.1.0",
         "@tailwindcss/vite": "^4.1.11",
         "@types/node": "^22.13.5",

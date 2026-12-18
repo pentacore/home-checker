@@ -13,10 +13,7 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 const skipTypeGeneration = process.env.SKIP_TYPE_GENERATION === '1';
 
 // Under CI=true the build regenerates resources/js/typefinder with `--strict`, which turns generator warnings
-// into a failed build. Today that fails on every build, because the `passkeys` relation of User points at a vendor
-// model that gets no generated type and Typefinder has no way to map or ignore it:
-// https://github.com/pentacore/Laravel-Typefinder/issues/274
-// Until that is fixed, a CI build that runs this branch fails; build with SKIP_TYPE_GENERATION=1 instead.
+// into a failed build.
 const typefinderOptions = skipTypeGeneration
     ? { buildCommand: false as const }
     : process.env.CI === 'true'

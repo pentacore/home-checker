@@ -3603,16 +3603,16 @@
         },
         {
             "name": "pentacore/laravel-typefinder",
-            "version": "8.7.6",
+            "version": "8.8.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/pentacore/Laravel-Typefinder.git",
-                "reference": "68ef324a5cc8a9de13309512a16c443cf809ea95"
+                "reference": "a9bd4431b2fab509b42805f2361e90f5bf5774b1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/pentacore/Laravel-Typefinder/zipball/68ef324a5cc8a9de13309512a16c443cf809ea95",
-                "reference": "68ef324a5cc8a9de13309512a16c443cf809ea95",
+                "url": "https://api.github.com/repos/pentacore/Laravel-Typefinder/zipball/a9bd4431b2fab509b42805f2361e90f5bf5774b1",
+                "reference": "a9bd4431b2fab509b42805f2361e90f5bf5774b1",
                 "shasum": ""
             },
             "require": {
@@ -3674,8 +3674,8 @@
                 "issues": "https://github.com/pentacore/laravel-typefinder/issues",
                 "source": "https://github.com/pentacore/laravel-typefinder"
             },
-            "time": "2026-12-16T13:59:21+00:00",
-            "published-time": "2026-12-16T13:59:31+00:00"
+            "time": "2026-12-18T10:33:28+00:00",
+            "published-time": "2026-12-18T10:33:32+00:00"
         },
         {
             "name": "phpdocumentor/reflection-common",
