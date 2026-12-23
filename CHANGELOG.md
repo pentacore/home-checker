@@ -1,3 +1,9 @@
+# [1.1.0](https://github.com/pentacore/home-checker/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+### Features
+
+* answer on extra host names listed in TRUSTED_HOSTS ([ba0be0a](https://github.com/pentacore/home-checker/commit/ba0be0a00acc34fbfd4bc534f6b6ff681a24ac6c))
+
 # 1.0.0 (2026-12-23)
 
 ### Bug Fixes
