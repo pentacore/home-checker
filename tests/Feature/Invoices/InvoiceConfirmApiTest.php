@@ -71,7 +71,7 @@ function confirmUrl(InvoiceImport|int $import): string
 }
 
 it('confirms through the api and the line carries the invoice link', function (): void {
-    $response = $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
+    $response = $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))
         ->postJson(confirmUrl($this->import), confirmBody())
         ->assertOk()
         ->assertJsonPath('data.id', $this->import->id)
@@ -119,7 +119,7 @@ it('takes the bank mark off a line when an invoice sets its actual', function ()
 
     expect($this->electricityLine->fresh()->actual_from_mortgage)->toBeTrue();
 
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
 
     expect($this->electricityLine->fresh()->actual_from_mortgage)->toBeFalse()
         ->and($this->electricityLine->fresh()->invoice_import_id)->toBe($this->import->id);
@@ -153,12 +153,12 @@ it('shows the review of an import that waits for review', function (): void {
 });
 
 it('answers 409 to a second confirm and changes nothing', function (): void {
-    $headers = InvoiceFixtures::bearer($this->sam, 'update');
+    $headers = InvoiceFixtures::bearer($this->sam, 'create', 'update');
     $this->withHeaders($headers)->postJson(confirmUrl($this->import), confirmBody())->assertOk();
     $audits = Audit::query()->count();
     $line = $this->electricityLine->refresh()->getAttributes();
 
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody(['target' => ['type' => 'one_off', 'name' => 'Again', 'split_rule' => 'equal'], 'allow_duplicate' => true]))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody(['target' => ['type' => 'one_off', 'name' => 'Again', 'split_rule' => 'equal'], 'allow_duplicate' => true]))
         ->assertStatus(409)
         ->assertExactJson(['message' => 'This invoice has already been confirmed.']);
 
@@ -169,21 +169,21 @@ it('answers 409 to a second confirm and changes nothing', function (): void {
     foreach ([InvoiceImportStatus::Failed, InvoiceImportStatus::Discarded, InvoiceImportStatus::Queued] as $status) {
         $other = InvoiceFixtures::import($this->household, ['status' => $status]);
 
-        $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($other), confirmBody())->assertStatus(409);
+        $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($other), confirmBody())->assertStatus(409);
     }
 });
 
 it('refuses a closed month with a message, and reopens it when asked', function (): void {
     resolve(MonthCloser::class)->close($this->december, $this->sam);
 
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody())
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody())
         ->assertStatus(409)
         ->assertJsonPath('message', 'The month 2026-12 is closed. Confirm with reopen set to reopen it for this invoice.');
 
     expect($this->december->refresh()->status->value)->toBe('closed')
         ->and($this->import->refresh()->status)->toBe(InvoiceImportStatus::Extracted);
 
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody(['reopen' => true, 'close_again' => true]))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody(['reopen' => true, 'close_again' => true]))
         ->assertOk()
         ->assertJsonPath('data.line.actual.minor', 123450);
 
@@ -192,7 +192,7 @@ it('refuses a closed month with a message, and reopens it when asked', function 
 });
 
 it('opens a planned month and books a new cost from the invoice', function (): void {
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))
         ->postJson(confirmUrl($this->import), [
             'month' => '2026-11',
             'amount_minor' => '45000',
@@ -213,11 +213,14 @@ it('opens a planned month and books a new cost from the invoice', function (): v
         ->and(DB::table('supplier_matches')->count())->toBe(0);
 });
 
-it('requires the update ability', function (): void {
+it('requires both the create and the update ability', function (): void {
     $before = DB::table('cost_month_lines')->orderBy('id')->get()->all();
 
-    foreach (['read', 'create', 'delete'] as $ability) {
-        $this->withHeaders(InvoiceFixtures::bearer($this->sam, $ability))->postJson(confirmUrl($this->import), confirmBody())->assertForbidden();
+    foreach (['create' => ['read', 'update', 'delete'], 'update' => ['read', 'create', 'delete']] as $missing => $abilities) {
+        $this->withHeaders(InvoiceFixtures::bearer($this->sam, ...$abilities))
+            ->postJson(confirmUrl($this->import), confirmBody())
+            ->assertForbidden()
+            ->assertExactJson(['message' => 'This token does not have the "'.$missing.'" ability.']);
     }
 
     resolve('auth')->forgetGuards();
@@ -231,12 +234,12 @@ it('scopes to the household', function (): void {
     $before = [DB::table('cost_month_lines')->orderBy('id')->get()->all(), DB::table('supplier_matches')->count(), DB::table('cost_items')->count()];
 
     // Another household's import is not there.
-    $this->withHeaders(InvoiceFixtures::bearer($this->stranger, 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertNotFound()->assertExactJson(['message' => 'Not found.']);
+    $this->withHeaders(InvoiceFixtures::bearer($this->stranger, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertNotFound()->assertExactJson(['message' => 'Not found.']);
     $foreignImport = InvoiceFixtures::import($this->otherHousehold, ['status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice()->toArray()]);
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($foreignImport), confirmBody())->assertNotFound();
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($foreignImport), confirmBody())->assertNotFound();
 
     // Another household's line, item and group are refused as if they did not exist.
-    $headers = fn (): array => InvoiceFixtures::bearer($this->sam, 'update');
+    $headers = fn (): array => InvoiceFixtures::bearer($this->sam, 'create', 'update');
     $this->withHeaders($headers())->postJson(confirmUrl($this->import), confirmBody(['target' => ['type' => 'line', 'line_id' => $this->foreignLine->id]]))->assertUnprocessable()->assertJsonValidationErrors('target.line_id');
     $this->withHeaders($headers())->postJson(confirmUrl($this->import), confirmBody(['target' => ['type' => 'line', 'line_id' => 999999]]))->assertUnprocessable()->assertJsonValidationErrors('target.line_id');
     $this->withHeaders($headers())->postJson(confirmUrl($this->import), confirmBody(['target' => ['type' => 'item', 'item_id' => $this->foreignItem->id]]))->assertUnprocessable()->assertJsonValidationErrors('target.item_id');
@@ -253,7 +256,7 @@ it('scopes to the household', function (): void {
 it('refuses what is not acceptable with a 422 and never a 500', function (array $body, string $field): void {
     $before = DB::table('cost_month_lines')->orderBy('id')->get()->all();
 
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))
         ->postJson(confirmUrl($this->import), $body)
         ->assertUnprocessable()
         ->assertJsonValidationErrors($field);
@@ -308,20 +311,20 @@ it('needs an amount when the ai read none, and for a credit note', function (): 
     $unreadable = InvoiceFixtures::import($this->household, ['status' => InvoiceImportStatus::Extracted, 'extracted' => ['total' => 'x']]);
 
     foreach ([$noTotal, $credit, $unreadable] as $import) {
-        $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($import), confirmBody())->assertUnprocessable()->assertJsonValidationErrors('amount_minor');
+        $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($import), confirmBody())->assertUnprocessable()->assertJsonValidationErrors('amount_minor');
     }
 
     // Without a total there is no currency to default to either.
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($noTotal), confirmBody(['amount_minor' => 5000]))->assertUnprocessable()->assertJsonValidationErrors('currency');
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($noTotal), confirmBody(['amount_minor' => 5000]))->assertUnprocessable()->assertJsonValidationErrors('currency');
 
     // A person who gives the amount of a credit note decides what the line should count.
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($credit), confirmBody(['amount_minor' => 70000, 'currency' => 'SEK']))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($credit), confirmBody(['amount_minor' => 70000, 'currency' => 'SEK']))
         ->assertOk()
         ->assertJsonPath('data.line.actual.minor', 70000);
 });
 
 it('casts whole numbers that arrive as text', function (): void {
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))
         ->postJson(confirmUrl($this->import), confirmBody(['amount_minor' => '99900', 'target' => ['type' => 'line', 'line_id' => (string) $this->electricityLine->id], 'reopen' => '0', 'allow_duplicate' => 1]))
         ->assertOk()
         ->assertJsonPath('data.line.actual', ['minor' => 99900, 'currency' => 'SEK']);
@@ -330,13 +333,13 @@ it('casts whole numbers that arrive as text', function (): void {
 it('refuses a line that has an invoice already, and a cost that is not in force', function (): void {
     $future = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Later']);
     CostItemVersion::factory()->for($future, 'item')->create(['amount_minor' => 1000, 'valid_from' => '2027-01-01']);
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
     $second = InvoiceFixtures::import($this->household, ['status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice(['invoice_number' => 'F-1002'])->toArray()]);
 
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($second), confirmBody())
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($second), confirmBody())
         ->assertStatus(409)
         ->assertJsonPath('message', 'That line already has an invoice (import '.$this->import->id.'). Choose another line, or add this invoice as a one-off line.');
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($second), confirmBody(['target' => ['type' => 'item', 'item_id' => $future->id]]))
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($second), confirmBody(['target' => ['type' => 'item', 'item_id' => $future->id]]))
         ->assertUnprocessable()
         ->assertJsonPath('errors', ['target.item_id' => ['The cost is not in force in that month.']]);
 
@@ -344,15 +347,15 @@ it('refuses a line that has an invoice already, and a cost that is not in force'
 });
 
 it('refuses a duplicate until it is allowed', function (): void {
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($this->import), confirmBody())->assertOk();
     $again = InvoiceFixtures::import($this->household, ['status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice()->toArray()]);
     $oneOff = ['target' => ['type' => 'one_off', 'name' => 'Again', 'split_rule' => 'equal']];
 
     $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'read'))->getJson('/api/v1/invoice-imports/'.$again->id)
         ->assertJsonPath('data.review.duplicate_of_import', $this->import->id)
         ->assertJsonPath('data.review.duplicate_line', $this->electricityLine->id);
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($again), confirmBody($oneOff))->assertStatus(409);
-    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))->postJson(confirmUrl($again), confirmBody([...$oneOff, 'allow_duplicate' => true]))->assertOk();
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($again), confirmBody($oneOff))->assertStatus(409);
+    $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'create', 'update'))->postJson(confirmUrl($again), confirmBody([...$oneOff, 'allow_duplicate' => true]))->assertOk();
 });
 
 it('is an mcp tool that books an invoice and reports a refusal as a tool error', function (): void {
@@ -362,7 +365,8 @@ it('is an mcp tool that books an invoice and reports a refusal as a tool error',
         ->and($tool['route'])->toBe('invoice-imports.confirm')
         ->and($tool['annotations']['openWorldHint'])->toBeTrue()
         ->and($tool['annotations']['readOnlyHint'])->toBeFalse()
-        ->and($tool['description'])->toContain('only thing that turns an invoice into costs');
+        ->and($tool['description'])->toContain('only thing that turns an invoice into costs')
+        ->and($tool['description'])->toContain('needs both the `create` and the `update` ability');
 
     $call = fn (array $arguments, string ...$abilities) => $this->postJson('/mcp', [
         'jsonrpc' => '2.0',
@@ -372,9 +376,9 @@ it('is an mcp tool that books an invoice and reports a refusal as a tool error',
     ], InvoiceFixtures::bearer($this->sam, ...$abilities))->assertOk();
     $text = fn ($response): array => json_decode((string) $response->json('result.content.0.text'), true);
 
-    $forbidden = $call(['import' => $this->import->id, 'body' => confirmBody()], 'read');
-    $booked = $call(['import' => $this->import->id, 'body' => confirmBody()], 'update');
-    $again = $call(['import' => $this->import->id, 'body' => confirmBody()], 'update');
+    $forbidden = $call(['import' => $this->import->id, 'body' => confirmBody()], 'read', 'update');
+    $booked = $call(['import' => $this->import->id, 'body' => confirmBody()], 'create', 'update');
+    $again = $call(['import' => $this->import->id, 'body' => confirmBody()], 'create', 'update');
 
     expect($forbidden->json('result.isError'))->toBeTrue()
         ->and($text($forbidden)['status'])->toBe(403)

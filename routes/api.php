@@ -183,7 +183,8 @@ Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(fun
         ->name('invoice-imports.store');
     Route::post('invoice-imports/{import}/confirm', [InvoiceImportController::class, 'confirm'])
         ->where('import', '[0-9]{1,18}')
-        ->middleware('ability:update')
+        // Both: a confirmation changes a month's line, and can create a cost or a one-off line.
+        ->middleware(['ability:create', 'ability:update'])
         ->name('invoice-imports.confirm');
     Route::delete('invoice-imports/{import}', [InvoiceImportController::class, 'destroy'])
         ->where('import', '[0-9]{1,18}')
