@@ -1,3 +1,9 @@
+# [1.2.0](https://github.com/pentacore/home-checker/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+### Features
+
+* show the electricity subtotal and the price paid per kWh ([97d4388](https://github.com/pentacore/home-checker/commit/97d4388bbed4938634d29d43a10c8b65b1ba5e98))
+
 # [1.1.0](https://github.com/pentacore/home-checker/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 ### Features
