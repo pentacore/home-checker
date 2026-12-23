@@ -8,6 +8,8 @@
 # ---------- base: the PHP runtime both stages share ----------
 FROM dunglas/frankenphp:1-php8.5-alpine AS base
 
+# redis is pinned: unpinned, the installer checks one version and PECL installs another (6.4.0), which fails the build
+# (https://github.com/mlocati/docker-php-extension-installer/issues/1414). Raise it by hand.
 RUN apk add --no-cache --upgrade \
         bash \
         curl \
@@ -22,7 +24,7 @@ RUN apk add --no-cache --upgrade \
         opcache \
         pcntl \
         pdo_pgsql \
-        redis \
+        redis-6.3.0 \
         sockets \
         zip
 
