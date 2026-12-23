@@ -7,6 +7,7 @@
 #
 # Required in `.env`: APP_KEY (php artisan key:generate --show), APP_URL (the public https address), SANCTUM_STATEFUL_DOMAINS
 # (its host), DB_DATABASE, DB_USERNAME, DB_PASSWORD, and TRUSTED_PROXIES (the proxy's address or range). Also set
+# TRUSTED_HOSTS for any other host name the app is reached at,
 # SESSION_SECURE_COOKIE=true, MAIL_*, and INVOICE_AI_PROVIDER, INVOICE_AI_MODEL and the provider's key for invoice import.
 name: home-checker-production
 

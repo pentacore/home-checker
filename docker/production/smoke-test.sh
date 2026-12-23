@@ -47,7 +47,7 @@ docker exec "$id-pg" pg_isready -q -h 127.0.0.1 -d home_checker -U app || fail "
 
 env_args=(
     -e "APP_KEY=base64:$(head -c 32 /dev/urandom | base64)"
-    -e APP_URL=http://localhost -e 'TRUSTED_PROXIES=*'
+    -e APP_URL=http://localhost -e TRUSTED_HOSTS=second.example -e 'TRUSTED_PROXIES=*'
     -e DB_CONNECTION=pgsql -e "DB_HOST=$id-pg" -e DB_DATABASE=home_checker -e DB_USERNAME=app -e DB_PASSWORD=secret
     -e "REDIS_HOST=$id-valkey" -e REDIS_CLIENT=phpredis
     -e SESSION_DRIVER=redis -e CACHE_STORE=redis -e QUEUE_CONNECTION=redis
@@ -83,11 +83,13 @@ docker exec "$id-web" curl -sI -H 'X-Forwarded-Proto: https' http://127.0.0.1:80
 # The proxy may say which scheme a request had, and nothing else: a forwarded host must not reach a redirect or a mailed link.
 docker exec "$id-web" curl -sI -H 'X-Forwarded-Host: evil.example' http://127.0.0.1:8080/dashboard | grep -qi 'evil.example' \
     && fail "an X-Forwarded-Host from a trusted proxy was believed"
-# Only the host of APP_URL (and the container's own address) is answered.
+# Only the hosts of APP_URL and TRUSTED_HOSTS (and the container's own address) are answered.
 [[ "$(docker exec "$id-web" curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://127.0.0.1:8080/login)" == "400" ]] \
-    || fail "a request for a Host that is not APP_URL's must answer 400"
+    || fail "a request for a Host that is in neither APP_URL nor TRUSTED_HOSTS must answer 400"
 [[ "$(docker exec "$id-web" curl -s -o /dev/null -w '%{http_code}' -H 'Host: localhost' http://127.0.0.1:8080/login)" == "200" ]] \
     || fail "a request for APP_URL's host must answer 200"
+[[ "$(docker exec "$id-web" curl -s -o /dev/null -w '%{http_code}' -H 'Host: second.example:8080' http://127.0.0.1:8080/login)" == "200" ]] \
+    || fail "a request for a host in TRUSTED_HOSTS must answer 200"
 docker exec "$id-web" /usr/local/bin/healthcheck || fail "the web healthcheck failed"
 
 echo "== queue and scheduler roles"

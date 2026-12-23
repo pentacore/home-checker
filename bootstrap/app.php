@@ -17,6 +17,7 @@ use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAbility;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StripNullBytes;
+use App\Http\TrustedHosts;
 use App\Http\TrustedProxies;
 use App\Invoices\Exceptions\CannotConfirm;
 use App\Invoices\Exceptions\DailyLimitReached;
@@ -58,13 +59,11 @@ return Application::configure(basePath: dirname(__DIR__))
         }
 
         // The Host header is the client's too, and links in mail (the password reset) are built from it: only the host of
-        // `APP_URL` is answered, and localhost and 127.0.0.1 for the container's own health check. Any other Host is a 400.
+        // `APP_URL` and those in `TRUSTED_HOSTS` are answered, and localhost and 127.0.0.1 for the container's own health check.
+        // Any other Host is a 400.
         // The framework skips this in the `local` environment and in the test suites.
         $middleware->trustHosts(
-            at: fn (): array => array_map(
-                fn (string $host): string => '^'.preg_quote($host).'$',
-                array_values(array_filter([parse_url((string) config('app.url'), PHP_URL_HOST), 'localhost', '127.0.0.1'], is_string(...))),
-            ),
+            at: fn (): array => TrustedHosts::patterns((string) config('app.url'), (string) config('app.trusted_hosts')),
             subdomains: false,
         );
 

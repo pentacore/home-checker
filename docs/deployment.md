@@ -129,6 +129,17 @@ Email is used only for password resets. Set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MA
 
 `HOMECHECKER_API_REQUESTS_PER_MINUTE` is the number of API and MCP requests per token and minute; 120 by default.
 
+### More than one address
+
+HomeChecker answers only on the host in `APP_URL`. To reach it on another one as well, such as a Tailscale name next to a LAN address, name that host in both settings:
+
+```ini
+TRUSTED_HOSTS=server.example.ts.net
+SANCTUM_STATEFUL_DOMAINS=home.example.com,server.example.ts.net
+```
+
+`TRUSTED_HOSTS` takes names without a port. `SANCTUM_STATEFUL_DOMAINS` needs the port if the address has one. Passkeys work only on the address in `APP_URL`.
+
 ## Backups
 
 Backups aren't automatic. You need two things, taken together: the database, and the invoice PDFs it refers to. Keep a copy of `.env` as well.
@@ -195,7 +206,7 @@ docker compose exec -u root web rm /tmp/household.xlsx
 
 | Problem | Likely cause |
 |---|---|
-| Every page answers 400 | The address isn't the one in `APP_URL`, or the proxy doesn't pass on `Host` |
+| Every page answers 400 | The address isn't in `APP_URL` or `TRUSTED_HOSTS`, or the proxy doesn't pass on `Host` |
 | Signed in, but saving fails with 401 or 419 | `SANCTUM_STATEFUL_DOMAINS` isn't the public host |
 | Links use `http://` | `TRUSTED_PROXIES` doesn't cover the proxy |
 | Uploads fail with 413 | The proxy's limit on request size is too low |

@@ -58,6 +58,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Trusted Hosts
+    |--------------------------------------------------------------------------
+    |
+    | Other host names the application answers on, besides that of the URL
+    | above: names or addresses without a port, separated by commas. A
+    | request for any other host is refused with a 400.
+    |
+    */
+
+    'trusted_hosts' => env('TRUSTED_HOSTS'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
