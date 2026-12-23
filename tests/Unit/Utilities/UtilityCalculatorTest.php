@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Money\Money;
 use App\Utilities\ElectricityInputs;
 use App\Utilities\MeteredInputs;
 use App\Utilities\UtilityCalculator;
@@ -26,6 +27,22 @@ it('rounds the electricity retail part to a whole krona and adds the grid fee', 
         ->and($first->currency)->toBe('SEK')
         ->and($second->minor)->toBe(81400);
 });
+
+it('splits a total into the electricity and what was paid per kWh', function (string $kwh, int $gridFee, int $total, int $electricity, ?string $paid): void {
+    $inputs = new ElectricityInputs('66.79', '7.01', '6.9', $kwh, $gridFee);
+
+    expect(UtilityCalculator::electricityPart($inputs, Money::of($total, 'SEK')))->toEqual(Money::of($electricity, 'SEK'))
+        ->and(UtilityCalculator::paidOrePerKwh($inputs, Money::of($total, 'SEK')))->toBe($paid);
+})->with([
+    // 444 kr / 192.404 kWh = 2.30764 kr.
+    'rounded down' => ['192.404', 25000, 44400, 19400, '230.76'],
+    // 814 kr / 323.63 kWh = 2.51522 kr.
+    'second month' => ['323.63', 39800, 81400, 41600, '251.52'],
+    // 1 299 kr / 346.587 kWh = 3.74798 kr.
+    'rounded up' => ['346.587', 41700, 129900, 88200, '374.80'],
+    'half up' => ['8', 0, 101, 101, '12.63'],
+    'nothing used' => ['0.000', 25000, 25000, 0, null],
+]);
 
 it('rounds a half krona up', function (): void {
     $total = fn (string $kwh): int => UtilityCalculator::total(

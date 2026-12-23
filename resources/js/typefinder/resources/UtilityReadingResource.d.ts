@@ -12,4 +12,6 @@ export type UtilityReadingResource = {
   month: string;
   inputs: { spot_ore: string; variable_ore: string; markup_ore: string; kwh: string; grid_fee_minor: number } | { unit_price_minor: number; quantity: string };
   total: MoneyResource;
+  electricity_total: MoneyResource | null;
+  paid_ore_per_kwh: string | null;
 };

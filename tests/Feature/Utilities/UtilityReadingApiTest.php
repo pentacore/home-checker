@@ -9,6 +9,7 @@ use App\Costs\CostMonth;
 use App\Households\Household;
 use App\Mcp\ToolManifest;
 use App\Models\User;
+use App\Money\Money;
 use App\Utilities\Events\UtilityReadingSaved;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -110,6 +111,30 @@ it('lists the readings of an item with the latest month first', function (): voi
     expect(collect($response->json('data'))->pluck('month')->all())->toBe(['2026-08-01', '2026-07-01', '2026-06-01'])
         ->and($response->json('data.0.total'))->toBe(['minor' => 44400, 'currency' => 'SEK'])
         ->and($response->json('data.0.inputs'))->toBe($this->electricityInputs);
+});
+
+it('says what the electricity cost before the grid fee and what was paid per kWh', function (): void {
+    UtilityReading::factory()->for($this->electricity, 'item')->create(['month' => '2026-08-01']);
+    UtilityReading::factory()->for($this->electricity, 'item')->create([
+        'month' => '2026-07-01',
+        'inputs' => [...$this->electricityInputs, 'kwh' => '0'],
+        'total' => Money::of(25000, 'SEK'),
+    ]);
+
+    $this->withHeaders(readingBearer($this->sam, 'read'))
+        ->getJson('/api/v1/cost-items/'.$this->electricity->id.'/readings')
+        ->assertOk()
+        ->assertJsonPath('data.0.electricity_total', ['minor' => 19400, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.paid_ore_per_kwh', '230.76')
+        // Nothing was used, so there is a grid fee but no price per kWh.
+        ->assertJsonPath('data.1.electricity_total', ['minor' => 0, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.paid_ore_per_kwh', null);
+
+    $this->withHeaders(readingBearer($this->sam, 'update'))
+        ->putJson(readingUrl($this->water, '2026-08'), ['inputs' => $this->waterInputs])
+        ->assertCreated()
+        ->assertJsonPath('data.electricity_total', null)
+        ->assertJsonPath('data.paid_ore_per_kwh', null);
 });
 
 it('keeps the total of a saved reading', function (): void {

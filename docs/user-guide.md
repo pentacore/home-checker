@@ -55,7 +55,7 @@ A cost can be in another currency. It is converted at the day's rate.
 
 The amount of a utility comes from a monthly reading:
 
-- **Electricity:** spot price, variable cost and markup in öre per kWh, the usage in kWh and the grid fee.
+- **Electricity:** spot price, variable cost and markup in öre per kWh, the usage in kWh and the grid fee. The table also shows what the electricity cost before the grid fee, and what you really paid per kWh: the total divided by the usage.
 - **Other metered supplies**, such as water: a unit price and a quantity.
 
 Until a month has a reading, the forecast uses the average of the last three.

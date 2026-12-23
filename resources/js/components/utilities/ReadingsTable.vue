@@ -16,7 +16,8 @@ import type {
 } from '@/typefinder/resources';
 
 /**
- * The readings of one utility, a row per month with its inputs and the total computed from them. The table scrolls
+ * The readings of one utility, a row per month with its inputs and the total computed from them, and for
+ * electricity what it cost before the grid fee and what a kWh really cost. The table scrolls
  * sideways inside its own box on a narrow screen, never the page.
  */
 const props = defineProps<{
@@ -85,6 +86,12 @@ const input = (reading: UtilityReadingResource, key: string): string => {
                             scope="col"
                             class="px-3 py-2 text-right font-medium"
                         >
+                            {{ t('Electricity incl. VAT') }}
+                        </th>
+                        <th
+                            scope="col"
+                            class="px-3 py-2 text-right font-medium"
+                        >
                             {{ t('Grid fee') }}
                         </th>
                     </template>
@@ -108,6 +115,13 @@ const input = (reading: UtilityReadingResource, key: string): string => {
                     </template>
                     <th scope="col" class="px-3 py-2 text-right font-medium">
                         {{ t('Total') }}
+                    </th>
+                    <th
+                        v-if="electricity"
+                        scope="col"
+                        class="px-3 py-2 text-right font-medium"
+                    >
+                        {{ t('Paid, öre/kWh') }}
                     </th>
                     <th scope="col" class="w-12 px-3 py-2">
                         <span class="sr-only">{{ t('Edit') }}</span>
@@ -147,6 +161,16 @@ const input = (reading: UtilityReadingResource, key: string): string => {
                         <td class="px-3 py-2 text-right whitespace-nowrap">
                             {{ input(reading, 'kwh') }}
                         </td>
+                        <td
+                            class="px-3 py-2 text-right whitespace-nowrap"
+                            data-testid="reading-electricity"
+                        >
+                            {{
+                                reading.electricity_total
+                                    ? formatMoney(reading.electricity_total)
+                                    : '–'
+                            }}
+                        </td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
                             {{ input(reading, 'grid_fee_minor') }}
                         </td>
@@ -164,6 +188,17 @@ const input = (reading: UtilityReadingResource, key: string): string => {
                         data-testid="reading-total"
                     >
                         {{ formatMoney(reading.total) }}
+                    </td>
+                    <td
+                        v-if="electricity"
+                        class="px-3 py-2 text-right font-medium whitespace-nowrap"
+                        data-testid="reading-paid-per-kwh"
+                    >
+                        {{
+                            reading.paid_ore_per_kwh
+                                ? formatDecimal(reading.paid_ore_per_kwh)
+                                : '–'
+                        }}
                     </td>
                     <td class="px-3 py-1 text-right">
                         <Button
@@ -184,4 +219,11 @@ const input = (reading: UtilityReadingResource, key: string): string => {
             </tbody>
         </table>
     </div>
+    <p v-if="electricity" class="text-sm text-muted-foreground">
+        {{
+            t(
+                'Paid, öre/kWh is the total divided by the kWh used, with VAT and the grid fee included. The spot, variable and markup prices are before VAT.',
+            )
+        }}
+    </p>
 </template>

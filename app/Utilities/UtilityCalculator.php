@@ -6,6 +6,7 @@ namespace App\Utilities;
 
 use App\Money\Money;
 use InvalidArgumentException;
+use RoundingMode;
 
 /**
  * Turns a month's utility inputs into the total of the month. Decimal work is bcmath at scale 12, with one rounding
@@ -36,6 +37,31 @@ final class UtilityCalculator
         }
 
         throw new InvalidArgumentException(sprintf('%s inputs do not belong to a %s utility.', $inputs::class, $kind->value));
+    }
+
+    /**
+     * The part of a reading's total that is the electricity itself, VAT included: what is left without the grid fee.
+     */
+    public static function electricityPart(ElectricityInputs $inputs, Money $total): Money
+    {
+        return $total->minus(Money::of($inputs->gridFeeMinor, $total->currency));
+    }
+
+    /**
+     * What a kWh really cost in öre, the VAT and the grid fee included: the reading's total over the kWh used, rounded half
+     * up to two decimals. Null when nothing was used, since there is no price to speak of.
+     *
+     * @return numeric-string|null
+     */
+    public static function paidOrePerKwh(ElectricityInputs $inputs, Money $total): ?string
+    {
+        $kwh = self::decimal($inputs->kwh);
+
+        if (bccomp($kwh, '0', self::SCALE) === 0) {
+            return null;
+        }
+
+        return bcround(bcdiv((string) $total->minor, $kwh, self::SCALE), 2, RoundingMode::HalfAwayFromZero);
     }
 
     private static function electricity(ElectricityInputs $inputs, string $currency): Money
