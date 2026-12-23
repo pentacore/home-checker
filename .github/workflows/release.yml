@@ -1,0 +1,95 @@
+name: release
+
+# Runs after `ci` passed for a push to main: reads the conventional commits since the last tag, decides the next version
+# (feat: minor, fix and perf: patch, BREAKING CHANGE: major; none of them: no release), writes CHANGELOG.md, pushes the
+# `vX.Y.Z` tag and makes the GitHub release (.releaserc.json). Then it starts `ci` on the tag, which publishes the versioned
+# image.
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release:
+    name: semantic-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds the secret RELEASE_DISPATCH_PAT, which so reaches no job that does not name this environment.
+    environment: RELEASE_DISPATCH_PAT
+    # Only a run from a push to this repository's main: a fork's pull request from a branch named main matches the branch
+    # filter too, and this job holds the release token.
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    steps:
+      # The tip of main, not the commit ci ran on: semantic-release refuses to publish from a commit behind the remote. No
+      # credentials are saved, so no package script sees a token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Release only the commit that ci passed on. When main has moved on since, the newer commit's own run releases both.
+      - name: Is the tested commit still the tip of main?
+        id: tip
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" = "$TESTED_SHA" ]; then
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved on since $TESTED_SHA was tested: nothing released here"
+          fi
+
+      - name: Setup pnpm
+        if: ${{ steps.tip.outputs.tested == 'true' }}
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        if: ${{ steps.tip.outputs.tested == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: pnpm
+
+      - name: Install pnpm dependencies
+        if: ${{ steps.tip.outputs.tested == 'true' }}
+        run: pnpm install --frozen-lockfile
+
+      # Branch protection wants a green `ci` on every push to main and only an admin passes it, so the changelog commit and
+      # the tag are pushed with the admin's RELEASE_DISPATCH_PAT (Contents: write). The GitHub release uses GITHUB_TOKEN.
+      - name: Release
+        id: release
+        if: ${{ steps.tip.outputs.tested == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_CREDENTIALS: x-access-token:${{ secrets.RELEASE_DISPATCH_PAT }}
+        run: |
+          before="$(git tag --points-at HEAD --list 'v*' | head -n 1)"
+          pnpm exec semantic-release
+          tag="$(git tag --points-at HEAD --list 'v*' | head -n 1)"
+          if [ -n "$tag" ] && [ "$tag" != "$before" ]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The release commit says [skip ci], so its tag starts nothing by itself, and GITHUB_TOKEN may not start a workflow
+      # from here: the same token does it (Actions: write).
+      - name: Build and publish the versioned image
+        if: ${{ steps.release.outputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_DISPATCH_PAT }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
