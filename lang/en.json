@@ -942,6 +942,7 @@
     "This month is open.": "This month is open.",
     "This month it is planned at :amount: the interest and amortisation of the baseline.": "This month it is planned at :amount: the interest and amortisation of the baseline.",
     "This mortgage is marked as exempt from the amortisation requirement, so none is shown.": "This mortgage is marked as exempt from the amortisation requirement, so none is shown.",
+    "This part of the app is only for managers.": "This part of the app is only for managers.",
     "This password reset link will expire in :count minutes.": "This password reset link will expire in :count minutes.",
     "This PDF is larger than 1 MiB, which is too much to return as JSON. Open it in the app, or request it without Accept: application/json to stream it.": "This PDF is larger than 1 MiB, which is too much to return as JSON. Open it in the app, or request it without Accept: application/json to stream it.",
     "This token does not have the \":ability\" ability.": "This token does not have the \":ability\" ability.",

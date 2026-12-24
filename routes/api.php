@@ -28,19 +28,30 @@ use App\Http\Controllers\Api\MortgagePartController;
 use App\Http\Controllers\Api\MortgagePartTermController;
 use App\Http\Controllers\Api\MortgageProjectionController;
 use App\Http\Controllers\Api\MortgageScenarioController;
+use App\Http\Controllers\Api\MyContributionController;
+use App\Http\Controllers\Api\MyLedgerController;
+use App\Http\Controllers\Api\MyTransferController;
 use App\Http\Controllers\Api\PropertyController;
 use App\Http\Controllers\Api\PropertyValuationController;
 use App\Http\Controllers\Api\StatisticsController;
 use App\Http\Controllers\Api\UtilityReadingController;
+use App\Http\Middleware\EnforceRole;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
 
 // Prefixed `api/v1` in bootstrap/app.php. Route names are stable: each becomes an MCP tool name.
 // SetLocale comes after authentication on purpose: it needs the user, and the `api` group runs before auth.
+// EnforceRole closes every route to contributors that RouteAccess does not open: a new route needs a line there.
 // `throttle:api` counts every request of a token (or session member) together with its `/mcp` requests (App\Api\RateLimits).
-Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(function (): void {
+Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'throttle:api'])->group(function (): void {
     Route::get('me', [MeController::class, 'show'])->middleware('ability:read')->name('me.show');
     Route::patch('me', [MeController::class, 'update'])->middleware('ability:update')->name('me.update');
+
+    // What concerns the caller, whatever their role: nothing here takes an id or tells of anyone else's figures.
+    Route::get('me/contributions', [MyContributionController::class, 'index'])->middleware('ability:read')->name('my-contributions.index');
+    Route::get('me/transfers', [MyTransferController::class, 'index'])->middleware('ability:read')->name('my-transfers.index');
+    Route::get('me/ledger/entries', [MyLedgerController::class, 'entries'])->middleware('ability:read')->name('my-ledger-entries.index');
+    Route::get('me/ledger/balances', [MyLedgerController::class, 'balances'])->middleware('ability:read')->name('my-ledger-balances.index');
 
     Route::get('household', [HouseholdController::class, 'show'])->middleware('ability:read')->name('household.show');
     Route::patch('household', [HouseholdController::class, 'update'])->middleware('ability:update')->name('household.update');

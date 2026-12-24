@@ -4,10 +4,13 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { MemberRole } from '../enums';
+
 export type MeResource = {
   id: number;
   name: string;
   email: string;
   locale: string;
+  role: MemberRole;
   household_id: number | null;
 };

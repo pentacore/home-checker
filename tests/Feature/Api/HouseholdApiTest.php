@@ -39,6 +39,7 @@ it('shows the signed in user', function (): void {
             'name' => 'Sam',
             'email' => $this->sam->email,
             'locale' => 'sv',
+            'role' => 'manager',
             'household_id' => $this->household->id,
         ]]);
 });

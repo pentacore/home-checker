@@ -13,6 +13,7 @@ export type { ItemsStatisticsRequest, ItemsStatisticsRequestQuery } from './Item
 export type { ListAuditRequest, ListAuditRequestQuery } from './ListAuditRequest';
 export type { ListInvoiceImportsRequest, ListInvoiceImportsRequestQuery } from './ListInvoiceImportsRequest';
 export type { ListLedgerEntriesRequest, ListLedgerEntriesRequestQuery } from './ListLedgerEntriesRequest';
+export type { ListMyLedgerEntriesRequest, ListMyLedgerEntriesRequestQuery } from './ListMyLedgerEntriesRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { ShowMortgageProjectionRequest, ShowMortgageProjectionRequestQuery } from './ShowMortgageProjectionRequest';

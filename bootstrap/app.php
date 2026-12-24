@@ -12,6 +12,7 @@ use App\Costs\Exceptions\MonthNotOpened;
 use App\Currency\RateUnavailable;
 use App\Households\Exceptions\ContributionRefused;
 use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\EnforceRole;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RejectInvalidUtf8;
@@ -84,13 +85,16 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Route binding runs before an unlisted route middleware, so a 404 from a `{member}`, `{group}`, `{item}` or
         // `{version}` binding would be in the default locale, and would come before the 403 of a token without the ability and tell
-        // that token which ids exist. Authentication is earlier in the list, so the user is known by then.
+        // that token which ids exist. Authentication is earlier in the list, so the user is known by then. The role is checked
+        // before the ability: a contributor is refused in the same words whatever the token carries and the path names.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetLocale::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnforceRole::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireAbility::class);
 
         $middleware->web(append: [
             HandleAppearance::class,
             SetLocale::class,
+            EnforceRole::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

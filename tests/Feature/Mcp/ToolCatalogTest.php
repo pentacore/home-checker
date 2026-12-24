@@ -57,6 +57,10 @@ it('names the tools as the public contract says', function (): void {
     expect(ToolMap::NAMES)->toBe([
         'me.show' => 'homechecker_me_show',
         'me.update' => 'homechecker_me_update',
+        'my-contributions.index' => 'homechecker_my_contributions_list',
+        'my-transfers.index' => 'homechecker_my_transfers_list',
+        'my-ledger-entries.index' => 'homechecker_my_ledger_entries_list',
+        'my-ledger-balances.index' => 'homechecker_my_ledger_balances_list',
         'household.show' => 'homechecker_household_show',
         'household.update' => 'homechecker_household_update',
         'member-incomes.index' => 'homechecker_member_incomes_list',

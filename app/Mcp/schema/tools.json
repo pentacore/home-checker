@@ -3368,6 +3368,99 @@
         }
     },
     {
+        "name": "homechecker_my_contributions_list",
+        "title": "List My Contributions",
+        "description": "List My Contributions. Returns how the caller contributes to the shared costs, the latest `valid_from` first; each contribution is in force until the next one starts. It is dormant while the caller pays the bills. Contributors can use it too. The token needs the `read` ability.",
+        "route": "my-contributions.index",
+        "method": "GET",
+        "uri": "api/v1/me/contributions",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_my_ledger_balances_list",
+        "title": "List My Ledger Balances",
+        "description": "List My Ledger Balances. Returns what the caller and each other person owe each other after the two directions are netted, the largest first: the `name` of the other and the `amount` in the base currency, above zero when they owe the caller and below zero when the caller owes them. Someone the caller is settled up with is not listed, nor is what others owe each other. Contributors can use it too. The token needs the `read` ability.",
+        "route": "my-ledger-balances.index",
+        "method": "GET",
+        "uri": "api/v1/me/ledger/balances",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_my_ledger_entries_list",
+        "title": "List My Ledger Entries",
+        "description": "List My Ledger Entries. Returns the ledger entries the caller paid or holds a share of, newest day first, 50 to a page. Each says who paid and the caller's own share, not who else holds one; the `total` is given only when the caller paid. Follow `meta.next_cursor` for the next page. Contributors can use it too. The token needs the `read` ability.",
+        "route": "my-ledger-entries.index",
+        "method": "GET",
+        "uri": "api/v1/me/ledger/entries",
+        "path": [],
+        "query": [
+            "cursor"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "description": "The `next_cursor` of the previous page."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_my_transfers_list",
+        "title": "List My Transfers",
+        "description": "List My Transfers. Returns what the caller transfers to the one who pays the bills, the latest month first, at most 24: the current month, `planned` when it is not opened yet, and the opened months the caller takes part in. Only the caller's own amount is given, not what it is made of. An `amount` of null means that the month is not ready to be worked out yet. A month in which the caller pays the bills, or does not contribute, is not listed. Contributors can use it too. The token needs the `read` ability.",
+        "route": "my-transfers.index",
+        "method": "GET",
+        "uri": "api/v1/me/transfers",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_property_show",
         "title": "Show Property",
         "description": "Show Property. Returns the property of the caller's household, or `{\"data\": null}` when none has been made yet.",

@@ -6,6 +6,7 @@ use App\Households\Household;
 use App\Mcp\ToolCatalog;
 use App\Mcp\ToolMap;
 use App\Models\User;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function (): void {
     $this->user = User::factory()->inHousehold(Household::factory()->create())->create();
@@ -60,4 +61,31 @@ it('serves the full body schema of a tool as a resource', function (): void {
     expect(json_decode((string) $response->json('result.contents.0.text'), true)['required'])->toBe(['amount_minor', 'currency', 'valid_from']);
 
     $this->postJson('/mcp', rpc('resources/read', ['uri' => 'homechecker://schema/tools/homechecker_household_show']), $this->headers)->assertJsonPath('error.code', -32602);
+});
+
+it('refuses a contributors token through mcp', function (): void {
+    $contributor = User::factory()->inHousehold($this->user->householdOrFail())->contributor()->create(['locale' => 'en']);
+    $headers = ['Authorization' => 'Bearer '.$contributor->createToken('t', ['read', 'create', 'update', 'delete'])->plainTextToken];
+    $call = fn (string $tool, array $arguments = []): TestResponse => $this->postJson('/mcp', rpc('tools/call', [
+        'name' => $tool,
+        'arguments' => $arguments === [] ? new stdClass : $arguments,
+    ]), $headers)->assertOk();
+
+    foreach ([
+        'homechecker_household_show' => [],
+        'homechecker_months_list' => [],
+        'homechecker_mortgage_show' => [],
+        'homechecker_audit_list' => [],
+        'homechecker_member_incomes_list' => ['member' => (string) $contributor->id],
+        'homechecker_member_contributions_update' => ['member' => (string) $contributor->id, 'month' => '2027-01', 'body' => ['kind' => 'none']],
+    ] as $tool => $arguments) {
+        $response = $call($tool, $arguments)->assertJsonPath('result.isError', true);
+
+        expect(json_decode((string) $response->json('result.content.0.text'), true))
+            ->toBe(['status' => 403, 'message' => 'This part of the app is only for managers.'], $tool);
+    }
+
+    foreach (['homechecker_me_show', 'homechecker_my_contributions_list', 'homechecker_my_transfers_list', 'homechecker_my_ledger_entries_list', 'homechecker_my_ledger_balances_list'] as $tool) {
+        $call($tool)->assertJsonPath('result.isError', false);
+    }
 });
