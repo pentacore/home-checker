@@ -212,7 +212,7 @@ function save(): void {
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="equal">
-                                {{ t('Half each') }}
+                                {{ t('Equal shares') }}
                             </SelectItem>
                             <SelectItem value="income_share">
                                 {{ t('By income') }}

@@ -11,8 +11,7 @@ import type { MonthLineResource } from '@/typefinder/resources';
 
 /**
  * The lines of a month under their groups, with each group's subtotal, and what each person carries of them when there
- * are `sharers`. The table scrolls sideways inside its own
- * box on a narrow screen, never the page.
+ * are `sharers`. The table scrolls sideways inside its own box on a narrow screen, never the page.
  */
 const props = defineProps<{
     lines: MonthLineResource[];

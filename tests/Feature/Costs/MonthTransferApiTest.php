@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Audit\Audit;
 use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
@@ -129,7 +130,7 @@ it('refuses an override below zero or above the shared amount', function (): voi
 
     expect($this->month->participants()->sole()->override_minor)->toBeNull();
 
-    // The shared amount itself, and nothing at all, are fine: the payer remainder is never negative.
+    // The shared amount itself, and nothing at all, are fine. With one transfer in the month the payer remainder is never negative.
     $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 824450, 'reason' => 'Alex pays it all']])
         ->assertOk()
@@ -341,4 +342,15 @@ it('changes one transfer through the tool', function (): void {
 
     expect($response->json('result.isError'))->toBeFalse()
         ->and(array_map(is_null(...), array_column(json_decode((string) $response->json('result.content.0.text'), true)['data']['transfers'], 'received_at')))->toBe([true, false, true]);
+
+    // The audit trail says who changed whose transfer, and through which tool.
+    $transfer = $this->household->costMonths()->where('month', '2026-11-01')->sole()->participants()->where('user_id', $kim->id)->sole();
+    $entry = Audit::query()->where('auditable_type', 'cost_month_member')->where('event', 'updated')->sole();
+
+    expect($entry->auditable_id)->toBe($transfer->id)
+        ->and($entry->user_id)->toBe($this->sam->id)
+        ->and($entry->household_id)->toBe($this->household->id)
+        ->and($entry->channel)->toBe('mcp')
+        ->and($entry->tool)->toBe('homechecker_month_transfers_update')
+        ->and(array_keys($entry->new_values))->toBe(['received_at']);
 });

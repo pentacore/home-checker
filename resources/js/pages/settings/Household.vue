@@ -230,7 +230,7 @@ function addIncome(): void {
                 :title="t('Language')"
                 :description="
                     t(
-                        'The language of the app for you. The other member chooses their own.',
+                        'The language of the app for you. Each member chooses their own.',
                     )
                 "
             />

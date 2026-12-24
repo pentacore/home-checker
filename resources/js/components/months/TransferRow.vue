@@ -125,7 +125,7 @@ function toggleReceived(value: boolean | 'indeterminate'): void {
 
         <div
             v-if="month.status !== 'planned'"
-            class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
         >
             <div class="flex items-center gap-2">
                 <Checkbox
@@ -135,7 +135,7 @@ function toggleReceived(value: boolean | 'indeterminate'): void {
                     data-testid="transfer-received"
                     @update:model-value="toggleReceived"
                 />
-                <Label :for="receivedId">
+                <Label :for="receivedId" class="sm:whitespace-nowrap">
                     {{
                         transfer.received_at
                             ? t('Received :date', {
@@ -150,6 +150,7 @@ function toggleReceived(value: boolean | 'indeterminate'): void {
                 v-if="month.status === 'open'"
                 variant="outline"
                 size="sm"
+                class="sm:ml-auto"
                 data-testid="set-override"
                 @click="overrideOpen = true"
             >

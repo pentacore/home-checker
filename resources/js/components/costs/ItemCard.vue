@@ -45,7 +45,7 @@ const ended = computed(() => hasEnded(props.item, props.currentMonth));
 const hasEnd = computed(() => props.item.last_month !== null);
 
 const splitLabel = (rule: SplitRule): string =>
-    rule === 'equal' ? t('Half each') : t('By income');
+    rule === 'equal' ? t('Equal shares') : t('By income');
 
 const versionLabel = (state: ReturnType<typeof versionState>): string =>
     ({

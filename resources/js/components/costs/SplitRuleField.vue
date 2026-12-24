@@ -36,7 +36,7 @@ const { t } = useTranslate();
             </SelectTrigger>
             <SelectContent>
                 <SelectItem v-for="rule in rules" :key="rule" :value="rule">
-                    {{ rule === 'equal' ? t('Half each') : t('By income') }}
+                    {{ rule === 'equal' ? t('Equal shares') : t('By income') }}
                 </SelectItem>
             </SelectContent>
         </Select>

@@ -163,7 +163,7 @@ function confirmDeleteVersion(item: CostItemRow, version: CostVersion): void {
                     <Badge variant="outline">
                         {{
                             section.group.default_split_rule === 'equal'
-                                ? t('Half each')
+                                ? t('Equal shares')
                                 : t('By income')
                         }}
                     </Badge>
