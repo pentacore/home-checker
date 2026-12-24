@@ -4,4 +4,4 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type MemberEvent = 'member_added' | 'account_changed' | 'two_factor_removed' | 'deactivated' | 'reactivated';
+export type MemberEvent = 'member_added' | 'account_changed' | 'two_factor_removed' | 'deactivated' | 'reactivated' | 'link_created' | 'link_used';

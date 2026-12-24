@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Households\Household;
+use App\Households\MemberLinks;
 use App\Households\MemberManager;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -138,13 +139,22 @@ function waysIn(): array
                 return Hash::check('a-new-Secret-1', (string) $test->kim->fresh()->password);
             };
         }],
+        'one-time link' => [function (mixed $test): Closure {
+            $token = resolve(MemberLinks::class)->create($test->sam, $test->kim);
+
+            return function () use ($test, $token): bool {
+                new Browser($test)->post(route('member-links.store', $token), ['password' => 'a-new-Secret-1', 'password_confirmation' => 'a-new-Secret-1']);
+
+                return Hash::check('a-new-Secret-1', (string) $test->kim->fresh()->password);
+            };
+        }],
     ];
 }
 
 dataset('ways in', fn (): array => waysIn());
 
 // What was handed out or begun before a deactivation. A password, a passkey and a second factor are the person's own and work again.
-dataset('ways in that end for good', fn (): array => Arr::only(waysIn(), ['two factor challenge with a code', 'two factor challenge with a recovery code', 'remember cookie', 'session', 'session on the api', 'token', 'reset link']));
+dataset('ways in that end for good', fn (): array => Arr::only(waysIn(), ['two factor challenge with a code', 'two factor challenge with a recovery code', 'remember cookie', 'session', 'session on the api', 'token', 'reset link', 'one-time link']));
 
 it('lets an active member in', function (Closure $prepare): void {
     $enter = $prepare($this);
@@ -152,7 +162,7 @@ it('lets an active member in', function (Closure $prepare): void {
     expect($enter())->toBeTrue();
 })->with('ways in');
 
-it('refuses a deactivated member by password, passkey, two factor challenge, remember cookie, session, token and reset link', function (Closure $prepare): void {
+it('refuses a deactivated member by password, passkey, two factor challenge, remember cookie, session, token, reset link and one-time link', function (Closure $prepare): void {
     $enter = $prepare($this);
     // The column alone, so that each way refuses by itself and not because its token or cookie is gone.
     $this->kim->forceFill(['deactivated_at' => now()])->save();

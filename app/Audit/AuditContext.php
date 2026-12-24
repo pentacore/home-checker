@@ -20,7 +20,7 @@ final class AuditContext
 
     /**
      * An explicit tool call is MCP; else a personal access token on the request user is API, any other request
-     * user is a browser session, and no request user is the console.
+     * user is a browser session, and so is a request that nobody is signed in for (a one-time link). The rest is the console.
      */
     public function channel(): AuditChannel
     {
@@ -31,7 +31,7 @@ final class AuditContext
         $user = $this->user();
 
         if (! $user instanceof User) {
-            return AuditChannel::Cli;
+            return request()->route() === null ? AuditChannel::Cli : AuditChannel::Web;
         }
 
         return $this->tokenId() === null ? AuditChannel::Web : AuditChannel::Api;

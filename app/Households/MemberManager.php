@@ -16,8 +16,6 @@ use App\Households\Exceptions\MemberChangeRefused;
 use App\Models\User;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
-use Closure;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,10 +23,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Adds, changes, deactivates and reactivates the members of a household.
  *
- * Each change is one transaction that locks the household's row before anything else, reads the acting manager and the
- * member again under that lock and decides on what it finds: who may act, and who is the payer or the last manager, can
- * have changed since the request was let in. Whatever is refused leaves nothing behind. The member's row is locked next,
- * against a sign-in under way (`App\Auth\SignInStamp`), without blocking the audits that refer to it.
+ * Each change is one transaction under the locks of `MemberChanges`, which decides on the household, the acting manager
+ * and the member as they are then. Whatever is refused leaves nothing behind.
  *
  * A change that affects how the person signs in or what they may do is in the audit trail, without any secret, and the
  * person gets a notice of it. A change to what is so already writes nothing.
@@ -38,7 +34,7 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class MemberManager
 {
-    public function __construct(private ContributionEditor $contributions) {}
+    public function __construct(private ContributionEditor $contributions, private MemberChanges $changes) {}
 
     /**
      * Adds a member who contributes from the month `$from` is in. Their password is random and shown to nobody.
@@ -52,7 +48,7 @@ final readonly class MemberManager
     public function add(User $by, string $name, string $email, string $locale, MemberRole $role, ContributionKind $kind, CarbonImmutable $from, ?Money $amount, ?Money $income): User
     {
         return DB::transaction(function () use ($by, $name, $email, $locale, $role, $kind, $from, $amount, $income): User {
-            [$household, $manager] = $this->lock($by);
+            [$household, $manager] = $this->changes->lock($by);
             $email = $this->freeEmail($email);
 
             $member = new User([
@@ -66,7 +62,7 @@ final readonly class MemberManager
             $member->forceFill(['role' => $role, 'email_verified_at' => now()])->save();
 
             $this->contributions->set($member, $from, $kind, $amount, $income);
-            $this->record($manager, $member, MemberEvent::Added, [], ['name' => $name, 'email' => $email, 'locale' => $locale, 'role' => $role->value]);
+            $this->changes->record($manager, $member, MemberEvent::Added, [], ['name' => $name, 'email' => $email, 'locale' => $locale, 'role' => $role->value]);
 
             return $member;
         });
@@ -78,9 +74,9 @@ final readonly class MemberManager
      */
     public function changeProfile(User $by, User $member, ?string $name = null, ?string $locale = null): User
     {
-        return $this->change($by, $member, function (User $manager, User $current) use ($name, $locale): User {
+        return $this->changes->run($by, $member, function (User $manager, User $current) use ($name, $locale): User {
             $current->fill(array_filter(['name' => $name, 'locale' => $locale], is_string(...)));
-            [$old, $new] = $this->changes($current);
+            [$old, $new] = $this->dirty($current);
 
             if ($new !== []) {
                 $current->save();
@@ -99,20 +95,20 @@ final readonly class MemberManager
      */
     public function changeAccount(User $by, User $member, string $email, MemberRole $role): void
     {
-        $this->change($by, $member, function (User $manager, User $current, Household $household) use ($email, $role): void {
+        $this->changes->run($by, $member, function (User $manager, User $current, Household $household) use ($email, $role): void {
             if ($role === MemberRole::Contributor && $current->isManager()) {
                 $this->refuseIfNeeded($household, $manager, $current);
             }
 
             $current->forceFill(['email' => $this->freeEmail($email, $current), 'role' => $role]);
-            [$old, $new] = $this->changes($current);
+            [$old, $new] = $this->dirty($current);
 
             if ($new === []) {
                 return;
             }
 
             $current->save();
-            $this->record($manager, $current, MemberEvent::AccountChanged, $old, $new);
+            $this->changes->record($manager, $current, MemberEvent::AccountChanged, $old, $new);
         });
     }
 
@@ -123,7 +119,7 @@ final readonly class MemberManager
      */
     public function removeTwoFactor(User $by, User $member): void
     {
-        $this->change($by, $member, function (User $manager, User $current): void {
+        $this->changes->run($by, $member, function (User $manager, User $current): void {
             throw_if($current->is($manager), MemberChangeRefused::yourself());
 
             $passkeys = $current->passkeys()->count();
@@ -135,14 +131,14 @@ final readonly class MemberManager
 
             $current->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
             $current->passkeys()->delete();
-            $this->record($manager, $current, MemberEvent::TwoFactorRemoved, ['two_factor' => $twoFactor, 'passkeys' => $passkeys], ['two_factor' => false, 'passkeys' => 0]);
+            $this->changes->record($manager, $current, MemberEvent::TwoFactorRemoved, ['two_factor' => $twoFactor, 'passkeys' => $passkeys], ['two_factor' => false, 'passkeys' => 0]);
         });
     }
 
     /**
      * Ends a member's contribution after the month `$lastMonth` is in, and their access at once: every way to sign in is
      * refused while they are deactivated, and what they are signed in with now (sessions, remember cookies, API tokens, a
-     * reset link) never works again. Does nothing for someone deactivated already.
+     * reset or one-time link) never works again. Does nothing for someone deactivated already.
      *
      * @throws MemberChangeRefused for yourself, the payer, the last active manager, or a month before the latest closed one
      * @throws ContributionRefused when their transfer for a later month is received
@@ -151,7 +147,7 @@ final readonly class MemberManager
     {
         $lastMonth = $lastMonth->startOfMonth();
 
-        $this->change($by, $member, function (User $manager, User $current, Household $household) use ($lastMonth): void {
+        $this->changes->run($by, $member, function (User $manager, User $current, Household $household) use ($lastMonth): void {
             if (! $current->isActive()) {
                 return;
             }
@@ -165,12 +161,13 @@ final readonly class MemberManager
 
             $current->tokens()->delete();
             PasswordResetLinks::forget($current->email);
+            MemberLinks::forget($current);
             $current->setRememberToken(Str::random(60));
 
             // The revocation is an instant to the microsecond, read after the member's row was locked: see SignInStamp.
             $current->forceFill(['deactivated_at' => now(), 'sessions_revoked_at' => CarbonImmutable::now('UTC')])->save();
 
-            $this->record($manager, $current, MemberEvent::Deactivated, ['active' => true], ['active' => false, 'last_month' => MonthKey::format($lastMonth)]);
+            $this->changes->record($manager, $current, MemberEvent::Deactivated, ['active' => true], ['active' => false, 'last_month' => MonthKey::format($lastMonth)]);
         });
     }
 
@@ -180,55 +177,20 @@ final readonly class MemberManager
      */
     public function reactivate(User $by, User $member): void
     {
-        $this->change($by, $member, function (User $manager, User $current): void {
+        $this->changes->run($by, $member, function (User $manager, User $current): void {
             if ($current->isActive()) {
                 return;
             }
 
-            // What a request that was under way at the deactivation can have made right after it: an API token, a reset link,
-            // or the remember token that a sign-in writes for someone who had none.
+            // What a request that was under way at the deactivation can have made right after it: an API token, a reset link
+            // or one-time link, or the remember token that a sign-in writes for someone who had none.
             $current->tokens()->delete();
             PasswordResetLinks::forget($current->email);
+            MemberLinks::forget($current);
             $current->setRememberToken(Str::random(60));
             $current->forceFill(['deactivated_at' => null])->save();
-            $this->record($manager, $current, MemberEvent::Reactivated, ['active' => false], ['active' => true]);
+            $this->changes->record($manager, $current, MemberEvent::Reactivated, ['active' => false], ['active' => true]);
         });
-    }
-
-    /**
-     * Runs a change of a member under the locks, with the manager, the member and the household as they are now.
-     *
-     * @template TResult
-     *
-     * @param  Closure(User, User, Household): TResult  $change
-     * @return TResult
-     */
-    private function change(User $by, User $member, Closure $change): mixed
-    {
-        return DB::transaction(function () use ($by, $member, $change): mixed {
-            [$household, $manager] = $this->lock($by);
-            $current = $household->members()->lock('for no key update')->findOrFail($member->id);
-
-            return $change($manager, $current, $household);
-        });
-    }
-
-    /**
-     * The household, locked against every other change of its members and against a month that opens, and the acting
-     * manager as they are now.
-     *
-     * @return array{Household, User}
-     *
-     * @throws AuthorizationException when they are not an active manager
-     */
-    private function lock(User $by): array
-    {
-        $household = Household::lockAgainstOpening((int) $by->household_id);
-        $manager = $household->members()->findOrFail($by->id);
-
-        throw_unless($manager->isManager() && $manager->isActive(), AuthorizationException::class, __('This part of the app is only for managers.'));
-
-        return [$household, $manager];
     }
 
     /**
@@ -264,20 +226,10 @@ final readonly class MemberManager
      *
      * @return array{array<string, mixed>, array<string, mixed>}
      */
-    private function changes(User $member): array
+    private function dirty(User $member): array
     {
         $new = $member->getDirty();
 
         return [array_intersect_key($member->getRawOriginal(), $new), $new];
-    }
-
-    /**
-     * @param  array<string, mixed>  $old
-     * @param  array<string, mixed>  $new
-     */
-    private function record(User $manager, User $member, MemberEvent $event, array $old, array $new): void
-    {
-        Audit::record($member, $event->value, $old, $new);
-        MemberNotice::query()->create(['user_id' => $member->id, 'by_user_id' => $manager->id, 'kind' => $event]);
     }
 }

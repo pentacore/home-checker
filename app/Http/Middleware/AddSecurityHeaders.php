@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * - `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` (the review page frames the PDF from the same
  *   origin) and `Referrer-Policy: strict-origin-when-cross-origin`.
+ * - On a one-time link (`member-links.*`), whose address is a secret, `Referrer-Policy: no-referrer`: refusals too, which is
+ *   why it is set here and not by the page.
  * - `Permissions-Policy` turns off the camera, the microphone and geolocation, which nothing uses; WebAuthn (passkeys)
  *   is not named, so it keeps its default of this origin.
  * - `Strict-Transport-Security` only on a request that came in over https, so a local http setup is never pinned.
@@ -39,6 +41,10 @@ final class AddSecurityHeaders
         $response = $next($request);
 
         $headers = self::HEADERS;
+
+        if ($request->routeIs('member-links.*')) {
+            $headers['Referrer-Policy'] = 'no-referrer';
+        }
 
         if ($request->isSecure()) {
             $headers['Strict-Transport-Security'] = 'max-age=31536000';

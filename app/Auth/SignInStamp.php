@@ -18,7 +18,8 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
  *
  * Both times are microseconds of one clock, and both are read while the user's row is locked, so the two can be put in
  * order even within the same second: a sign-in that gets the row first is before the revocation, and one that has to wait
- * for it finds the member deactivated and gets no stamp. A tie counts as before, since signing in again costs little.
+ * for it finds the member deactivated, or with another password than the one it checked, and gets no stamp. A tie counts as
+ * before, since signing in again costs little.
  */
 final class SignInStamp
 {
@@ -37,11 +38,15 @@ final class SignInStamp
             return;
         }
 
-        $id = $event->user->id;
-        $stamp = DB::transaction(function () use ($id): ?int {
-            $user = User::query()->whereKey($id)->sharedLock()->first();
+        $signingIn = $event->user;
+        $stamp = DB::transaction(function () use ($signingIn): ?int {
+            $user = User::query()->whereKey($signingIn->id)->sharedLock()->first();
 
-            return $user instanceof User && $user->isActive() ? self::microseconds(CarbonImmutable::now('UTC')) : null;
+            // Of this password: one that was changed since it was checked is not what the person signed in with. The remember
+            // cookie of such a sign-in is worth nothing either, since it is checked against the password too.
+            return $user instanceof User && $user->isActive() && $user->password === $signingIn->password
+                ? self::microseconds(CarbonImmutable::now('UTC'))
+                : null;
         });
         $key = $event instanceof Login ? self::SIGNED_IN : self::CHALLENGED;
 

@@ -9,6 +9,7 @@ use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\ForecastController;
 use App\Http\Controllers\Web\InvoiceImportController;
 use App\Http\Controllers\Web\LedgerController;
+use App\Http\Controllers\Web\MemberLinkController;
 use App\Http\Controllers\Web\MonthController;
 use App\Http\Controllers\Web\MortgageController;
 use App\Http\Controllers\Web\StatisticsController;
@@ -17,6 +18,13 @@ use Illuminate\Support\Facades\Route;
 
 // The app has no public page: guests land on the login page through the auth middleware of the dashboard.
 Route::redirect('/', '/dashboard')->name('home');
+
+// A one-time link to choose a password: open to guests and to anyone signed in, since it can be opened in any browser.
+// `AddSecurityHeaders` keeps its address out of the referrer.
+Route::middleware('throttle:10,1')->group(function (): void {
+    Route::get('join/{token}', [MemberLinkController::class, 'show'])->name('member-links.show');
+    Route::post('join/{token}', [MemberLinkController::class, 'store'])->name('member-links.store');
+});
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('dashboard', [DashboardController::class, 'show'])->name('dashboard');

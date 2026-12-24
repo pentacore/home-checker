@@ -36,6 +36,14 @@ final class MemberChangeRefused extends RuntimeException
     }
 
     /**
+     * A password would not let them in.
+     */
+    public static function deactivated(): self
+    {
+        return new self(__('The member is deactivated. Reactivate them first.'));
+    }
+
+    /**
      * What a member contributed to a closed month stays.
      */
     public static function lastMonthClosed(): self

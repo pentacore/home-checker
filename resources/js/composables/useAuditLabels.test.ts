@@ -28,6 +28,8 @@ describe('useAuditLabels', () => {
         ],
         ['deactivated', 'Deactivated', 'Inaktiverad'],
         ['reactivated', 'Reactivated', 'Återaktiverad'],
+        ['link_created', 'Password link created', 'Lösenordslänk skapad'],
+        ['link_used', 'Password link used', 'Lösenordslänk använd'],
     ])('names the event %s in both languages', (event, english, swedish) => {
         const label = useAuditLabels().eventLabel(event);
 

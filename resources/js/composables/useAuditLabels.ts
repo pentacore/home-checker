@@ -45,6 +45,8 @@ export function useAuditLabels(): {
             two_factor_removed: t('Two-factor login removed'),
             deactivated: t('Deactivated'),
             reactivated: t('Reactivated'),
+            link_created: t('Password link created'),
+            link_used: t('Password link used'),
         })[event] ?? humanizeColumn(event);
 
     return { typeLabel, channelLabel, eventLabel };

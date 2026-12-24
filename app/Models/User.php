@@ -9,6 +9,7 @@ use App\Auth\PasswordResetLinks;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
+use App\Households\MemberLinks;
 use App\Households\MemberRole;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -71,8 +72,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     ];
 
     /**
-     * An address that is given up or taken leaves no reset link behind. A query that writes `users.email` past the model
-     * has to do the same.
+     * An address that is given up or taken leaves no reset link behind, and a new password no one-time link: whoever has an
+     * old one could undo it. A query that writes `users.email` or `users.password` past the model has to do the same.
      */
     #[Override]
     protected static function booted(): void
@@ -81,6 +82,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         self::updated(function (User $user): void {
             if ($user->wasChanged('email')) {
                 PasswordResetLinks::forget($user->getRawOriginal('email'), $user->email);
+            }
+
+            if ($user->wasChanged('password')) {
+                MemberLinks::forget($user);
             }
         });
     }

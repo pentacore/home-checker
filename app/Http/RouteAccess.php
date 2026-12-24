@@ -71,6 +71,9 @@ final class RouteAccess
         'passkey.store',
         'passkey.destroy',
         'well-known.passkeys',
+        // About the person the link is for, whoever opens it.
+        'member-links.show',
+        'member-links.store',
         'sanctum.csrf-cookie',
     ];
 
