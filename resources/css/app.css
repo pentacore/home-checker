@@ -22,6 +22,8 @@
         @media (width < 40rem) {
             max-width: 9.5rem;
             overflow-wrap: anywhere;
+            /* Break a long word at a syllable, with a hyphen, where the page's language has the rules for it. */
+            hyphens: auto;
             box-shadow: inset -1px 0 var(--border);
         }
     }

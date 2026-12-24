@@ -432,6 +432,19 @@ it('keeps the first column in sight while a table is scrolled sideways', functio
     expect($page->script(firstColumnStaysScript()))->toBe([]);
 })->with(['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest'])->with(['light', 'dark']);
 
+it('gives the head cells of the loan parts one look', function (string $colorScheme): void {
+    $page = visit('/statistics?tab=interest')->on()->mobile()->assertNoSmoke();
+    $page->script("document.documentElement.classList.toggle('dark', '{$colorScheme}' === 'dark')");
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['interest']));
+    $page->click('[data-testid="interest-parts"] summary');
+    $page->script("document.querySelector('[data-testid=\"interest-parts\"]').scrollIntoView()");
+    $page->screenshot(false, 'loan-parts-'.$colorScheme);
+
+    // The first cell stays in sight and so has a background of its own: the head around it has the same.
+    $page->assertScript("(() => { const head = document.querySelector('[data-testid=\"interest-parts\"] thead'); return getComputedStyle(head).backgroundColor === getComputedStyle(head.querySelector('th')).backgroundColor; })()");
+})->with(['light', 'dark']);
+
 it('tells an increase and a decrease by arrows and signs as well as colour', function (): void {
     $page = visit('/statistics?tab=changes&since=2026-05')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());

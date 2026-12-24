@@ -33,6 +33,7 @@ it('changes the language on the profile page, also as a contributor', function (
     $page->script(waitUntilScript("document.querySelector('#locale').innerText.trim() === 'English'"));
 
     expect($person->fresh()->locale)->toBe('en')
+        ->and($page->script('document.documentElement.lang'))->toBe('en')
         ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
 })->with(['a manager' => true, 'a contributor' => false]);
 

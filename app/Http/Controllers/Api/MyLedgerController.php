@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ListMyLedgerEntriesRequest;
 use App\Http\Resources\OwnBalanceResource;
 use App\Http\Resources\OwnLedgerEntryResource;
-use App\Ledger\LedgerEntry;
 use App\Ledger\OwnLedger;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
@@ -28,12 +27,7 @@ final class MyLedgerController extends Controller
     #[ResponseDoc(422, 'The cursor is not one this list handed out.', type: 'array{message: string, errors: array<string, list<string>>}')]
     public function entries(ListMyLedgerEntriesRequest $request): AnonymousResourceCollection
     {
-        $ledger = OwnLedger::of($request->user());
-        $page = $ledger->entries();
-
-        return OwnLedgerEntryResource::collection(
-            $page->entries->through(fn (LedgerEntry $entry): OwnLedgerEntryResource => new OwnLedgerEntryResource($entry, $page->names, $ledger->caller)),
-        );
+        return OwnLedgerEntryResource::pageOf(OwnLedger::of($request->user()));
     }
 
     /**

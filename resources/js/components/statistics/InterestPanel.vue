@@ -246,8 +246,9 @@ const partName = (id: number): string =>
                     <table
                         class="sticky-first-column w-full min-w-[40rem] text-sm"
                     >
+                        <!-- Opaque, since the rows pass beneath: the tint of the other heads, mixed with the page. -->
                         <thead
-                            class="sticky top-0 z-10 bg-background text-left"
+                            class="sticky top-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] text-left text-muted-foreground"
                         >
                             <tr>
                                 <th scope="col" class="px-3 py-2 font-medium">

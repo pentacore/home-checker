@@ -113,10 +113,7 @@ final class LedgerController extends Controller
         $this->validatedQuery($request, new ListMyLedgerEntriesRequest()->rules(), 'ledger-pages.index');
 
         $ledger = OwnLedger::of($user);
-        $page = $ledger->entries();
-        $entries = OwnLedgerEntryResource::collection(
-            $page->entries->through(fn (LedgerEntry $entry): OwnLedgerEntryResource => new OwnLedgerEntryResource($entry, $page->names, $ledger->caller)),
-        );
+        $entries = OwnLedgerEntryResource::pageOf($ledger);
 
         return Inertia::render('own/Ledger', [
             'balances' => OwnBalanceResource::collection($ledger->balances())->response($request)->getData(true)['data'],

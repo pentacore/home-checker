@@ -7,10 +7,12 @@ namespace App\Http\Resources;
 use App\Ledger\EntryKind;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
+use App\Ledger\OwnLedger;
 use App\Ledger\Party;
 use App\Ledger\PartyNames;
 use App\Money\Money;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -27,6 +29,16 @@ final class OwnLedgerEntryResource extends JsonResource
     public function __construct(LedgerEntry $resource, private readonly PartyNames $names, private readonly Party $caller)
     {
         parent::__construct($resource);
+    }
+
+    /**
+     * One page of the entries the caller is part of, for the API and for their own ledger page.
+     */
+    public static function pageOf(OwnLedger $ledger): AnonymousResourceCollection
+    {
+        $page = $ledger->entries();
+
+        return self::collection($page->entries->through(fn (LedgerEntry $entry): self => new self($entry, $page->names, $ledger->caller)));
     }
 
     /**
