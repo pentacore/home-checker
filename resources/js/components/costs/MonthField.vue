@@ -11,6 +11,7 @@ defineProps<{
     id: string;
     label: string;
     error?: string;
+    min?: string;
     max?: string;
 }>();
 
@@ -26,6 +27,7 @@ const model = defineModel<string>({ required: true });
             type="month"
             placeholder="2026-12"
             autocomplete="off"
+            :min="min"
             :max="max"
         />
         <InputError :message="error" />

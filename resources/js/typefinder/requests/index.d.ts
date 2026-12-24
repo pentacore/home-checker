@@ -8,6 +8,7 @@ export type { ActiveTwoFactorLoginRequest } from './ActiveTwoFactorLoginRequest'
 export type { ChangesRequest, ChangesRequestQuery } from './ChangesRequest';
 export type { CompareMortgageProjectionRequest, CompareMortgageProjectionRequestQuery } from './CompareMortgageProjectionRequest';
 export type { ConfirmInvoiceImportRequest } from './ConfirmInvoiceImportRequest';
+export type { DeactivateMemberRequest } from './DeactivateMemberRequest';
 export type { ForecastRequest, ForecastRequestQuery } from './ForecastRequest';
 export type { InterestStatisticsRequest, InterestStatisticsRequestQuery } from './InterestStatisticsRequest';
 export type { ItemsStatisticsRequest, ItemsStatisticsRequestQuery } from './ItemsStatisticsRequest';
@@ -28,6 +29,7 @@ export type { StoreCostItemVersionRequest } from './StoreCostItemVersionRequest'
 export type { StoreInvoiceImportRequest } from './StoreInvoiceImportRequest';
 export type { StoreLedgerEntryRequest } from './StoreLedgerEntryRequest';
 export type { StoreMemberIncomeRequest } from './StoreMemberIncomeRequest';
+export type { StoreMemberRequest } from './StoreMemberRequest';
 export type { StoreMonthLineRequest } from './StoreMonthLineRequest';
 export type { StoreMonthRequest } from './StoreMonthRequest';
 export type { StoreMortgagePartRequest } from './StoreMortgagePartRequest';
@@ -41,6 +43,7 @@ export type { UpdateCostItemRequest } from './UpdateCostItemRequest';
 export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
 export type { UpdateLedgerEntryRequest } from './UpdateLedgerEntryRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
+export type { UpdateMemberAccountRequest } from './UpdateMemberAccountRequest';
 export type { UpdateMemberContributionRequest } from './UpdateMemberContributionRequest';
 export type { UpdateMemberRequest } from './UpdateMemberRequest';
 export type { UpdateMonthLineRequest } from './UpdateMonthLineRequest';

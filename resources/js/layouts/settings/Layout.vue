@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -9,21 +10,33 @@ import { toUrl } from '@/lib/utils';
 import { index as apiTokens } from '@/routes/api-tokens';
 import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editHousehold } from '@/routes/household-settings';
+import { index as members } from '@/routes/member-settings';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { NavItem } from '@/types';
 
 const { t } = useTranslate();
 
-const sidebarNavItems: NavItem[] = [
-    {
-        title: 'Profile',
-        href: editProfile(),
-    },
+const page = usePage();
+
+/** The household and its members are for managers; a contributor's request for them is refused. */
+const managerNavItems: NavItem[] = [
     {
         title: 'Household',
         href: editHousehold(),
     },
+    {
+        title: 'Members',
+        href: members(),
+    },
+];
+
+const sidebarNavItems = computed((): NavItem[] => [
+    {
+        title: 'Profile',
+        href: editProfile(),
+    },
+    ...(page.props.auth.user.role === 'manager' ? managerNavItems : []),
     {
         title: 'Security',
         href: editSecurity(),
@@ -36,7 +49,7 @@ const sidebarNavItems: NavItem[] = [
         title: 'Appearance',
         href: editAppearance(),
     },
-];
+]);
 
 const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>

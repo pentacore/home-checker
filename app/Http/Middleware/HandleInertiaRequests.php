@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Households\MemberNotice;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -42,6 +43,7 @@ class HandleInertiaRequests extends Middleware
      * @typefinder-return array{
      *     name: mixed,
      *     auth: mixed,
+     *     notices: list<array{id: int, kind: string, by: ?string, created_at: string}>,
      *     sidebarOpen: bool,
      *     locale: string,
      *     translations: array<string, string>,
@@ -55,6 +57,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $this->signedIn($request),
             ],
+            'notices' => fn (): array => $this->notices($request),
             'locale' => App::getLocale(),
             'translations' => $this->translations(...),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
@@ -79,6 +82,29 @@ class HandleInertiaRequests extends Middleware
             'locale' => $user->locale,
             'role' => $user->role->value,
         ] : null;
+    }
+
+    /**
+     * What others did to the account of the signed-in person that they have not dismissed, the first of them first.
+     *
+     * @return list<array{id: int, kind: string, by: string|null, created_at: string}>
+     */
+    private function notices(Request $request): array
+    {
+        $user = $request->user();
+
+        return $user instanceof User ? array_values(MemberNotice::query()
+            ->with('by:id,name')
+            ->where('user_id', $user->id)
+            ->whereNull('seen_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (MemberNotice $notice): array => [
+                'id' => $notice->id,
+                'kind' => $notice->kind->value,
+                'by' => $notice->by?->name,
+                'created_at' => $notice->created_at->toIso8601String(),
+            ])->all()) : [];
     }
 
     /**

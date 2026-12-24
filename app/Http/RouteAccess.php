@@ -39,6 +39,7 @@ final class RouteAccess
         'api-tokens.index',
         'api-tokens.store',
         'api-tokens.destroy',
+        'notices.seen',
 
         // Signing in and out, the password, two-factor authentication and passkeys (Fortify and Sanctum): each is about the caller only.
         'login',
@@ -97,6 +98,13 @@ final class RouteAccess
         'mortgage-pages.index',
         'statistics-pages.index',
         'household-settings.edit',
+        'member-settings.index',
+        'member-settings.store',
+        'member-settings.account',
+        'member-settings.link',
+        'member-settings.two-factor',
+        'member-settings.deactivate',
+        'member-settings.reactivate',
 
         // The API.
         'household.show',

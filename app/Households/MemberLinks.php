@@ -28,7 +28,7 @@ final readonly class MemberLinks
 {
     use PasswordValidationRules;
 
-    private const int DAYS_VALID = 7;
+    public const int DAYS_VALID = 7;
 
     public function __construct(private MemberChanges $changes) {}
 

@@ -62,7 +62,8 @@ final class MemberChanges
     }
 
     /**
-     * Writes the event in the audit trail and leaves the member a notice of it. Neither may hold a secret.
+     * Writes the event in the audit trail and leaves the member a notice of it, unless they did it themselves. Neither may
+     * hold a secret.
      *
      * @param  array<string, mixed>  $old
      * @param  array<string, mixed>  $new
@@ -70,6 +71,9 @@ final class MemberChanges
     public function record(User $manager, User $member, MemberEvent $event, array $old = [], array $new = []): void
     {
         Audit::record($member, $event->value, $old, $new);
-        MemberNotice::query()->create(['user_id' => $member->id, 'by_user_id' => $manager->id, 'kind' => $event]);
+
+        if (! $member->is($manager)) {
+            MemberNotice::query()->create(['user_id' => $member->id, 'by_user_id' => $manager->id, 'kind' => $event]);
+        }
     }
 }

@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Costs\ContributionKind;
+use App\Households\Household;
+use App\Households\MemberEvent;
+use App\Households\MemberIncome;
+use App\Households\MemberLink;
+use App\Households\MemberNotice;
+use App\Models\User;
+use App\Money\Money;
+use Illuminate\Support\Facades\Date;
+
+/*
+ * The members page on a phone, from the button to the database: the dialogs, the link that is shown once, the way by the
+ * password confirmation and back, and the notice of the person concerned.
+ */
+
+const NO_DIALOG = "document.querySelector('[role=\"dialog\"]') === null";
+
+beforeEach(function (): void {
+    config()->set('sanctum.stateful', ['127.0.0.1:*']);
+    $this->travelTo('2026-12-17 10:00:00');
+
+    $this->household = Household::factory()->create();
+    $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'sv']);
+    $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'email' => 'alex@example.com']);
+    $this->household->update(['payer_id' => $this->sam->id]);
+
+    foreach ([$this->sam, $this->alex] as $member) {
+        MemberIncome::factory()->for($member)->create(['amount' => Money::of(3000000, 'SEK'), 'valid_from' => '2026-08-01']);
+    }
+
+    $this->actingAs($this->sam)->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()]);
+});
+
+/**
+ * The page on a phone, once it is drawn. The visit is made in the test itself, since Pest looks for it there to start the browser.
+ */
+function onPhone(mixed $visit): mixed
+{
+    $page = $visit->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    return $page;
+}
+
+function dialogShows(string $text): string
+{
+    return waitUntilScript('document.querySelector(\'[role="dialog"]\')?.innerText.includes('.json_encode($text, JSON_THROW_ON_ERROR).')');
+}
+
+function pageShows(string $text): string
+{
+    return waitUntilScript('document.body.innerText.replace(/\s/g, " ").includes('.json_encode($text, JSON_THROW_ON_ERROR).')');
+}
+
+function fitsThePhone(mixed $page): void
+{
+    expect($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
+}
+
+it('adds a member with a fixed amount and copies the link', function (): void {
+    $page = onPhone(visit('/settings/members'));
+    $page->assertSee('Betalar räkningarna')->assertSee('Andel av kostnaderna');
+    fitsThePhone($page);
+
+    $page->click('[data-testid="add-member"]');
+    $page->script(dialogShows('Lägg till medlem'));
+
+    // Refused in the form first, then by the server.
+    $page->type('#member-name', 'Kim')->type('#member-email', 'alex@example.com')->click('[data-testid="save-member"]');
+    $page->script(dialogShows('Ange ett belopp över noll'));
+    $page->type('#member-amount', '1 500')->click('[data-testid="save-member"]');
+    $page->script(dialogShows('används redan'));
+
+    $page->type('#member-email', 'kim@example.com')->click('[data-testid="save-member"]');
+    $page->script(dialogShows('Lösenordslänk för Kim'));
+    $page->script(dialogShows('gäller i 7 dagar'));
+    fitsThePhone($page);
+
+    $kim = User::query()->where('email', 'kim@example.com')->sole();
+    expect($kim->contributions()->sole()->only(['kind', 'amount_minor']))->toBe(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
+
+    $url = (string) $page->script("document.querySelector('[data-testid=\"member-link\"]').textContent");
+    $token = basename($url);
+    expect(MemberLink::query()->usable($token)->sole()->user_id)->toBe($kim->id)
+        ->and($page->script('JSON.stringify(window.history.state)'))->not->toContain($token);
+
+    $page->script('window.copied = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { window.copied = text; } } })');
+    $page->click('[data-testid="copy-member-link"]');
+    $page->script(dialogShows('Kopierad'));
+    $page->assertScript('window.copied', $url);
+
+    // Closed, it is nowhere any more, and a reload does not bring it back.
+    $page->click('[role="dialog"] button:has-text("Klar")');
+    $page->script(waitUntilScript(NO_DIALOG));
+    $page->script(pageShows('Bidragsgivare · 1 500,00 kr/mån'));
+    expect($page->script('document.documentElement.innerHTML.includes('.json_encode($token).')'))->toBeFalse()
+        ->and($page->script('JSON.stringify(document.querySelector("#app").__vue_app__.config.globalProperties.$page).includes('.json_encode($token).')'))->toBeFalse();
+
+    $page->script('window.location.reload()');
+    $page->script(pageRenderedScript());
+    $page->script(pageShows('Kim'));
+
+    expect($page->script(NO_DIALOG))->toBeTrue();
+});
+
+it('marks the link where the browser has no clipboard', function (): void {
+    $page = onPhone(visit('/settings/members'));
+    $page->script('Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined })');
+    $page->click('[aria-label="Mer för Alex"]')->click('[role="menuitem"]:has-text("Ny lösenordslänk")');
+    $page->script(dialogShows('Lösenordslänk för Alex'));
+    $page->click('[data-testid="copy-member-link"]');
+    $page->script(dialogShows('Den är markerad'));
+
+    expect($page->script('window.getSelection().toString()'))->toContain('/join/');
+});
+
+it('deactivates and reactivates a member', function (): void {
+    $page = onPhone(visit('/settings/members'));
+    $page->click('[aria-label="Mer för Alex"]')->click('[role="menuitem"]:has-text("Inaktivera")');
+    $page->script(dialogShows('Inaktivera Alex?'));
+    fitsThePhone($page);
+    $page->assertScript("document.querySelector('#last-month').value", '2026-12');
+    $page->click('[data-testid="confirm-deactivate"]');
+    $page->script(pageShows('Inaktiv sedan december 2026'));
+
+    expect($this->alex->fresh()->isActive())->toBeFalse();
+
+    $page->click('button:has-text("Återaktivera")');
+    $page->script(pageShows('Förvaltare · Andel av kostnaderna'));
+    $page->script(pageShows('Bidrar inte från januari 2027'));
+
+    expect($this->alex->fresh()->isActive())->toBeTrue();
+});
+
+it('changes a contribution and takes a planned change back', function (): void {
+    $page = onPhone(visit('/settings/members'));
+    // The payer's own is dormant, and so not offered.
+    $page->assertScript("[...document.querySelectorAll('[data-testid=\"member-{$this->sam->id}\"] button')].map((button) => button.innerText.trim())", ['Ändra']);
+
+    $page->click("[data-testid=\"member-{$this->alex->id}\"] button:has-text(\"Bidrag\")");
+    $page->script(dialogShows('Vad Alex bidrar med'));
+    $page->click('#contribution-kind')->click('[role="option"]:has-text("Fast belopp")');
+    $page->type('#contribution-amount', '2 000');
+    $page->script("const month = document.querySelector('#contribution-month'); month.value = '2027-02'; month.dispatchEvent(new Event('input', { bubbles: true }))");
+    $page->click('[data-testid="save-contribution"]');
+    $page->script(pageShows('2 000,00 kr/mån från februari 2027'));
+    fitsThePhone($page);
+
+    $planned = $this->alex->contributions()->where('valid_from', '2027-02-01')->sole();
+    expect($planned->amount_minor)->toBe(200000);
+
+    $page->script(waitUntilScript(NO_DIALOG));
+    $page->click("[data-testid=\"member-{$this->alex->id}\"] button:has-text(\"Bidrag\")");
+    $page->script(dialogShows('Planerade ändringar'));
+    $page->click('[data-testid="remove-planned-'.$planned->id.'"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"planned-contributions\"]') === null"));
+
+    expect($planned->fresh())->toBeNull();
+});
+
+it('saves the account and the name of a member together', function (): void {
+    $page = onPhone(visit('/settings/members'));
+    $page->click("[data-testid=\"member-{$this->alex->id}\"] button:has-text(\"Ändra\")");
+    $page->script(dialogShows('Ändra Alex'));
+    $page->type('#member-name', 'Alexis')->type('#member-email', 'alexis@example.com');
+    $page->click('#member-role')->click('[role="option"]:has-text("Bidragsgivare")');
+    $page->click('[data-testid="save-member"]');
+    $page->script(waitUntilScript(NO_DIALOG));
+    $page->script(pageShows('Alexis'));
+    $page->script(pageShows('Bidragsgivare · Andel av kostnaderna'));
+
+    $alex = $this->alex->fresh();
+    expect([$alex->name, $alex->email, $alex->isManager()])->toBe(['Alexis', 'alexis@example.com', false]);
+});
+
+it('leads from an open page by the password and back when the confirmation has expired', function (): void {
+    $page = onPhone(visit('/settings/members'));
+    $page->click("[data-testid=\"member-{$this->alex->id}\"] button:has-text(\"Ändra\")");
+    $page->script(dialogShows('Ändra Alex'));
+    $page->type('#member-name', 'Alexis')->type('#member-email', 'alexis@example.com');
+
+    $this->withSession(['auth.password_confirmed_at' => Date::now()->subHours(4)->getTimestamp()]);
+    $page->click('[data-testid="save-member"]');
+    $page->script(waitUntilScript("window.location.pathname === '/user/confirm-password' && document.querySelector('#password')"));
+
+    // Nothing was saved, not even the name.
+    $alex = $this->alex->fresh();
+    expect([$alex->name, $alex->email])->toBe(['Alex', 'alex@example.com']);
+
+    $page->type('#password', 'password')->click('[data-test="confirm-password-button"]');
+    $page->script(waitUntilScript("window.location.pathname === '/settings/members' && document.querySelector('[data-testid=\"add-member\"]')"));
+});
+
+it('shows a contributor a notice until it is dismissed, and no settings of the household', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->contributor()->create(['name' => 'Kim']);
+    MemberNotice::factory()->create(['user_id' => $kim->id, 'by_user_id' => $this->sam->id, 'kind' => MemberEvent::LinkCreated]);
+    $this->actingAs($kim);
+
+    $page = visit('/settings/profile')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->assertSee('Sam skapade en länk för att välja ett nytt lösenord till ditt konto.');
+    fitsThePhone($page);
+    $page->assertScript("[...document.querySelectorAll('nav[aria-label=\"Inställningar\"] a')].map((link) => link.innerText.trim())", ['Profil', 'Säkerhet', 'API-tokens', 'Utseende']);
+
+    $page->click('[data-testid="dismiss-notices"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"notice-banner\"]') === null"));
+
+    expect(MemberNotice::query()->sole()->seen_at)->not->toBeNull();
+});

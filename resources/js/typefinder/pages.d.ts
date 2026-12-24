@@ -4,14 +4,15 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { AmortisationRuleResource, AmortisationStatusResource, AuditResource, ChangesResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InterestResource, InvoiceImportResource, ItemsResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberIncomeResource, MoneyResource, MonthResource, MortgageResource, MortgageScenarioResource, OverviewResource, PartyResource, PropertyResource, PropertyValuationResource, UtilitiesResource, UtilityReadingResource, YearOverYearResource } from './resources';
+import type { AmortisationRuleResource, AmortisationStatusResource, AuditResource, ChangesResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InterestResource, InvoiceImportResource, ItemsResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberContributionResource, MemberIncomeResource, MoneyResource, MonthResource, MortgageResource, MortgageScenarioResource, OverviewResource, PartyResource, PropertyResource, PropertyValuationResource, UtilitiesResource, UtilityReadingResource, YearOverYearResource } from './resources';
 import type { CursorPaginatedResourceCollection, WrappedResource } from './helpers';
-import type { SplitRule } from './enums';
+import type { MemberRole, SplitRule } from './enums';
 
 export type SharedPageProps = {
   errors: Record<string, string>;
   name: unknown;
   auth: unknown;
+  notices: { id: number; kind: string; by: string | null; created_at: string }[];
   locale: string;
   translations: Record<string, string>;
   sidebarOpen: boolean;
@@ -31,6 +32,7 @@ export type PageProps = {
   'mortgage/Index': { property: WrappedResource<PropertyResource> | null; valuations: PropertyValuationResource[]; mortgage: WrappedResource<MortgageResource> | null; scenarios: MortgageScenarioResource[]; amortisation: WrappedResource<AmortisationStatusResource> | null; rules: AmortisationRuleResource[]; projection: { scenario: { id: number | null; name: string }; currency: string; years: { year: number; months: number; balance_start: MoneyResource; interest: MoneyResource; amortisation: MoneyResource; lump_sum: MoneyResource; paid: MoneyResource; balance_end: MoneyResource }[]; payoff_month: string | null; total_interest: MoneyResource } | null; loanLine: { item: CostItemResource | null; planned_this_month: MoneyResource | null } | null; costItems: CostItemResource[]; today: string; currentMonth: string; baseCurrency: string };
   'settings/ApiTokens': { tokens: { id: number; name: string; abilities: string[]; created_at: string; last_used_at: string | null; expires_at: string | null; expired: boolean }[]; abilities: string[]; lifetimes: string[] };
   'settings/Household': { me: WrappedResource<MeResource>; household: WrappedResource<HouseholdResource> | null; memberIncomes: { member_id: number; incomes: MemberIncomeResource[] }[] };
+  'settings/Members': { members: { id: number; name: string; email: string; locale: string; role: MemberRole; active: boolean; deactivated_at: string | null; is_you: boolean; is_payer: boolean; has_two_factor: boolean; contribution: MemberContributionResource | null; planned: MemberContributionResource[]; income_from: string | null }[]; currentMonth: string; latestClosedMonth: string | null; baseCurrency: string };
   'statistics/Index': { tab: 'overview'|'items'|'changes'|'year-over-year'|'utilities'|'interest'; from: string | null; to: string | null; since: string | null; year: number | null; group: string | null; groups: string[]; closedMonths: string[]; years: number[]; hasClosedMonths: boolean; baseCurrency: string; overview?: WrappedResource<OverviewResource>; items?: WrappedResource<ItemsResource>; changes?: WrappedResource<ChangesResource> | null; yearOverYear?: WrappedResource<YearOverYearResource>; utilities?: WrappedResource<UtilitiesResource>; interest?: WrappedResource<InterestResource> };
   'utilities/Index': { items: CostItemResource[]; readings: { item_id: number; readings: UtilityReadingResource[] }[]; estimates: { item_id: number; month: string; amount: MoneyResource | null }[]; closedMonths: string[]; currentMonth: string };
 };
