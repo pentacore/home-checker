@@ -36,13 +36,15 @@ final readonly class MemberLinks
      * Makes a link for a member, in place of an earlier one, and returns its token, which is stored nowhere. The password
      * they have works until the link is used.
      *
+     * @param  bool  $tell  False for someone who is being added: the notice of that is enough.
+     *
      * @throws AuthorizationException when `$by` is no active manager any more
      * @throws ModelNotFoundException when the member is not of their household
      * @throws MemberChangeRefused for yourself, who has the security page, and for a deactivated member
      */
-    public function create(User $by, User $member): string
+    public function create(User $by, User $member, bool $tell = true): string
     {
-        return $this->changes->run($by, $member, function (User $manager, User $current): string {
+        return $this->changes->run($by, $member, function (User $manager, User $current) use ($tell): string {
             throw_if($current->is($manager), MemberChangeRefused::yourself());
             throw_unless($current->isActive(), MemberChangeRefused::deactivated());
 
@@ -55,7 +57,7 @@ final readonly class MemberLinks
                 'created_by' => $manager->id,
                 'expires_at' => now()->addDays(self::DAYS_VALID),
             ]);
-            $this->changes->record($manager, $current, MemberEvent::LinkCreated);
+            $this->changes->record($manager, $current, MemberEvent::LinkCreated, tell: $tell);
 
             return $token;
         });

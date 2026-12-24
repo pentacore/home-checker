@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
-import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import ContributionFields from '@/components/members/ContributionFields.vue';
+import RefusalAlert from '@/components/members/RefusalAlert.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -34,6 +34,7 @@ const props = defineProps<{
     member: MemberRow | null;
     currency: string;
     startMonth: string;
+    minMonth?: string;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -53,6 +54,11 @@ const removal = useHttp({});
 
 const errorOf = (field: string): string | undefined =>
     (form.errors as Record<string, string | undefined>)[field];
+
+/** The server marks a refusal that an income would mend with this field, which no field here has. */
+const lacksIncome = computed(() =>
+    [form, removal].some(({ errors }) => 'income' in errors),
+);
 
 const errors = computed(() => ({
     kind: errorOf('kind'),
@@ -87,9 +93,14 @@ watch(open, (isOpen) => {
     month.value = props.startMonth;
     income.value = '';
     problems.value = [];
-    form.clearErrors();
-    clear();
+    clearRefusal();
 });
+
+function clearRefusal(): void {
+    form.clearErrors();
+    removal.clearErrors();
+    clear();
+}
 
 function save(): void {
     const member = props.member;
@@ -114,6 +125,7 @@ function save(): void {
         return;
     }
 
+    clearRefusal();
     void run(
         () =>
             form
@@ -139,6 +151,7 @@ function remove(planned: Contribution): void {
         return;
     }
 
+    clearRefusal();
     void run(
         () =>
             removal.submit(
@@ -169,7 +182,7 @@ function remove(planned: Contribution): void {
                     </DialogDescription>
                 </DialogHeader>
 
-                <ApiActionAlert :message="message" />
+                <RefusalAlert :message="message" :needs-income="lacksIncome" />
 
                 <section
                     v-if="member.planned.length > 0"
@@ -215,7 +228,7 @@ function remove(planned: Contribution): void {
                     v-model:income="income"
                     :currency="currency"
                     :income-from="member.income_from"
-                    :min-month="startMonth"
+                    :min-month="minMonth"
                     :errors="errors"
                 />
 

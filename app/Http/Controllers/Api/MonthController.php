@@ -32,7 +32,7 @@ final class MonthController extends Controller
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
-    #[ResponseDoc(422, 'An open month splits by income and a member has no income in force for it: the message says which.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'An open month splits by income and a member has no income in force for it: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function index(Request $request): AnonymousResourceCollection
     {
         $household = $request->user()->householdOrFail();
@@ -56,7 +56,7 @@ final class MonthController extends Controller
     #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-12')]
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The month is not a `YYYY-MM`, or the signed-in person belongs to no household.', type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A month that is only planned cannot be planned, or an open month cannot be split: the message says what the household lacks.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'A month that is only planned cannot be planned, or an open month cannot be split: the message says what the household lacks.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     #[ResponseDoc(503, 'An exchange rate needed for a foreign amount of a planned month is not available.', type: 'array{message: string}')]
     public function show(Request $request, CarbonImmutable $month): MonthResource
     {
@@ -70,7 +70,7 @@ final class MonthController extends Controller
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(409, 'The month has already been opened, or was opened at the same moment.', type: 'array{message: string}')]
-    #[ResponseDoc(422, 'The month is not a `YYYY-MM`, has not begun, or the household cannot be planned: the message says what it lacks.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The month is not a `YYYY-MM`, has not begun, or the household cannot be planned: the message says what it lacks.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function store(StoreMonthRequest $request, MonthOpener $opener): JsonResponse
     {
         $month = $opener->open($request->user()->householdOrFail(), $request->month());

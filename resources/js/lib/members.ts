@@ -25,7 +25,7 @@ export type ContributionProblem = 'month' | 'amount' | 'income';
 export const mayLoseAccess = (member: MemberRow): boolean =>
     member.active && !member.is_you && !member.is_payer;
 
-/** The first month a change can apply from: this month, or the one after the latest closed month if that is later. */
+/** The month a change is suggested from: this month, or the one after the latest closed month if that is later. */
 export function firstOpenMonth(
     currentMonth: string,
     latestClosedMonth: string | null,
@@ -37,6 +37,12 @@ export function firstOpenMonth(
     return monthAfter(latestClosedMonth);
 }
 
+/** The first month a change can apply from, also one that has passed: closed months never change. */
+export const earliestStart = (
+    latestClosedMonth: string | null,
+): string | undefined =>
+    latestClosedMonth === null ? undefined : monthAfter(latestClosedMonth);
+
 /** The month after a month key: `2026-12` gives `2027-01`. */
 export function monthAfter(key: string): string {
     const year = Number(key.slice(0, 4));
@@ -45,6 +51,33 @@ export function monthAfter(key: string): string {
     return month === 12
         ? `${year + 1}-01`
         : `${year}-${String(month + 1).padStart(2, '0')}`;
+}
+
+/** The month before a month key: `2027-01` gives `2026-12`. */
+export function monthBefore(key: string): string {
+    const year = Number(key.slice(0, 4));
+    const month = Number(key.slice(5, 7));
+
+    return month === 1
+        ? `${year - 1}-12`
+        : `${year}-${String(month - 1).padStart(2, '0')}`;
+}
+
+/**
+ * The last month of someone who is deactivated and contributes until then, `YYYY-MM`; null when they have ended already.
+ */
+export function contributesUntil(
+    member: Pick<MemberRow, 'active' | 'contribution' | 'planned'>,
+): string | null {
+    const versions = [member.contribution, ...member.planned];
+    const last = versions.findLastIndex(
+        (version) => version !== null && version.kind !== 'none',
+    );
+    const end = versions[last + 1];
+
+    return member.active || last === -1 || !end
+        ? null
+        : monthBefore(monthOf(end.valid_from));
 }
 
 /** Whether the person has to tell an income with a share from this month: costs are split by income. */

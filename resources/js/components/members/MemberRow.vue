@@ -11,7 +11,11 @@ import {
 import { formatMonth } from '@/composables/useFormat';
 import { useMemberLabels } from '@/composables/useMemberLabels';
 import { useTranslate } from '@/composables/useTranslate';
-import { contributionLines, mayLoseAccess } from '@/lib/members';
+import {
+    contributesUntil,
+    contributionLines,
+    mayLoseAccess,
+} from '@/lib/members';
 import type { MemberRow } from '@/lib/members';
 
 /**
@@ -42,6 +46,8 @@ const lines = computed(() => {
 
     return contributionLines(member).map(lineText);
 });
+
+const until = computed(() => contributesUntil(props.member));
 </script>
 
 <template>
@@ -63,16 +69,25 @@ const lines = computed(() => {
                     {{ t('You') }}
                 </Badge>
             </p>
-            <p
-                v-if="!member.active"
-                class="text-sm break-words text-muted-foreground"
-            >
-                {{
-                    t('Inactive since :month', {
-                        month: formatMonth(member.deactivated_at ?? ''),
-                    })
-                }}
-            </p>
+            <template v-if="!member.active">
+                <p class="text-sm break-words text-muted-foreground">
+                    {{
+                        t('Inactive since :month', {
+                            month: formatMonth(member.deactivated_at ?? ''),
+                        })
+                    }}
+                </p>
+                <p
+                    v-if="until"
+                    class="text-sm break-words text-muted-foreground"
+                >
+                    {{
+                        t('Contributes up to and including :month', {
+                            month: formatMonth(until),
+                        })
+                    }}
+                </p>
+            </template>
             <template v-else>
                 <p class="text-sm break-words text-muted-foreground">
                     {{ roleLabel(member.role) }} · {{ lines[0] }}

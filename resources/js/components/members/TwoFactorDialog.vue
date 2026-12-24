@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { watch } from 'vue';
-import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import RefusalAlert from '@/components/members/RefusalAlert.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -40,6 +40,7 @@ function remove(): void {
         return;
     }
 
+    form.clearErrors();
     form.submit(twoFactor(props.member), {
         preserveScroll: true,
         onSuccess: () => {
@@ -72,7 +73,7 @@ function remove(): void {
                 </DialogDescription>
             </DialogHeader>
 
-            <ApiActionAlert :message="refusal()" />
+            <RefusalAlert :message="refusal()" />
 
             <DialogFooter class="gap-2">
                 <Button type="button" variant="outline" @click="open = false">

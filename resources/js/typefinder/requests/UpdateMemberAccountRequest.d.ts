@@ -7,6 +7,8 @@
 import type { MemberRole } from '../enums';
 
 export type UpdateMemberAccountRequest = {
+  name: string;
   email: string;
+  locale: 'sv' | 'en';
   role: MemberRole;
 };

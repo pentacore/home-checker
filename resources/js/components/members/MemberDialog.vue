@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { router, useForm, useHttp } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
-import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import { useForm } from '@inertiajs/vue3';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import ContributionFields from '@/components/members/ContributionFields.vue';
+import RefusalAlert from '@/components/members/RefusalAlert.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -22,31 +22,29 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useApiAction } from '@/composables/useApiAction';
 import { useMemberLabels } from '@/composables/useMemberLabels';
 import { useTranslate } from '@/composables/useTranslate';
 import { mayLoseAccess, readContribution } from '@/lib/members';
 import type { ContributionProblem, MemberRow } from '@/lib/members';
+import { showFieldError } from '@/lib/showFieldError';
 import { account, store } from '@/routes/member-settings';
-import { update } from '@/routes/members';
 import type { ContributionKind, MemberRole } from '@/typefinder/enums';
 
 /**
- * Adds a member, or changes one. The email and the role are saved by the page's own routes, which ask for the password
- * when it was confirmed too long ago; the name and the language of someone who exists go through the API.
+ * Adds a member, or changes one, by the page's own routes, which ask for the password when it was confirmed too long ago.
  */
 const props = defineProps<{
     /** Who to change; null to add someone. */
     member: MemberRow | null;
     currency: string;
     startMonth: string;
+    minMonth?: string;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
 
 const { t } = useTranslate();
 const { roleLabel } = useMemberLabels();
-const { message, run, clear } = useApiAction();
 
 const roles: MemberRole[] = ['manager', 'contributor'];
 
@@ -60,7 +58,7 @@ const form = useForm({
     amount: '',
     income: '',
 });
-const profile = useHttp({ name: '', locale: '' });
+const fields = useTemplateRef<HTMLElement>('fields');
 const problems = ref<ContributionProblem[]>([]);
 
 /** An error of the server, also for a field the form has under another name. */
@@ -110,8 +108,6 @@ watch(open, (isOpen) => {
     form.income = '';
     problems.value = [];
     form.clearErrors();
-    profile.clearErrors();
-    clear();
 });
 
 function add(): void {
@@ -119,6 +115,8 @@ function add(): void {
     problems.value = contribution.problems;
 
     if (!('amounts' in contribution)) {
+        void showFieldError(fields.value);
+
         return;
     }
 
@@ -135,52 +133,28 @@ function add(): void {
         onSuccess: () => {
             open.value = false;
         },
+        onError: () => showFieldError(fields.value),
     });
 }
 
-/** The account first: when that is refused, or the password has to be confirmed again, nothing at all is saved. */
+/** All of it in one request, so that all or nothing is saved. */
 function change(member: MemberRow): void {
-    if (form.email === member.email && form.role === member.role) {
-        saveProfile(member);
-
-        return;
-    }
-
-    form.transform((data) => ({ email: data.email, role: data.role })).submit(
-        account(member),
-        {
-            preserveScroll: true,
-            onSuccess: (page) => {
-                // Not when the answer was the page that asks for the password.
-                if (page.component === 'settings/Members') {
-                    saveProfile(member);
-                }
-            },
-        },
-    );
-}
-
-function saveProfile(member: MemberRow): void {
-    if (form.name === member.name && form.locale === member.locale) {
-        open.value = false;
-
-        return;
-    }
-
-    profile.name = form.name;
-    profile.locale = form.locale;
-
-    void run(() => profile.submit(update(member)), {
-        fields: ['name', 'locale'],
+    form.transform(({ name, email, locale, role }) => ({
+        name,
+        email,
+        locale,
+        role,
+    })).submit(account(member), {
+        preserveScroll: true,
         onSuccess: () => {
             open.value = false;
-            router.reload();
         },
+        onError: () => showFieldError(fields.value),
     });
 }
 
 function save(): void {
-    clear();
+    form.clearErrors();
 
     if (props.member === null) {
         add();
@@ -193,7 +167,7 @@ function save(): void {
 <template>
     <Dialog v-model:open="open">
         <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-            <form class="space-y-5" @submit.prevent="save">
+            <form ref="fields" class="space-y-5" @submit.prevent="save">
                 <DialogHeader>
                     <DialogTitle class="px-4 break-words sm:px-0">
                         {{
@@ -217,8 +191,9 @@ function save(): void {
                     </DialogDescription>
                 </DialogHeader>
 
-                <ApiActionAlert
-                    :message="message ?? errorOf('member') ?? null"
+                <RefusalAlert
+                    :message="errorOf('member') ?? null"
+                    :needs-income="errorOf('income') !== undefined"
                 />
 
                 <div class="grid gap-2">
@@ -230,9 +205,7 @@ function save(): void {
                         maxlength="255"
                         autocomplete="off"
                     />
-                    <InputError
-                        :message="form.errors.name ?? profile.errors.name"
-                    />
+                    <InputError :message="form.errors.name" />
                 </div>
 
                 <div class="grid gap-2">
@@ -263,9 +236,7 @@ function save(): void {
                             </SelectItem>
                         </SelectContent>
                     </Select>
-                    <InputError
-                        :message="form.errors.locale ?? profile.errors.locale"
-                    />
+                    <InputError :message="form.errors.locale" />
                 </div>
 
                 <div class="grid gap-2">
@@ -311,14 +282,14 @@ function save(): void {
                     v-model:income="form.income"
                     :currency="currency"
                     :income-from="null"
-                    :min-month="startMonth"
+                    :min-month="minMonth"
                     :errors="contributionErrors"
                 />
 
                 <DialogFooter>
                     <Button
                         type="submit"
-                        :disabled="form.processing || profile.processing"
+                        :disabled="form.processing"
                         data-testid="save-member"
                     >
                         {{ member === null ? t('Add') : t('Save') }}

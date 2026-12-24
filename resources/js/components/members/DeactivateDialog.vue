@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
-import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
+import RefusalAlert from '@/components/members/RefusalAlert.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -61,6 +61,7 @@ function save(): void {
         return;
     }
 
+    form.clearErrors();
     form.submit(deactivate(props.member), {
         preserveScroll: true,
         onSuccess: () => {
@@ -87,7 +88,7 @@ function save(): void {
                     </DialogDescription>
                 </DialogHeader>
 
-                <ApiActionAlert :message="refusal()" />
+                <RefusalAlert :message="refusal()" />
 
                 <MonthField
                     id="last-month"

@@ -127,6 +127,19 @@ it('keeps the new token inside a phone screen and shows it once', function (): v
 
     expect(PersonalAccessToken::query()->where('name', 'Phone test')->sole()->abilities)->toBe(['read', 'update']);
 
+    // Copied without a clipboard, as over plain http, and pasted.
+    $token = trim((string) $page->script("document.querySelector('[data-testid=\"new-token\"]').textContent"));
+    $page->script('Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined })');
+    $page->script('window.command = document.execCommand.bind(document); document.execCommand = () => false');
+    $page->click('[data-testid="copy-token"]');
+    $page->script(waitUntilScript("document.body.innerText.includes('Den är markerad')"));
+    $page->script('document.execCommand = window.command');
+    $page->click('[data-testid="copy-token"]');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"copy-token\"]').innerText.includes('Kopierad')"));
+    $page->keys('#token-name', 'Control+V');
+
+    expect($page->script("document.querySelector('#token-name').value"))->toBe($token);
+
     // Loading the page again does not show it, and the token is in the list.
     $page->navigate('/settings/api-tokens');
     $page->script(pageRenderedScript());

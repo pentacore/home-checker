@@ -4,7 +4,7 @@ import { Info } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { formatDateTime } from '@/composables/useFormat';
+import { formatDateMinute } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { seen } from '@/routes/notices';
 import type { PageNotice } from '@/types/ui';
@@ -80,7 +80,7 @@ function dismiss(): void {
                     >
                         {{ textOf(notice) }}
                         <span class="text-muted-foreground">
-                            {{ formatDateTime(notice.created_at) }}
+                            {{ formatDateMinute(notice.created_at) }}
                         </span>
                     </li>
                 </ul>

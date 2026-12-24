@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import Heading from '@/components/Heading.vue';
 import ContributionDialog from '@/components/members/ContributionDialog.vue';
 import DeactivateDialog from '@/components/members/DeactivateDialog.vue';
 import LinkDialog from '@/components/members/LinkDialog.vue';
 import MemberDialog from '@/components/members/MemberDialog.vue';
 import MemberRow from '@/components/members/MemberRow.vue';
+import RefusalAlert from '@/components/members/RefusalAlert.vue';
 import TwoFactorDialog from '@/components/members/TwoFactorDialog.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
-import { firstOpenMonth } from '@/lib/members';
+import { earliestStart, firstOpenMonth } from '@/lib/members';
 import type { MemberRow as Member } from '@/lib/members';
 import { edit as editHousehold } from '@/routes/household-settings';
 import { index, link, reactivate } from '@/routes/member-settings';
@@ -57,11 +57,26 @@ const startMonth = computed(() =>
     firstOpenMonth(props.currentMonth, props.latestClosedMonth),
 );
 
-// What needs no dialog of its own; a refusal is shown above the list.
+const minMonth = computed(() => earliestStart(props.latestClosedMonth));
+
+// What needs no dialog of its own; a refusal is shown above the list. So is a change that led to the page that asks for
+// the password, and that was not made: the server says so once, on the way back.
 const action = useForm({});
+const page = usePage();
 const refusal = computed(
-    () => (action.errors as Record<string, string | undefined>).member ?? null,
+    () =>
+        (action.errors as Record<string, string | undefined>).member ??
+        (page.flash.notSaved === true
+            ? t(
+                  'The change was not saved, since the password had to be confirmed first. Make it again.',
+              )
+            : null),
 );
+
+function submit(route: ReturnType<typeof link | typeof reactivate>): void {
+    action.clearErrors();
+    action.submit(route, { preserveScroll: true });
+}
 </script>
 
 <template>
@@ -90,7 +105,7 @@ const refusal = computed(
             </Button>
         </div>
 
-        <ApiActionAlert :message="refusal" />
+        <RefusalAlert :message="refusal" />
 
         <ul class="space-y-3">
             <MemberRow
@@ -100,12 +115,10 @@ const refusal = computed(
                 :disabled="action.processing"
                 @edit="show('edit', row)"
                 @contribution="show('contribution', row)"
-                @link="action.submit(link(row), { preserveScroll: true })"
+                @link="submit(link(row))"
                 @two-factor="show('two-factor', row)"
                 @deactivate="show('deactivate', row)"
-                @reactivate="
-                    action.submit(reactivate(row), { preserveScroll: true })
-                "
+                @reactivate="submit(reactivate(row))"
             />
         </ul>
 
@@ -121,6 +134,7 @@ const refusal = computed(
             :member="member"
             :currency="baseCurrency"
             :start-month="startMonth"
+            :min-month="minMonth"
             @update:open="setOpen"
         />
         <ContributionDialog
@@ -128,6 +142,7 @@ const refusal = computed(
             :member="member"
             :currency="baseCurrency"
             :start-month="startMonth"
+            :min-month="minMonth"
             @update:open="setOpen"
         />
         <DeactivateDialog

@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\Settings\ApiTokenController;
 use App\Http\Controllers\Web\Settings\HouseholdController;
 use App\Http\Controllers\Web\Settings\MemberController;
 use App\Http\Controllers\Web\Settings\NoticeController;
+use App\Http\Middleware\RememberInterruptedChange;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
@@ -48,7 +49,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     // Who can sign in, and as what: only here and never through the API, so that a leaked token cannot take over an account.
-    Route::middleware(RequirePassword::class)
+    Route::middleware([RememberInterruptedChange::class, RequirePassword::class])
         ->prefix('settings/members')
         ->name('member-settings.')
         ->controller(MemberController::class)

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Audit\Audit;
 use App\Costs\ContributionKind;
 use App\Costs\CostMonth;
 use App\Costs\MonthKey;
@@ -63,6 +64,17 @@ function newMember(array $with = []): array
     ];
 }
 
+/**
+ * What the form for an existing member sends: Kim as Kim is, but for what is given.
+ *
+ * @param  array<string, mixed>  $with
+ * @return array<string, mixed>
+ */
+function memberAccount(array $with = []): array
+{
+    return ['name' => 'Kim', 'locale' => 'sv', 'email' => 'kim@example.com', 'role' => 'contributor', ...$with];
+}
+
 function contributesFrom(User $member, string $from, ContributionKind $kind, ?int $amount = null): void
 {
     MemberContribution::query()->create(['user_id' => $member->id, 'valid_from' => $from, 'kind' => $kind, 'amount_minor' => $amount, 'currency' => 'SEK']);
@@ -82,7 +94,7 @@ function memberChanges(): array
 {
     return [
         'add' => ['POST', '/settings/members', newMember()],
-        'account' => ['PATCH', '/settings/members/:kim/account', ['email' => 'new@example.com', 'role' => 'contributor']],
+        'account' => ['PATCH', '/settings/members/:kim/account', memberAccount(['email' => 'new@example.com'])],
         'link' => ['POST', '/settings/members/:kim/link', []],
         'two-factor' => ['DELETE', '/settings/members/:kim/two-factor', []],
         'deactivate' => ['POST', '/settings/members/:kim/deactivate', ['last_month' => '2026-12']],
@@ -223,19 +235,75 @@ it('makes a new link in place of the old one', function (): void {
     expect(MemberLink::query()->sole()->user_id)->toBe($this->kim->id);
 });
 
-it('changes the email and role, and removes two factor login', function (): void {
+it('changes the name, language, email and role in one go, and removes two factor login', function (): void {
     $this->alex->forceFill(['two_factor_secret' => encrypt('secret'), 'two_factor_confirmed_at' => now()])->save();
 
-    manages($this->sam)->patch('/settings/members/'.$this->alex->id.'/account', ['email' => 'Alex.New@Example.com', 'role' => 'contributor'])
+    manages($this->sam)->patch('/settings/members/'.$this->alex->id.'/account', ['name' => 'Alexis', 'locale' => 'en', 'email' => 'Alex.New@Example.com', 'role' => 'contributor'])
         ->assertRedirect('/settings/members')->assertSessionHasNoErrors();
     manages($this->sam)->delete('/settings/members/'.$this->alex->id.'/two-factor')
         ->assertRedirect('/settings/members')->assertSessionHasNoErrors();
 
     $alex = $this->alex->fresh();
 
-    expect($alex->email)->toBe('alex.new@example.com')
-        ->and($alex->role)->toBe(MemberRole::Contributor)
+    expect($alex->only(['name', 'locale', 'email', 'role']))->toBe(['name' => 'Alexis', 'locale' => 'en', 'email' => 'alex.new@example.com', 'role' => MemberRole::Contributor])
         ->and($alex->two_factor_secret)->toBeNull();
+});
+
+it('saves nothing of an account when a part of it is refused', function (array $with, string $field): void {
+    $this->household->update(['payer_id' => $this->alex->id]);
+
+    manages($this->sam)->patch('/settings/members/'.$this->alex->id.'/account', memberAccount(['name' => 'Alexis', 'locale' => 'en', 'email' => 'alex.new@example.com', 'role' => 'manager', ...$with]))
+        ->assertRedirect('/settings/members')->assertSessionHasErrors($field);
+
+    expect($this->alex->fresh()->only(['name', 'locale', 'email']))->toBe(['name' => 'Alex', 'locale' => 'sv', 'email' => 'alex@example.com']);
+})->with([
+    'the role of the payer' => [['role' => 'contributor'], 'member'],
+    'an address that is taken' => [['email' => 'kim@example.com'], 'email'],
+    'no name' => [['name' => ''], 'name'],
+    'a language the app does not have' => [['locale' => 'de'], 'locale'],
+]);
+
+it('says once, after the password is confirmed, that the change was not saved', function (): void {
+    $expired = ['auth.password_confirmed_at' => Date::now()->subHours(4)->getTimestamp()];
+
+    // Only the page itself was asked for: nothing is lost.
+    $this->actingAs($this->sam)->withSession($expired)->get('/settings/members')->assertRedirect('/user/confirm-password');
+    manages($this->sam)->get('/settings/members')->assertInertia(fn (Assert $page): Assert => $page->missingFlash('notSaved'));
+
+    $this->withSession($expired)->from(url('/settings/members'))
+        ->patch('/settings/members/'.$this->kim->id.'/account', memberAccount(['name' => 'Kim K']))
+        ->assertRedirect('/user/confirm-password');
+    $this->post('/user/confirm-password', ['password' => 'password'])->assertRedirect(url('/settings/members'));
+
+    $this->get('/settings/members')->assertInertia(fn (Assert $page): Assert => $page->hasFlash('notSaved', true));
+    $this->get('/settings/members')->assertInertia(fn (Assert $page): Assert => $page->missingFlash('notSaved'));
+
+    expect($this->kim->fresh()->name)->toBe('Kim');
+});
+
+it('marks a refusal that an income would mend', function (Closure $prepare, array $with, bool $marked): void {
+    $prepare($this);
+
+    manages($this->sam)->post('/settings/members', newMember($with))->assertSessionHasErrors('member');
+
+    expect(session('errors')->has('income'))->toBe($marked);
+})->with([
+    'a payer without one' => [fn ($test) => $test->sam->incomes()->delete(), ['kind' => 'share', 'amount_minor' => null, 'income_minor' => 100], true],
+    'incomes that add up to zero' => [fn () => MemberIncome::query()->update(['amount_minor' => 0]), ['kind' => 'share', 'amount_minor' => null, 'income_minor' => 0], true],
+    'a closed month' => [fn ($test) => closedMonth($test, '2027-01-01'), [], false],
+]);
+
+it('tells a new member that they were added, and not of the link that came with it', function (): void {
+    manages($this->sam)->post('/settings/members', newMember())->assertSessionHasNoErrors();
+    $robin = User::query()->where('email', 'robin@example.com')->sole();
+
+    expect(MemberNotice::query()->where('user_id', $robin->id)->pluck('kind')->all())->toBe([MemberEvent::Added])
+        ->and(Audit::query()->where('auditable_type', 'user')->where('auditable_id', $robin->id)->orderBy('id')->pluck('event')->all())->toBe(['member_added', 'link_created']);
+
+    // One that is made later is news.
+    manages($this->sam)->post('/settings/members/'.$robin->id.'/link')->assertSessionHasNoErrors();
+
+    expect(MemberNotice::query()->where('user_id', $robin->id)->orderBy('id')->pluck('kind')->all())->toBe([MemberEvent::Added, MemberEvent::LinkCreated]);
 });
 
 it('deactivates and reactivates a member', function (): void {
@@ -271,19 +339,24 @@ it('says why a change is refused', function (Closure $prepare, string $method, s
         ->and(MemberLink::query()->count())->toBe(0);
 })->with([
     'an address that is taken' => [fn (): null => null, 'POST', '/settings/members', newMember(['email' => 'KIM@example.com']), 'email', 'The email has already been taken.'],
-    'the address of someone else' => [fn (): null => null, 'PATCH', '/settings/members/:kim/account', ['email' => 'alex@example.com', 'role' => 'contributor'], 'email', 'The email has already been taken.'],
+    'the address of someone else' => [fn (): null => null, 'PATCH', '/settings/members/:kim/account', memberAccount(['email' => 'alex@example.com']), 'email', 'The email has already been taken.'],
     'a share without an income' => [fn (): null => null, 'POST', '/settings/members', newMember(['kind' => 'share', 'amount_minor' => null]), 'member', 'Robin has no income in force for 2027-01. Add an income that starts on or before that month.'],
     'a payer without an income' => [fn ($test) => $test->sam->incomes()->delete(), 'POST', '/settings/members', newMember(['kind' => 'share', 'amount_minor' => null, 'income_minor' => 100]), 'member', 'Sam has no income in force for 2027-01. Add an income that starts on or before that month.'],
     'incomes that add up to zero' => [fn () => MemberIncome::query()->update(['amount_minor' => 0]), 'POST', '/settings/members', newMember(['kind' => 'share', 'amount_minor' => null, 'income_minor' => 0]), 'member', 'The incomes in force for 2027-01 add up to zero, so there is no income share to split by. Give a member an income above zero.'],
     'a start in a closed month' => [fn ($test) => closedMonth($test, '2027-01-01'), 'POST', '/settings/members', newMember(), 'member', 'A contribution can only change from a month after the latest closed one. Reopen the closed month first, or choose a later month.'],
     'no amount' => [fn (): null => null, 'POST', '/settings/members', newMember(['amount_minor' => null]), 'amount_minor', 'The amount minor field is required.'],
     'no month' => [fn (): null => null, 'POST', '/settings/members', newMember(['month' => '2027-13']), 'month', 'The month field format is invalid.'],
-    'your own role' => [fn ($test) => $test->household->update(['payer_id' => $test->alex->id]), 'PATCH', '/settings/members/:sam/account', ['email' => 'sam@example.com', 'role' => 'contributor'], 'member', 'You cannot do this to your own account. Ask another manager.'],
+    'your own role' => [fn ($test) => $test->household->update(['payer_id' => $test->alex->id]), 'PATCH', '/settings/members/:sam/account', memberAccount(['name' => 'Sam', 'email' => 'sam@example.com']), 'member', 'You cannot do this to your own account. Ask another manager.'],
     'your own link' => [fn (): null => null, 'POST', '/settings/members/:sam/link', [], 'member', 'You cannot do this to your own account. Ask another manager.'],
     'your own two factor login' => [fn (): null => null, 'DELETE', '/settings/members/:sam/two-factor', [], 'member', 'You cannot do this to your own account. Ask another manager.'],
     'the payer' => [fn ($test) => $test->household->update(['payer_id' => $test->alex->id]), 'POST', '/settings/members/:alex/deactivate', ['last_month' => '2026-12'], 'member', 'The member who pays the bills must stay an active manager. Choose another payer first.'],
     'the last manager' => [fn ($test) => $test->alex->forceFill(['role' => MemberRole::Contributor])->save(), 'POST', '/settings/members/:sam/deactivate', ['last_month' => '2026-12'], 'member', 'The household needs at least one active manager. Make someone else a manager first.'],
     'a last month before a closed one' => [fn ($test) => closedMonth($test, '2026-12-01'), 'POST', '/settings/members/:kim/deactivate', ['last_month' => '2026-11'], 'member', 'The last contributing month cannot be before the latest closed month.'],
+    'a received transfer after the last month' => [function ($test): void {
+        // The factory's December, with Alex on a share.
+        $month = CostMonth::factory()->for($test->household)->create();
+        $month->participants()->where('user_id', $test->alex->id)->sole()->update(['received_at' => now()]);
+    }, 'POST', '/settings/members/:alex/deactivate', ['last_month' => '2026-11'], 'member', 'The transfer of Alex for 2026-12 is marked as received. Remove the mark before changing the contribution.'],
     'no last month' => [fn (): null => null, 'POST', '/settings/members/:kim/deactivate', [], 'last_month', 'The last month field is required.'],
 ]);
 
@@ -352,7 +425,7 @@ it('refuses to dismiss what is no list of ids', function (mixed $ids): void {
 })->with(['nothing' => [null], 'text' => ['1'], 'an id too long for the database' => [['99999999999999999999']], 'a word' => [['abc']]]);
 
 it('gives nobody a notice of what they did to their own account', function (): void {
-    manages($this->sam)->patch('/settings/members/'.$this->sam->id.'/account', ['email' => 'sam.new@example.com', 'role' => 'manager'])->assertSessionHasNoErrors();
+    manages($this->sam)->patch('/settings/members/'.$this->sam->id.'/account', memberAccount(['name' => 'Sam', 'email' => 'sam.new@example.com', 'role' => 'manager']))->assertSessionHasNoErrors();
 
     expect($this->sam->fresh()->email)->toBe('sam.new@example.com')
         ->and(MemberNotice::query()->count())->toBe(0);

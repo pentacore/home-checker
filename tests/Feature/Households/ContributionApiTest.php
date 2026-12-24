@@ -231,7 +231,9 @@ it('names the payer when the payer lacks the income', function (): void {
 
     refusedContribution(fn () => putContribution($this, $this->alex, '2027-01', ['kind' => 'share']))
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'Sam has no income in force for 2027-01. Add an income that starts on or before that month.');
+        ->assertJsonPath('message', 'Sam has no income in force for 2027-01. Add an income that starts on or before that month.')
+        // The field by which a page knows that an income would mend it.
+        ->assertJsonValidationErrors('income');
 
     // A fixed amount and nothing at all need no income.
     putContribution($this, $this->alex, '2027-01', ['kind' => 'fixed', 'amount_minor' => 100000])->assertCreated();

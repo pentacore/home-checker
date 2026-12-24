@@ -26,7 +26,8 @@ const props = defineProps<{
     currency: string;
     /** The first day the member has an income, null without one. */
     incomeFrom: string | null;
-    minMonth: string;
+    /** The first month that is not closed for good; undefined when none is closed. */
+    minMonth?: string;
     errors: Partial<
         Record<'kind' | 'month' | 'amount' | 'income', string | undefined>
     >;

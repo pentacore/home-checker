@@ -65,14 +65,15 @@ final class MemberChanges
      * Writes the event in the audit trail and leaves the member a notice of it, unless they did it themselves. Neither may
      * hold a secret.
      *
+     * @param  bool  $tell  False when the person learns of it from another notice.
      * @param  array<string, mixed>  $old
      * @param  array<string, mixed>  $new
      */
-    public function record(User $manager, User $member, MemberEvent $event, array $old = [], array $new = []): void
+    public function record(User $manager, User $member, MemberEvent $event, array $old = [], array $new = [], bool $tell = true): void
     {
         Audit::record($member, $event->value, $old, $new);
 
-        if (! $member->is($manager)) {
+        if ($tell && ! $member->is($manager)) {
             MemberNotice::query()->create(['user_id' => $member->id, 'by_user_id' => $manager->id, 'kind' => $event]);
         }
     }

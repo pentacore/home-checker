@@ -22,7 +22,7 @@ final class ForecastController extends Controller
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
-    #[ResponseDoc(422, 'The query is not valid, or the household cannot be planned: the message says what it lacks.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The query is not valid, or the household cannot be planned: the message says what it lacks.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     #[ResponseDoc(503, 'An exchange rate needed for a foreign amount is not available.', type: 'array{message: string}')]
     public function show(ForecastRequest $request): AnonymousResourceCollection
     {

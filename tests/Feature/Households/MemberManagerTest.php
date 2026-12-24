@@ -12,6 +12,7 @@ use App\Households\Exceptions\ContributionRefused;
 use App\Households\Exceptions\MemberChangeRefused;
 use App\Households\Household;
 use App\Households\MemberContribution;
+use App\Households\MemberEvent;
 use App\Households\MemberIncome;
 use App\Households\MemberManager;
 use App\Households\MemberNotice;
@@ -173,10 +174,33 @@ it('changes the email and role of a member', function (): void {
         ->and($audit->new_values)->toEqual(['email' => 'kim.new@example.com', 'role' => 'manager']);
 });
 
+it('changes the profile and the account in one go, each with its own trace', function (): void {
+    $last = (int) Audit::query()->max('id');
+
+    $this->manager->changeAccount($this->sam, $this->kim, 'kim.new@example.com', MemberRole::Contributor, 'Kim K', 'sv');
+
+    $audits = Audit::query()->where('id', '>', $last)->orderBy('id')->get();
+
+    expect($this->kim->fresh())->name->toBe('Kim K')->locale->toBe('sv')->email->toBe('kim.new@example.com')
+        ->and($audits->pluck('event')->all())->toBe(['updated', 'account_changed'])
+        ->and($audits[0]->old_values)->toEqual(['name' => 'Kim', 'locale' => 'en'])
+        ->and($audits[0]->new_values)->toEqual(['name' => 'Kim K', 'locale' => 'sv'])
+        ->and($audits[1]->old_values)->toEqual(['email' => 'kim@example.com'])
+        ->and($audits[1]->new_values)->toEqual(['email' => 'kim.new@example.com'])
+        ->and(MemberNotice::query()->pluck('kind')->all())->toBe([MemberEvent::AccountChanged]);
+
+    // A name alone is nothing to tell of.
+    $this->manager->changeAccount($this->sam, $this->kim, 'kim.new@example.com', MemberRole::Contributor, 'Kim', 'sv');
+
+    expect(Audit::query()->latest('id')->firstOrFail()->new_values)->toEqual(['name' => 'Kim'])
+        ->and(Audit::query()->where('id', '>', $last)->count())->toBe(3)
+        ->and(MemberNotice::query()->count())->toBe(1);
+});
+
 it('writes nothing when the account is as asked already', function (): void {
     $before = memberState();
 
-    $this->manager->changeAccount($this->sam, $this->kim, 'KIM@example.com', MemberRole::Contributor);
+    $this->manager->changeAccount($this->sam, $this->kim, 'KIM@example.com', MemberRole::Contributor, 'Kim', 'en');
     $this->manager->removeTwoFactor($this->sam, $this->kim);
     $this->manager->reactivate($this->sam, $this->kim);
 

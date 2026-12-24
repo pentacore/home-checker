@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
+    contributesUntil,
     contributionLines,
+    earliestStart,
     firstOpenMonth,
     mayLoseAccess,
     needsIncome,
@@ -50,6 +52,46 @@ describe('firstOpenMonth', () => {
         expect(firstOpenMonth('2026-12', '2026-11')).toBe('2026-12');
         expect(firstOpenMonth('2026-12', '2026-12')).toBe('2027-01');
         expect(firstOpenMonth('2026-09', '2026-09')).toBe('2026-10');
+    });
+});
+
+describe('earliestStart', () => {
+    it('is the month after the latest closed one, also when that is in the past', () => {
+        expect(earliestStart('2026-10')).toBe('2026-11');
+        expect(earliestStart('2026-12')).toBe('2027-01');
+    });
+
+    it('is not bounded when no month is closed', () => {
+        expect(earliestStart(null)).toBeUndefined();
+    });
+});
+
+describe('contributesUntil', () => {
+    const share = contribution('share', '1000-01-01');
+    const fixed = contribution('fixed', '2027-02-01');
+    const none = contribution('none', '2027-01-01');
+
+    it('is the last month of someone deactivated who still contributes', () => {
+        const until = (with_: Partial<MemberRow>) =>
+            contributesUntil(member({ active: false, ...with_ }));
+
+        expect(until({ contribution: share, planned: [none] })).toBe('2026-12');
+        expect(
+            until({
+                contribution: null,
+                planned: [fixed, contribution('none', '2027-04-01')],
+            }),
+        ).toBe('2027-03');
+    });
+
+    it('is nothing for someone who has ended or who is active', () => {
+        expect(
+            contributesUntil(member({ active: false, contribution: none })),
+        ).toBeNull();
+        expect(contributesUntil(member({ active: false }))).toBeNull();
+        expect(
+            contributesUntil(member({ contribution: share, planned: [none] })),
+        ).toBeNull();
     });
 });
 

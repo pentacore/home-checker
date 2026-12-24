@@ -88,26 +88,34 @@ final readonly class MemberManager
     }
 
     /**
-     * Changes the address a member signs in with, which stays verified, and their role.
+     * Changes the address a member signs in with, which stays verified, and their role; and in the same go the name and
+     * language, those that are given. What `changeProfile` changes has the same trace here, and no notice.
      *
      * @throws MemberChangeRefused when yourself, the payer or the last active manager would become a contributor
      * @throws ValidationException when the email is taken
      */
-    public function changeAccount(User $by, User $member, string $email, MemberRole $role): void
+    public function changeAccount(User $by, User $member, string $email, MemberRole $role, ?string $name = null, ?string $locale = null): void
     {
-        $this->changes->run($by, $member, function (User $manager, User $current, Household $household) use ($email, $role): void {
+        $this->changes->run($by, $member, function (User $manager, User $current, Household $household) use ($email, $role, $name, $locale): void {
             if ($role === MemberRole::Contributor && $current->isManager()) {
                 $this->refuseIfNeeded($household, $manager, $current);
             }
 
+            $current->fill(array_filter(['name' => $name, 'locale' => $locale], is_string(...)));
+            [$oldProfile, $newProfile] = $this->dirty($current);
             $current->forceFill(['email' => $this->freeEmail($email, $current), 'role' => $role]);
             [$old, $new] = $this->dirty($current);
+            [$old, $new] = [array_diff_key($old, $newProfile), array_diff_key($new, $newProfile)];
+
+            $current->save();
+
+            if ($newProfile !== []) {
+                Audit::record($current, 'updated', $oldProfile, $newProfile);
+            }
 
             if ($new === []) {
                 return;
             }
-
-            $current->save();
 
             if (! $current->isManager()) {
                 MemberLinks::forgetMadeBy($current);

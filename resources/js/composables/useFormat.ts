@@ -84,6 +84,24 @@ export function formatDateTime(iso: string, locale?: string): string {
 }
 
 /**
+ * Formats a moment like formatDateTime but to the minute, for a text where
+ * the second says nothing: "17 dec. 2026 11:04".
+ */
+export function formatDateMinute(iso: string, locale?: string): string {
+    const date = new Date(iso);
+
+    if (Number.isNaN(date.getTime())) {
+        return iso;
+    }
+
+    return new Intl.DateTimeFormat(locale ?? currentLocale(), {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Europe/Stockholm',
+    }).format(date);
+}
+
+/**
  * Formats a month key (YYYY-MM) as its month and year, "augusti 2026" in
  * Swedish and "August 2026" in English. Read as UTC, like formatDate.
  */

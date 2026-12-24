@@ -123,7 +123,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // `{"message": ...}`. The rate source's own reason stays in the exception, for the logs.
         $exceptions->render(function (MonthCannotBePlanned|InvalidLedgerEntry|AmountTooLarge $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
-                return response()->json(['message' => $e->getMessage()], 422);
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    ...($e instanceof MonthCannotBePlanned && $e->errors !== [] ? ['errors' => $e->errors] : []),
+                ], 422);
             }
         });
 
@@ -153,10 +156,13 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // A contribution or a payer that cannot be changed as asked: 409 for a closed month or a received transfer, 422 for an
-        // income that is missing or a member who is deactivated.
+        // income that is missing (as `errors.income`) or a member who is deactivated.
         $exceptions->render(function (ContributionRefused $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
-                return response()->json(['message' => $e->getMessage()], $e->status);
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    ...($e->errors === [] ? [] : ['errors' => $e->errors]),
+                ], $e->status);
             }
         });
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     formatDate,
+    formatDateMinute,
     formatDateTime,
     formatMonth,
     formatMoney,
@@ -87,6 +88,15 @@ describe('formatDateTime', () => {
 
     it('gives back text that is no moment', () => {
         expect(formatDateTime('never', 'en')).toBe('never');
+    });
+});
+
+describe('formatDateMinute', () => {
+    it('gives the time in Stockholm without seconds', () => {
+        expect(formatDateMinute('2026-12-17T10:04:05Z', 'sv')).toBe(
+            '17 dec. 2026 11:04',
+        );
+        expect(formatDateMinute('never', 'en')).toBe('never');
     });
 });
 

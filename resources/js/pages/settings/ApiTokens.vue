@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select';
 import { formatDate } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { copyText } from '@/lib/copyText';
 import { destroy, index, store } from '@/routes/api-tokens';
 import type { TokenAbility, TokenLifetime } from '@/typefinder/enums';
 
@@ -116,14 +117,15 @@ function toggleAbility(
 // dismissed or the page is left. The server cannot show it again, and it is never put in the page props.
 const page = usePage();
 const shownToken = ref<NewToken | null>(null);
-const copied = ref(false);
+const copied = ref<'yes' | 'no' | null>(null);
+const shown = ref<HTMLElement | null>(null);
 
 watch(
     () => page.flash.newToken as NewToken | undefined,
     (value) => {
         if (value) {
             shownToken.value = value;
-            copied.value = false;
+            copied.value = null;
         }
     },
     { immediate: true },
@@ -134,8 +136,9 @@ async function copyToken(): Promise<void> {
         return;
     }
 
-    await navigator.clipboard.writeText(shownToken.value.token);
-    copied.value = true;
+    copied.value = (await copyText(shownToken.value.token, shown.value))
+        ? 'yes'
+        : 'no';
 }
 
 function createToken(): void {
@@ -183,15 +186,24 @@ function revoke(token: Token): void {
                 }}
             </p>
             <code
+                ref="shown"
                 class="block rounded-md border bg-background p-3 text-xs break-all"
                 data-testid="new-token"
             >
                 {{ shownToken.token }}
             </code>
+            <p v-if="copied === 'no'" class="text-sm">
+                {{ t('The token could not be copied. It is marked: copy it.') }}
+            </p>
             <div class="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" @click="copyToken">
-                    <component :is="copied ? Check : Copy" />
-                    {{ copied ? t('Copied') : t('Copy token') }}
+                <Button
+                    type="button"
+                    variant="outline"
+                    data-testid="copy-token"
+                    @click="copyToken"
+                >
+                    <component :is="copied === 'yes' ? Check : Copy" />
+                    {{ copied === 'yes' ? t('Copied') : t('Copy token') }}
                 </Button>
                 <Button
                     type="button"

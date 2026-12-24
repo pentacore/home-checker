@@ -4,7 +4,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 
 /**
  * The refusal of an API change, as useApiAction keeps it: the API's message, in the member's language, and the
- * names of the lines it concerns. Names are the household's own text, so they are not translated.
+ * names of the lines it concerns. Names are the household's own text, so they are not translated. The slot is for what helps
+ * against it, such as a link.
  */
 defineProps<{
     message: string | null;
@@ -29,6 +30,7 @@ defineProps<{
             >
                 <li v-for="line in lines" :key="line">{{ line }}</li>
             </ul>
+            <slot />
         </AlertDescription>
     </Alert>
 </template>

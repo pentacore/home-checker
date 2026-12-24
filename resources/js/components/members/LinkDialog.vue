@@ -12,6 +12,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useTranslate } from '@/composables/useTranslate';
+import { copyText } from '@/lib/copyText';
 
 type MemberLink = { name: string; url: string; days: number };
 
@@ -53,17 +54,7 @@ async function copy(): Promise<void> {
         return;
     }
 
-    try {
-        await navigator.clipboard.writeText(link.value.url);
-        copied.value = 'yes';
-    } catch {
-        // No clipboard, as on an address without https: mark the link, so that the person can copy it.
-        if (shown.value !== null) {
-            window.getSelection()?.selectAllChildren(shown.value);
-        }
-
-        copied.value = 'no';
-    }
+    copied.value = (await copyText(link.value.url, shown.value)) ? 'yes' : 'no';
 }
 </script>
 

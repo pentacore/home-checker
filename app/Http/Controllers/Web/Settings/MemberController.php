@@ -16,6 +16,7 @@ use App\Households\MemberLinks;
 use App\Households\MemberManager;
 use App\Households\MemberRole;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RememberInterruptedChange;
 use App\Http\Requests\Settings\DeactivateMemberRequest;
 use App\Http\Requests\Settings\StoreMemberRequest;
 use App\Http\Requests\Settings\UpdateMemberAccountRequest;
@@ -36,7 +37,7 @@ use SensitiveParameter;
 
 /**
  * The members of the household, for its managers. Who can sign in, and as what, is decided here and nowhere in the API,
- * with the password confirmed. The page saves names, languages and contributions through the API.
+ * with the password confirmed. The page saves contributions through the API.
  *
  * Who may do what is decided in `MemberManager` and `MemberLinks`; a refusal comes back as an error of the form.
  */
@@ -60,6 +61,11 @@ final class MemberController extends Controller
     public function index(Request $request): Response
     {
         $household = $request->user()->householdOrFail();
+
+        if (RememberInterruptedChange::pull($request)) {
+            Inertia::flash('notSaved', true);
+        }
+
         $closed = $household->costMonths()->where('status', MonthStatus::Closed)->max('month');
 
         return Inertia::render('settings/Members', [
@@ -92,12 +98,12 @@ final class MemberController extends Controller
                 $money('income_minor'),
             );
 
-            $this->showOnce($member, $this->links->create($by, $member));
+            $this->showOnce($member, $this->links->create($by, $member, tell: false));
         }));
     }
 
     /**
-     * Changes the email and the role.
+     * Changes the name, the language, the email and the role: all of them or, when one is refused, none.
      */
     public function account(UpdateMemberAccountRequest $request, User $member): RedirectResponse
     {
@@ -106,6 +112,8 @@ final class MemberController extends Controller
             $member,
             $request->string('email')->toString(),
             MemberRole::from($request->string('role')->toString()),
+            $request->string('name')->toString(),
+            $request->string('locale')->toString(),
         ));
     }
 
@@ -142,7 +150,8 @@ final class MemberController extends Controller
     }
 
     /**
-     * Makes the change and goes back to the page, with the reason as the error `member` when it is refused.
+     * Makes the change and goes back to the page, with the reason as the error `member` when it is refused. A second error,
+     * `income`, says that an income would mend it.
      *
      * @param  Closure(): mixed  $change
      *
@@ -153,7 +162,9 @@ final class MemberController extends Controller
         try {
             $change();
         } catch (MemberChangeRefused|ContributionRefused|MonthCannotBePlanned|AmountTooLarge $refused) {
-            throw ValidationException::withMessages(['member' => $refused->getMessage()])->redirectTo(route('member-settings.index'));
+            $errors = $refused instanceof ContributionRefused || $refused instanceof MonthCannotBePlanned ? $refused->errors : [];
+
+            throw ValidationException::withMessages(['member' => $refused->getMessage(), ...$errors])->redirectTo(route('member-settings.index'));
         } catch (ValidationException $invalid) {
             throw $invalid->redirectTo(route('member-settings.index'));
         }

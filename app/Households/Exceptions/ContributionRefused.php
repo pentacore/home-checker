@@ -11,11 +11,14 @@ use RuntimeException;
 
 /**
  * What a member contributes, or who pays the bills, cannot be changed as asked. Nothing was changed. The message is in
- * the language of the caller and is what the API answers with, with `$status`.
+ * the language of the caller and is what the API answers with, with `$status`. `$errors` are the fields it names, if any.
  */
 final class ContributionRefused extends RuntimeException
 {
-    public function __construct(string $message, public readonly int $status)
+    /**
+     * @param  array<string, list<string>>  $errors
+     */
+    public function __construct(string $message, public readonly int $status, public readonly array $errors = [])
     {
         parent::__construct($message);
     }
@@ -44,10 +47,12 @@ final class ContributionRefused extends RuntimeException
      */
     public static function noIncome(User $member, CarbonInterface $month): self
     {
-        return new self(__(':name has no income in force for :month. Add an income that starts on or before that month.', [
+        $message = __(':name has no income in force for :month. Add an income that starts on or before that month.', [
             'name' => $member->name,
             'month' => MonthKey::format($month),
-        ]), 422);
+        ]);
+
+        return new self($message, 422, ['income' => [$message]]);
     }
 
     /**
