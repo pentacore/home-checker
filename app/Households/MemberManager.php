@@ -154,7 +154,8 @@ final readonly class MemberManager
      * reset or one-time link) never works again. Does nothing for someone deactivated already.
      *
      * @throws MemberChangeRefused for yourself, the payer, the last active manager, or a month before the latest closed one
-     * @throws ContributionRefused when their transfer for a later month is received
+     * @throws ContributionRefused when a transfer that it changes, theirs or that of someone on a share, is received for a later month
+     * @throws ValidationException when the last month is after `latestLastMonth()`
      */
     public function deactivate(User $by, User $member, CarbonImmutable $lastMonth): void
     {
@@ -166,6 +167,13 @@ final readonly class MemberManager
             }
 
             $this->refuseIfNeeded($household, $manager, $current);
+
+            $latest = self::latestLastMonth($household);
+
+            if ($lastMonth->greaterThan($latest)) {
+                // The field of the form the month is typed in.
+                throw ValidationException::withMessages(['last_month' => __('The last contributing month cannot be after :month.', ['month' => MonthKey::format($latest)])]);
+            }
 
             $closed = $household->costMonths()->where('status', MonthStatus::Closed)->max('month');
             throw_if(is_string($closed) && $lastMonth->toDateString() < CarbonImmutable::parse($closed)->toDateString(), MemberChangeRefused::lastMonthClosed());
@@ -205,6 +213,18 @@ final readonly class MemberManager
             $current->forceFill(['deactivated_at' => null])->save();
             $this->changes->record($manager, $current, MemberEvent::Reactivated, ['active' => false], ['active' => true]);
         });
+    }
+
+    /**
+     * The latest month that can be the last one someone contributes to: this month, or the latest stored one if that is
+     * later. A month mistyped as years ahead would keep them in the forecast until then.
+     */
+    public static function latestLastMonth(Household $household): CarbonImmutable
+    {
+        $current = CarbonImmutable::now()->startOfMonth();
+        $stored = $household->costMonths()->max('month');
+
+        return is_string($stored) ? $current->max(CarbonImmutable::parse($stored)) : $current;
     }
 
     /**

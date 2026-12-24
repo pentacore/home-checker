@@ -47,7 +47,8 @@ final class MemberController extends Controller
 
     /**
      * The active members first. `contribution` is in force this month (null when nothing was ever chosen), `planned` are the
-     * later ones in order, and `income_from` is the first day the member has an income.
+     * later ones in order, and `income_from` is the first day the member has an income. `latestLastMonth` is the latest month a
+     * deactivated member can contribute to.
      */
     #[TypefinderPage(
         component: 'settings/Members',
@@ -55,6 +56,7 @@ final class MemberController extends Controller
             'members' => 'list<array{id: int, name: string, email: string, locale: string, role: '.MemberRole::class.', active: bool, deactivated_at: ?string, is_you: bool, is_payer: bool, has_two_factor: bool, contribution: ?'.MemberContributionResource::class.', planned: list<'.MemberContributionResource::class.'>, income_from: ?string}>',
             'currentMonth' => 'string',
             'latestClosedMonth' => '?string',
+            'latestLastMonth' => 'string',
             'baseCurrency' => 'string',
         ],
     )]
@@ -72,6 +74,7 @@ final class MemberController extends Controller
             'members' => $this->rows($request, $household),
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'latestClosedMonth' => is_string($closed) ? MonthKey::format(CarbonImmutable::parse($closed)) : null,
+            'latestLastMonth' => MonthKey::format(MemberManager::latestLastMonth($household)),
             'baseCurrency' => $household->base_currency,
         ]);
     }

@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 use App\Audit\Audit;
 use App\Costs\ContributionKind;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthMember;
+use App\Costs\MemberTransfer;
+use App\Costs\MonthKey;
 use App\Costs\MonthOpener;
+use App\Costs\SplitRule;
+use App\Costs\StoredMonthView;
+use App\Households\ContributionEditor;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
@@ -116,6 +124,62 @@ it('leaves stored months with their payer', function (): void {
         ->and($december->fresh()->payer_id)->toBe($this->sam->id)
         ->and($people())->toBe($before)
         ->and(payerContributions($this->sam))->toBe(['2000-01-01' => 'none', '2027-01-01' => 'share']);
+});
+
+it('gives an old payer who never had a contribution a share from the start', function (): void {
+    // As the command on the server makes the first member: the payer, with no contribution at all.
+    $this->sam->contributions()->delete();
+    $december = payerMonth($this->household, '2026-12');
+    $people = fn (): array => CostMonthMember::query()->orderBy('id')->get()->map->getAttributes()->all();
+    $before = $people();
+
+    changePayer($this, $this->alex->id)->assertOk();
+
+    expect(payerContributions($this->sam))->toBe([MonthKey::FIRST_DAY => 'share'])
+        ->and($december->fresh()->payer_id)->toBe($this->sam->id)
+        ->and($people())->toBe($before);
+
+    // An earlier month that is opened only now has the new payer, and the old one shares it.
+    $november = payerMonth($this->household, '2026-11');
+
+    expect($november->payer_id)->toBe($this->alex->id)
+        ->and($november->participants->map(fn (CostMonthMember $person): array => [$person->user_id, $person->kind])->all())->toBe([[$this->sam->id, ContributionKind::Share]]);
+
+    // A later change goes through the stored months again, and December is Sam's as before.
+    resolve(ContributionEditor::class)->set($this->alex, CarbonImmutable::parse('2026-11-01'), ContributionKind::Share, null);
+    expect($december->participants()->pluck('user_id')->all())->toBe([$this->alex->id]);
+});
+
+it('lets only what the old payer had planned give way to the share from the start', function (): void {
+    $this->sam->contributions()->delete();
+    payerMonth($this->household, '2026-12');
+    MemberContribution::factory()->for($this->sam)->create(['kind' => ContributionKind::None, 'valid_from' => '2027-01-01']);
+    MemberContribution::factory()->for($this->sam)->create(['kind' => ContributionKind::None, 'valid_from' => '2027-03-01']);
+
+    changePayer($this, $this->alex->id)->assertOk();
+
+    expect(payerContributions($this->sam))->toBe([MonthKey::FIRST_DAY => 'share']);
+});
+
+it('leaves an old payer out of earlier months when they chose to contribute nothing', function (): void {
+    payerMonth($this->household, '2026-12');
+    changePayer($this, $this->alex->id)->assertOk();
+
+    expect(payerContributions($this->sam))->toBe(['2000-01-01' => 'none', '2027-01-01' => 'share'])
+        ->and(payerMonth($this->household, '2026-11')->participants()->count())->toBe(0);
+});
+
+it('leaves a received transfer as it is, since no stored month changes', function (): void {
+    $group = CostGroup::factory()->for($this->household)->create();
+    $rent = CostItem::factory()->for($this->household)->for($group, 'group')->create();
+    CostItemVersion::factory()->for($rent, 'item')->create(['amount_minor' => 800000, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);
+    $december = payerMonth($this->household, '2026-12');
+    $december->participants()->sole()->update(['received_at' => now()]);
+    $transfer = fn (): array => array_map(fn (MemberTransfer $transfer): array => [$transfer->userId, $transfer->effective->minor, $transfer->receivedAt instanceof CarbonImmutable], StoredMonthView::of($december->fresh())->split->transfers);
+
+    changePayer($this, $this->alex->id)->assertOk();
+
+    expect($transfer())->toBe([[$this->alex->id, 200000, true]]);
 });
 
 it('refuses a contributor or deactivated member as payer', function (string $state): void {

@@ -153,6 +153,7 @@ it('lists active members first with their contribution', function (): void {
         ->component('settings/Members')
         ->where('currentMonth', '2026-12')
         ->where('latestClosedMonth', '2026-11')
+        ->where('latestLastMonth', '2026-12')
         ->where('baseCurrency', 'SEK')
         ->where('members', fn ($members): bool => $members->pluck('name')->all() === ['Sam', 'Alex', 'Kim', 'Kai', 'Robin'])
         ->where('members.0.is_payer', true)
@@ -330,14 +331,14 @@ it('tells a new member that they were added, and not of the link that came with 
 it('deactivates and reactivates a member', function (): void {
     contributesFrom($this->kim, '2026-12-01', ContributionKind::Fixed, 150000);
 
-    manages($this->sam)->post('/settings/members/'.$this->kim->id.'/deactivate', ['last_month' => '2027-01'])
+    manages($this->sam)->post('/settings/members/'.$this->kim->id.'/deactivate', ['last_month' => '2026-12'])
         ->assertRedirect('/settings/members')->assertSessionHasNoErrors();
 
     $last = $this->kim->contributions()->orderByDesc('valid_from')->firstOrFail();
 
     expect($this->kim->fresh()->isActive())->toBeFalse()
         ->and($last->kind)->toBe(ContributionKind::None)
-        ->and($last->valid_from->toDateString())->toBe('2027-02-01');
+        ->and($last->valid_from->toDateString())->toBe('2027-01-01');
 
     manages($this->sam)->post('/settings/members/'.$this->kim->id.'/reactivate')
         ->assertRedirect('/settings/members')->assertSessionHasNoErrors();
@@ -378,8 +379,15 @@ it('says why a change is refused', function (Closure $prepare, string $method, s
         $month = CostMonth::factory()->for($test->household)->create();
         $month->participants()->where('user_id', $test->alex->id)->sole()->update(['received_at' => now()]);
     }, 'POST', '/settings/members/:alex/deactivate', ['last_month' => '2026-11'], 'member', 'The transfer of Alex for 2026-12 is marked as received. Remove the mark before changing the contribution.'],
+    'a last month that has not come' => [fn (): null => null, 'POST', '/settings/members/:kim/deactivate', ['last_month' => '2030-12'], 'last_month', 'The last contributing month cannot be after 2026-12.'],
     'no last month' => [fn (): null => null, 'POST', '/settings/members/:kim/deactivate', [], 'last_month', 'The last month field is required.'],
 ]);
+
+it('lets a member contribute until the latest stored month when that is later than this one', function (): void {
+    closedMonth($this, '2027-02-01');
+
+    manages($this->sam)->get('/settings/members')->assertInertia(fn (Assert $page): Assert => $page->where('latestLastMonth', '2027-02'));
+});
 
 it('leaves nothing of a new member who would change a received transfer', function (string $locale, string $message, array $with): void {
     $this->sam->update(['locale' => $locale]);

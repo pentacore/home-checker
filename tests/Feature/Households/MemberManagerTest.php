@@ -423,6 +423,22 @@ it('deactivates all or nothing', function (): void {
     expect($this->alex->fresh()->isActive())->toBeFalse();
 });
 
+it('takes no last month after both this one and the latest stored one', function (): void {
+    $late = fn () => $this->manager->deactivate($this->sam, $this->alex, CarbonImmutable::parse('2027-01-01'));
+
+    // The current month, without any stored, with an earlier one and with itself.
+    refusesMemberChange($late, ValidationException::class, 'The last contributing month cannot be after 2026-12.');
+    resolve(MonthOpener::class)->open($this->household->fresh(), CarbonImmutable::parse('2026-11-01'));
+    refusesMemberChange($late, ValidationException::class, 'The last contributing month cannot be after 2026-12.');
+
+    // A stored month that is later than the current one can be the last.
+    CostMonth::factory()->for($this->household)->create(['month' => '2027-02-01', 'payer_id' => $this->sam->id]);
+    refusesMemberChange(fn () => $this->manager->deactivate($this->sam, $this->alex, CarbonImmutable::parse('2027-03-01')), ValidationException::class, 'The last contributing month cannot be after 2027-02.');
+    $this->manager->deactivate($this->sam, $this->alex, CarbonImmutable::parse('2027-02-28'));
+
+    expect($this->alex->contributions()->orderByDesc('valid_from')->first()->valid_from->toDateString())->toBe('2027-03-01');
+});
+
 it('ends every sign-in at deactivation and gives none back at reactivation', function (): void {
     $this->alex->createToken('t', ['read']);
     $this->sam->createToken('t', ['read']);

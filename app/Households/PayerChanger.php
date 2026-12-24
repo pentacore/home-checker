@@ -7,6 +7,7 @@ namespace App\Households;
 use App\Costs\ContributionKind;
 use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\HouseholdParticipants;
+use App\Costs\MonthKey;
 use App\Households\Exceptions\ContributionRefused;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -16,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Changes who pays the household's bills, for the months opened from now on: a stored month keeps its payer and its
  * people. The old payer gets a share from the first month after the stored ones, so nobody silently stops contributing,
- * and what they had planned for later while it was dormant goes. The new payer's contribution becomes dormant as it is.
+ * and what they had planned for later while it was dormant goes. One who has nothing before that, like the first member of
+ * a household, gets the share from the start: an earlier month can still be opened. The new payer's contribution becomes dormant as it is.
  */
 final readonly class PayerChanger
 {
@@ -48,8 +50,11 @@ final readonly class PayerChanger
             $old = $locked->payer;
 
             if ($old instanceof User) {
-                MemberContribution::deleteAfter($old, $from);
-                MemberContribution::put($old, $from, ContributionKind::Share, null, $locked->base_currency);
+                $hasEarlier = $old->contributions()->where('valid_from', '<', $from->toDateString())->exists();
+                $start = $hasEarlier ? $from : CarbonImmutable::parse(MonthKey::FIRST_DAY);
+
+                MemberContribution::deleteAfter($old, $start);
+                MemberContribution::put($old, $start, ContributionKind::Share, null, $locked->base_currency);
             }
 
             // With nobody else on a share the payer carries everything, and no income is needed.

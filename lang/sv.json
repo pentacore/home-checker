@@ -908,6 +908,7 @@
     "The invoice was stored but could not be queued for reading. Discard it and upload it again.": "Fakturan sparades men kunde inte köas för läsning. Kassera den och ladda upp den igen.",
     "The language of the app for you. Each member chooses their own.": "Appens språk för dig. Varje medlem väljer sitt eget.",
     "The largest items month by month": "De största posterna månad för månad",
+    "The last contributing month cannot be after :month.": "Den sista månaden med bidrag kan inte vara efter :month.",
     "The last contributing month cannot be before the latest closed month.": "Den sista månaden med bidrag kan inte vara före den senaste stängda månaden.",
     "The last day of the binding. You are warned six months before it.": "Bindningens sista dag. Du varnas sex månader innan.",
     "The last month must not be before the first month.": "Den sista månaden får inte vara före den första.",

@@ -171,7 +171,16 @@ it('deactivates and reactivates a member', function (): void {
     $page->click('[aria-label="Mer för Alex"]')->click('[role="menuitem"]:has-text("Inaktivera")');
     $page->script(dialogShows('Inaktivera Alex?'));
     fitsThePhone($page);
-    $page->assertScript("document.querySelector('#last-month').value", '2026-12');
+    $page->assertScript("[document.querySelector('#last-month').value, document.querySelector('#last-month').max]", ['2026-12', '2026-12']);
+
+    // Mistyped as years ahead, it is not sent.
+    $page->script(chooseMonthScript('#last-month', '2030-12'));
+    $page->click('[data-testid="confirm-deactivate"]');
+    $page->assertScript("document.querySelector('#last-month').validity.rangeOverflow", true);
+
+    expect($this->alex->fresh()->isActive())->toBeTrue();
+    $page->script(chooseMonthScript('#last-month', '2026-12'));
+
     $page->click('[data-testid="confirm-deactivate"]');
     $page->script(pageShows('Inaktiv sedan december 2026'));
     $page->assertSee('Bidrar till och med december 2026');

@@ -150,6 +150,7 @@ function submit(route: ReturnType<typeof link | typeof reactivate>): void {
             :member="member"
             :current-month="currentMonth"
             :latest-closed-month="latestClosedMonth"
+            :latest-last-month="latestLastMonth"
             @update:open="setOpen"
         />
         <TwoFactorDialog

@@ -53,7 +53,7 @@ Under **Settings → Members**, a manager can, after confirming their own passwo
 - **Edit:** name, email, language and role.
 - **More → New password link:** for someone who has forgotten their password. The old one works until the link is used.
 - **More → Remove two-factor login:** for someone who has lost their phone. Their passkeys are removed too.
-- **More → Deactivate:** choose the last month they contribute. They are signed out at once and their API tokens stop working. Their name stays in old months, the ledger and the history, and payments can still settle a balance with them.
+- **More → Deactivate:** choose the last month they contribute, the current month at the latest. They are signed out at once and their API tokens stop working. Their name stays in old months, the ledger and the history, and payments can still settle a balance with them.
 - **Reactivate:** they sign in as before. API tokens stay revoked, and you set a contribution again.
 
 You can't deactivate yourself, the payer or the last manager, or make any of them a contributor. The person gets a notice at their next sign-in of what was done to their account, and the history records it.

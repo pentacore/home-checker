@@ -24,6 +24,7 @@ const props = defineProps<{
     member: MemberRow | null;
     currentMonth: string;
     latestClosedMonth: string | null;
+    latestLastMonth: string;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -95,6 +96,7 @@ function save(): void {
                     v-model="form.last_month"
                     :label="t('Last month they contribute')"
                     :min="latestClosedMonth ?? undefined"
+                    :max="latestLastMonth"
                     :error="monthError || form.errors.last_month"
                 />
 

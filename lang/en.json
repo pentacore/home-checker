@@ -908,6 +908,7 @@
     "The invoice was stored but could not be queued for reading. Discard it and upload it again.": "The invoice was stored but could not be queued for reading. Discard it and upload it again.",
     "The language of the app for you. Each member chooses their own.": "The language of the app for you. Each member chooses their own.",
     "The largest items month by month": "The largest items month by month",
+    "The last contributing month cannot be after :month.": "The last contributing month cannot be after :month.",
     "The last contributing month cannot be before the latest closed month.": "The last contributing month cannot be before the latest closed month.",
     "The last day of the binding. You are warned six months before it.": "The last day of the binding. You are warned six months before it.",
     "The last month must not be before the first month.": "The last month must not be before the first month.",
