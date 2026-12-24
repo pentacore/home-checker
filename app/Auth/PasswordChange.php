@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Auth;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use SensitiveParameter;
 
 /**
  * Saves a password that a person chose, on the security page or with a reset link, when what allowed it still holds. That
  * was checked at the start of the request, and a one-time link (`MemberLinks`) may have set another password since.
+ *
+ * Every session and remember cookie of the person ends with the old password. Whoever is to stay signed in signs in again.
  */
 final class PasswordChange
 {
@@ -34,7 +38,10 @@ final class PasswordChange
                 return false;
             }
 
-            return $user->forceFill(['password' => $password])->save();
+            $user->setRememberToken(Str::random(60));
+
+            // The revocation is an instant to the microsecond, read after the person's row was locked: see SignInStamp.
+            return $user->forceFill(['password' => $password, 'sessions_revoked_at' => CarbonImmutable::now('UTC')])->save();
         });
     }
 }

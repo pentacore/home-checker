@@ -9,7 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\User;
+use Illuminate\Auth\Recaller;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -57,7 +59,7 @@ class SecurityController extends Controller
     }
 
     /**
-     * Update the user's password.
+     * Update the user's password, and sign them out everywhere but here.
      *
      * @throws ValidationException when the current password is not the one that was given any more
      */
@@ -66,16 +68,36 @@ class SecurityController extends Controller
         $user = $request->user();
         // The hash that the current password was checked against.
         $checked = $user->password;
+        $remembered = $this->isRemembered($request, $user);
 
         if (! PasswordChange::save($user, $request->string('password')->value(), fn (User $current): bool => $current->password === $checked)) {
             throw ValidationException::withMessages(['current_password' => __('validation.current_password')]);
         }
 
-        // Sanctum ends a session whose hash is not the current one. This one goes on; those of other browsers end.
-        $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
+        // The change ended every session. This browser signs in again: a new session id and CSRF token, the hash of the new
+        // password that Sanctum compares, the stamp of SignInStamp and, if it had a remember cookie, a new one.
+        Auth::guard('web')->login($user, $remembered);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 
         return back();
+    }
+
+    /**
+     * Whether this browser has a remember cookie of the user that works, and not one that has ended or is someone else's.
+     */
+    private function isRemembered(Request $request, User $user): bool
+    {
+        $cookie = $request->cookie(Auth::guard('web')->getRecallerName());
+
+        if (! is_string($cookie)) {
+            return false;
+        }
+
+        $recaller = new Recaller($cookie);
+
+        return $recaller->valid()
+            && $recaller->id() === (string) $user->id
+            && hash_equals((string) $user->getRememberToken(), $recaller->token());
     }
 }

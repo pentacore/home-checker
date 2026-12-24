@@ -40,11 +40,13 @@ final class Browser
     }
 
     /**
+     * With the CSRF token as the pages of the app send it: read from the cookie at the time of the request.
+     *
      * @param  array<string, mixed>  $data
      */
     public function post(string $uri, array $data = []): TestResponse
     {
-        return $this->send('POST', $uri, $data);
+        return $this->send('POST', $uri, $data, ['HTTP_X_XSRF_TOKEN' => $this->cookies['XSRF-TOKEN'] ?? '']);
     }
 
     /**

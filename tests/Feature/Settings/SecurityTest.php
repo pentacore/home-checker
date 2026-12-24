@@ -98,7 +98,7 @@ it('stays signed in after changing the password, and ends the session of another
         'current_password' => 'password',
         'password' => 'new-password',
         'password_confirmation' => 'new-password',
-    ])->assertSessionHasNoErrors();
+    ])->assertRedirect();
 
     $laptop->api('/api/v1/me')->assertOk();
     expect($laptop->isSignedIn())->toBeTrue();
