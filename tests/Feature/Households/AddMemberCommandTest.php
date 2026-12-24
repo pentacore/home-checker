@@ -118,3 +118,13 @@ it('stores the email in lower case, as the sign-in looks it up, and takes no oth
 
     $this->artisan('homechecker:add-member', ['name' => 'Kim', 'email' => 'KIM@example.test'])->assertFailed();
 });
+
+it('refuses the address of an old account that is stored with capitals', function (): void {
+    User::factory()->create(['email' => 'Kim@Example.test']);
+
+    $this->artisan('homechecker:add-member', ['name' => 'Copy', 'email' => 'kim@example.test'])
+        ->expectsOutputToContain('email has already been taken')
+        ->assertFailed();
+
+    expect(User::query()->count())->toBe(1)->and(Household::query()->count())->toBe(0);
+});

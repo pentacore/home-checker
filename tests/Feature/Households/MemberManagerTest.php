@@ -149,7 +149,10 @@ it('adds nobody when the contribution is refused', function (): void {
 it('refuses an email someone has, however it is written', function (): void {
     $stranger = User::factory()->inHousehold(Household::factory()->create())->create(['email' => 'stranger@example.com']);
 
-    foreach (['alex@example.com', 'ALEX@example.com', ' Alex@Example.com ', $stranger->email] as $email) {
+    // One from before addresses were stored in lower case.
+    User::factory()->create(['email' => 'Old.Member@Example.com']);
+
+    foreach (['alex@example.com', 'ALEX@example.com', ' Alex@Example.com ', $stranger->email, 'old.member@example.com'] as $email) {
         refusesMemberChange(fn (): User => addRobin($this, ['email' => $email]), ValidationException::class);
         refusesMemberChange(fn () => $this->manager->changeAccount($this->sam, $this->kim, $email, MemberRole::Contributor), ValidationException::class);
     }

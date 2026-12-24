@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Audit\Audit;
+use App\Auth\EmailAddress;
 use App\Auth\PasswordResetLinks;
 use App\Costs\ContributionKind;
 use App\Costs\Exceptions\MonthCannotBePlanned;
@@ -251,14 +252,11 @@ final readonly class MemberManager
      */
     private function freeEmail(string $email, ?User $member = null): string
     {
-        $email = Str::lower(mb_trim($email));
-        $taken = User::query()->whereRaw('lower(email) = ?', [$email])->when($member, fn ($query, User $own) => $query->whereKeyNot($own->id))->exists();
-
-        if ($taken) {
+        if (EmailAddress::isTaken($email, $member)) {
             throw ValidationException::withMessages(['email' => __('Someone else already has this email address.')]);
         }
 
-        return $email;
+        return EmailAddress::normalize($email);
     }
 
     /**
