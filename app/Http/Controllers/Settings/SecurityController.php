@@ -10,6 +10,7 @@ use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -69,6 +70,9 @@ class SecurityController extends Controller
         if (! PasswordChange::save($user, $request->string('password')->value(), fn (User $current): bool => $current->password === $checked)) {
             throw ValidationException::withMessages(['current_password' => __('validation.current_password')]);
         }
+
+        // Sanctum ends a session whose hash is not the current one. This one goes on; those of other browsers end.
+        $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 

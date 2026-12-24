@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Models\User;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Passkey;
+use Tests\Support\Browser;
 
 it('displays the security page', function (): void {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
@@ -78,6 +80,33 @@ it('updates the password', function (): void {
         ->assertRedirect('/settings/security');
 
     expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
+});
+
+it('stays signed in after changing the password, and ends the session of another browser', function (): void {
+    $sessions = Browser::useStoredSessions();
+    User::factory()->create(['email' => 'sam@example.com']);
+    [$laptop, $phone] = [new Browser($this), new Browser($this)];
+
+    foreach ([$laptop, $phone] as $browser) {
+        $browser->post('/login', ['email' => 'sam@example.com', 'password' => 'password']);
+        // The first call puts the hash of the password in the session.
+        $browser->api('/api/v1/me')->assertOk();
+    }
+
+    $laptop->post('/settings/password', [
+        '_method' => 'PUT',
+        'current_password' => 'password',
+        'password' => 'new-password',
+        'password_confirmation' => 'new-password',
+    ])->assertSessionHasNoErrors();
+
+    $laptop->api('/api/v1/me')->assertOk();
+    expect($laptop->isSignedIn())->toBeTrue();
+
+    $phone->api('/api/v1/me')->assertUnauthorized();
+    expect($phone->isSignedIn())->toBeFalse();
+
+    File::deleteDirectory($sessions);
 });
 
 it('requires the correct password to update the password', function (): void {
