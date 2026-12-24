@@ -23,7 +23,9 @@ Go to **Settings → API tokens**, choose what the token may do and how long it 
 - A token lasts 30 days, 90 days (the default), a year, or until you revoke it.
 - Give a token only the abilities it needs. For an agent that should only answer questions, that is `read`.
 
-Tokens, passwords, two-factor authentication, passkeys and your name and email can only be managed in the web app.
+A token acts as the member who created it, with that member's role. A contributor's token can only use `me` and the four `me/*` reads below.
+
+Tokens, passwords, two-factor authentication, passkeys and your own name and email can only be managed in the web app. So can the accounts of others: adding a member, changing an email or role, making a password link, removing two-factor login, deactivating and reactivating. A token that leaks therefore can't create or take over an account. Through the API a manager can list members, change a member's name and language, and set contributions and incomes.
 
 ## Use the API
 
@@ -52,12 +54,37 @@ Errors are JSON with a `message`. Validation errors also have `errors`, listed p
 | Status | Meaning |
 |---|---|
 | 401 | The token is missing, wrong, expired or revoked |
-| 403 | The token lacks the ability |
+| 403 | The token lacks the ability, or a contributor called an operation that is for managers |
 | 404 | The record doesn't exist, or belongs to another household |
 | 409 | The current state doesn't allow it, such as changing a closed month |
 | 422 | The input isn't valid |
 | 429 | Too many requests; wait the number of seconds in `Retry-After` |
 | 503 | An exchange rate couldn't be fetched |
+
+### Your own figures
+
+These work for every member, contributors too, and tell of nobody else's figures:
+
+| Request | MCP tool | Returns |
+|---|---|---|
+| `GET /api/v1/me/contributions` | `homechecker_my_contributions_list` | What you contribute, from which month |
+| `GET /api/v1/me/transfers` | `homechecker_my_transfers_list` | What you transfer, month by month |
+| `GET /api/v1/me/ledger/entries` | `homechecker_my_ledger_entries_list` | The ledger entries you are part of |
+| `GET /api/v1/me/ledger/balances` | `homechecker_my_ledger_balances_list` | What you and others owe each other |
+
+### Changes in 2.0.0
+
+Callers written for 1.x need these changes:
+
+| Where | 1.x | 2.0.0 |
+|---|---|---|
+| Month, and each forecast month | `partner_id`, `transfer` | `transfers`, one for each person |
+| Month line | `partner_part`, `payer_part` | `shares`, one for each person |
+| Month totals | `partner_parts` | `fixed_contributions`; each person's parts are in `transfers` |
+| Household, also in requests | `partner_rounding`, `partner_rounding_minor` | `transfer_rounding`, `transfer_rounding_minor` |
+| Set an override or mark as received | `PATCH /months/{month}` with `transfer_override`, `transfer_received` | `PATCH /months/{month}/transfers/{member}` with `override`, `received` |
+| The same, MCP tool | `homechecker_months_update` | `homechecker_month_transfers_update` |
+| Statistics overview | `partner_id`, `payer_part`, `partner_part`, `transfer`, `transfer_calculated`, `partner_parts_unrounded`, `transfer_overridden`, `transfer_override_reason`, `transfer_overridden_months` | `people`, and a `members` list in each month and in the totals |
 
 ### Limits
 
@@ -84,7 +111,8 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 
 | Area | Tool groups |
 |---|---|
-| Household | `me`, `household`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
+| Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
+| Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Ledger | `ledger_entries`, `ledger_balances`, `ledger_parties` |

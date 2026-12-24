@@ -25,7 +25,8 @@ vendor/bin/sail pnpm run dev
 - **Money is never a float.** It is a whole number of minor units with a currency (`App\Money\Money`). Rates and percentages are decimal strings.
 - **History doesn't change.** Costs, incomes and loan terms get new versions, and closed months are frozen.
 - **The AI saves nothing.** It only suggests; a confirmation books the invoice.
-- **Every feature is in the API and MCP.** The web app has no abilities of its own, apart from tokens and account security.
+- **Every feature is in the API and MCP.** The web app has no abilities of its own, apart from tokens, account security and managing accounts.
+- **Contributors are refused by default.** Every named route is listed in `App\Http\RouteAccess`, as open to contributors or as for managers; a test fails for one that isn't.
 - **Every change is audited.** Write household data through models that use `Audited`, never with bulk queries.
 - **Every text is translated.** Add it to both `lang/sv.json` and `lang/en.json`.
 - **Every page works from 375 px wide**, without scrolling sideways.

@@ -2,7 +2,7 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "pentacore/home-checker",
     "type": "project",
-    "description": "HomeChecker: shared household finance for two people.",
+    "description": "HomeChecker: shared finance for a household.",
     "keywords": [
         "laravel",
         "inertia",

@@ -91,19 +91,17 @@ home.example.com {
 }
 ```
 
-### 4. Create the members
+### 4. Create the first member
 
 ```bash
-docker compose exec web php artisan homechecker:add-member "First member" first@example.com
+docker compose exec web php artisan homechecker:add-member "Sam" sam@example.com
 ```
 
-It asks for a password and prints the household's id. Use the id to add the second member:
+It asks for a password and prints the household's id. This member is a manager and pays the bills. Add everyone else in the app, under **Settings → Members**.
 
-```bash
-docker compose exec web php artisan homechecker:add-member "Second member" second@example.com --household=1
-```
+The command can also add a member to an existing household, with `--household=1`. Someone added that way is a manager and contributes nothing until you set a contribution under **Settings → Members**. Until then a month can be opened, with the payer carrying everything.
 
-A household can have any number of members. A member you add this way does not share the costs until you set a contribution. Next, follow [Before the first month](user-guide.md#before-the-first-month).
+Next, follow [Before the first month](user-guide.md#before-the-first-month).
 
 ## Optional settings
 
@@ -123,7 +121,7 @@ Without a provider, uploaded invoices are kept but marked as failed. Each file i
 
 ### Email
 
-Email is used only for password resets. Set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS`.
+Email is used only for password resets; without it, a manager can hand a member a [password link](user-guide.md#manage-members). Set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS`.
 
 ### API limit
 
@@ -184,11 +182,21 @@ Database changes are applied before the new version starts. What changed is list
 
 To go back a version, set the older tag **and** restore the backup from before the upgrade. An older version doesn't undo database changes.
 
+### From 1.x to 2.0.0
+
+2.0.0 lets a household have any number of members, and stores what each of them pays in a new way.
+
+- **Back up first**, as described under [Backups](#backups). Going back to 1.x means restoring that backup.
+- The `migrate` service moves every month to the new form and compares every closed month with what it was. If a figure differs, it stops without changing any of them and says which month. `web`, `queue` and `scheduler` then don't start: see `docker compose logs migrate`, and set the image back to the version you ran before.
+- Both existing members become managers and go on sharing the costs.
+- Scripts and AI agents that use the API or MCP [must be adapted](api-and-mcp.md#changes-in-200). Tokens keep working.
+- Times saved from now on are in the app's time zone (`APP_TIMEZONE`). Times from before the upgrade, such as when a transfer was marked as received, can show one or two hours late.
+
 ## Import a spreadsheet
 
 `homechecker:import-sheet` moves history from the spreadsheet HomeChecker was built to replace. It expects that workbook's exact layout, so it is of no use for other spreadsheets.
 
-Add both members first, but no incomes. Copy the file in, and start with a trial run, which saves nothing:
+It works only for a household of exactly two members. Add both first, but no incomes. Copy the file in, and start with a trial run, which saves nothing:
 
 ```bash
 chmod 644 household.xlsx
@@ -212,7 +220,7 @@ docker compose exec -u root web rm /tmp/household.xlsx
 | Uploads fail with 413 | The proxy's limit on request size is too low |
 | Invoices stay queued | The `queue` service isn't running |
 | Invoices always fail | The AI provider, model or key is missing or wrong |
-| A month can't be opened | An income or the payer is missing |
+| A month can't be opened | The payer is missing, or an income when two or more share the costs |
 
 The logs usually say more:
 
