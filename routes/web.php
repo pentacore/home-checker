@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/dashboard')->name('home');
 
 // A one-time link to choose a password: open to guests and to anyone signed in, since it can be opened in any browser.
-// `AddSecurityHeaders` keeps its address out of the referrer.
-Route::middleware('throttle:10,1')->group(function (): void {
+// `AddSecurityHeaders` keeps its address out of the referrer. The limit has a count of its own: without a prefix it would
+// be shared with every other limited page, such as the change of a password.
+Route::middleware('throttle:10,1,member-links')->group(function (): void {
     Route::get('join/{token}', [MemberLinkController::class, 'show'])->name('member-links.show');
     Route::post('join/{token}', [MemberLinkController::class, 'store'])->name('member-links.store');
 });

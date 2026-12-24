@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Auth\EmailAddress;
+use App\Auth\FreeEmailAddress;
 use App\Costs\HouseholdDefaults;
 use App\Households\Household;
 use App\Models\User;
 use App\Mortgage\AmortisationRuleDefaults;
-use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -28,7 +28,7 @@ class AddMemberCommand extends Command
         $input = ['name' => (string) $this->argument('name'), 'email' => EmailAddress::normalize((string) $this->argument('email'))];
         $validator = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', $this->emailIsFree(...)],
+            'email' => ['required', 'string', 'email', 'max:255', new FreeEmailAddress],
         ]);
 
         if ($validator->fails()) {
@@ -83,18 +83,6 @@ class AddMemberCommand extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    /**
-     * The `unique` rule compares addresses exactly, and so would miss an old account stored with capitals.
-     *
-     * @param  Closure(string): mixed  $fail
-     */
-    private function emailIsFree(string $attribute, mixed $value, Closure $fail): void
-    {
-        if (is_string($value) && EmailAddress::isTaken($value)) {
-            $fail(__('validation.unique', ['attribute' => $attribute]));
-        }
     }
 
     private function passwordError(string $value): ?string

@@ -21,7 +21,8 @@ use SensitiveParameter;
 /**
  * One-time links with which a member chooses their own password: when they are new, or have forgotten it. There may be no
  * mail server, so a manager hands the link over. Whoever has it can use it, so it works once, for a week at most, and only
- * until a newer one is made, the member changes their password in another way (`User::booted`) or is deactivated.
+ * until a newer one is made, the member changes their password in another way (`User::booted`) or is deactivated, or the
+ * one who made it is no active manager any more.
  */
 final readonly class MemberLinks
 {
@@ -119,5 +120,13 @@ final readonly class MemberLinks
     public static function forget(User $member): void
     {
         MemberLink::query()->where('user_id', $member->id)->delete();
+    }
+
+    /**
+     * Ends the links that someone made for others, when they may not make any more: they may still know them.
+     */
+    public static function forgetMadeBy(User $manager): void
+    {
+        MemberLink::query()->where('created_by', $manager->id)->delete();
     }
 }

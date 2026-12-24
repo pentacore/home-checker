@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Settings;
 
+use App\Auth\PasswordChange;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
@@ -54,12 +57,18 @@ class SecurityController extends Controller
 
     /**
      * Update the user's password.
+     *
+     * @throws ValidationException when the current password is not the one that was given any more
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
-        $request->user()->update([
-            'password' => $request->password,
-        ]);
+        $user = $request->user();
+        // The hash that the current password was checked against.
+        $checked = $user->password;
+
+        if (! PasswordChange::save($user, $request->string('password')->value(), fn (User $current): bool => $current->password === $checked)) {
+            throw ValidationException::withMessages(['current_password' => __('validation.current_password')]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 

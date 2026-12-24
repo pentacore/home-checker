@@ -11,6 +11,7 @@ use App\Households\MemberLink;
 use App\Households\MemberLinks;
 use App\Households\MemberManager;
 use App\Households\MemberNotice;
+use App\Households\MemberRole;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -391,6 +392,132 @@ it('ends the link when the person changes their password themselves', function (
 
     expect($this->links->redeem($token, CHOSEN))->toBeFalse()
         ->and(Hash::check('their-own-Secret-3', $this->kim->fresh()->password))->toBeTrue();
+});
+
+/**
+ * Kim's password, `password`, as it was stored when passwords were hashed at another cost.
+ */
+function hashAtAnotherCost(mixed $test): void
+{
+    // Past the model, which refuses a hash of another cost.
+    DB::table('users')->where('id', $test->kim->id)->update(['password' => password_hash('password', PASSWORD_BCRYPT, ['cost' => 5])]);
+    expect(Hash::needsRehash($test->kim->refresh()->password))->toBeTrue();
+}
+
+it('keeps an unused link when the person logs in, also with a password hashed at another cost', function (): void {
+    hashAtAnotherCost($this);
+    $token = linkForKim($this);
+
+    expect(logIn($this, 'password')->isSignedIn())->toBeTrue()
+        ->and($this->links->find($token))->not->toBeNull();
+});
+
+it('keeps the chosen password when a login with the old one, hashed at another cost, is under way', function (): void {
+    hashAtAnotherCost($this);
+    $token = linkForKim($this);
+    $redeemed = false;
+    // The login has read the person, with the old hash.
+    interrupt('/^select \* from "users" .*"email" = /', function () use ($token, &$redeemed): void {
+        $redeemed = $this->links->redeem($token, CHOSEN);
+    });
+    $browser = logIn($this, 'password', remember: true);
+    $this->travel(1)->minutes();
+
+    expect($redeemed)->toBeTrue()
+        ->and(Hash::check(CHOSEN, $this->kim->fresh()->password))->toBeTrue()
+        ->and($browser->isSignedIn())->toBeFalse();
+});
+
+/**
+ * Uses the link while another change of the password is between its checks of the request and its save. The rules of the
+ * new password run there, in production with a question to a service on the internet.
+ */
+function redeemWhilePasswordIsValidated(mixed $test, string $token): void
+{
+    $begun = false;
+    PasswordRule::defaults(function () use ($test, $token, &$begun): PasswordRule {
+        return PasswordRule::min(8)->rules([function () use ($test, $token, &$begun): void {
+            if (! $begun) {
+                $begun = true;
+                expect($test->links->redeem($token, CHOSEN))->toBeTrue();
+            }
+        }]);
+    });
+}
+
+it('is not undone by a change on the security page that was under way', function (): void {
+    redeemWhilePasswordIsValidated($this, linkForKim($this));
+
+    $this->actingAs($this->kim->fresh())->from('/settings/security')
+        ->put('/settings/password', ['current_password' => 'password', 'password' => 'late-Secret-4', 'password_confirmation' => 'late-Secret-4'])
+        ->assertRedirect('/settings/security')
+        ->assertSessionHasErrors(['current_password' => __('validation.current_password')]);
+
+    expect(Hash::check(CHOSEN, $this->kim->fresh()->password))->toBeTrue();
+});
+
+it('is not undone by a password reset that was under way', function (): void {
+    $token = linkForKim($this);
+    $reset = Password::broker()->createToken($this->kim);
+    redeemWhilePasswordIsValidated($this, $token);
+
+    $this->from('/reset-password/'.$reset)
+        ->post('/reset-password', ['token' => $reset, 'email' => 'kim@example.com', 'password' => 'late-Secret-4', 'password_confirmation' => 'late-Secret-4'])
+        ->assertRedirect('/reset-password/'.$reset)
+        ->assertSessionHasErrors(['email' => __('passwords.token')]);
+
+    expect(Hash::check(CHOSEN, $this->kim->fresh()->password))->toBeTrue();
+});
+
+it('ends in the same transaction as the password is changed elsewhere, under the lock of the member', function (string $way): void {
+    linkForKim($this);
+    $reset = Password::broker()->createToken($this->kim);
+    $statements = [];
+    $outside = DB::transactionLevel();
+    DB::listen(function (QueryExecuted $query) use (&$statements, $outside): void {
+        if (preg_match('/^(update "users" set "password"|delete from "member_links"|select \* from "users".* for no key update$)/', $query->sql, $match) === 1) {
+            $statements[] = [Str::before($match[1], ' where'), DB::transactionLevel() - $outside];
+        }
+    });
+
+    $new = ['password' => 'their-own-Secret-3', 'password_confirmation' => 'their-own-Secret-3'];
+    $way === 'security page'
+        ? $this->actingAs($this->kim->fresh())->put('/settings/password', ['current_password' => 'password', ...$new])->assertSessionHasNoErrors()
+        : $this->post('/reset-password', ['token' => $reset, 'email' => 'kim@example.com', ...$new])->assertSessionHasNoErrors();
+
+    expect($statements)->toBe([['select * from "users"', 1], ['update "users" set "password"', 1], ['delete from "member_links"', 1]])
+        ->and(MemberLink::query()->count())->toBe(0)
+        ->and(Hash::check('their-own-Secret-3', $this->kim->fresh()->password))->toBeTrue();
+})->with(['security page', 'reset link']);
+
+it("ends when its maker is deactivated or made a contributor, and no one else's", function (Closure $end): void {
+    $byAlex = $this->links->create($this->alex, $this->kim);
+    $bySam = $this->links->create($this->sam, $this->robin);
+
+    // Something else about the maker changes.
+    resolve(MemberManager::class)->changeAccount($this->sam, $this->alex, 'alex.new@example.com', MemberRole::Manager);
+    expect($this->links->find($byAlex))->not->toBeNull();
+
+    $end($this);
+
+    expect($this->links->find($byAlex))->toBeNull()
+        ->and(MemberLink::query()->sole()->user_id)->toBe($this->robin->id)
+        ->and($this->links->find($bySam))->not->toBeNull();
+})->with([
+    'deactivated' => [fn (mixed $test) => resolve(MemberManager::class)->deactivate($test->sam, $test->alex, CarbonImmutable::parse('2026-12-01'))],
+    'made a contributor' => [fn (mixed $test) => resolve(MemberManager::class)->changeAccount($test->sam, $test->alex, 'alex.new@example.com', MemberRole::Contributor)],
+]);
+
+it('leaves the limit on password changes alone when links are opened', function (): void {
+    $this->actingAs($this->sam);
+
+    foreach (range(1, 8) as $ignored) {
+        $this->get(route('member-links.show', 'unknown'))->assertGone();
+    }
+
+    $this->put('/settings/password', ['current_password' => 'password', 'password' => 'their-own-Secret-3', 'password_confirmation' => 'their-own-Secret-3'])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
 });
 
 it('makes a link for another manager and the payer, but not for yourself or a deactivated member', function (): void {

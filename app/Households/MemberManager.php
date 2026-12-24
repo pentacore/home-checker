@@ -108,6 +108,11 @@ final readonly class MemberManager
             }
 
             $current->save();
+
+            if (! $current->isManager()) {
+                MemberLinks::forgetMadeBy($current);
+            }
+
             $this->changes->record($manager, $current, MemberEvent::AccountChanged, $old, $new);
         });
     }
@@ -162,6 +167,7 @@ final readonly class MemberManager
             $current->tokens()->delete();
             PasswordResetLinks::forget($current->email);
             MemberLinks::forget($current);
+            MemberLinks::forgetMadeBy($current);
             $current->setRememberToken(Str::random(60));
 
             // The revocation is an instant to the microsecond, read after the member's row was locked: see SignInStamp.

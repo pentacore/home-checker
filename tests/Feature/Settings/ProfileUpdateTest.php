@@ -86,6 +86,18 @@ it('requires the email to be unique regardless of case', function (): void {
         ->assertRedirect('/settings/profile');
 });
 
+it('refuses the address of an old account that is stored with capitals, but not the own one', function (): void {
+    User::factory()->create(['email' => 'Taken@Example.com']);
+    $user = User::factory()->create(['email' => 'Sam@Example.com']);
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()]);
+
+    $this->patch('/settings/profile', ['name' => 'Sam', 'email' => 'taken@example.com'])
+        ->assertSessionHasErrors(['email' => __('validation.unique', ['attribute' => __('validation.attributes.email')])]);
+    $this->patch('/settings/profile', ['name' => 'Sam', 'email' => 'sam@example.com'])->assertSessionHasNoErrors();
+
+    expect($user->fresh()->email)->toBe('sam@example.com');
+});
+
 it('keeps the verification status when the email address is unchanged', function (): void {
     $user = User::factory()->create();
 
