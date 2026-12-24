@@ -257,3 +257,45 @@ it('rejects lines that do not add up to the month', function (): void {
 it('rejects a fixed contribution without an amount', function (): void {
     splitMonth([1000], [], [new Participant(2, ContributionKind::Fixed, null)]);
 })->throws(InvalidArgumentException::class);
+
+it('rejects a part for someone who is not on a share', function (array $participants): void {
+    splitMonth([1000], [2], $participants);
+})->with([
+    'missing from the month' => fn (): array => [],
+    'on a fixed amount' => fn (): array => [onFixed(2, 100)],
+    'not contributing' => fn (): array => [new Participant(2, ContributionKind::None, null)],
+])->throws(InvalidArgumentException::class, 'A line has a part for someone who is not on a share.');
+
+it('rejects a negative fixed amount', function (): void {
+    splitMonth([1000], [], [onFixed(2, -1)]);
+})->throws(InvalidArgumentException::class, 'A fixed contribution cannot be below zero.');
+
+it('rejects ratios that add up to more than one', function (): void {
+    MonthSplitter::line(splitSek(100000), splitSek(0), [2 => '0.5000000000', 3 => '0.5000000001']);
+})->throws(InvalidArgumentException::class, 'The ratios add up to more than 1.');
+
+it('lowers unequal parts in proportion to each', function (): void {
+    $line = MonthSplitter::line(splitSek(900000), splitSek(0), [2 => '0.4500000000', 3 => '0.2500000000']);
+
+    $split = MonthSplitter::month([$line], splitSek(900000), splitSek(0), splitSek(10000), [onShare(2), onShare(3), onFixed(4, 70000)]);
+    [$first, $second] = $split->transfers;
+
+    // Parts 405000 and 225000; 70000 x 0.45 = 31500 and 70000 x 0.25 = 17500 come off before rounding up.
+    expect($first->parts->minor)->toBe(405000)
+        ->and($second->parts->minor)->toBe(225000)
+        ->and($first->reduction->minor)->toBe(31500)
+        ->and($second->reduction->minor)->toBe(17500)
+        ->and(effectiveTransfers($split))->toBe([2 => 380000, 3 => 210000, 4 => 70000])
+        ->and($split->payerRemainder->minor)->toBe(240000);
+});
+
+it('leaves the payer one öre below zero when five people split three', function (): void {
+    $ratios = MonthSplitter::equalRatios([1, 2, 3, 4, 5], SPLIT_PAYER);
+    $line = MonthSplitter::line(splitSek(3), splitSek(0), $ratios);
+    $split = splitMonth([3], [2, 3, 4, 5], [onShare(2), onShare(3), onShare(4), onShare(5)]);
+
+    expect(array_map(fn (Money $part): int => $part->minor, $line->parts))->toBe([2 => 1, 3 => 1, 4 => 1, 5 => 1])
+        ->and($line->payerPart->minor)->toBe(-1)
+        ->and(effectiveTransfers($split))->toBe([2 => 1, 3 => 1, 4 => 1, 5 => 1])
+        ->and($split->payerRemainder->minor)->toBe(-1);
+});

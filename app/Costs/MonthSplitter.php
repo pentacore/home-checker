@@ -43,7 +43,8 @@ final class MonthSplitter
      *
      * @param  array<int, string>  $ratios  Keyed by user id, non-payer sharers only.
      *
-     * @throws InvalidArgumentException when the savings are above the cost, below zero, or a ratio is not from 0 to 1
+     * @throws InvalidArgumentException when the savings are above the cost or below zero, a ratio is not from 0 to 1,
+     *                                  or the ratios add up to more than 1
      */
     public static function line(Money $base, Money $fromSavings, array $ratios): LineSplit
     {
@@ -55,6 +56,7 @@ final class MonthSplitter
 
         $parts = [];
         $payerPart = $shared;
+        $sum = '0';
 
         foreach ($ratios as $userId => $ratio) {
             throw_if(
@@ -63,9 +65,12 @@ final class MonthSplitter
                 sprintf('"%s" is not a ratio from 0 to 1 as a decimal string.', $ratio),
             );
 
+            $sum = bcadd($sum, $ratio, 20);
             $parts[$userId] = $shared->multiplyBy($ratio);
             $payerPart = $payerPart->minus($parts[$userId]);
         }
+
+        throw_if(bccomp($sum, '1', 20) > 0, InvalidArgumentException::class, 'The ratios add up to more than 1.');
 
         return new LineSplit($shared, $parts, $ratios, $payerPart);
     }
@@ -81,8 +86,9 @@ final class MonthSplitter
      * @param  list<LineSplit>  $lines
      * @param  list<Participant>  $participants  The non-payers.
      *
-     * @throws InvalidArgumentException when the lines do not share exactly what the month shares, or a fixed
-     *                                  contribution has no amount
+     * @throws InvalidArgumentException when the lines do not share exactly what the month shares, a line has a part
+     *                                  for someone who is not on a share, or a fixed contribution has no amount or
+     *                                  one below zero
      */
     public static function month(array $lines, Money $total, Money $fromSavings, Money $rounding, array $participants): MonthSplit
     {
@@ -99,11 +105,21 @@ final class MonthSplitter
         usort($participants, fn (Participant $a, Participant $b): int => $a->userId <=> $b->userId);
 
         $fixedTotal = $zero;
+        $onShare = [];
 
         foreach ($participants as $participant) {
+            if ($participant->kind === ContributionKind::Share) {
+                $onShare[$participant->userId] = true;
+            }
+
             if ($participant->kind === ContributionKind::Fixed) {
                 $fixedTotal = $fixedTotal->plus(self::fixedAmount($participant));
             }
+        }
+
+        // A part nobody transfers would silently fall on the payer.
+        foreach ($lines as $line) {
+            throw_if(array_diff_key($line->parts, $onShare) !== [], InvalidArgumentException::class, 'A line has a part for someone who is not on a share.');
         }
 
         // The fixed contributions can lower the costs to nothing, never below.
@@ -144,6 +160,8 @@ final class MonthSplitter
     private static function fixedAmount(Participant $participant): Money
     {
         throw_unless($participant->fixed instanceof Money, InvalidArgumentException::class, 'A fixed contribution needs an amount.');
+
+        throw_if($participant->fixed->minor < 0, InvalidArgumentException::class, 'A fixed contribution cannot be below zero.');
 
         return $participant->fixed;
     }
