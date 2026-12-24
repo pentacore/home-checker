@@ -21,8 +21,6 @@ use function Laravel\Prompts\password;
 #[Description('Add a household member who can log in, creating a household for the first one')]
 class AddMemberCommand extends Command
 {
-    private const int MAX_MEMBERS = 2;
-
     public function handle(): int
     {
         $input = ['name' => (string) $this->argument('name'), 'email' => (string) $this->argument('email')];
@@ -46,27 +44,16 @@ class AddMemberCommand extends Command
             return self::FAILURE;
         }
 
-        if ($householdOption !== null && $this->isFull((int) $householdOption)) {
-            $this->components->error(sprintf('Household %s already has two members.', (string) $householdOption));
-
-            return self::FAILURE;
-        }
-
         $plain = password('Password', required: true, validate: fn (string $value): ?string => $this->passwordError($value));
 
-        $user = DB::transaction(function () use ($householdOption, $input, $plain): ?User {
+        $user = DB::transaction(function () use ($householdOption, $input, $plain): User {
             if ($householdOption === null) {
                 $household = Household::query()->create(['name' => 'Household']);
                 HouseholdDefaults::seed($household);
                 AmortisationRuleDefaults::seed($household);
                 $isFirst = true;
             } else {
-                // Lock the row so two concurrent runs cannot both take the last place.
-                $household = Household::lockForWrites((int) $householdOption);
-                if ($household->members()->count() >= self::MAX_MEMBERS) {
-                    return null;
-                }
-
+                $household = Household::query()->findOrFail((int) $householdOption);
                 $isFirst = false;
             }
 
@@ -87,20 +74,13 @@ class AddMemberCommand extends Command
             return $user;
         });
 
-        if (! $user instanceof User) {
-            $this->components->error(sprintf('Household %s already has two members.', (string) $householdOption));
-
-            return self::FAILURE;
-        }
-
         $this->components->info(sprintf('Added %s to household %d.', $user->name, (int) $user->household_id));
 
-        return self::SUCCESS;
-    }
+        if ($householdOption !== null) {
+            $this->components->info(sprintf('%s does not contribute to the costs yet. Set a contribution under Settings > Members.', $user->name));
+        }
 
-    private function isFull(int $householdId): bool
-    {
-        return User::query()->where('household_id', $householdId)->count() >= self::MAX_MEMBERS;
+        return self::SUCCESS;
     }
 
     private function passwordError(string $value): ?string

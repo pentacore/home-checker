@@ -886,6 +886,7 @@
     "The shares add up to the total.": "The shares add up to the total.",
     "The sheet has no row for :month.": "The sheet has no row for :month.",
     "The sheet is in kronor, but the household counts in :currency.": "The sheet is in kronor, but the household counts in :currency.",
+    "The sheet divides every month between the payer and :name, but in :month :name is not on a share of the costs, or is not the only one who contributes. Change the contributions and import again.": "The sheet divides every month between the payer and :name, but in :month :name is not on a share of the costs, or is not the only one who contributes. Change the contributions and import again.",
     "The sheet starts in :first, so there is no month to import up to :last.": "The sheet starts in :first, so there is no month to import up to :last.",
     "The sheet totals :sheet and the lines add up to :app.": "The sheet totals :sheet and the lines add up to :app.",
     "The sheet's :column is :sheet kr and the lines of :name add up to :app kr.": "The sheet's :column is :sheet kr and the lines of :name add up to :app kr.",

@@ -13,7 +13,7 @@ final class UpdateMonthRequest extends FormRequest
     /**
      * Only the fields that were sent, as the month editor takes them.
      *
-     * @return array{transfer_override?: array{amount_minor: int, reason: string}|null, transfer_received?: bool}
+     * @return array{override?: array{amount_minor: int, reason: string}|null, received?: bool}
      */
     public function changes(): array
     {
@@ -22,11 +22,11 @@ final class UpdateMonthRequest extends FormRequest
         if ($this->has('transfer_override')) {
             /** @var array{amount_minor: int, reason: string}|null $override */
             $override = $this->validated('transfer_override');
-            $changes['transfer_override'] = $override === null ? null : ['amount_minor' => (int) $override['amount_minor'], 'reason' => $override['reason']];
+            $changes['override'] = $override === null ? null : ['amount_minor' => (int) $override['amount_minor'], 'reason' => $override['reason']];
         }
 
         if ($this->has('transfer_received')) {
-            $changes['transfer_received'] = $this->boolean('transfer_received');
+            $changes['received'] = $this->boolean('transfer_received');
         }
 
         return $changes;

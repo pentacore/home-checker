@@ -18,7 +18,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -37,7 +37,7 @@ beforeEach(function (): void {
     $strangerPartner = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
     $this->otherHousehold->update(['payer_id' => $this->stranger->id]);
     CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Secret group']);
-    $foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-11-01', 'payer_id' => $this->stranger->id, 'partner_id' => $strangerPartner->id]);
+    $foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-11-01', 'payer_id' => $this->stranger->id]);
     CostMonthLine::factory()->for($foreignMonth, 'month')->create(['item_name' => 'Secret', 'planned_minor' => 99999999, 'base_minor' => 99999999]);
 });
 
@@ -47,16 +47,14 @@ beforeEach(function (): void {
 function closedNovemberPage(): CostMonth
 {
     $household = Household::query()->where('name', 'Home')->firstOrFail();
-    $month = CostMonth::factory()->for($household)->closed()->create([
-        'month' => '2026-11-01',
-        'shared_total_minor' => 824450,
-        'calculated_transfer_minor' => 300000,
-        'transfer_override_minor' => 263000,
-        'transfer_override_reason' => 'The sheet used 36 %',
-    ]);
+    $month = CostMonth::factory()->for($household)->closed()->participant([
+        'calculated_minor' => 300000,
+        'override_minor' => 263000,
+        'override_reason' => 'The sheet used 36 %',
+    ])->create(['month' => '2026-11-01', 'shared_total_minor' => 824450]);
     $rent = CostItem::query()->where('name', 'Avgift')->firstOrFail();
-    CostMonthLine::factory()->for($month, 'month')->forItem($rent)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'partner_ratio' => '0.3559322034', 'partner_part_minor' => 279248, 'sort_order' => 1]);
-    CostMonthLine::factory()->for($month, 'month')->create(['item_name' => 'Present', 'source' => LineSource::Manual, 'planned_minor' => 39900, 'actual_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal, 'partner_ratio' => '0.5000000000', 'partner_part_minor' => 19950, 'sort_order' => 2]);
+    CostMonthLine::factory()->for($month, 'month')->forItem($rent)->frozen('0.3559322034', 279248)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
+    CostMonthLine::factory()->for($month, 'month')->frozen('0.5000000000', 19950)->create(['item_name' => 'Present', 'source' => LineSource::Manual, 'planned_minor' => 39900, 'actual_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal, 'sort_order' => 2]);
 
     return $month;
 }

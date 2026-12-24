@@ -25,7 +25,7 @@ beforeEach(function (): void {
 
     Http::fake(['api.frankfurter.dev/*' => Http::response('{"amount":1.0,"base":"EUR","date":"2026-12-17","rates":{"SEK":11.5}}')]);
 
-    $household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->household = $household;
     $this->member = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
     $partner = User::factory()->inHousehold($household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);

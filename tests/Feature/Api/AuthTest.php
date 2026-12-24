@@ -35,7 +35,7 @@ it('refuses a read only token on a write route with the same json shape as other
 
     expect(array_keys($response->json()))->toBe(['message'])
         ->and($response->json('message'))->toBeString()->not->toBeEmpty()
-        ->and($this->household->fresh()->partner_rounding_minor)->toBe(10000);
+        ->and($this->household->fresh()->transfer_rounding_minor)->toBe(10000);
 });
 
 it('does not let update imply create', function (): void {
@@ -108,7 +108,7 @@ it('refuses a wildcard token on every route, since only the four named abilities
 
     expect(array_keys($response->json()))->toBe(['message'])
         ->and(MemberIncome::query()->count())->toBe(0)
-        ->and($this->household->fresh()->partner_rounding_minor)->toBe(10000)
+        ->and($this->household->fresh()->transfer_rounding_minor)->toBe(10000)
         ->and($this->user->fresh()->locale)->toBe('sv');
 })->with([
     'read' => ['GET', '/api/v1/me', []],

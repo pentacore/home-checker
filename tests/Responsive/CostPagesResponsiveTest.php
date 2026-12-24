@@ -60,7 +60,7 @@ beforeEach(function (): void {
     CostItemVersion::factory()->for($this->water, 'item')->create(['split_rule' => SplitRule::Equal, 'valid_from' => '2026-01-01']);
 
     // October is closed, so its readings are read-only.
-    CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-10-01', 'payer_id' => $this->member->id, 'partner_id' => $partner->id]);
+    CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-10-01', 'payer_id' => $this->member->id]);
 
     $this->actingAs($this->member);
 });

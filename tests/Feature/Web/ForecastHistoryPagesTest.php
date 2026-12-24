@@ -22,7 +22,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -40,7 +40,7 @@ beforeEach(function (): void {
     $foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Secret group']);
     $foreignItem = CostItem::factory()->for($this->otherHousehold)->for($foreignGroup, 'group')->create(['name' => 'Secret']);
     CostItemVersion::factory()->for($foreignItem, 'item')->create(['amount_minor' => 99999999, 'valid_from' => '2026-08-01']);
-    $foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id, 'partner_id' => $strangerPartner->id]);
+    $foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id]);
     CostMonthLine::factory()->for($foreignMonth, 'month')->create(['item_name' => 'Secret', 'planned_minor' => 99999999, 'base_minor' => 99999999]);
 });
 
@@ -147,11 +147,10 @@ it('marks the planned months that rest on estimates', function (): void {
 });
 
 it('shows a month the household has opened as it is stored and does not mark it', function (): void {
-    $december = CostMonth::factory()->for($this->household)->create([
-        'month' => '2026-12-01',
-        'transfer_override_minor' => 263000,
-        'transfer_override_reason' => 'The sheet used 36 %',
-    ]);
+    $december = CostMonth::factory()->for($this->household)->participant([
+        'override_minor' => 263000,
+        'override_reason' => 'The sheet used 36 %',
+    ])->create(['month' => '2026-12-01']);
     CostMonthLine::factory()->for($december, 'month')->forItem($this->rent)->create(['planned_minor' => 810000, 'base_minor' => 810000, 'sort_order' => 1]);
     CostMonthLine::factory()->for($december, 'month')->create(['item_name' => 'Netflix', 'currency' => 'EUR', 'planned_minor' => 1299, 'base_minor' => null, 'sort_order' => 2]);
 

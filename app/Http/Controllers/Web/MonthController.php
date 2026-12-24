@@ -46,7 +46,7 @@ final class MonthController extends Controller
         [$months, $problem] = $this->explained(function () use ($household, $request): array {
             $incomes = MemberIncome::query()->whereIn('user_id', $household->members()->select('id'))->get();
             $views = $household->costMonths()
-                ->with(['payer', 'partner', 'lines.item'])
+                ->with(StoredMonthView::RELATIONS)
                 ->orderByDesc('month')
                 ->get()
                 ->map(fn (CostMonth $month): MonthView => StoredMonthView::of($month, $incomes))

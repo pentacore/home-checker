@@ -405,7 +405,7 @@ it('refuses a reading for a closed month with 409 and accepts one for an open mo
     $closed = CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-08-01']);
     CostMonth::factory()->for($this->household)->create(['month' => '2026-09-01']);
     // Another household's closed month is none of this household's business.
-    CostMonth::factory()->for($this->otherHousehold)->closed()->create(['month' => '2026-10-01', 'payer_id' => $this->stranger->id, 'partner_id' => $this->stranger->id]);
+    CostMonth::factory()->for($this->otherHousehold)->closed()->create(['month' => '2026-10-01', 'payer_id' => $this->stranger->id]);
     Event::fake([UtilityReadingSaved::class]);
 
     $this->withHeaders(readingBearer($this->sam, 'update'))

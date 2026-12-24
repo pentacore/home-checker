@@ -36,7 +36,14 @@ final class HouseholdController extends Controller
     public function update(UpdateHouseholdRequest $request): HouseholdResource
     {
         $household = $request->user()->householdOrFail();
-        $household->update($request->validated());
+        $changes = $request->validated();
+
+        if (array_key_exists('partner_rounding_minor', $changes)) {
+            $changes['transfer_rounding_minor'] = $changes['partner_rounding_minor'];
+            unset($changes['partner_rounding_minor']);
+        }
+
+        $household->update($changes);
 
         return HouseholdResource::make($household->load('members'));
     }

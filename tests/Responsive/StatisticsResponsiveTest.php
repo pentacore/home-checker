@@ -56,7 +56,7 @@ beforeEach(function (): void {
 
         // September 2026: the transfer was agreed by hand and not calculated.
         StatisticsFixtures::month($this->household, $month, $lines, $month === '2026-09'
-            ? ['transfer_override_minor' => 900000, 'transfer_override_reason' => 'Alex paid the deposit']
+            ? ['override_minor' => 900000, 'override_reason' => 'Alex paid the deposit']
             : []);
 
         UtilityReading::factory()->for($power, 'item')->create(['month' => $month.'-01']);

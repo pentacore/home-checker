@@ -28,7 +28,7 @@ beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
     Storage::fake('local');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'en']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -45,7 +45,7 @@ beforeEach(function (): void {
     $this->otherHousehold->update(['payer_id' => $this->stranger->id]);
     $this->foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Foreign']);
     $this->foreignItem = CostItem::factory()->for($this->otherHousehold)->for($this->foreignGroup, 'group')->create(['name' => 'Foreign item']);
-    $this->foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id, 'partner_id' => $strangerPartner->id]);
+    $this->foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id]);
     $this->foreignLine = CostMonthLine::factory()->for($this->foreignMonth, 'month')->create(['item_name' => 'Secret', 'planned_minor' => 1000, 'base_minor' => 1000]);
 
     $this->import = InvoiceFixtures::import($this->household, ['original_name' => 'el november.pdf', 'status' => InvoiceImportStatus::Extracted, 'extracted' => FakeInvoiceExtractor::invoice()->toArray()]);

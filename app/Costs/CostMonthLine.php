@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * `item_name`, `group_name` and `split_rule` are snapshots, so renaming an item never rewrites a month. The amounts are
  * in `currency`, the item's; `base_minor` is the counted amount in the household's base currency at `rate`, null while
- * the conversion is pending. `partner_ratio` and `partner_part_minor` are frozen when the month closes.
+ * the conversion is pending. Each sharer's part is frozen in `shares()` when the month closes.
  * `planned_from_mortgage` says the planned amount is what the mortgage's baseline projection had for the month and not the
  * cost's version. `actual_from_mortgage` says the actual amount is the bank's sum for the month, written by the mortgage code
  * (`setActualFromMortgage()`), not typed by a person: any other write of `actual_minor` clears it, so only such a line is
@@ -47,13 +47,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $base_minor
  * @property int $from_savings_minor
  * @property string|null $note
- * @property string|null $partner_ratio
- * @property int|null $partner_part_minor
  * @property int $sort_order
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'partner_ratio', 'partner_part_minor', 'sort_order'])]
+#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'sort_order'])]
 #[UseFactory(CostMonthLineFactory::class)]
 class CostMonthLine extends Model
 {
@@ -197,7 +195,6 @@ class CostMonthLine extends Model
             'actual_minor' => 'integer',
             'base_minor' => 'integer',
             'from_savings_minor' => 'integer',
-            'partner_part_minor' => 'integer',
             'sort_order' => 'integer',
             'invoice_import_id' => 'integer',
         ];

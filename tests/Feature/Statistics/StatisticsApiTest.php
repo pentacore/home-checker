@@ -52,7 +52,8 @@ function statBearer(User $user, string ...$abilities): array
  *
  * Each line is `name`, `group`, `base` (minor units, SEK) and optionally `partner` (its frozen partner part), `savings`, `currency`, `original`
  * (its amount in its own currency), `item` (a CostItem) and `rate`. The month's shared total and calculated transfer
- * follow the lines unless given in `$attributes`.
+ * follow the lines; the shared total can be given in `$attributes`, and so can an
+ * override with its reason (`override_minor`, `override_reason`).
  *
  * @param  list<array<string, mixed>>  $lines
  * @param  array<string, mixed>  $attributes
@@ -61,17 +62,16 @@ function statMonth(Household $household, string $month, array $lines, array $att
 {
     $open = (bool) ($attributes['open'] ?? false);
     unset($attributes['open']);
+    $transfer = array_intersect_key($attributes, ['override_minor' => true, 'override_reason' => true]);
+    $attributes = array_diff_key($attributes, $transfer);
 
     $shared = array_sum(array_map(fn (array $line): int => $line['base'] - ($line['savings'] ?? 0), $lines));
     $partner = array_sum(array_map(fn (array $line): int => $line['partner'] ?? 0, $lines));
 
-    $factory = CostMonth::factory()->for($household);
+    $factory = CostMonth::factory()->for($household)->participant($open ? $transfer : ['calculated_minor' => $partner, ...$transfer]);
     $row = $factory->create([
         'month' => $month.'-01',
-        ...($open ? [] : [
-            'shared_total_minor' => $shared,
-            'calculated_transfer_minor' => $partner,
-        ]),
+        ...($open ? [] : ['shared_total_minor' => $shared]),
         ...$attributes,
     ]);
 
@@ -80,7 +80,8 @@ function statMonth(Household $household, string $month, array $lines, array $att
     }
 
     foreach ($lines as $position => $line) {
-        CostMonthLine::factory()->for($row, 'month')->create([
+        $factory = CostMonthLine::factory()->for($row, 'month');
+        ($open ? $factory : $factory->frozen('0.5000000000', $line['partner'] ?? 0))->create([
             'cost_item_id' => isset($line['item']) ? $line['item']->id : null,
             'item_name' => $line['name'],
             'group_name' => $line['group'],
@@ -89,8 +90,6 @@ function statMonth(Household $household, string $month, array $lines, array $att
             'actual_minor' => null,
             'base_minor' => $line['base'],
             'from_savings_minor' => $line['savings'] ?? 0,
-            'partner_part_minor' => $open ? null : ($line['partner'] ?? 0),
-            'partner_ratio' => $open ? null : '0.5000000000',
             'rate' => $line['rate'] ?? null,
             'sort_order' => $position,
         ]);
@@ -214,7 +213,7 @@ it('shows the months of the overview with their groups, parts and transfer', fun
 it('shows the transfer override and flags it', function (): void {
     statMonth($this->household, '2026-09', [
         ['name' => 'Avgift', 'group' => 'Boende', 'base' => 800000, 'partner' => 300000],
-    ], ['transfer_override_minor' => 250000, 'transfer_override_reason' => 'Alex paid the rest in cash']);
+    ], ['override_minor' => 250000, 'override_reason' => 'Alex paid the rest in cash']);
     statMonth($this->household, '2026-10', [
         ['name' => 'Avgift', 'group' => 'Boende', 'base' => 800000, 'partner' => 300000],
     ]);
@@ -762,7 +761,7 @@ it('never mixes households', function (): void {
     // The other household has closed months in the same months (and a year earlier) under its own names, a utility with readings,
     // and a mortgage with parts and the bank's figures.
     foreach (['2025-09', '2026-08', '2026-09'] as $month) {
-        statMonth($this->otherHousehold, $month, [['name' => 'Secret '.$month, 'group' => 'Hidden', 'base' => 88888888, 'partner' => 1]], $month === '2026-08' ? ['transfer_override_minor' => 5, 'transfer_override_reason' => 'Hemlig orsak'] : []);
+        statMonth($this->otherHousehold, $month, [['name' => 'Secret '.$month, 'group' => 'Hidden', 'base' => 88888888, 'partner' => 1]], $month === '2026-08' ? ['override_minor' => 5, 'override_reason' => 'Hemlig orsak'] : []);
     }
 
     $theirGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Hidden']);

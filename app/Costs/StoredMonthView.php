@@ -13,27 +13,31 @@ use Illuminate\Support\Collection;
  * Works out how a stored month shows: every line's split, and what the month adds up to.
  *
  * An open month is calculated from its lines, the incomes in force and the household's rounding step as they are now,
- * with a line still waiting for its conversion counting zero (and flagged in `pendingConversions` of the totals). A line and a month that closed with frozen figures show
- * those, whatever the incomes and the rounding are now.
+ * with a line still waiting for its conversion counting zero (and flagged in `pendingConversions` of the split). A line
+ * and a month that closed with frozen figures show those, whatever the incomes and the rounding are now. The people are
+ * always the ones the month is stored with.
  */
 final class StoredMonthView
 {
+    /** What showing a stored month reads, to load with it. */
+    public const array RELATIONS = ['payer', 'participants.user', 'lines.item', 'lines.shares'];
+
     /**
-     * @param  Collection<int, MemberIncome>|null  $incomes  Every income version of the month's two members, when the caller has them already; asked for when an open month needs them.
+     * @param  Collection<int, MemberIncome>|null  $incomes  Every income version of the month's sharers, when the caller has them already; asked for when an open month needs them.
      *
-     * @throws Exceptions\MonthCannotBePlanned when an open month splits by income and a member has no income in force then
+     * @throws Exceptions\MonthCannotBePlanned when an open month splits by income and one of several sharers has no income in force then
      */
     public static function of(CostMonth $month, ?Collection $incomes = null): MonthView
     {
         $baseCurrency = $month->household->base_currency;
         $parties = MonthParties::ofMonth($month);
         $incomeShares = null;
-        $partnerRatio = function (SplitRule $rule) use (&$incomeShares, &$incomes, $parties, $month): string {
+        $ratios = function (SplitRule $rule) use (&$incomeShares, &$incomes, $parties, $month): array {
             if ($rule === SplitRule::IncomeShare) {
                 $incomeShares ??= $parties->incomeShares($incomes ??= $parties->incomes(), $month->month);
             }
 
-            return $rule->partnerRatio($incomeShares ?? [], $parties->partner->id);
+            return $parties->ratios($rule, $incomeShares ?? []);
         };
 
         // One query for the invoices of every line, however many lines there are.
@@ -52,9 +56,7 @@ final class StoredMonthView
             $savings = $base instanceof Money ? Money::of(min($line->from_savings_minor, $base->minor), $baseCurrency) : Money::zero($baseCurrency);
             $counted = $base ?? Money::zero($baseCurrency);
 
-            $share = $line->partner_ratio !== null && $line->partner_part_minor !== null
-                ? self::frozenShare($counted, $savings, $line->partner_ratio, $line->partner_part_minor)
-                : SplitCalculator::lineShare($counted, $savings, $line->split_rule, $partnerRatio($line->split_rule));
+            $share = self::frozenSplit($line, $counted, $savings, $parties) ?? MonthSplitter::line($counted, $savings, $ratios($line->split_rule));
 
             $views[] = self::lineView($line, $base, $savings, $share);
             $shares[] = $share;
@@ -63,16 +65,20 @@ final class StoredMonthView
             $pending += $base instanceof Money ? 0 : 1;
         }
 
-        $override = $month->transfer_override_minor === null ? null : Money::of($month->transfer_override_minor, $baseCurrency);
+        $split = MonthSplitter::month(
+            $shares,
+            $total,
+            $fromSavings,
+            Money::of($month->household->transfer_rounding_minor, $baseCurrency),
+            $parties->participants,
+        );
 
         return new MonthView(
             $month->month,
             $month->status,
             $month->payer_id,
-            $month->partner_id,
-            self::totals($month, $shares, $total, $fromSavings, $override)->withPendingConversions($pending),
+            $split->asStored($pending, self::frozenShared($month, $parties)),
             $views,
-            $month->transfer_received_at,
         );
     }
 
@@ -92,55 +98,51 @@ final class StoredMonthView
         throw new ModelNotFoundException;
     }
 
-    private static function frozenShare(Money $base, Money $savings, string $ratio, int $partnerPartMinor): LineShare
+    /**
+     * The line as it was split when its month closed; null when a sharer's part is not frozen, so it has to be calculated.
+     */
+    private static function frozenSplit(CostMonthLine $line, Money $base, Money $savings, MonthParties $parties): ?LineSplit
     {
+        $frozen = $line->shares->keyBy('user_id');
         $shared = $base->minus($savings);
-        $partnerPart = Money::of($partnerPartMinor, $base->currency);
+        $payerPart = $shared;
+        $parts = [];
+        $ratios = [];
 
-        return new LineShare($shared, $partnerPart, $shared->minus($partnerPart), $ratio);
+        foreach ($parties->participants as $participant) {
+            if ($participant->kind !== ContributionKind::Share) {
+                continue;
+            }
+
+            $share = $frozen->get($participant->userId);
+
+            if (! $share instanceof CostMonthLineShare) {
+                return null;
+            }
+
+            $parts[$participant->userId] = Money::of($share->part_minor, $base->currency);
+            $ratios[$participant->userId] = $share->ratio;
+            $payerPart = $payerPart->minus($parts[$participant->userId]);
+        }
+
+        return new LineSplit($shared, $parts, $ratios, $payerPart);
     }
 
     /**
-     * @param  list<LineShare>  $shares
+     * The shared total a closed month froze; null while the month, or the transfer of anyone in it, is not frozen.
      */
-    private static function totals(CostMonth $month, array $shares, Money $total, Money $fromSavings, ?Money $override): MonthTotals
+    private static function frozenShared(CostMonth $month, MonthParties $parties): ?Money
     {
-        $household = $month->household;
-
-        if ($month->shared_total_minor === null || $month->calculated_transfer_minor === null) {
-            return SplitCalculator::monthTotals(
-                $shares,
-                $total,
-                $fromSavings,
-                Money::of($household->partner_rounding_minor, $household->base_currency),
-                $override,
-                $month->transfer_override_reason,
-            );
+        foreach ($parties->participants as $participant) {
+            if (! $participant->frozen instanceof Money) {
+                return null;
+            }
         }
 
-        $shared = Money::of($month->shared_total_minor, $household->base_currency);
-        $calculated = Money::of($month->calculated_transfer_minor, $household->base_currency);
-        $transfer = $override ?? $calculated;
-        $partnerParts = Money::zero($household->base_currency);
-
-        foreach ($shares as $share) {
-            $partnerParts = $partnerParts->plus($share->partnerPart);
-        }
-
-        return new MonthTotals(
-            total: $total,
-            fromSavings: $fromSavings,
-            shared: $shared,
-            partnerParts: $partnerParts,
-            calculatedTransfer: $calculated,
-            transfer: $transfer,
-            payerRemainder: $shared->minus($transfer),
-            overrideReason: $override instanceof Money ? $month->transfer_override_reason : null,
-            override: $override,
-        );
+        return $month->shared_total_minor === null ? null : Money::of($month->shared_total_minor, $month->household->base_currency);
     }
 
-    private static function lineView(CostMonthLine $line, ?Money $base, Money $savings, LineShare $share): MonthLineView
+    private static function lineView(CostMonthLine $line, ?Money $base, Money $savings, LineSplit $share): MonthLineView
     {
         return new MonthLineView(
             id: $line->id,

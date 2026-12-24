@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Costs\Exceptions\MonthCannotBePlanned;
-use App\Households\Household;
 use App\Households\IncomeShare;
 use App\Households\IncomeShareUnavailable;
 use App\Households\MemberIncome;
@@ -15,28 +14,17 @@ use Illuminate\Support\Collection;
 
 /**
  * The people of a month: the payer, who pays the bills, and the participants, who transfer to them.
- *
- * `partner` is the other person of a month of two, for the code that still splits every month between two.
  */
-final class MonthParties
+final readonly class MonthParties
 {
-    /**
-     * The one participant of a month of two.
-     *
-     * @throws MonthCannotBePlanned when not exactly one person takes part besides the payer
-     */
-    public User $partner {
-        get => count($this->others) === 1 ? $this->others[0] : throw MonthCannotBePlanned::notTwoMembers();
-    }
-
     /**
      * @param  list<User>  $others  The members behind `$participants`, by id.
      * @param  list<Participant>  $participants  Everyone who takes part besides the payer, by user id.
      */
     private function __construct(
-        public readonly User $payer,
-        private readonly array $others,
-        public readonly array $participants,
+        public User $payer,
+        private array $others,
+        public array $participants,
     ) {}
 
     /**
@@ -49,36 +37,18 @@ final class MonthParties
     }
 
     /**
-     * @throws MonthCannotBePlanned when the household has no payer among its members, or does not have exactly two members
-     */
-    public static function for(Household $household): self
-    {
-        $members = $household->members()->orderBy('id')->get();
-        $payer = $members->firstWhere('id', $household->payer_id);
-
-        if (! $payer instanceof User) {
-            throw MonthCannotBePlanned::noPayer();
-        }
-
-        if ($members->count() !== 2) {
-            throw MonthCannotBePlanned::notTwoMembers();
-        }
-
-        $partner = $members->first(fn (User $member): bool => $member->id !== $payer->id);
-
-        if (! $partner instanceof User) {
-            throw MonthCannotBePlanned::notTwoMembers();
-        }
-
-        return self::ofTwo($payer, $partner);
-    }
-
-    /**
-     * The two people a stored month was opened for, whoever pays the bills now.
+     * The people a stored month was opened for, with what the month says about their transfers, whoever pays the bills
+     * and whatever anyone contributes now.
      */
     public static function ofMonth(CostMonth $month): self
     {
-        return self::ofTwo($month->payer, $month->partner);
+        $currency = $month->household->base_currency;
+
+        return new self(
+            $month->payer,
+            array_values($month->participants->map(fn (CostMonthMember $member): User => $member->user)->all()),
+            array_values($month->participants->map(fn (CostMonthMember $member): Participant => $member->toParticipant($currency))->all()),
+        );
     }
 
     /**
@@ -110,20 +80,27 @@ final class MonthParties
     }
 
     /**
-     * The sharers' income shares for the month a date is in, from incomes that are already loaded.
+     * The sharers' income shares for the month a date is in, from incomes that are already loaded. A payer who is the
+     * only sharer carries everything and needs no income.
      *
-     * @param  Collection<int, MemberIncome>  $incomes  Every income version of the sharers (`incomes()`).
+     * @param  Collection<int, MemberIncome>  $incomes  Every income version of the sharers (`incomes()`), or of more people.
      * @return array<int, string> The shares by user id, as `IncomeShare::fromIncomes` gives them.
      *
-     * @throws MonthCannotBePlanned when a member has no income in force then, or the incomes add up to zero
+     * @throws MonthCannotBePlanned when one of several sharers has no income in force then, or the incomes add up to zero
      */
     public function incomeShares(Collection $incomes, CarbonImmutable $month): array
     {
+        $sharers = $this->sharers();
+
+        if ($sharers->count() === 1) {
+            return [$this->payer->id => '1.0000000000'];
+        }
+
         $first = $month->startOfMonth();
 
         try {
             // The members go in by id, as the contract of the income share says.
-            return IncomeShare::fromIncomes($this->sharers(), $incomes, $first);
+            return IncomeShare::fromIncomes($sharers, $incomes, $first);
         } catch (IncomeShareUnavailable $incomeShareUnavailable) {
             throw $incomeShareUnavailable->member instanceof User
                 ? MonthCannotBePlanned::noIncome($incomeShareUnavailable->member, $first)
@@ -132,10 +109,13 @@ final class MonthParties
     }
 
     /**
-     * A month of two: the other person takes a share.
+     * The ratio of each non-payer sharer for a cost with the given rule.
+     *
+     * @param  array<int, string>  $incomeShares  `incomeShares()`; only an income share split looks at them.
+     * @return array<int, string>
      */
-    private static function ofTwo(User $payer, User $partner): self
+    public function ratios(SplitRule $rule, array $incomeShares): array
     {
-        return new self($payer, [$partner], [new Participant($partner->id, ContributionKind::Share, null)]);
+        return $rule->ratios($incomeShares, array_values($this->sharers()->map(fn (User $sharer): int => $sharer->id)->all()), $this->payer->id);
     }
 }

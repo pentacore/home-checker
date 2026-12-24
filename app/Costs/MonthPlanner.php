@@ -27,28 +27,30 @@ final class MonthPlanner
     private array $rates = [];
 
     /**
-     * @param  Collection<int, MemberIncome>  $incomes  Every income version of the two members.
+     * @param  Collection<int, MemberIncome>  $incomes  Every income version of the household's members.
      */
     private function __construct(
         private readonly Household $household,
-        private readonly MonthParties $parties,
+        private readonly HouseholdParticipants $participants,
         private readonly MonthAmounts $amounts,
         private readonly Collection $incomes,
         private readonly CurrencyConverter $converter,
     ) {}
 
     /**
-     * @throws MonthCannotBePlanned when the household has no payer or not exactly two members
+     * @throws MonthCannotBePlanned when the household has no payer
      */
     public static function for(Household $household, ?CurrencyConverter $converter = null): self
     {
-        $parties = MonthParties::for($household);
+        $participants = HouseholdParticipants::for($household);
+        // A household without a payer cannot plan any month, so it is told before the first one is asked for.
+        $participants->payer();
 
         return new self(
             $household,
-            $parties,
+            $participants,
             MonthAmounts::for($household),
-            $parties->incomes(),
+            MemberIncome::query()->whereIn('user_id', $household->members()->select('id'))->get(),
             $converter ?? resolve(CurrencyConverter::class),
         );
     }
@@ -56,13 +58,14 @@ final class MonthPlanner
     /**
      * The month a date is in, calculated from the rules in force on its first day.
      *
-     * @throws MonthCannotBePlanned when a member has no income in force then
+     * @throws MonthCannotBePlanned when there are several sharers and one has no income in force then
      * @throws RateUnavailable when a foreign amount has no rate today
      */
     public function plan(CarbonInterface $month): PlannedMonth
     {
         $first = CarbonImmutable::instance($month)->startOfMonth();
-        $incomeShares = $this->parties->incomeShares($this->incomes, $first);
+        $parties = $this->participants->inMonth($first);
+        $incomeShares = $parties->incomeShares($this->incomes, $first);
         $baseCurrency = $this->household->base_currency;
 
         $lines = [];
@@ -71,14 +74,13 @@ final class MonthPlanner
 
         foreach ($this->amounts->forMonth($first) as $amount) {
             [$base, $rate] = $this->inBaseCurrency($amount->original, $amount->basis);
-            $rule = $amount->splitRule;
-            $share = SplitCalculator::lineShare($base, Money::zero($baseCurrency), $rule, $rule->partnerRatio($incomeShares, $this->parties->partner->id));
+            $share = MonthSplitter::line($base, Money::zero($baseCurrency), $parties->ratios($amount->splitRule, $incomeShares));
 
             $lines[] = new PlannedLine(
                 itemId: $amount->item->id,
                 itemName: $amount->item->name,
                 groupName: $amount->groupName,
-                splitRule: $rule,
+                splitRule: $amount->splitRule,
                 original: $amount->original,
                 base: $base,
                 basis: $amount->basis,
@@ -91,16 +93,15 @@ final class MonthPlanner
             $total = $total->plus($base);
         }
 
-        $totals = SplitCalculator::monthTotals(
+        $split = MonthSplitter::month(
             $shares,
             $total,
             Money::zero($baseCurrency),
-            Money::of($this->household->partner_rounding_minor, $baseCurrency),
-            null,
-            null,
+            Money::of($this->household->transfer_rounding_minor, $baseCurrency),
+            $parties->participants,
         );
 
-        return new PlannedMonth($first, $lines, $totals, $this->parties->payer->id, $this->parties->partner->id);
+        return new PlannedMonth($first, $lines, $split, $parties->payer->id);
     }
 
     /**

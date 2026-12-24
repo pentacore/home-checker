@@ -44,19 +44,19 @@ it('counts the actual amount over the planned one', function (): void {
 });
 
 it('keeps a transfer override and its reason together', function (): void {
-    $month = CostMonth::factory()->for($this->household)->create();
+    $transfer = CostMonth::factory()->for($this->household)->create()->participants()->sole();
 
-    expect(refusedWrite(fn () => $month->update(['transfer_override_minor' => 263000])))->toThrow(QueryException::class);
+    expect(refusedWrite(fn () => $transfer->update(['override_minor' => 263000])))->toThrow(QueryException::class);
 
-    $month->refresh();
+    $transfer->refresh();
 
-    expect(refusedWrite(fn () => $month->update(['transfer_override_reason' => 'The sheet said so'])))->toThrow(QueryException::class);
+    expect(refusedWrite(fn () => $transfer->update(['override_reason' => 'The sheet said so'])))->toThrow(QueryException::class);
 
-    $month->refresh()->update(['transfer_override_minor' => 263000, 'transfer_override_reason' => 'The sheet said so']);
-    expect($month->fresh()->transfer_override_minor)->toBe(263000);
+    $transfer->refresh()->update(['override_minor' => 263000, 'override_reason' => 'The sheet said so']);
+    expect($transfer->fresh()->override_minor)->toBe(263000);
 
-    $month->update(['transfer_override_minor' => null, 'transfer_override_reason' => null]);
-    expect($month->fresh()->transfer_override_reason)->toBeNull();
+    $transfer->update(['override_minor' => null, 'override_reason' => null]);
+    expect($transfer->fresh()->override_reason)->toBeNull();
 });
 
 it('refuses negative amounts and savings', function (): void {
@@ -93,7 +93,7 @@ it('audits the closing and reopening of a month by name', function (): void {
 
     $month->update(['status' => MonthStatus::Closed, 'closed_at' => now(), 'closed_by' => $this->sam->id]);
     $month->update(['status' => MonthStatus::Open, 'closed_at' => null, 'closed_by' => null]);
-    $month->update(['transfer_received_at' => now()]);
+    $month->update(['shared_total_minor' => 1]);
 
     $events = Audit::query()->where('auditable_type', 'cost_month')->where('auditable_id', $month->id)->orderBy('id')->pluck('event')->all();
 

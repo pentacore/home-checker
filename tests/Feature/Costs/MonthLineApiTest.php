@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Http;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -39,7 +39,7 @@ beforeEach(function (): void {
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
     $strangerPartner = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
     $this->otherHousehold->update(['payer_id' => $this->stranger->id]);
-    $this->foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id, 'partner_id' => $strangerPartner->id]);
+    $this->foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id]);
     $this->foreignLine = CostMonthLine::factory()->for($this->foreignMonth, 'month')->create(['item_name' => 'Secret', 'planned_minor' => 99999999, 'base_minor' => 99999999]);
 });
 

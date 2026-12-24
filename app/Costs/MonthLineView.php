@@ -40,7 +40,7 @@ final readonly class MonthLineView
         public ?CarbonImmutable $occurredOn,
         public Money $fromSavings,
         public ?string $note,
-        public LineShare $share,
+        public LineSplit $share,
         public string $basis,
         public ?int $invoiceId = null,
         public ?string $invoiceName = null,

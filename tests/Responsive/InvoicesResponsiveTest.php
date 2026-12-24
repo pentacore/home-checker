@@ -36,7 +36,7 @@ beforeEach(function (): void {
     // The browser reaches the app on a random local port; Sanctum treats a request as first party by host and port.
     config()->set('sanctum.stateful', ['127.0.0.1:*']);
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);
     $this->household->update(['payer_id' => $this->sam->id]);

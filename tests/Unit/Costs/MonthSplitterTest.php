@@ -7,12 +7,8 @@ use App\Costs\LineSplit;
 use App\Costs\MonthSplit;
 use App\Costs\MonthSplitter;
 use App\Costs\Participant;
-use App\Costs\SplitCalculator;
-use App\Costs\SplitRule;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
-use Random\Engine\Mt19937;
-use Random\Randomizer;
 
 const SPLIT_PAYER = 1;
 
@@ -68,62 +64,61 @@ function effectiveTransfers(MonthSplit $split): array
     return $transfers;
 }
 
-it('gives two people exactly what SplitCalculator gives', function (int $seed): void {
-    $random = new Randomizer(new Mt19937($seed));
-    $partner = 2;
-    $incomeShare = '0.'.str_pad((string) $random->getInt(0, 9_999_999_999), 10, '0', STR_PAD_LEFT);
-    $equalShares = MonthSplitter::equalRatios([SPLIT_PAYER, $partner], SPLIT_PAYER);
-
-    $oldShares = [];
+/**
+ * Months of two people, with the figures the calculator of 1.2.0 gave them (it split every month between a payer and
+ * one other person). They were written out from it before it was removed and must never change.
+ */
+it('gives two people exactly the figures of 1.2.0', function (int $rounding, ?int $override, array $rows, array $figures): void {
     $lines = [];
-    $total = splitSek(0);
-    $fromSavings = splitSek(0);
+    $total = 0;
+    $fromSavings = 0;
 
-    foreach (range(1, $random->getInt(1, 30)) as $ignored) {
-        $base = splitSek($random->getInt(0, 3_000_000));
-        $savings = splitSek($random->getInt(0, 3) === 0 ? $random->getInt(0, $base->minor) : 0);
-        $rule = $random->getInt(0, 1) === 0 ? SplitRule::Equal : SplitRule::IncomeShare;
+    foreach ($rows as [$base, $savings, $ratio, $part]) {
+        $line = MonthSplitter::line(splitSek($base), splitSek($savings), [2 => $ratio]);
+        $lines[] = $line;
+        $total += $base;
+        $fromSavings += $savings;
 
-        $oldShares[] = SplitCalculator::lineShare($base, $savings, $rule, $rule->partnerRatio([$partner => $incomeShare], $partner));
-        $lines[] = MonthSplitter::line($base, $savings, $rule === SplitRule::Equal ? $equalShares : [$partner => $incomeShare]);
-        $total = $total->plus($base);
-        $fromSavings = $fromSavings->plus($savings);
+        expect($line->parts[2]->minor)->toBe($part)
+            ->and($line->payerPart->minor)->toBe($base - $savings - $part)
+            ->and($line->ratios)->toBe([2 => $ratio]);
     }
 
-    $rounding = splitSek([1, 1000, 10000][$random->getInt(0, 2)]);
-    $override = $random->getInt(0, 1) === 0 ? splitSek($random->getInt(0, $total->minus($fromSavings)->minor)) : null;
+    $split = MonthSplitter::month($lines, splitSek($total), splitSek($fromSavings), splitSek($rounding), [
+        new Participant(2, ContributionKind::Share, null, $override === null ? null : splitSek($override), 'Paid by hand.'),
+    ]);
+    $transfer = $split->transfers[0];
 
-    $old = SplitCalculator::monthTotals($oldShares, $total, $fromSavings, $rounding, $override, 'Paid by hand.');
-    $new = MonthSplitter::month(
-        $lines,
-        $total,
-        $fromSavings,
-        $rounding,
-        [new Participant($partner, ContributionKind::Share, null, $override, 'Paid by hand.')],
-    );
-
-    foreach ($oldShares as $index => $share) {
-        expect($lines[$index]->shared->minor)->toBe($share->shared->minor)
-            ->and($lines[$index]->parts[$partner]->minor)->toBe($share->partnerPart->minor)
-            ->and($lines[$index]->payerPart->minor)->toBe($share->payerPart->minor)
-            ->and($lines[$index]->ratios[$partner])->toBe($share->partnerRatio);
-    }
-
-    $transfer = $new->transfers[0];
-
-    expect($new->transfers)->toHaveCount(1)
-        ->and($new->total->minor)->toBe($old->total->minor)
-        ->and($new->fromSavings->minor)->toBe($old->fromSavings->minor)
-        ->and($new->shared->minor)->toBe($old->shared->minor)
-        ->and($new->fixedTotal->minor)->toBe(0)
-        ->and($transfer->parts->minor)->toBe($old->partnerParts->minor)
+    expect([$split->total->minor, $split->shared->minor, $transfer->parts->minor, $transfer->calculated->minor, $transfer->effective->minor, $split->payerRemainder->minor])->toBe($figures)
+        ->and($split->fromSavings->minor)->toBe($fromSavings)
+        ->and($split->fixedTotal->minor)->toBe(0)
         ->and($transfer->reduction->minor)->toBe(0)
-        ->and($transfer->calculated->minor)->toBe($old->calculatedTransfer->minor)
-        ->and($transfer->effective->minor)->toBe($old->transfer->minor)
-        ->and($transfer->override?->minor)->toBe($old->override?->minor)
-        ->and($transfer->overrideReason)->toBe($old->overrideReason)
-        ->and($new->payerRemainder->minor)->toBe($old->payerRemainder->minor);
-})->with(range(1, 200));
+        ->and($transfer->override?->minor)->toBe($override)
+        ->and($transfer->overrideReason)->toBe($override === null ? null : 'Paid by hand.');
+})->with([
+    // Rounding step, override, lines as [base, savings, ratio, part], and
+    // [total, shared, parts, calculated, effective, payer remainder].
+    'seed 4' => [1000, 997279, [[720526, 0, '0.5000000000', 360263], [1110296, 30879, '0.6242808954', 673859]], [1830822, 1799943, 1034122, 1035000, 997279, 802664]],
+    'seed 6' => [10000, null, [[2393193, 0, '0.7366805386', 1763019], [2085588, 0, '0.5000000000', 1042794], [665148, 0, '0.7366805386', 490002], [1547477, 0, '0.7366805386', 1139996]], [6691406, 6691406, 4435811, 4440000, 4440000, 2251406]],
+    'seed 7' => [10000, 3083470, [[1974830, 0, '0.3827817647', 755929], [2258252, 0, '0.5000000000', 1129126]], [4233082, 4233082, 1885055, 1890000, 3083470, 1149612]],
+    'seed 11' => [10000, 14512, [[1951076, 0, '0.7521046425', 1467413]], [1951076, 1951076, 1467413, 1470000, 14512, 1936564]],
+    'seed 13' => [10000, 1023257, [[1239746, 0, '0.5000000000', 619873], [1859854, 0, '0.5000000000', 929927], [92412, 0, '0.5000000000', 46206], [2816589, 0, '0.5000000000', 1408295], [2294590, 0, '0.2431491410', 557928]], [8303191, 8303191, 3562229, 3570000, 1023257, 7279934]],
+    'seed 14' => [1, null, [[1747111, 0, '0.2208467563', 385844], [1561371, 0, '0.5000000000', 780686], [515434, 417898, '0.5000000000', 48768], [921828, 0, '0.2208467563', 203583], [2845332, 0, '0.2208467563', 628382]], [7591076, 7173178, 2047263, 2047263, 2047263, 5125915]],
+    'seed 15' => [1000, null, [[1849527, 0, '0.5000000000', 924764]], [1849527, 1849527, 924764, 925000, 925000, 924527]],
+    'seed 16' => [1000, 2854183, [[2174134, 0, '0.7792279209', 1694146], [858819, 0, '0.7792279209', 669216], [1649428, 0, '0.5000000000', 824714], [55350, 0, '0.5000000000', 27675], [1680675, 0, '0.5000000000', 840338], [609521, 581227, '0.7792279209', 22047]], [7027927, 6446700, 4078136, 4079000, 2854183, 3592517]],
+    'seed 18' => [1, 573710, [[1111706, 0, '0.8207430954', 912425]], [1111706, 1111706, 912425, 912425, 573710, 537996]],
+    'seed 27' => [10000, 1012115, [[2552130, 1335799, '0.2673823763', 325225], [1792370, 0, '0.2673823763', 479248], [732791, 0, '0.2673823763', 195935], [2341142, 0, '0.2673823763', 625980], [124424, 0, '0.2673823763', 33269]], [7542857, 6207058, 1659657, 1660000, 1012115, 5194943]],
+    'seed 28' => [1, 85571, [[1119866, 1040361, '0.9528157441', 75754], [1393695, 1370112, '0.9528157441', 22470], [2026233, 1699644, '0.9528157441', 311179], [283214, 180741, '0.5000000000', 51237]], [4823008, 532150, 460640, 460640, 85571, 446579]],
+    'seed 31' => [1000, 426920, [[1409521, 0, '0.1617737426', 228023]], [1409521, 1409521, 228023, 229000, 426920, 982601]],
+    'seed 32' => [10000, null, [[2343772, 1023221, '0.5000000000', 660276], [1386012, 706936, '0.5000000000', 339538], [704735, 0, '0.1264660183', 89125], [824569, 0, '0.5000000000', 412285]], [5259088, 3528931, 1501224, 1510000, 1510000, 2018931]],
+    'seed 34' => [1, 210461, [[383627, 0, '0.8093547937', 310490], [252474, 0, '0.8093547937', 204341], [1078074, 0, '0.5000000000', 539037]], [1714175, 1714175, 1053868, 1053868, 210461, 1503714]],
+    'seed 40' => [10000, 7239942, [[1769477, 505246, '0.5000000000', 632116], [1968306, 303354, '0.5000000000', 832476], [2868244, 0, '0.5000000000', 1434122], [252154, 0, '0.4561587526', 115022], [102985, 0, '0.5000000000', 51493], [1098933, 0, '0.4561587526', 501288]], [8060099, 7251499, 3566517, 3570000, 7239942, 11557]],
+    'seed 43' => [10000, null, [[1015390, 0, '0.5000000000', 507695], [1324216, 0, '0.9419781956', 1247383], [373618, 0, '0.5000000000', 186809], [1834741, 0, '0.9419781956', 1728286], [1086676, 0, '0.9419781956', 1023625], [1423896, 0, '0.9419781956', 1341279]], [7058537, 7058537, 6035077, 6040000, 6040000, 1018537]],
+    'seed 45' => [1, 1941479, [[982267, 54803, '0.5834571723', 541136], [1366523, 0, '0.5000000000', 683262]], [2348790, 2293987, 1224398, 1224398, 1941479, 352508]],
+    'seed 46' => [1, 1972603, [[1689953, 0, '0.6431308989', 1086861], [909973, 0, '0.6431308989', 585232], [2668980, 0, '0.5000000000', 1334490]], [5268906, 5268906, 3006583, 3006583, 1972603, 3296303]],
+    'seed 48' => [10000, 498202, [[1484935, 0, '0.5000000000', 742468], [93332, 0, '0.5000000000', 46666], [476031, 411728, '0.5000000000', 32152], [1727855, 0, '0.5000000000', 863928]], [3782153, 3370425, 1685214, 1690000, 498202, 2872223]],
+    'seed 49' => [1000, 902554, [[326707, 0, '0.5000000000', 163354], [1406326, 1053211, '0.6769344938', 239036], [1750291, 308697, '0.5000000000', 720797]], [3483324, 2121416, 1123187, 1124000, 902554, 1218862]],
+]);
 
 it('lowers the costs of every sharer by the fixed contributions', function (): void {
     $line = MonthSplitter::line(splitSek(1800000), splitSek(0), [2 => '0.3888888889']);

@@ -32,6 +32,18 @@ final readonly class HouseholdParticipants
     }
 
     /**
+     * Who pays the household's bills now.
+     *
+     * @throws MonthCannotBePlanned when the household has no payer among its members
+     */
+    public function payer(): User
+    {
+        $payer = $this->members->firstWhere('id', $this->household->payer_id);
+
+        return $payer instanceof User ? $payer : throw MonthCannotBePlanned::noPayer();
+    }
+
+    /**
      * The people of the month a date is in, by the contribution each had in force on its first day. The payer's own
      * contribution is ignored, and `none` or no contribution means not taking part. Deactivation is not looked at: it
      * writes a `none` contribution.
@@ -42,12 +54,7 @@ final readonly class HouseholdParticipants
      */
     public function inMonth(CarbonImmutable $month, ?User $payer = null): MonthParties
     {
-        $payer ??= $this->members->firstWhere('id', $this->household->payer_id);
-
-        if (! $payer instanceof User) {
-            throw MonthCannotBePlanned::noPayer();
-        }
-
+        $payer ??= $this->payer();
         $first = $month->startOfMonth()->toDateString();
         $others = [];
         $participants = [];

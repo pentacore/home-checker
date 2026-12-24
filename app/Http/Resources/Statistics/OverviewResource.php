@@ -22,7 +22,7 @@ final class OverviewResource extends JsonResource
     use FormatsAmounts;
 
     /**
-     * @return array{from: string|null, to: string|null, payer_id: int|null, partner_id: int|null, months: list<array{month: string, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, groups: list<array{name: string, total: MoneyResource}>, payer_id: int, partner_id: int, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden: bool, transfer_override_reason: string|null}>, totals: array{months: list<string>, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden_months: list<string>, groups: list<array{name: string, total: MoneyResource}>}}
+     * @return array{from: string|null, to: string|null, payer_id: int|null, partner_id: int|null, months: list<array{month: string, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, groups: list<array{name: string, total: MoneyResource}>, payer_id: int, partner_id: int|null, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden: bool, transfer_override_reason: string|null}>, totals: array{months: list<string>, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden_months: list<string>, groups: list<array{name: string, total: MoneyResource}>}}
      */
     public function toArray(Request $request): array
     {
@@ -54,22 +54,22 @@ final class OverviewResource extends JsonResource
                 'groups' => array_map(fn (array $group): array => ['name' => $group['name'], 'total' => $this->money($group['total'], $currency)], $month['groups']),
                 /** The payer of the month, as it was when the month opened. */
                 'payer_id' => $month['payer_id'],
-                /** The partner of the month, as it was when the month opened. */
-                'partner_id' => $month['partner_id'],
+                /** The partner of the month, as it was when the month opened; null when the month does not have exactly one person besides the payer. */
+                'partner_id' => $month['member_id'],
                 /** What the payer carries of the shared amount: `shared` less the transfer, the month page's "The payer pays". `payer_part` + `partner_part` = `shared`, always. */
                 'payer_part' => $this->money($month['payer_part'], $currency),
                 /** What the partner carries: the transfer, the one set by hand when `transfer_overridden`, else the calculated one. The same figure as `transfer`. */
-                'partner_part' => $this->money($month['partner_part'], $currency),
+                'partner_part' => $this->money($month['transfer'], $currency),
                 /** The partner's transfer, as the month page shows it (the override when set). */
                 'transfer' => $this->money($month['transfer'], $currency),
                 /** The transfer the rules calculated when the month closed (the partner's parts rounded up once to the household's step), whether or not it was overridden. */
-                'transfer_calculated' => $this->money($month['transfer_calculated'], $currency),
+                'transfer_calculated' => $this->money($month['calculated'], $currency),
                 /** The sum of the lines' frozen partner parts, before the transfer was rounded up; it explains `transfer_calculated` line by line and is not what anyone paid. */
-                'partner_parts_unrounded' => $this->money($month['partner_parts_unrounded'], $currency),
+                'partner_parts_unrounded' => $this->money($month['parts_unrounded'], $currency),
                 /** Whether `transfer` was set by hand instead of calculated. */
-                'transfer_overridden' => $month['transfer_overridden'],
+                'transfer_overridden' => $month['overridden'],
                 /** Why the transfer was set by hand; null without an override. */
-                'transfer_override_reason' => $month['transfer_override_reason'],
+                'transfer_override_reason' => $month['override_reason'],
             ], $overview['months']),
             /** The same figures added up over the months of the range. `months` lists the month keys they were built from. */
             'totals' => [
@@ -78,12 +78,12 @@ final class OverviewResource extends JsonResource
                 'from_savings' => $this->money($totals['from_savings'], $currency),
                 'shared' => $this->money($totals['shared'], $currency),
                 'payer_part' => $this->money($totals['payer_part'], $currency),
-                'partner_part' => $this->money($totals['partner_part'], $currency),
+                'partner_part' => $this->money($totals['transfer'], $currency),
                 'transfer' => $this->money($totals['transfer'], $currency),
-                'transfer_calculated' => $this->money($totals['transfer_calculated'], $currency),
-                'partner_parts_unrounded' => $this->money($totals['partner_parts_unrounded'], $currency),
+                'transfer_calculated' => $this->money($totals['calculated'], $currency),
+                'partner_parts_unrounded' => $this->money($totals['parts_unrounded'], $currency),
                 /** The months whose transfer was set by hand. */
-                'transfer_overridden_months' => $totals['transfer_overridden_months'],
+                'transfer_overridden_months' => $totals['overridden_months'],
                 'groups' => array_map(fn (array $group): array => ['name' => $group['name'], 'total' => $this->money($group['total'], $currency)], $totals['groups']),
             ],
         ];

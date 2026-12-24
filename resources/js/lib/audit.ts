@@ -31,6 +31,11 @@ const baseCurrencyColumns = new Set([
     'base_minor',
     'from_savings_minor',
     'partner_part_minor',
+    // The names since the figures of a month are stored per person; the entries before then keep the ones above.
+    'transfer_rounding_minor',
+    'fixed_minor',
+    'calculated_minor',
+    'override_minor',
 ]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

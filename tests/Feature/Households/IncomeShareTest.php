@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Costs\MonthSplitter;
+use App\Costs\SplitRule;
 use App\Households\Household;
 use App\Households\IncomeShare;
 use App\Households\IncomeShareUnavailable;
@@ -105,3 +107,31 @@ it('picks the latest income per member, not per household', function (): void {
         ->and(IncomeShare::forMonth($household, Date::parse('2026-10-01')))
         ->toBe([$payer->id => '0.7307692308', $partner->id => '0.2692307692']);
 });
+
+it('never gives ratios above one together, whoever has next to no income', function (array $incomes, array $expected): void {
+    $household = Household::factory()->create();
+    $members = User::factory()->count(count($incomes))->create(['household_id' => $household->id]);
+
+    foreach ($members as $position => $member) {
+        MemberIncome::factory()->for($member)->create(['amount' => Money::of($incomes[$position], 'SEK'), 'valid_from' => '2026-08-01']);
+    }
+
+    $shares = IncomeShare::forMonth($household, Date::parse('2026-08-01'));
+    $ids = $members->modelKeys();
+
+    expect(array_values($shares))->toBe($expected)
+        ->and(array_reduce($shares, fn (string $sum, string $ratio): string => bcadd($sum, $ratio, 10), '0'))->toBe('1.0000000000');
+
+    // Whoever of them pays, the line takes the ratios and the parts add up to the cost.
+    foreach ($ids as $payerId) {
+        $line = MonthSplitter::line(Money::of(784550, 'SEK'), Money::zero('SEK'), SplitRule::IncomeShare->ratios($shares, $ids, $payerId));
+
+        expect(array_sum(array_map(fn (Money $part): int => $part->minor, $line->parts)) + $line->payerPart->minor)->toBe(784550);
+    }
+})->with([
+    // Both shares end in a half at the eleventh decimal and round up: 1.0000000001 without the correction.
+    'a last member without income' => [[1, 2047, 0], ['0.0004882813', '0.9995117187', '0.0000000000']],
+    'three who round up before the last' => [[4, 1, 1, 0], ['0.6666666666', '0.1666666667', '0.1666666667', '0.0000000000']],
+    'a first member without income' => [[0, 1, 2047], ['0.0000000000', '0.0004882813', '0.9995117187']],
+    'two people, one without income' => [[3800000, 0], ['1.0000000000', '0.0000000000']],
+]);

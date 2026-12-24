@@ -82,6 +82,6 @@ final class MonthLineController extends Controller
      */
     private function view(CostMonth $month, CostMonthLine $line): MonthLineView
     {
-        return StoredMonthView::lineOf($month->load(['payer', 'partner', 'lines.item']), $line);
+        return StoredMonthView::lineOf($month->load(StoredMonthView::RELATIONS), $line);
     }
 }

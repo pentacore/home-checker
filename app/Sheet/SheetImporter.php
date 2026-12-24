@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Sheet;
 
 use App\Audit\Audit;
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
@@ -20,13 +21,13 @@ use App\Costs\MonthCloser;
 use App\Costs\MonthEditor;
 use App\Costs\MonthKey;
 use App\Costs\MonthOpener;
-use App\Costs\MonthParties;
 use App\Costs\MonthRefresher;
 use App\Costs\MonthStatus;
 use App\Costs\SplitRule;
 use App\Costs\StoredMonthView;
 use App\Households\Household;
 use App\Households\MemberIncome;
+use App\Models\User;
 use App\Money\Money;
 use App\Utilities\ElectricityInputs;
 use App\Utilities\MeteredInputs;
@@ -124,7 +125,7 @@ final readonly class SheetImporter
     private function assertReady(SheetData $data, Household $household, CarbonImmutable $last): void
     {
         try {
-            MonthParties::for($household);
+            $this->twoMembers($household);
         } catch (MonthCannotBePlanned $monthCannotBePlanned) {
             throw SheetImportFailed::because($monthCannotBePlanned->getMessage());
         }
@@ -146,8 +147,9 @@ final readonly class SheetImporter
 
     private function run(SheetData $data, Household $household, CarbonImmutable $current, CarbonImmutable $last): ParityReport
     {
-        $parties = MonthParties::for($household);
-        $this->importIncomes($data, $parties);
+        [$payer, $partner] = $this->twoMembers($household);
+        $this->importIncomes($data, $payer, $partner);
+        $this->ensureContribution($household, $partner, $data->firstMonth);
 
         $rulesMonths = $this->monthsBetween($data->firstMonth, $current);
         $items = $this->importItems($data, $household, $rulesMonths);
@@ -157,7 +159,7 @@ final readonly class SheetImporter
         $report = [];
 
         foreach ($this->monthsBetween($data->firstMonth, $last) as $month) {
-            $report[] = $this->importMonth($data, $household, $parties, $readings, $month);
+            $report[] = $this->importMonth($data, $household, $payer, $partner, $readings, $month);
         }
 
         Audit::record($household, 'sheet_imported', [], ['through' => MonthKey::format($last), 'months' => count($report)]);
@@ -171,9 +173,9 @@ final readonly class SheetImporter
      *
      * @throws SheetImportFailed when a member has no income in force at the first month, or one that differs
      */
-    private function importIncomes(SheetData $data, MonthParties $parties): void
+    private function importIncomes(SheetData $data, User $payer, User $partner): void
     {
-        foreach ([[$parties->payer, $data->payerIncome], [$parties->partner, $data->partnerIncome]] as [$member, $income]) {
+        foreach ([[$payer, $data->payerIncome], [$partner, $data->partnerIncome]] as [$member, $income]) {
             $existing = MemberIncome::query()->where('user_id', $member->id)->orderBy('valid_from')->get();
 
             if ($existing->isEmpty()) {
@@ -187,6 +189,34 @@ final readonly class SheetImporter
 
             throw_unless($inForce instanceof MemberIncome && $inForce->amount->equals($income), SheetImportFailed::differentIncome($member->name, ($inForce ?? $existing->firstOrFail())->amount, $income, $data->firstMonth));
         }
+    }
+
+    /**
+     * The household's payer and its other active member, the two people the sheet is about.
+     *
+     * @return array{0: User, 1: User}
+     *
+     * @throws MonthCannotBePlanned when the household has no payer or not exactly two active members
+     */
+    private function twoMembers(Household $household): array
+    {
+        $members = $household->members()->whereNull('deactivated_at')->orderBy('id')->get();
+        $payer = $members->firstWhere('id', $household->payer_id) ?? throw MonthCannotBePlanned::noPayer();
+        $partner = $members->first(fn (User $member): bool => $member->id !== $payer->id);
+
+        return $partner instanceof User && $members->count() === 2 ? [$payer, $partner] : throw MonthCannotBePlanned::notTwoMembers();
+    }
+
+    /**
+     * Gives the partner a share of the costs from the first month of the sheet when no contribution of theirs is in force then.
+     */
+    private function ensureContribution(Household $household, User $partner, CarbonImmutable $firstMonth): void
+    {
+        if ($partner->contributions()->where('valid_from', '<=', $firstMonth->toDateString())->exists()) {
+            return;
+        }
+
+        $partner->contributions()->create(['kind' => ContributionKind::Share, 'currency' => $household->base_currency, 'valid_from' => $firstMonth]);
     }
 
     /**
@@ -379,7 +409,7 @@ final readonly class SheetImporter
      *
      * @param  array<string, array<string, true>>  $readings
      */
-    private function importMonth(SheetData $data, Household $household, MonthParties $parties, array $readings, CarbonImmutable $month): ParityMonth
+    private function importMonth(SheetData $data, Household $household, User $payer, User $partner, array $readings, CarbonImmutable $month): ParityMonth
     {
         $key = $month->toDateString();
         $sheet = $data->overview[$key] ?? throw SheetImportFailed::noRow($month);
@@ -389,7 +419,15 @@ final readonly class SheetImporter
             $this->settleLines($data, $opened, $readings, $key);
 
             $stored = CostMonth::query()->with(['household', 'lines.item'])->findOrFail($opened->id);
-            $calculated = StoredMonthView::of($stored)->totals->calculatedTransfer;
+            $transfers = StoredMonthView::of($stored)->split->transfers;
+
+            // The sheet knows two people: the months it gives are only theirs when nobody else takes part.
+            throw_unless(
+                count($transfers) === 1 && $transfers[0]->userId === $partner->id && $transfers[0]->kind === ContributionKind::Share,
+                SheetImportFailed::notDividedBetweenTwo($partner->name, $month),
+            );
+
+            $calculated = $transfers[0]->calculated;
             $reason = null;
 
             if (! $calculated->equals($sheet['partner'])) {
@@ -406,10 +444,10 @@ final readonly class SheetImporter
                         SheetData::formatKronor($sheet['partner']),
                         SheetData::formatKronor($calculated),
                     );
-                $stored = $this->editor->update($stored, ['transfer_override' => ['amount_minor' => $sheet['partner']->minor, 'reason' => $reason]]);
+                $stored = $this->editor->update($stored, $partner, ['override' => ['amount_minor' => $sheet['partner']->minor, 'reason' => $reason]]);
             }
 
-            $closed = $this->closer->close($stored, $parties->payer);
+            $closed = $this->closer->close($stored, $payer);
         } catch (MonthCannotBePlanned|MonthCannotClose|MonthAlreadyExists|MonthInFuture $exception) {
             throw SheetImportFailed::monthFailed($month, $exception->getMessage());
         } catch (ValidationException $invalid) {
@@ -428,7 +466,7 @@ final readonly class SheetImporter
             sheetTotal: $sheet['total'],
             appTotal: $appTotal,
             sheetTransfer: $sheet['partner'],
-            appCalculatedTransfer: Money::of((int) $closed->calculated_transfer_minor, $household->base_currency),
+            appCalculatedTransfer: $calculated,
             overridden: $reason !== null,
             explanation: $unexplained ? implode(' ', $problems) : $reason,
             unexplained: $unexplained,

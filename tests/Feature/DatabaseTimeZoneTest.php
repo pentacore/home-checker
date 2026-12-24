@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Costs\CostMonth;
-use App\Costs\CostMonthMember;
 use App\Households\Household;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -13,12 +12,13 @@ it('stores and reads back the instant now() gave', function (string $wallClock):
     $this->travelTo(CarbonImmutable::parse($wallClock, 'Europe/Stockholm'));
     $household = Household::factory()->create();
     $payer = User::factory()->inHousehold($household)->create();
-    $other = User::factory()->inHousehold($household)->create();
+    User::factory()->inHousehold($household)->create();
     $household->update(['payer_id' => $payer->id]);
     $month = CostMonth::factory()->for($household)->create();
     $now = now();
 
-    $member = CostMonthMember::factory()->create(['cost_month_id' => $month->id, 'user_id' => $other->id, 'received_at' => $now]);
+    $member = $month->participants()->sole();
+    $member->update(['received_at' => $now]);
 
     $stored = DB::selectOne('select extract(epoch from received_at)::bigint as epoch from cost_month_members where id = ?', [$member->id]);
 

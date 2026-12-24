@@ -21,7 +21,7 @@ final class MonthLookup
     public static function stored(Household $household, CarbonImmutable $month): ?CostMonth
     {
         return $household->costMonths()
-            ->with(['payer', 'partner', 'lines.item'])
+            ->with(StoredMonthView::RELATIONS)
             ->where('month', $month->toDateString())
             ->first();
     }

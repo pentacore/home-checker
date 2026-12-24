@@ -25,7 +25,7 @@ beforeEach(function (): void {
     // The browser reaches the app on a random local port; Sanctum treats a request as first party by host and port.
     config()->set('sanctum.stateful', ['127.0.0.1:*']);
 
-    $household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->member = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
     $partner = User::factory()->inHousehold($household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);
     $household->update(['payer_id' => $this->member->id]);
@@ -38,11 +38,10 @@ beforeEach(function (): void {
     ]);
     CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 784550, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);
 
-    $november = CostMonth::factory()->for($household)->create([
-        'month' => '2026-11-01',
-        'transfer_override_minor' => 263000,
-        'transfer_override_reason' => 'The sheet used 36 % for this month, kept as it was paid',
-    ]);
+    $november = CostMonth::factory()->for($household)->participant([
+        'override_minor' => 263000,
+        'override_reason' => 'The sheet used 36 % for this month, kept as it was paid',
+    ])->create(['month' => '2026-11-01']);
     $this->rentLine = CostMonthLine::factory()->for($november, 'month')->forItem($this->rent)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
     CostMonthLine::factory()->for($november, 'month')->create([
         'item_name' => 'Netflix',
@@ -127,9 +126,11 @@ it('sets the transfer by hand, marks it received and names the lines that stop a
 
     $month = CostMonth::query()->where('month', '2026-11-01')->sole();
 
-    expect($month->transfer_override_minor)->toBe(250000)
-        ->and($month->transfer_override_reason)->toBe('Alex paid the cleaner')
-        ->and($month->transfer_received_at)->not->toBeNull()
+    $transfer = $month->participants()->sole();
+
+    expect($transfer->override_minor)->toBe(250000)
+        ->and($transfer->override_reason)->toBe('Alex paid the cleaner')
+        ->and($transfer->received_at)->not->toBeNull()
         ->and($month->status->value)->toBe('open')
         ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
 });

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
@@ -11,6 +12,7 @@ use App\Costs\PlannedLine;
 use App\Costs\PlannedMonth;
 use App\Costs\SplitRule;
 use App\Households\Household;
+use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -89,32 +91,32 @@ it('reproduces a sheet month', function (): void {
     expect($month->month->toDateString())->toBe('2026-09-01')
         ->and($month->lines)->toHaveCount(9)
         ->and($month->payerId)->toBe($this->sam->id)
-        ->and($month->partnerId)->toBe($this->alex->id)
+        ->and(array_column($month->split->transfers, 'userId'))->toBe([$this->alex->id])
         // Income-share lines at the partner's 35,59 %, the rest half each; every line explains itself.
-        ->and($lines['Månadsavgift']->share->partnerPart->minor)->toBe(279247)
+        ->and($lines['Månadsavgift']->share->parts[$this->alex->id]->minor)->toBe(279247)
         ->and($lines['Månadsavgift']->share->payerPart->minor)->toBe(505303)
-        ->and($lines['Månadsavgift']->share->partnerRatio)->toBe('0.3559322034')
-        ->and($lines['Bränsle']->share->partnerPart->minor)->toBe(43949)
-        ->and($lines['Inglasning']->share->partnerPart->minor)->toBe(11116)
-        ->and($lines['Lån']->share->partnerPart->minor)->toBe(679332)
+        ->and($lines['Månadsavgift']->share->ratios[$this->alex->id])->toBe('0.3559322034')
+        ->and($lines['Bränsle']->share->parts[$this->alex->id]->minor)->toBe(43949)
+        ->and($lines['Inglasning']->share->parts[$this->alex->id]->minor)->toBe(11116)
+        ->and($lines['Lån']->share->parts[$this->alex->id]->minor)->toBe(679332)
         ->and($lines['Lån']->groupName)->toBe('Boende')
         ->and($lines['Lån']->basis)->toBe('rule')
         ->and($lines['El']->original->minor)->toBe(81400)
         ->and($lines['El']->basis)->toBe('rule')
-        ->and($lines['El']->share->partnerRatio)->toBe('0.5000000000')
-        ->and($lines['Vatten']->share->partnerPart->minor)->toBe(68500)
-        ->and($lines['Förskola']->share->partnerPart->minor)->toBe(92350)
-        ->and($lines['Hemförsäkring']->share->partnerPart->minor)->toBe(14275)
+        ->and($lines['El']->share->ratios[$this->alex->id])->toBe('0.5000000000')
+        ->and($lines['Vatten']->share->parts[$this->alex->id]->minor)->toBe(68500)
+        ->and($lines['Förskola']->share->parts[$this->alex->id]->minor)->toBe(92350)
+        ->and($lines['Hemförsäkring']->share->parts[$this->alex->id]->minor)->toBe(14275)
         ->and($lines['Bredband']->groupName)->toBe('Övrigt')
         ->and($lines['Bredband']->estimatedRate)->toBeFalse()
-        ->and($month->totals->total->minor)->toBe(3319405)
-        ->and($month->totals->fromSavings->minor)->toBe(0)
-        ->and($month->totals->shared->minor)->toBe(3319405)
-        ->and($month->totals->partnerParts->minor)->toBe(1249419)
-        ->and($month->totals->calculatedTransfer->minor)->toBe(1250000)
-        ->and($month->totals->transfer->minor)->toBe(1250000)
-        ->and($month->totals->payerRemainder->minor)->toBe(2069405)
-        ->and($month->totals->overrideReason)->toBeNull();
+        ->and($month->split->total->minor)->toBe(3319405)
+        ->and($month->split->fromSavings->minor)->toBe(0)
+        ->and($month->split->shared->minor)->toBe(3319405)
+        ->and($month->split->transfers[0]->parts->minor)->toBe(1249419)
+        ->and($month->split->transfers[0]->calculated->minor)->toBe(1250000)
+        ->and($month->split->transfers[0]->effective->minor)->toBe(1250000)
+        ->and($month->split->payerRemainder->minor)->toBe(2069405)
+        ->and($month->split->transfers[0]->overrideReason)->toBeNull();
 });
 
 it('uses the version in force and the estimate for utilities', function (): void {
@@ -156,18 +158,13 @@ it('uses the version in force and the estimate for utilities', function (): void
         ->and($line('2026-05-01', 'El')?->basis)->toBe('no_data');
 });
 
-it('fails with a reason when there is no payer, one member or no income', function (): void {
+it('fails with a reason when there is no payer or no income', function (): void {
     $month = CarbonImmutable::parse('2026-09-01');
     $reasons = [];
 
     $this->household->update(['payer_id' => null]);
     $reasons[] = rescue(fn (): MonthPlanner => MonthPlanner::for($this->household->refresh()), fn (Throwable $e): Throwable => $e, false);
     $this->household->update(['payer_id' => $this->sam->id]);
-
-    $oneMember = Household::factory()->create();
-    $only = User::factory()->inHousehold($oneMember)->create();
-    $oneMember->update(['payer_id' => $only->id]);
-    $reasons[] = rescue(fn (): MonthPlanner => MonthPlanner::for($oneMember), fn (Throwable $e): Throwable => $e, false);
 
     $this->alex->incomes()->delete();
     $reasons[] = rescue(fn (): PlannedMonth => MonthPlanner::for($this->household)->plan($month), fn (Throwable $e): Throwable => $e, false);
@@ -180,11 +177,10 @@ it('fails with a reason when there is no payer, one member or no income', functi
 
     $messages = array_map(fn (Throwable $e): string => $e->getMessage(), $reasons);
 
-    expect(array_unique($messages))->toHaveCount(4)
+    expect(array_unique($messages))->toHaveCount(3)
         ->and($messages[0])->toContain('payer')
-        ->and($messages[1])->toContain('two members')
-        ->and($messages[2])->toContain('Alex')->toContain('2026-09')
-        ->and($messages[3])->toContain('Sam')->toContain('2026-07');
+        ->and($messages[1])->toContain('Alex')->toContain('2026-09')
+        ->and($messages[2])->toContain('Sam')->toContain('2026-07');
 });
 
 it('plans 240 months without extra queries', function (): void {
@@ -236,8 +232,8 @@ it('converts a foreign item at todays rate and flags it', function (): void {
         ->and($broadband?->estimatedRate)->toBeFalse()
         ->and($broadband?->rate)->toBeNull()
         // 9,99 EUR is 114,885 kr: 114,89 kr.
-        ->and($december->totals->total->minor)->toBe(14939 + 11489 + 39900)
-        ->and($january->totals->total->minor)->toBe($december->totals->total->minor);
+        ->and($december->split->total->minor)->toBe(14939 + 11489 + 39900)
+        ->and($january->split->total->minor)->toBe($december->split->total->minor);
 
     // One rate per currency: neither the second item nor the second month asks the source again.
     Http::assertSentCount(1);
@@ -250,4 +246,30 @@ it('does not ask for a rate when nothing needs converting', function (): void {
     MonthPlanner::for($this->household)->plan(CarbonImmutable::parse('2026-09-01'));
 
     Http::assertNothingSent();
+});
+
+it('plans a month for a person living alone without an income', function (): void {
+    $alone = Household::factory()->create();
+    $robin = User::factory()->inHousehold($alone)->create();
+    $alone->update(['payer_id' => $robin->id]);
+    plannedItem(CostGroup::factory()->for($alone)->create(), 'Hyra', 900000, SplitRule::IncomeShare);
+
+    $month = MonthPlanner::for($alone)->plan(CarbonImmutable::parse('2026-09-01'));
+
+    expect($month->payerId)->toBe($robin->id)
+        ->and($month->split->transfers)->toBe([])
+        ->and($month->split->payerRemainder->minor)->toBe(900000);
+});
+
+it('follows a contribution from the month it changes', function (): void {
+    plannedItem($this->housing, 'Avgift', 784550, SplitRule::IncomeShare);
+    MemberContribution::factory()->create(['user_id' => $this->alex->id, 'kind' => ContributionKind::Fixed, 'amount_minor' => 150050, 'valid_from' => '2026-10-01']);
+    $planner = MonthPlanner::for($this->household);
+
+    $september = $planner->plan(CarbonImmutable::parse('2026-09-01'))->split;
+    $october = $planner->plan(CarbonImmutable::parse('2026-10-01'))->split;
+
+    // A fixed amount is not rounded.
+    expect([$september->transfers[0]->effective->minor, $september->payerRemainder->minor])->toBe([280000, 504550])
+        ->and([$october->transfers[0]->effective->minor, $october->payerRemainder->minor])->toBe([150050, 634500]);
 });

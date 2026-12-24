@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Event;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'base_currency' => 'SEK', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'base_currency' => 'SEK', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -484,7 +484,7 @@ it('refuses to delete a rule a month opened on in the meantime', function (): vo
     DB::listen(function ($query) use (&$injected): void {
         if (! $injected && str_contains($query->sql, 'from "households"') && str_contains($query->sql, 'for update')) {
             $injected = true;
-            DB::table('cost_months')->insert(['household_id' => $this->household->id, 'month' => '2026-12-01', 'status' => 'open', 'payer_id' => $this->sam->id, 'partner_id' => $this->alex->id, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('cost_months')->insert(['household_id' => $this->household->id, 'month' => '2026-12-01', 'status' => 'open', 'payer_id' => $this->sam->id, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         }
     });
 
@@ -501,7 +501,7 @@ it('refuses to delete a cost version a month opened on in the meantime', functio
     DB::listen(function ($query) use (&$injected): void {
         if (! $injected && str_contains($query->sql, 'from "households"') && str_contains($query->sql, 'for update')) {
             $injected = true;
-            DB::table('cost_months')->insert(['household_id' => $this->household->id, 'month' => '2026-12-01', 'status' => 'open', 'payer_id' => $this->sam->id, 'partner_id' => $this->alex->id, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('cost_months')->insert(['household_id' => $this->household->id, 'month' => '2026-12-01', 'status' => 'open', 'payer_id' => $this->sam->id, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         }
     });
 

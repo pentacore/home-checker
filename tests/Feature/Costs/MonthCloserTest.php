@@ -3,27 +3,34 @@
 declare(strict_types=1);
 
 use App\Audit\Audit;
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\CostMonthLineShare;
+use App\Costs\CostMonthMember;
+use App\Costs\Exceptions\MonthCannotClose;
 use App\Costs\Exceptions\MonthIsClosed;
 use App\Costs\MonthCloser;
+use App\Costs\MonthEditor;
 use App\Costs\MonthOpener;
 use App\Costs\MonthStatus;
 use App\Costs\SplitRule;
 use App\Households\Household;
+use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -66,19 +73,22 @@ it('freezes ratios, parts and the calculated transfer', function (): void {
     $month->refresh();
     $rent = CostMonthLine::query()->where('cost_month_id', $month->id)->where('item_name', 'Avgift')->sole();
     $broadband = CostMonthLine::query()->where('cost_month_id', $month->id)->where('item_name', 'Bredband')->sole();
-    $partnerParts = $rent->partner_part_minor + $broadband->partner_part_minor;
+    $rentShare = $rent->shares()->sole();
+    $broadbandShare = $broadband->shares()->sole();
+    $partnerParts = $rentShare->part_minor + $broadbandShare->part_minor;
+    $calculated = $month->participants()->sole()->calculated_minor;
 
     expect($month->status)->toBe(MonthStatus::Closed)
         ->and($month->closed_by)->toBe($this->sam->id)
         ->and($month->closed_at)->not->toBeNull()
         ->and($month->shared_total_minor)->toBe(824450)
-        ->and($month->calculated_transfer_minor)->toBe((int) (ceil($partnerParts / 10000) * 10000))
-        ->and($rent->partner_ratio)->toBe('0.3559322034')
+        ->and($calculated)->toBe((int) (ceil($partnerParts / 10000) * 10000))
+        ->and($rentShare->ratio)->toBe('0.3559322034')
         // 784 550 at 35,59322034 %, rounded half up.
-        ->and($rent->partner_part_minor)->toBe(279247)
-        ->and($broadband->partner_ratio)->toBe('0.5000000000')
-        ->and($broadband->partner_part_minor)->toBe(19950)
-        ->and($response->json('data.transfer.calculated.minor'))->toBe($month->calculated_transfer_minor)
+        ->and($rentShare->part_minor)->toBe(279247)
+        ->and($broadbandShare->ratio)->toBe('0.5000000000')
+        ->and($broadbandShare->part_minor)->toBe(19950)
+        ->and($response->json('data.transfer.calculated.minor'))->toBe($calculated)
         ->and($response->json('data.totals.shared.minor'))->toBe(824450);
 });
 
@@ -99,7 +109,7 @@ it('converts lines that wait for a rate when it closes', function (): void {
         ->assertJsonPath('data.totals.total', ['minor' => 824450 + 14939, 'currency' => 'SEK']);
 
     expect($netflix->fresh()?->base_minor)->toBe(14939)
-        ->and($netflix->fresh()?->partner_part_minor)->toBe(7470);
+        ->and($netflix->shares()->sole()->part_minor)->toBe(7470);
 });
 
 it('fails and changes nothing when a rate is unavailable', function (): void {
@@ -121,8 +131,8 @@ it('fails and changes nothing when a rate is unavailable', function (): void {
         ->and($month->closed_at)->toBeNull()
         ->and($month->shared_total_minor)->toBeNull()
         ->and($netflix->fresh()?->base_minor)->toBeNull()
-        ->and($netflix->fresh()?->partner_ratio)->toBeNull()
-        ->and(CostMonthLine::query()->where('cost_month_id', $month->id)->whereNotNull('partner_ratio')->count())->toBe(0)
+        ->and($month->participants()->sole()->calculated_minor)->toBeNull()
+        ->and(CostMonthLineShare::query()->count())->toBe(0)
         ->and(Audit::query()->count())->toBe($audits);
 
     // A rate typed by hand is enough for the month to close.
@@ -139,7 +149,7 @@ it('does not change when incomes or rules change afterwards', function (): void 
 
     MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(9900000, 'SEK'), 'valid_from' => '2026-12-01']);
     CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 900000, 'split_rule' => SplitRule::Equal, 'valid_from' => '2026-12-01']);
-    $this->household->update(['partner_rounding_minor' => 50000]);
+    $this->household->update(['transfer_rounding_minor' => 50000]);
 
     $after = $this->withHeaders(closerBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-12')->assertOk()->json('data');
 
@@ -168,9 +178,8 @@ it('reopens, accepts a change and closes again with new figures and an audit tra
         ->and($month->closed_at)->toBeNull()
         ->and($month->closed_by)->toBeNull()
         ->and($month->shared_total_minor)->toBeNull()
-        ->and($month->calculated_transfer_minor)->toBeNull()
-        ->and($rent->fresh()?->partner_ratio)->toBeNull()
-        ->and($rent->fresh()?->partner_part_minor)->toBeNull()
+        ->and($month->participants()->sole()->calculated_minor)->toBeNull()
+        ->and(CostMonthLineShare::query()->count())->toBe(0)
         ->and($netflix->fresh()?->rate)->toBe('11.50000000')
         ->and($netflix->fresh()?->base_minor)->toBe(14939);
 
@@ -182,7 +191,7 @@ it('reopens, accepts a change and closes again with new figures and an audit tra
     expect($firstShared)->toBe(824450 + 14939)
         ->and($month->shared_total_minor)->toBe(800000 + 39900 + 14939)
         ->and($month->closed_by)->toBe($this->alex->id)
-        ->and($rent->fresh()?->partner_part_minor)->toBe(284746);
+        ->and($rent->shares()->sole()->part_minor)->toBe(284746);
 
     $monthAudits = Audit::query()->where('auditable_type', 'cost_month')->where('auditable_id', $month->id)->where('event', '!=', 'created')->orderBy('id')->get();
     $lineUpdate = Audit::query()->where('auditable_type', 'cost_month_line')->where('auditable_id', $rent->id)->where('event', 'updated')->whereNotNull('new_values->actual_minor')->sole();
@@ -285,4 +294,65 @@ it('closes and reopens through the tools, with the tool in the audit trail', fun
         ->and($reopened->json('result.isError'))->toBeFalse()
         ->and(Audit::query()->where('auditable_type', 'cost_month')->where('auditable_id', $month->id)->where('event', 'closed')->sole()->tool)->toBe('homechecker_months_close')
         ->and(Audit::query()->where('auditable_type', 'cost_month')->where('auditable_id', $month->id)->where('event', 'reopened')->sole()->channel)->toBe('mcp');
+});
+
+it('keeps participants, overrides and received marks when a month is reopened', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->notContributing()->create(['name' => 'Kim']);
+    MemberContribution::factory()->create(['user_id' => $kim->id, 'kind' => ContributionKind::Fixed, 'amount_minor' => 100000, 'valid_from' => '2026-12-01']);
+    $month = closerDecember();
+    $month->participants()->where('user_id', $this->alex->id)->sole()->update(['override_minor' => 263000, 'override_reason' => 'Agreed', 'received_at' => '2026-12-05 09:00:00']);
+    $people = fn (): array => $month->participants()->get()->map(fn (CostMonthMember $member): array => $member->only(['id', 'user_id', 'kind', 'fixed_minor', 'override_minor', 'override_reason', 'received_at']))->all();
+    $before = $people();
+
+    $closed = resolve(MonthCloser::class)->close($month, $this->sam);
+
+    expect($closed->participants->pluck('calculated_minor')->all())->toBe([270000, 100000])
+        ->and(CostMonthLineShare::query()->count())->toBe(2);
+
+    // Neither what anyone contributes now nor who pays now touches a month that is reopened.
+    MemberContribution::factory()->create(['user_id' => $this->alex->id, 'kind' => ContributionKind::None, 'valid_from' => '2026-12-01']);
+    $this->household->update(['payer_id' => $this->alex->id]);
+    $reopened = resolve(MonthCloser::class)->reopen($month);
+
+    expect($people())->toEqual($before)
+        ->and($reopened->payer_id)->toBe($this->sam->id)
+        ->and($reopened->participants->pluck('calculated_minor')->all())->toBe([null, null])
+        ->and(CostMonthLineShare::query()->count())->toBe(0);
+});
+
+it('refuses to close while anyones override is above what the month shares', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    MemberIncome::factory()->for($kim)->create(['valid_from' => '2026-08-01']);
+    $month = closerDecember();
+    $month->participants()->where('user_id', $kim->id)->sole()->update(['override_minor' => 824451, 'override_reason' => 'Too much']);
+
+    expect(fn (): CostMonth => resolve(MonthCloser::class)->close($month, $this->sam))->toThrow(MonthCannotClose::class)
+        ->and($month->fresh()->status)->toBe(MonthStatus::Open)
+        ->and(CostMonthLineShare::query()->count())->toBe(0);
+});
+
+it('changes one persons transfer and refuses someone who does not take part', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    MemberIncome::factory()->for($kim)->create(['valid_from' => '2026-08-01']);
+    $month = closerDecember();
+    $editor = resolve(MonthEditor::class);
+
+    $editor->update($month, $kim, ['override' => ['amount_minor' => 5000, 'reason' => 'Agreed'], 'received' => true]);
+
+    expect($month->participants()->get()->map(fn (CostMonthMember $member): array => [$member->user_id, $member->override_minor, $member->override_reason, $member->received_at !== null])->all())->toBe([
+        [$this->alex->id, null, null, false],
+        [$kim->id, 5000, 'Agreed', true],
+    ])
+        ->and(fn (): CostMonth => $editor->update($month, $this->sam, ['received' => true]))->toThrow(ModelNotFoundException::class);
+});
+
+it('answers 422 for a month the API cannot show yet', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    MemberIncome::factory()->for($kim)->create(['valid_from' => '2026-08-01']);
+    $month = closerDecember();
+
+    $this->withHeaders(closerBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-12')->assertUnprocessable();
+    $this->withHeaders(closerBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-12', ['transfer_received' => true])->assertUnprocessable();
+
+    expect($month->participants()->whereNotNull('received_at')->count())->toBe(0);
 });

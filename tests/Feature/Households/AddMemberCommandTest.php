@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Households\Household;
+use App\Households\MemberRole;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -42,20 +43,24 @@ it('adds a member to the given household without changing its payer', function (
         ->and($household->members()->count())->toBe(2);
 });
 
-it('refuses a third member in a household that already has two', function (): void {
+it('adds a third member as a manager who does not contribute yet', function (): void {
     $household = Household::factory()->create();
     User::factory()->count(2)->create(['household_id' => $household->id]);
 
     $this->artisan('homechecker:add-member', [
-        'name' => 'Third',
-        'email' => 'third@example.test',
+        'name' => 'Kim',
+        'email' => 'kim@example.test',
         '--household' => $household->id,
     ])
-        ->expectsOutputToContain('already has two members')
-        ->assertFailed();
+        ->expectsQuestion('Password', 'correct-horse-battery')
+        ->expectsOutputToContain('Settings > Members')
+        ->assertSuccessful();
 
-    expect(User::query()->where('email', 'third@example.test')->exists())->toBeFalse()
-        ->and($household->members()->count())->toBe(2);
+    $kim = User::query()->where('email', 'kim@example.test')->sole();
+
+    expect($household->members()->count())->toBe(3)
+        ->and($kim->role)->toBe(MemberRole::Manager)
+        ->and($kim->contributions()->count())->toBe(0);
 });
 
 it('refuses an unknown household', function (): void {

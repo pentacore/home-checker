@@ -7,9 +7,8 @@ namespace App\Costs;
 use Carbon\CarbonImmutable;
 
 /**
- * A month as it is shown, planned (calculated from the rules, not stored), open or closed: its lines, what they add
- * up to, and who the two people are. `month` is its first day; `transferReceivedAt` is when the partner's transfer was
- * marked as received, null until then and always while planned.
+ * A month as it is shown, planned (calculated from the rules, not stored), open or closed: its lines, who pays,
+ * and how it splits between everyone in it. `month` is its first day.
  */
 final readonly class MonthView
 {
@@ -20,10 +19,8 @@ final readonly class MonthView
         public CarbonImmutable $month,
         public MonthStatus $status,
         public int $payerId,
-        public int $partnerId,
-        public MonthTotals $totals,
+        public MonthSplit $split,
         public array $lines,
-        public ?CarbonImmutable $transferReceivedAt,
     ) {}
 
     public static function fromPlanned(PlannedMonth $month): self
@@ -32,10 +29,8 @@ final readonly class MonthView
             $month->month,
             MonthStatus::Planned,
             $month->payerId,
-            $month->partnerId,
-            $month->totals,
+            $month->split,
             array_map(MonthLineView::fromPlanned(...), $month->lines),
-            null,
         );
     }
 }

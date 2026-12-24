@@ -31,7 +31,7 @@ final class Forecast
         $last = $first->addMonthsNoOverflow($count - 1);
 
         $stored = $household->costMonths()
-            ->with(['payer', 'partner', 'lines.item'])
+            ->with(StoredMonthView::RELATIONS)
             ->whereBetween('month', [$first->toDateString(), $last->toDateString()])
             ->get()
             ->keyBy(fn (CostMonth $month): string => $month->month->toDateString());

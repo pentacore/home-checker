@@ -98,7 +98,7 @@ it('updates the payer and the partner rounding', function (): void {
     $household = $this->household->fresh();
 
     expect($household->payer_id)->toBe($this->alex->id)
-        ->and($household->partner_rounding_minor)->toBe(5000);
+        ->and($household->transfer_rounding_minor)->toBe(5000);
 });
 
 it('changes only the household fields that are sent', function (): void {
@@ -109,7 +109,7 @@ it('changes only the household fields that are sent', function (): void {
     $household = $this->household->fresh();
 
     expect($household->payer_id)->toBe($this->sam->id)
-        ->and($household->partner_rounding_minor)->toBe(2500);
+        ->and($household->transfer_rounding_minor)->toBe(2500);
 });
 
 it('rejects a payer from another household', function (): void {

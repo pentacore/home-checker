@@ -43,8 +43,8 @@ const overridden = computed(() =>
 );
 
 /** The month's name when the person in the role was not the household's today. */
-const differs = (id: number, today: number | null): string =>
-    today !== null && id !== today ? nameOf(id) : '';
+const differs = (id: number | null, today: number | null): string =>
+    id !== null && today !== null && id !== today ? nameOf(id) : '';
 </script>
 
 <template>

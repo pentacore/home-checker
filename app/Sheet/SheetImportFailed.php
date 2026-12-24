@@ -68,6 +68,14 @@ final class SheetImportFailed extends RuntimeException
         return new self(__('The month :month could not be imported: :reason', ['month' => MonthKey::format($month), 'reason' => $reason]));
     }
 
+    public static function notDividedBetweenTwo(string $name, CarbonInterface $month): self
+    {
+        return new self(__('The sheet divides every month between the payer and :name, but in :month :name is not on a share of the costs, or is not the only one who contributes. Change the contributions and import again.', [
+            'name' => $name,
+            'month' => MonthKey::format($month),
+        ]));
+    }
+
     public static function monthExists(CarbonInterface $month): self
     {
         return new self(__('The household already has the month :month, which the import would make again. The sheet cannot be imported over it.', ['month' => MonthKey::format($month)]));

@@ -4,33 +4,47 @@ declare(strict_types=1);
 
 namespace App\Statistics;
 
+use App\Money\Money;
+
 /**
- * What a closed month asked of each of the two people, from the figures it froze, as the month page shows them: the partner
- * carries the transfer (the one set by hand when there is one, flagged, else the calculated one) and the payer the shared amount
- * less that transfer, so the two always add up to the shared amount (`MonthTotals::payerRemainder` is the same figure).
+ * What a closed month asked of the payer and of those who transfer to them, from the figures it froze, as the month page shows
+ * them: each transfer is the one set by hand when there is one, flagged, else the calculated one, and the payer carries the
+ * shared amount less the transfers, so the two always add up to the shared amount (`MonthSplit::$payerRemainder` is the same
+ * figure).
  */
 final class PersonSeries
 {
     /**
-     * `partner_part` is what the partner transfers, `payer_part` what the payer carries of the shared amount: they add up to it.
-     * `transfer` is the same figure as `partner_part`, under the name the month page gives it, `transfer_calculated` what the
-     * rules made of it and `partner_parts_unrounded` the sum of the lines' frozen partner parts, before the transfer was rounded up.
+     * `transfer` is what everyone but the payer transfers, `payer_part` what the payer carries of the shared amount: they add up
+     * to it. `calculated` is what the rules made of the transfers and `parts_unrounded` the sum of the lines' frozen parts, before
+     * a transfer was rounded up.
      *
-     * @return array{payer_part: int, partner_part: int, transfer: int, transfer_calculated: int, partner_parts_unrounded: int, transfer_overridden: bool, transfer_override_reason: string|null}
+     * @return array{payer_part: int, transfer: int, calculated: int, parts_unrounded: int, overridden: bool, override_reason: string|null}
      */
-    public static function of(ClosedMonth $month, int $sharedMinor, int $partnerPartsMinor): array
+    public static function of(ClosedMonth $month, int $sharedMinor, int $partsMinor): array
     {
-        $calculated = $month->calculatedTransferMinor ?? $partnerPartsMinor;
-        $transfer = $month->overrideMinor ?? $calculated;
+        $calculated = 0;
+        $transfer = 0;
+        $reasons = [];
+
+        foreach ($month->participants as $participant) {
+            // Closing freezes every transfer; a month without one falls back on its parts.
+            $frozen = $participant->frozen->minor ?? $participant->fixed->minor ?? $partsMinor;
+            $calculated += $frozen;
+            $transfer += $participant->override->minor ?? $frozen;
+
+            if ($participant->override instanceof Money) {
+                $reasons[] = $participant->overrideReason;
+            }
+        }
 
         return [
             'payer_part' => $sharedMinor - $transfer,
-            'partner_part' => $transfer,
             'transfer' => $transfer,
-            'transfer_calculated' => $calculated,
-            'partner_parts_unrounded' => $partnerPartsMinor,
-            'transfer_overridden' => $month->overrideMinor !== null,
-            'transfer_override_reason' => $month->overrideMinor === null ? null : $month->overrideReason,
+            'calculated' => $calculated,
+            'parts_unrounded' => $partsMinor,
+            'overridden' => $reasons !== [],
+            'override_reason' => $reasons[0] ?? null,
         ];
     }
 }

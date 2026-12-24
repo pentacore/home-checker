@@ -60,7 +60,7 @@ final class MonthLineResource extends JsonResource
             /** What is split: the base amount less the part from savings. */
             'shared' => MoneyResource::make($line->share->shared),
             /** The partner's part of the shared amount, rounded half up to the öre. */
-            'partner_part' => MoneyResource::make($line->share->partnerPart),
+            'partner_part' => MoneyResource::make($line->share->shared->minus($line->share->payerPart)),
             /** The payer's part: what is left of the shared amount. */
             'payer_part' => MoneyResource::make($line->share->payerPart),
             /** Where the amount comes from: `rule` (the cost's version, the month's reading or an amount that was paid), `estimate` (a utility estimated from earlier readings), `mortgage` (the payment the mortgage's baseline projection has for the month, for the cost linked to the mortgage) or `no_data` (a utility with nothing to go on, counted as zero). */

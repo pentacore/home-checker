@@ -23,28 +23,22 @@ use Illuminate\Support\Facades\DB;
  * A month of the household that is stored: open while its lines take amounts, closed when it is frozen. A month that
  * is only calculated from the rules is not stored and has no model.
  *
- * `month` is its first day. `payer_id` and `partner_id` are the two people it is split between, as they were when it
- * opened. `shared_total_minor` and `calculated_transfer_minor` are frozen when it closes. A transfer override and its
- * reason go together: the database holds both or neither.
+ * `month` is its first day. `payer_id` is who pays its bills and `participants()` the people who transfer to them, as they
+ * were when it opened. `shared_total_minor` is frozen when it closes.
  *
  * @property int $id
  * @property int $household_id
  * @property CarbonImmutable $month
  * @property MonthStatus $status
  * @property int $payer_id
- * @property int $partner_id
  * @property CarbonImmutable $opened_at
  * @property CarbonImmutable|null $closed_at
  * @property int|null $closed_by
  * @property int|null $shared_total_minor
- * @property int|null $calculated_transfer_minor
- * @property int|null $transfer_override_minor
- * @property string|null $transfer_override_reason
- * @property CarbonImmutable|null $transfer_received_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['month', 'status', 'payer_id', 'partner_id', 'opened_at', 'closed_at', 'closed_by', 'shared_total_minor', 'calculated_transfer_minor', 'transfer_override_minor', 'transfer_override_reason', 'transfer_received_at'])]
+#[Fillable(['month', 'status', 'payer_id', 'opened_at', 'closed_at', 'closed_by', 'shared_total_minor'])]
 #[UseFactory(CostMonthFactory::class)]
 class CostMonth extends Model
 {
@@ -146,14 +140,6 @@ class CostMonth extends Model
     }
 
     /**
-     * @return BelongsTo<User, $this>
-     */
-    public function partner(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'partner_id');
-    }
-
-    /**
      * The month's lines in the order they are listed.
      *
      * @return HasMany<CostMonthLine, $this>
@@ -183,10 +169,7 @@ class CostMonth extends Model
             'status' => MonthStatus::class,
             'opened_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
-            'transfer_received_at' => 'immutable_datetime',
             'shared_total_minor' => 'integer',
-            'calculated_transfer_minor' => 'integer',
-            'transfer_override_minor' => 'integer',
         ];
     }
 }

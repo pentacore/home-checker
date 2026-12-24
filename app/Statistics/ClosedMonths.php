@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Statistics;
 
+use App\Costs\CostMonthMember;
 use App\Costs\MonthKey;
 use App\Costs\MonthStatus;
+use App\Costs\Participant;
 use App\Households\Household;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -86,7 +88,7 @@ final readonly class ClosedMonths
     }
 
     /**
-     * The closed months of the range with what they froze, the earliest first.
+     * The closed months of the range with their people and what they froze, the earliest first: two queries for any range.
      *
      * @return list<ClosedMonth>
      */
@@ -95,18 +97,20 @@ final readonly class ClosedMonths
         $rows = $this->months()
             ->whereBetween('m.month', [$range->from->toDateString(), $range->to->toDateString()])
             ->orderBy('m.month')
-            ->selectRaw("m.id, to_char(m.month, 'YYYY-MM') as month_key, m.payer_id, m.partner_id, m.shared_total_minor, m.calculated_transfer_minor, m.transfer_override_minor, m.transfer_override_reason")
+            ->selectRaw("m.id, to_char(m.month, 'YYYY-MM') as month_key, m.payer_id, m.shared_total_minor")
             ->get();
+        $participants = CostMonthMember::query()
+            ->whereIn('cost_month_id', $rows->pluck('id'))
+            ->orderBy('user_id')
+            ->get()
+            ->groupBy('cost_month_id');
 
         return array_values($rows->map(fn (object $row): ClosedMonth => new ClosedMonth(
             (int) $row->id,
             (string) $row->month_key,
             (int) $row->payer_id,
-            (int) $row->partner_id,
             $row->shared_total_minor === null ? null : (int) $row->shared_total_minor,
-            $row->calculated_transfer_minor === null ? null : (int) $row->calculated_transfer_minor,
-            $row->transfer_override_minor === null ? null : (int) $row->transfer_override_minor,
-            is_string($row->transfer_override_reason) ? $row->transfer_override_reason : null,
+            array_values(($participants[$row->id] ?? collect())->map(fn (CostMonthMember $member): Participant => $member->toParticipant($this->household->base_currency))->all()),
         ))->all());
     }
 

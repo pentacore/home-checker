@@ -28,8 +28,6 @@ export type CostMonthLine = {
   base_minor: number | null;
   from_savings_minor: number;
   note: string | null;
-  partner_ratio: string | null;
-  partner_part_minor: number | null;
   sort_order: number;
   created_at: string | null;
   updated_at: string | null;
@@ -58,8 +56,6 @@ export type CostMonthLineCreate = {
   base_minor?: number | null;
   from_savings_minor?: number;
   note?: string | null;
-  partner_ratio?: string | null;
-  partner_part_minor?: number | null;
   sort_order?: number;
   invoice_import_id?: number | null;
   planned_from_mortgage?: boolean;
@@ -82,8 +78,6 @@ export type CostMonthLineUpdate = {
   base_minor?: number | null;
   from_savings_minor?: number;
   note?: string | null;
-  partner_ratio?: string | null;
-  partner_part_minor?: number | null;
   sort_order?: number;
   invoice_import_id?: number | null;
   planned_from_mortgage?: boolean;

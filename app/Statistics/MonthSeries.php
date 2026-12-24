@@ -6,13 +6,13 @@ namespace App\Statistics;
 
 /**
  * The overview: every closed month of a range with its total, the part paid from savings, the shared amount, its groups
- * and what each of the two people carries (`payer_part` + `partner_part` = `shared`, as the month page shows), and the same figures
- * added up over the range.
+ * and what the payer and the others carry (`payer_part` + `transfer` = `shared`, as the month page shows), and the same figures
+ * added up over the range. `member_id` is the month's only person besides the payer, null when there is not exactly one.
  *
  * The month total is the sum of its groups, which are the sums of its lines, so a total can always be explained line by line.
  * The shared amount is the one the month froze when it closed.
  *
- * @phpstan-type Overview array{months: list<array{month: string, total: int, from_savings: int, shared: int, groups: list<array{name: string, total: int}>, payer_id: int, partner_id: int, payer_part: int, partner_part: int, transfer: int, transfer_calculated: int, partner_parts_unrounded: int, transfer_overridden: bool, transfer_override_reason: string|null}>, totals: array{months: list<string>, total: int, from_savings: int, shared: int, payer_part: int, partner_part: int, transfer: int, transfer_calculated: int, partner_parts_unrounded: int, transfer_overridden_months: list<string>, groups: list<array{name: string, total: int}>}}
+ * @phpstan-type Overview array{months: list<array{month: string, total: int, from_savings: int, shared: int, groups: list<array{name: string, total: int}>, payer_id: int, member_id: int|null, payer_part: int, transfer: int, calculated: int, parts_unrounded: int, overridden: bool, override_reason: string|null}>, totals: array{months: list<string>, total: int, from_savings: int, shared: int, payer_part: int, transfer: int, calculated: int, parts_unrounded: int, overridden_months: list<string>, groups: list<array{name: string, total: int}>}}
  */
 final class MonthSeries
 {
@@ -21,7 +21,7 @@ final class MonthSeries
      */
     public static function load(ClosedMonths $closed, ?MonthRange $range): array
     {
-        $empty = ['months' => [], 'totals' => ['months' => [], 'total' => 0, 'from_savings' => 0, 'shared' => 0, 'payer_part' => 0, 'partner_part' => 0, 'transfer' => 0, 'transfer_calculated' => 0, 'partner_parts_unrounded' => 0, 'transfer_overridden_months' => [], 'groups' => []]];
+        $empty = ['months' => [], 'totals' => ['months' => [], 'total' => 0, 'from_savings' => 0, 'shared' => 0, 'payer_part' => 0, 'transfer' => 0, 'calculated' => 0, 'parts_unrounded' => 0, 'overridden_months' => [], 'groups' => []]];
 
         if (! $range instanceof MonthRange) {
             return $empty;
@@ -37,7 +37,7 @@ final class MonthSeries
             $total = array_sum(array_column($rows, 'total'));
             $fromSavings = array_sum(array_column($rows, 'from_savings'));
             $shared = $month->sharedMinor ?? $total - $fromSavings;
-            $person = PersonSeries::of($month, $shared, array_sum(array_column($rows, 'partner_part')));
+            $person = PersonSeries::of($month, $shared, array_sum(array_column($rows, 'parts')));
 
             $months[] = [
                 'month' => $month->key,
@@ -46,7 +46,7 @@ final class MonthSeries
                 'shared' => $shared,
                 'groups' => array_map(fn (array $group): array => ['name' => $group['name'], 'total' => $group['total']], $rows),
                 'payer_id' => $month->payerId,
-                'partner_id' => $month->partnerId,
+                'member_id' => count($month->participants) === 1 ? $month->participants[0]->userId : null,
                 ...$person,
             ];
 
@@ -55,13 +55,12 @@ final class MonthSeries
             $totals['from_savings'] += $fromSavings;
             $totals['shared'] += $shared;
             $totals['payer_part'] += $person['payer_part'];
-            $totals['partner_part'] += $person['partner_part'];
             $totals['transfer'] += $person['transfer'];
-            $totals['transfer_calculated'] += $person['transfer_calculated'];
-            $totals['partner_parts_unrounded'] += $person['partner_parts_unrounded'];
+            $totals['calculated'] += $person['calculated'];
+            $totals['parts_unrounded'] += $person['parts_unrounded'];
 
-            if ($person['transfer_overridden']) {
-                $totals['transfer_overridden_months'][] = $month->key;
+            if ($person['overridden']) {
+                $totals['overridden_months'][] = $month->key;
             }
 
             foreach ($rows as $group) {

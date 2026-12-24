@@ -63,8 +63,7 @@ it('takes another payer when one is named', function (): void {
 
     expect($parties->payer->id)->toBe($this->alex->id)
         ->and(taking($parties))->toBe([[$this->sam->id, ContributionKind::Share, null]])
-        ->and($parties->sharers()->pluck('id')->all())->toBe([$this->sam->id, $this->alex->id])
-        ->and($parties->partner->id)->toBe($this->sam->id);
+        ->and($parties->sharers()->pluck('id')->all())->toBe([$this->sam->id, $this->alex->id]);
 });
 
 it('refuses a household without a payer among its members', function (): void {
@@ -102,14 +101,6 @@ it('leaves out a member without a contribution or with none', function (): void 
 
     expect(taking($participants->inMonth(CarbonImmutable::parse('2027-01-01'))))->toBe([[$this->alex->id, ContributionKind::Share, null]])
         ->and(taking($participants->inMonth(CarbonImmutable::parse('1999-12-01'))))->toBe([]);
-});
-
-it('has no partner to name when not exactly one other person takes part', function (): void {
-    User::factory()->inHousehold($this->household)->create();
-
-    $parties = HouseholdParticipants::for($this->household)->inMonth(CarbonImmutable::parse('2027-01-01'));
-
-    expect(fn (): string => $parties->partner->name)->toThrow(MonthCannotBePlanned::class);
 });
 
 it('costs the same two queries for one month and for twenty four', function (int $months): void {
@@ -175,13 +166,11 @@ it('refuses an unknown role in the database', function (): void {
 })->throws(QueryException::class, 'users_role_known');
 
 it('keeps the people of a stored month by user id, audited, each as a participant', function (): void {
-    $month = CostMonth::factory()->for($this->household)->create();
+    $month = CostMonth::factory()->for($this->household)->participant([
+        'calculated_minor' => 700000, 'override_minor' => 650000, 'override_reason' => 'Rounded', 'received_at' => '2026-12-24 10:00:00',
+    ])->create();
     $kim = User::factory()->inHousehold($this->household)->create();
     $fixed = CostMonthMember::factory()->create(['cost_month_id' => $month->id, 'user_id' => $kim->id, 'kind' => ContributionKind::Fixed, 'fixed_minor' => 180000]);
-    CostMonthMember::factory()->create([
-        'cost_month_id' => $month->id, 'user_id' => $this->alex->id, 'calculated_minor' => 700000,
-        'override_minor' => 650000, 'override_reason' => 'Rounded', 'received_at' => '2026-12-24 10:00:00',
-    ]);
 
     [$alex, $other] = $month->participants()->get()->map(fn (CostMonthMember $member): Participant => $member->toParticipant('SEK'))->all();
 
@@ -200,8 +189,8 @@ it('keeps the people of a stored month by user id, audited, each as a participan
 });
 
 it('refuses impossible people of a month in the database', function (array $values, string $constraint): void {
+    // The month has Alex on a share from the start.
     $month = CostMonth::factory()->for($this->household)->create();
-    CostMonthMember::factory()->create(['cost_month_id' => $month->id, 'user_id' => $this->alex->id]);
 
     expect(fn (): bool => DB::table('cost_month_members')->insert([
         'cost_month_id' => $month->id, 'user_id' => $this->sam->id, 'kind' => 'share', ...array_map(fn (mixed $value): mixed => $value === 'alex' ? $this->alex->id : $value, $values),

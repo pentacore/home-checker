@@ -21,7 +21,7 @@ export type Household = {
   name: string;
   base_currency: string;
   payer_id: number | null;
-  partner_rounding_minor: number;
+  transfer_rounding_minor: number;
   created_at: string | null;
   updated_at: string | null;
   payer?: User | null;
@@ -42,12 +42,12 @@ export type HouseholdCreate = {
   name: string;
   base_currency?: string;
   payer_id?: number | null;
-  partner_rounding_minor?: number;
+  transfer_rounding_minor?: number;
 };
 
 export type HouseholdUpdate = {
   name?: string;
   base_currency?: string;
   payer_id?: number | null;
-  partner_rounding_minor?: number;
+  transfer_rounding_minor?: number;
 };

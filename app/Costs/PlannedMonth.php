@@ -7,7 +7,7 @@ namespace App\Costs;
 use Carbon\CarbonImmutable;
 
 /**
- * A month calculated from the rules and not stored: its lines, in item name order, and what they add up to. `month`
+ * A month calculated from the rules and not stored: its lines, in item name order, and how they split. `month`
  * is its first day.
  */
 final readonly class PlannedMonth
@@ -18,8 +18,7 @@ final readonly class PlannedMonth
     public function __construct(
         public CarbonImmutable $month,
         public array $lines,
-        public MonthTotals $totals,
+        public MonthSplit $split,
         public int $payerId,
-        public int $partnerId,
     ) {}
 }

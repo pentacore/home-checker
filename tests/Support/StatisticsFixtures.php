@@ -18,7 +18,8 @@ final class StatisticsFixtures
      * A stored month of the household with its lines: closed and frozen, unless `open` is set in `$attributes`.
      *
      * Each line is `name`, `group`, `base` (minor units, SEK) and optionally `partner` (its frozen partner part) and `savings`.
-     * The month's shared total and calculated transfer follow the lines unless given in `$attributes`.
+     * The month's shared total and calculated transfer follow the lines; the shared total can be given in `$attributes`, and so can an
+     * override with its reason (`override_minor`, `override_reason`).
      *
      * @param  list<array<string, mixed>>  $lines
      * @param  array<string, mixed>  $attributes
@@ -27,16 +28,15 @@ final class StatisticsFixtures
     {
         $open = (bool) ($attributes['open'] ?? false);
         unset($attributes['open']);
+        $transfer = array_intersect_key($attributes, ['override_minor' => true, 'override_reason' => true]);
+        $attributes = array_diff_key($attributes, $transfer);
 
         $shared = array_sum(array_map(fn (array $line): int => $line['base'] - ($line['savings'] ?? 0), $lines));
         $partner = array_sum(array_map(fn (array $line): int => $line['partner'] ?? 0, $lines));
 
-        $row = CostMonth::factory()->for($household)->create([
+        $row = CostMonth::factory()->for($household)->participant($open ? $transfer : ['calculated_minor' => $partner, ...$transfer])->create([
             'month' => $month.'-01',
-            ...($open ? [] : [
-                'shared_total_minor' => $shared,
-                'calculated_transfer_minor' => $partner,
-            ]),
+            ...($open ? [] : ['shared_total_minor' => $shared]),
             ...$attributes,
         ]);
 
@@ -45,7 +45,8 @@ final class StatisticsFixtures
         }
 
         foreach ($lines as $position => $line) {
-            CostMonthLine::factory()->for($row, 'month')->create([
+            $factory = CostMonthLine::factory()->for($row, 'month');
+            ($open ? $factory : $factory->frozen('0.5000000000', $line['partner'] ?? 0))->create([
                 'cost_item_id' => isset($line['item']) ? $line['item']->id : null,
                 'item_name' => $line['name'],
                 'group_name' => $line['group'],
@@ -54,8 +55,6 @@ final class StatisticsFixtures
                 'actual_minor' => null,
                 'base_minor' => $line['base'],
                 'from_savings_minor' => $line['savings'] ?? 0,
-                'partner_part_minor' => $open ? null : ($line['partner'] ?? 0),
-                'partner_ratio' => $open ? null : '0.5000000000',
                 'sort_order' => $position,
             ]);
         }

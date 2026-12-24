@@ -15,10 +15,11 @@ use Illuminate\Support\Facades\DB;
  * Closes a month, which freezes it, and reopens it, which melts it again.
  *
  * Closing converts every line that still waits for its rate, and refuses, writing nothing, if one cannot be had. It then
- * freezes each line's partner ratio and part, and the month's shared total and calculated transfer, so that what the
- * partner was asked to transfer cannot move when incomes, rules or the rounding step change later. Reopening clears
- * those figures (the rates of the lines stay) and the next close works them out once more. Both run under the month's
- * row lock and look at its status again under it, so two requests racing for the same month end with one winner.
+ * freezes each sharer's ratio and part of every line, the month's shared total and each person's calculated transfer, so
+ * that what anyone was asked to transfer cannot move when incomes, rules or the rounding step change later. Reopening
+ * clears those figures (the rates of the lines, the people, their fixed amounts, overrides and received marks stay) and
+ * the next close works them out once more. Both run under the month's row lock and look at its status again under it, so
+ * two requests racing for the same month end with one winner.
  */
 final readonly class MonthCloser
 {
@@ -27,13 +28,14 @@ final readonly class MonthCloser
     /**
      * @throws MonthIsClosed when the month is closed already, also when it was closed while this call waited for the lock
      * @throws MonthCannotClose when a line cannot be converted, takes more from savings than it costs, or the transfer set by hand is above what the month shares
-     * @throws Exceptions\MonthCannotBePlanned when a line splits by income and a member has no income in force then
+     * @throws Exceptions\MonthCannotBePlanned when a line splits by income and one of several sharers has no income in force then
      */
     public function close(CostMonth $month, User $by): CostMonth
     {
         return DB::transaction(function () use ($month, $by): CostMonth {
             $locked = MonthLock::open($month);
-            $lines = $locked->lines()->with('item')->get();
+            $lines = $locked->lines()->with(['item', 'shares'])->get();
+            $locked->load('participants.user');
 
             // Nothing is saved until every line has its conversion, so a failure leaves the month as it was.
             $unconverted = [];
@@ -62,25 +64,38 @@ final readonly class MonthCloser
 
             $locked->setRelation('lines', $lines);
             $view = StoredMonthView::of($locked);
-            $totals = $view->totals;
+            $split = $view->split;
 
-            throw_if($totals->override instanceof Money && $totals->override->minor > $totals->shared->minor, MonthCannotClose::overrideAboveShared($locked->month));
+            foreach ($split->transfers as $transfer) {
+                throw_if($transfer->override instanceof Money && $transfer->override->minor > $split->shared->minor, MonthCannotClose::overrideAboveShared($locked->month));
+            }
+
+            $shares = [];
 
             foreach ($lines as $position => $line) {
-                $share = $view->lines[$position]->share;
-                $line->partner_ratio = $share->partnerRatio;
-                $line->partner_part_minor = $share->partnerPart->minor;
                 $line->save();
+                $share = $view->lines[$position]->share;
+
+                foreach ($share->parts as $userId => $part) {
+                    $shares[] = ['cost_month_line_id' => $line->id, 'user_id' => $userId, 'ratio' => $share->ratios[$userId], 'part_minor' => $part->minor];
+                }
+            }
+
+            CostMonthLineShare::query()->insert($shares);
+
+            $participants = $locked->participants->keyBy('user_id');
+
+            foreach ($split->transfers as $transfer) {
+                $participants[$transfer->userId]->update(['calculated_minor' => $transfer->calculated->minor]);
             }
 
             $locked->status = MonthStatus::Closed;
             $locked->closed_at = now();
             $locked->closed_by = $by->id;
-            $locked->shared_total_minor = $totals->shared->minor;
-            $locked->calculated_transfer_minor = $totals->calculatedTransfer->minor;
+            $locked->shared_total_minor = $split->shared->minor;
             $locked->save();
 
-            return $locked->load(['payer', 'partner', 'lines.item']);
+            return $locked->load(StoredMonthView::RELATIONS);
         });
     }
 
@@ -94,22 +109,19 @@ final readonly class MonthCloser
 
             throw_if($locked->status === MonthStatus::Open, MonthIsOpen::for($locked->month));
 
-            foreach ($locked->lines()->get() as $line) {
-                if ($line->partner_ratio !== null || $line->partner_part_minor !== null) {
-                    $line->partner_ratio = null;
-                    $line->partner_part_minor = null;
-                    $line->save();
-                }
+            CostMonthLineShare::query()->whereIn('cost_month_line_id', $locked->lines()->select('id'))->delete();
+
+            foreach ($locked->participants as $participant) {
+                $participant->update(['calculated_minor' => null]);
             }
 
             $locked->status = MonthStatus::Open;
             $locked->closed_at = null;
             $locked->closed_by = null;
             $locked->shared_total_minor = null;
-            $locked->calculated_transfer_minor = null;
             $locked->save();
 
-            return $locked->load(['payer', 'partner', 'lines.item']);
+            return $locked->load(StoredMonthView::RELATIONS);
         });
     }
 }

@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Event;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 100]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 100]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['locale' => 'en']);
     $this->household->update(['payer_id' => $this->sam->id]);

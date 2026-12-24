@@ -38,7 +38,7 @@ beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
     Storage::fake('local');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'en']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -453,7 +453,7 @@ it('refuses a line that already has an invoice and a line or item that does not 
     $other = confirmerMonth('2026-11-01');
     $line = confirmerLineOf($month, $this->electricity);
     resolve(InvoiceConfirmer::class)->confirm(confirmerImport(), confirmerDecision('line', ['lineId' => $line->id]), $this->sam);
-    $foreignMonth = CostMonth::factory()->for(Household::factory()->create())->create(['month' => '2026-12-01', 'payer_id' => $this->sam->id, 'partner_id' => $this->alex->id]);
+    $foreignMonth = CostMonth::factory()->for(Household::factory()->create())->create(['month' => '2026-12-01', 'payer_id' => $this->sam->id]);
     $foreignLine = CostMonthLine::factory()->for($foreignMonth, 'month')->create(['actual_minor' => 5]);
     $future = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Later']);
     CostItemVersion::factory()->for($future, 'item')->create(['amount_minor' => 1000, 'valid_from' => '2027-01-01']);

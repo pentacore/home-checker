@@ -103,7 +103,7 @@ It asks for a password and prints the household's id. Use the id to add the seco
 docker compose exec web php artisan homechecker:add-member "Second member" second@example.com --household=1
 ```
 
-A household has at most two members. Next, follow [Before the first month](user-guide.md#before-the-first-month).
+A household can have any number of members. A member you add this way does not share the costs until you set a contribution. Next, follow [Before the first month](user-guide.md#before-the-first-month).
 
 ## Optional settings
 

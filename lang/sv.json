@@ -886,6 +886,7 @@
     "The shares add up to the total.": "Andelarna blir tillsammans totalbeloppet.",
     "The sheet has no row for :month.": "Arket har ingen rad för :month.",
     "The sheet is in kronor, but the household counts in :currency.": "Arket är i kronor, men hushållet räknar i :currency.",
+    "The sheet divides every month between the payer and :name, but in :month :name is not on a share of the costs, or is not the only one who contributes. Change the contributions and import again.": "Arket delar varje månad mellan betalaren och :name, men i :month har :name inte en andel av kostnaderna, eller är inte den enda som bidrar. Ändra bidragen och importera igen.",
     "The sheet starts in :first, so there is no month to import up to :last.": "Arket börjar i :first, så det finns ingen månad att importera fram till :last.",
     "The sheet totals :sheet and the lines add up to :app.": "Arket summerar till :sheet och raderna summerar till :app.",
     "The sheet's :column is :sheet kr and the lines of :name add up to :app kr.": "Arkets :column är :sheet kr och raderna i :name summerar till :app kr.",

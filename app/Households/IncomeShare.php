@@ -24,8 +24,8 @@ final class IncomeShare
     /**
      * Ratios as decimal strings with ten decimals, keyed by user id. Each member's income
      * is the one in force on the first day of the month, and the ratios sum to exactly
-     * `1.0000000000`: all but the last member (by id) are rounded half up, and the last
-     * takes what is left.
+     * `1.0000000000` with none below zero: all but the last member (by id) are rounded half
+     * up, and the last takes what is left.
      *
      * @return array<int, string>
      *
@@ -95,6 +95,19 @@ final class IncomeShare
 
             $assigned = bcadd($assigned, $ratio, self::SCALE);
             $ratios[$userId] = $ratio;
+        }
+
+        // With three members or more the rounded shares can pass 1 by a few units of the last decimal when the last
+        // income is next to nothing. The largest share gives them back, so that nobody has a share below zero.
+        if (bccomp($ratios[$lastId], '0', self::SCALE) < 0) {
+            $largest = array_key_first($ratios);
+
+            foreach ($ratios as $userId => $ratio) {
+                $largest = bccomp($ratio, $ratios[$largest], self::SCALE) > 0 ? $userId : $largest;
+            }
+
+            $ratios[$largest] = bcadd($ratios[$largest], $ratios[$lastId], self::SCALE);
+            $ratios[$lastId] = '0.0000000000';
         }
 
         return $ratios;

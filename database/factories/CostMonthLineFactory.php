@@ -8,8 +8,10 @@ use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\CostMonthMember;
 use App\Costs\LineSource;
 use App\Costs\SplitRule;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -45,8 +47,6 @@ class CostMonthLineFactory extends Factory
             'base_minor' => fn (array $attributes): int => (int) ($attributes['actual_minor'] ?? $attributes['planned_minor']),
             'from_savings_minor' => 0,
             'note' => null,
-            'partner_ratio' => null,
-            'partner_part_minor' => null,
             'sort_order' => 0,
         ];
     }
@@ -64,5 +64,19 @@ class CostMonthLineFactory extends Factory
             'currency' => $item->currency,
             'split_rule' => SplitRule::IncomeShare,
         ]);
+    }
+
+    /**
+     * The part a person was frozen at when the month closed; the month's only participant unless `$user` is given.
+     */
+    public function frozen(string $ratio, int $partMinor, ?User $user = null): static
+    {
+        return $this->afterCreating(function (CostMonthLine $line) use ($ratio, $partMinor, $user): void {
+            $line->shares()->create([
+                'user_id' => $user->id ?? CostMonthMember::query()->where('cost_month_id', $line->cost_month_id)->sole()->user_id,
+                'ratio' => $ratio,
+                'part_minor' => $partMinor,
+            ]);
+        });
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Costs\CostMonth;
+use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\MonthCloser;
 use App\Costs\MonthEditor;
 use App\Costs\MonthLookup;
@@ -42,7 +43,7 @@ final class MonthController extends Controller
 
         return MonthResource::collection(
             $household->costMonths()
-                ->with(['payer', 'partner', 'lines.item', 'lines.invoiceImport:id,original_name'])
+                ->with([...StoredMonthView::RELATIONS, 'lines.invoiceImport:id,original_name'])
                 ->orderByDesc('month')
                 ->get()
                 ->map(fn (CostMonth $month): MonthView => StoredMonthView::of($month, $incomes))
@@ -77,7 +78,7 @@ final class MonthController extends Controller
     {
         $month = $opener->open($request->user()->householdOrFail(), $request->month());
 
-        return MonthResource::make(StoredMonthView::of($month->load(['payer', 'partner', 'lines.item'])))
+        return MonthResource::make(StoredMonthView::of($month->load(StoredMonthView::RELATIONS)))
             ->withLines()
             ->response()
             ->setStatusCode(201);
@@ -97,7 +98,12 @@ final class MonthController extends Controller
     {
         $stored = CostMonth::openedBy($request->user()->householdOrFail(), $month);
 
-        return $this->shown($editor->update($stored, $request->changes()));
+        $participants = $stored->participants()->with('user')->get();
+
+        // The request names nobody, so it is for the month's only other person.
+        throw_if($participants->count() !== 1, MonthCannotBePlanned::notTwoMembers());
+
+        return $this->shown($editor->update($stored, $participants->sole()->user, $request->changes()));
     }
 
     /**

@@ -9,7 +9,8 @@ namespace App\Statistics;
  * renamed or an item that moved to another group still counts where it was then): one grouped query for any range.
  *
  * All figures are the frozen base-currency amounts in minor units. `from_savings` is the part of the total paid from
- * savings (never more than a line cost) and `partner_part` the sum of the frozen partner parts.
+ * savings (never more than a line cost) and `parts` the sum of the frozen parts of everyone but
+ * the payer.
  */
 final class GroupSeries
 {
@@ -17,7 +18,7 @@ final class GroupSeries
      * The groups of every month that has lines, the largest first within a month, then by name. A month with no lines is not in
      * the answer.
      *
-     * @return array<string, list<array{name: string, total: int, from_savings: int, partner_part: int}>> by month as `YYYY-MM`
+     * @return array<string, list<array{name: string, total: int, from_savings: int, parts: int}>> by month as `YYYY-MM`
      */
     public static function load(ClosedMonths $closed, MonthRange $range): array
     {
@@ -25,7 +26,7 @@ final class GroupSeries
             ->groupBy('m.month', 'l.group_name')
             ->orderBy('m.month')
             ->orderBy('l.group_name')
-            ->selectRaw("to_char(m.month, 'YYYY-MM') as month_key, l.group_name, sum(coalesce(l.base_minor, 0)) as total, sum(least(l.from_savings_minor, coalesce(l.base_minor, 0))) as from_savings, sum(coalesce(l.partner_part_minor, 0)) as partner_part")
+            ->selectRaw("to_char(m.month, 'YYYY-MM') as month_key, l.group_name, sum(coalesce(l.base_minor, 0)) as total, sum(least(l.from_savings_minor, coalesce(l.base_minor, 0))) as from_savings, sum(coalesce((select sum(s.part_minor) from cost_month_line_shares as s where s.cost_month_line_id = l.id), 0)) as parts")
             ->get();
 
         $months = [];
@@ -35,7 +36,7 @@ final class GroupSeries
                 'name' => (string) $row->group_name,
                 'total' => (int) $row->total,
                 'from_savings' => (int) $row->from_savings,
-                'partner_part' => (int) $row->partner_part,
+                'parts' => (int) $row->parts,
             ];
         }
 

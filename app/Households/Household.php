@@ -30,11 +30,11 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $base_currency
  * @property int|null $payer_id
- * @property int $partner_rounding_minor
+ * @property int $transfer_rounding_minor
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'base_currency', 'payer_id', 'partner_rounding_minor'])]
+#[Fillable(['name', 'base_currency', 'payer_id', 'transfer_rounding_minor'])]
 #[UseFactory(HouseholdFactory::class)]
 class Household extends Model
 {
@@ -63,7 +63,7 @@ class Household extends Model
     }
 
     /**
-     * Who pays the bills; the other member is the partner.
+     * Who pays the bills. The others transfer to them what their contribution comes to.
      *
      * @return BelongsTo<User, $this>
      */
@@ -186,7 +186,7 @@ class Household extends Model
     protected function casts(): array
     {
         return [
-            'partner_rounding_minor' => 'integer',
+            'transfer_rounding_minor' => 'integer',
         ];
     }
 }

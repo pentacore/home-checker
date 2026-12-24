@@ -30,7 +30,7 @@ final readonly class PlannedLine
         public ?Money $base,
         public string $basis,
         public bool $estimatedRate,
-        public LineShare $share,
+        public LineSplit $share,
         public ?string $rate = null,
         public ?CarbonImmutable $rateDate = null,
     ) {}

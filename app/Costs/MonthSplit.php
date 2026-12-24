@@ -28,4 +28,23 @@ final readonly class MonthSplit
         public Money $payerRemainder,
         public int $pendingConversions = 0,
     ) {}
+
+    /**
+     * The same month as it is stored: with the number of lines that wait for a conversion and, for a closed month, the
+     * shared total it froze, which the payer's remainder then follows.
+     */
+    public function asStored(int $pendingConversions, ?Money $frozenShared): self
+    {
+        $shared = $frozenShared ?? $this->shared;
+
+        return new self(
+            $this->total,
+            $this->fromSavings,
+            $shared,
+            $this->fixedTotal,
+            $this->transfers,
+            $this->payerRemainder->plus($shared->minus($this->shared)),
+            $pendingConversions,
+        );
+    }
 }

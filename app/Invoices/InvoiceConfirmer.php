@@ -109,7 +109,7 @@ final readonly class InvoiceConfirmer
                 $this->closer->close($month, $by);
             }
 
-            $stored = CostMonth::query()->with(['household', 'payer', 'partner', 'lines.item'])->findOrFail($month->id);
+            $stored = CostMonth::query()->with(['household', ...StoredMonthView::RELATIONS])->findOrFail($month->id);
 
             return new Confirmation($locked, $month->month, StoredMonthView::lineOf($stored, $line));
         });

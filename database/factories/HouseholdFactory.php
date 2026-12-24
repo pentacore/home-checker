@@ -23,7 +23,7 @@ class HouseholdFactory extends Factory
             'name' => 'Household',
             'base_currency' => 'SEK',
             'payer_id' => null,
-            'partner_rounding_minor' => 10000,
+            'transfer_rounding_minor' => 10000,
         ];
     }
 }

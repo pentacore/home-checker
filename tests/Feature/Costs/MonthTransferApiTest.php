@@ -18,7 +18,7 @@ use Carbon\CarbonImmutable;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -56,8 +56,8 @@ it('stores an override with a required reason and shows it in the month', functi
         ->assertJsonPath('data.totals.payer_remainder', ['minor' => 824450 - 263000, 'currency' => 'SEK'])
         ->assertJsonCount(2, 'data.lines');
 
-    expect($this->month->fresh()?->transfer_override_minor)->toBe(263000)
-        ->and($this->month->fresh()?->transfer_override_reason)->toBe('The sheet used 36 %');
+    expect($this->month->participants()->sole()->override_minor)->toBe(263000)
+        ->and($this->month->participants()->sole()->override_reason)->toBe('The sheet used 36 %');
 
     // The calculated transfer stays beside it, and the month shows both.
     $this->withHeaders(transferBearer($this->sam, 'read'))
@@ -73,8 +73,8 @@ it('stores an override with a required reason and shows it in the month', functi
         ->assertJsonPath('data.transfer.override_reason', null)
         ->assertJsonPath('data.transfer.effective', ['minor' => 300000, 'currency' => 'SEK']);
 
-    expect($this->month->fresh()?->transfer_override_minor)->toBeNull()
-        ->and($this->month->fresh()?->transfer_override_reason)->toBeNull();
+    expect($this->month->participants()->sole()->override_minor)->toBeNull()
+        ->and($this->month->participants()->sole()->override_reason)->toBeNull();
 });
 
 it('refuses an override without a reason or without an amount', function (array $override, string $field): void {
@@ -83,7 +83,7 @@ it('refuses an override without a reason or without an amount', function (array 
         ->assertUnprocessable()
         ->assertJsonValidationErrors($field);
 
-    expect($this->month->fresh()?->transfer_override_minor)->toBeNull();
+    expect($this->month->participants()->sole()->override_minor)->toBeNull();
 })->with([
     'no reason' => [['amount_minor' => 263000], 'transfer_override.reason'],
     'blank reason' => [['amount_minor' => 263000, 'reason' => '   '], 'transfer_override.reason'],
@@ -110,7 +110,7 @@ it('refuses an override below zero or above the shared amount', function (): voi
         ->assertUnprocessable()
         ->assertJsonValidationErrors('transfer_override.amount_minor');
 
-    expect($this->month->fresh()?->transfer_override_minor)->toBeNull();
+    expect($this->month->participants()->sole()->override_minor)->toBeNull();
 
     // The shared amount itself, and nothing at all, are fine: the payer remainder is never negative.
     $this->withHeaders(transferBearer($this->sam, 'update'))
@@ -164,15 +164,15 @@ it('refuses an override on a closed month but accepts received', function (): vo
         ->patchJson('/api/v1/months/2026-12', ['transfer_override' => null, 'transfer_received' => true])
         ->assertConflict();
 
-    expect($this->month->fresh()?->transfer_received_at)->toBeNull();
+    expect($this->month->participants()->sole()->received_at)->toBeNull();
 
     $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-12', ['transfer_received' => true])
         ->assertOk()
         ->assertJsonPath('data.status', 'closed');
 
-    expect($this->month->fresh()?->transfer_received_at)->not->toBeNull()
-        ->and($this->month->fresh()?->transfer_override_minor)->toBeNull();
+    expect($this->month->participants()->sole()->received_at)->not->toBeNull()
+        ->and($this->month->participants()->sole()->override_minor)->toBeNull();
 });
 
 it('marks and clears received', function (): void {
@@ -182,20 +182,20 @@ it('marks and clears received', function (): void {
         ->assertJsonPath('data.status', 'open');
 
     expect($response->json('data.transfer.received_at'))->toStartWith('2026-12-17T10:00:00')
-        ->and($this->month->fresh()?->transfer_received_at?->toDateTimeString())->toBe('2026-12-17 10:00:00');
+        ->and($this->month->participants()->sole()->received_at?->toDateTimeString())->toBe('2026-12-17 10:00:00');
 
     // Marking it again keeps the first time.
     $this->travelTo('2026-12-18 08:00:00');
     $this->withHeaders(transferBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-12', ['transfer_received' => true])->assertOk();
 
-    expect($this->month->fresh()?->transfer_received_at?->toDateTimeString())->toBe('2026-12-17 10:00:00');
+    expect($this->month->participants()->sole()->received_at?->toDateTimeString())->toBe('2026-12-17 10:00:00');
 
     $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-12', ['transfer_received' => false])
         ->assertOk()
         ->assertJsonPath('data.transfer.received_at', null);
 
-    expect($this->month->fresh()?->transfer_received_at)->toBeNull();
+    expect($this->month->participants()->sole()->received_at)->toBeNull();
 
     $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-12', ['transfer_received' => 'maybe'])
@@ -222,6 +222,6 @@ it('is scoped to the household and needs the update ability', function (): void 
     $this->withHeaders(transferBearer($stranger, 'update'))->patchJson('/api/v1/months/2026-12', ['transfer_received' => true])->assertConflict();
     $this->withHeaders(transferBearer($this->sam, 'read', 'create', 'delete'))->patchJson('/api/v1/months/2026-12', ['transfer_received' => true])->assertForbidden();
 
-    expect($this->month->fresh()?->transfer_received_at)->toBeNull()
+    expect($this->month->participants()->sole()->received_at)->toBeNull()
         ->and(CostMonth::query()->count())->toBe(1);
 });

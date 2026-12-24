@@ -27,7 +27,7 @@ final class HouseholdResource extends JsonResource
             /** The member who pays the bills; the other member is the partner. */
             'payer_id' => $this->resource->payer_id,
             /** The partner's transfer is rounded up to a multiple of this amount. */
-            'partner_rounding' => MoneyResource::make(Money::of($this->resource->partner_rounding_minor, $this->resource->base_currency)),
+            'partner_rounding' => MoneyResource::make(Money::of($this->resource->transfer_rounding_minor, $this->resource->base_currency)),
             /** The people with a login in the household, by id. */
             'members' => array_values($this->resource->members->sortBy('id')->map(fn ($member): array => [
                 'id' => $member->id,

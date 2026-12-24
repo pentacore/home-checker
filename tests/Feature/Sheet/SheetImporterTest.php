@@ -3,17 +3,20 @@
 declare(strict_types=1);
 
 use App\Audit\Audit;
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\CostMonthMember;
 use App\Costs\Events\CostRulesChanged;
 use App\Costs\LineSource;
 use App\Costs\MonthOpener;
 use App\Costs\MonthStatus;
 use App\Costs\SplitRule;
 use App\Households\Household;
+use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
@@ -33,7 +36,7 @@ use Tests\Support\FakeWorkbook;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -130,7 +133,7 @@ it('freezes closed months at the sheets values with a note on carried forward ut
 
     expect($months->map(fn (CostMonth $month): string => $month->month->format('Y-m'))->all())->toBe(['2026-08', '2026-09', '2026-10', '2026-11'])
         ->and($months->every(fn (CostMonth $month): bool => $month->status === MonthStatus::Closed))->toBeTrue()
-        ->and($months->every(fn (CostMonth $month): bool => $month->closed_by === $this->sam->id && $month->payer_id === $this->sam->id && $month->partner_id === $this->alex->id))->toBeTrue()
+        ->and($months->every(fn (CostMonth $month): bool => $month->closed_by === $this->sam->id && $month->payer_id === $this->sam->id && $month->participants->sole()->user_id === $this->alex->id))->toBeTrue()
         // October's electricity and water have rows of their own and come from their readings.
         ->and(sheetLine('2026-10', 'El')->actual_minor)->toBe(65300)
         ->and(sheetLine('2026-10', 'El')->source)->toBe(LineSource::Rule)
@@ -147,7 +150,7 @@ it('freezes closed months at the sheets values with a note on carried forward ut
         ->and(sheetLine('2026-08', 'El')->source)->toBe(LineSource::Sheet)
         ->and(sheetLine('2026-08', 'El')->note)->toBeNull()
         // Frozen: the closed months hold their split.
-        ->and(sheetLine('2026-11', 'Avgift till förening')->partner_ratio)->toBe('0.3492063492')
+        ->and(sheetLine('2026-11', 'Avgift till förening')->shares->sole()->ratio)->toBe('0.3492063492')
         ->and($months->last()->shared_total_minor)->toBe(1750675)
         ->and(UtilityReading::query()->count())->toBe(4);
 
@@ -194,18 +197,18 @@ it('takes the mark of the bank figures away from a loan line it writes, also whe
 it('keeps the sheets transfer as an override with a reason where it differs from the calculation', function (): void {
     runSheetImport($this->household);
 
-    $august = CostMonth::query()->where('month', '2026-08-01')->sole();
-    $september = CostMonth::query()->where('month', '2026-09-01')->sole();
+    $august = CostMonth::query()->where('month', '2026-08-01')->sole()->participants->sole();
+    $september = CostMonth::query()->where('month', '2026-09-01')->sole()->participants->sole();
 
-    expect($august->transfer_override_minor)->toBe(252000)
-        ->and($august->calculated_transfer_minor)->toBe(280000)
+    expect($august->override_minor)->toBe(252000)
+        ->and($august->calculated_minor)->toBe(280000)
         // The first month's 36 % is named as what it is.
-        ->and($august->transfer_override_reason)->toBe('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
+        ->and($august->override_reason)->toBe('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
         // The sheet's September agrees with the calculation: nothing to override.
-        ->and($september->transfer_override_minor)->toBeNull()
-        ->and($september->transfer_override_reason)->toBeNull()
-        ->and($september->calculated_transfer_minor)->toBe(700000)
-        ->and(CostMonth::query()->whereNotNull('transfer_override_minor')->count())->toBe(1);
+        ->and($september->override_minor)->toBeNull()
+        ->and($september->override_reason)->toBeNull()
+        ->and($september->calculated_minor)->toBe(700000)
+        ->and(CostMonthMember::query()->whereNotNull('override_minor')->count())->toBe(1);
 });
 
 it('reports parity per month and flags an unexplained difference', function (): void {
@@ -495,4 +498,31 @@ it('converts kronor to minor units by rounding half up at two decimals', functio
         ->and(SheetData::kronorToMoney(-4000.0)->minor)->toBe(-400000)
         ->and(SheetData::kronorToMoney(4397.185)->minor)->toBe(439719)
         ->and(fn (): Money => SheetData::kronorToMoney('abc'))->toThrow(SheetImportFailed::class);
+});
+
+it('gives the partner a share from the first month of the sheet when none is in force then', function (): void {
+    $this->alex->contributions()->sole()->update(['valid_from' => '2026-12-01']);
+
+    runSheetImport($this->household);
+
+    expect($this->alex->contributions()->orderBy('valid_from')->get()->map(fn (MemberContribution $contribution): array => [$contribution->kind, $contribution->valid_from->toDateString()])->all())
+        ->toBe([[ContributionKind::Share, '2026-08-01'], [ContributionKind::Share, '2026-12-01']])
+        ->and(CostMonth::query()->count())->toBe(4);
+});
+
+it('refuses a partner who is not on a share of the costs', function (): void {
+    $this->alex->contributions()->sole()->update(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
+
+    expect(fn (): ParityReport => runSheetImport($this->household))->toThrow(SheetImportFailed::class, 'not on a share')
+        ->and(CostMonth::query()->count())->toBe(0)
+        ->and(CostItem::query()->count())->toBe(0);
+});
+
+it('leaves a deactivated member out of the two', function (): void {
+    User::factory()->inHousehold($this->household)->deactivated()->create(['name' => 'Kim']);
+
+    runSheetImport($this->household);
+
+    expect(CostMonth::query()->count())->toBe(4)
+        ->and(CostMonthMember::query()->where('user_id', '!=', $this->alex->id)->count())->toBe(0);
 });

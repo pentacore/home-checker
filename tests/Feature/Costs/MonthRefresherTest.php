@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Http;
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
 
-    $this->household = Household::factory()->create(['name' => 'Home', 'partner_rounding_minor' => 10000]);
+    $this->household = Household::factory()->create(['name' => 'Home', 'transfer_rounding_minor' => 10000]);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
@@ -181,9 +181,9 @@ it('does not duplicate a line an item already has, whatever its source', functio
 });
 
 it('never touches a closed month', function (): void {
-    $month = CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-11-01', 'shared_total_minor' => 824450, 'calculated_transfer_minor' => 290000]);
-    CostMonthLine::factory()->for($month, 'month')->forItem($this->rent)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'partner_ratio' => '0.3559322034', 'partner_part_minor' => 279244]);
-    CostMonthLine::factory()->for($month, 'month')->forItem($this->broadband)->create(['planned_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal, 'partner_ratio' => '0.5000000000', 'partner_part_minor' => 19950]);
+    $month = CostMonth::factory()->for($this->household)->closed()->participant(['calculated_minor' => 290000])->create(['month' => '2026-11-01', 'shared_total_minor' => 824450]);
+    CostMonthLine::factory()->for($month, 'month')->forItem($this->rent)->frozen('0.3559322034', 279244)->create(['planned_minor' => 784550, 'base_minor' => 784550]);
+    CostMonthLine::factory()->for($month, 'month')->forItem($this->broadband)->frozen('0.5000000000', 19950)->create(['planned_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal]);
     $this->travelTo('2026-12-18 12:00:00');
     $before = [CostMonth::query()->findOrFail($month->id)->getAttributes(), $month->lines()->orderBy('id')->get()->map->getAttributes()->all()];
 
