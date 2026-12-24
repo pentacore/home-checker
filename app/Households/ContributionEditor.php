@@ -6,6 +6,7 @@ namespace App\Households;
 
 use App\Costs\ContributionKind;
 use App\Costs\CostMonth;
+use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\HouseholdParticipants;
 use App\Costs\MonthParties;
 use App\Costs\MonthRefresher;
@@ -172,12 +173,7 @@ final readonly class ContributionEditor
         foreach ($affected as $month) {
             $parties = $people->inMonth($month->month, $month->payer);
 
-            if ($this->shares($member, $parties)) {
-                $this->requireIncomes($member, $month->payer, $month->month);
-                // Everyone has an income, but the month can also not be split when they add up to zero.
-                $parties->incomeShares($parties->incomes(), $month->month);
-            }
-
+            $this->requireIncomes($member, $parties, $month->month);
             $this->participants->sync($month, $parties);
         }
 
@@ -189,8 +185,8 @@ final readonly class ContributionEditor
             $next = $next->addMonth();
         }
 
-        if ($payer instanceof User && $payer->id !== $member->id && $this->shares($member, $people->inMonth($next, $payer))) {
-            $this->requireIncomes($member, $payer, $next);
+        if ($payer instanceof User && $payer->id !== $member->id) {
+            $this->requireIncomes($member, $people->inMonth($next, $payer), $next);
         }
 
         $this->refresher->refreshAll($household, $affected);
@@ -202,12 +198,21 @@ final readonly class ContributionEditor
     }
 
     /**
-     * @throws ContributionRefused naming the one of the two who has no income in force on the first day of the month
+     * Makes sure that a month the member has a share in can be split.
+     *
+     * @throws ContributionRefused naming the one of the member and the payer who has no income in force on the first day of the month
+     * @throws MonthCannotBePlanned when someone else on a share has none, or the incomes add up to zero
      */
-    private function requireIncomes(User $member, User $payer, CarbonImmutable $month): void
+    private function requireIncomes(User $member, MonthParties $parties, CarbonImmutable $month): void
     {
-        foreach ([$member, $payer] as $person) {
+        if (! $this->shares($member, $parties)) {
+            return;
+        }
+
+        foreach ([$member, $parties->payer] as $person) {
             throw_unless($person->hasIncomeOn($month), ContributionRefused::noIncome($person, $month));
         }
+
+        $parties->incomeShares($parties->incomes(), $month);
     }
 }

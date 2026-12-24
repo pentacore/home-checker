@@ -89,6 +89,24 @@ function contributionsOf(User $member): array
         ->all();
 }
 
+/**
+ * Runs a request that is refused, and checks that it left nothing in the history.
+ *
+ * @template T
+ *
+ * @param  Closure(): T  $request
+ * @return T
+ */
+function refusedContribution(Closure $request): mixed
+{
+    $audits = Audit::query()->count();
+    $response = $request();
+
+    expect(Audit::query()->count())->toBe($audits);
+
+    return $response;
+}
+
 it('lists the contributions of a member, the latest first', function (): void {
     MemberContribution::factory()->for($this->alex)->create(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000, 'valid_from' => '2027-01-01']);
     $this->alex->contributions()->where('valid_from', '2000-01-01')->sole()->update(['valid_from' => '1000-01-01']);
@@ -172,7 +190,7 @@ it('refuses a start in or before the latest closed month', function (string $mon
     $october = contributionMonth($this->household, '2026-10');
     resolve(MonthCloser::class)->close(contributionMonth($this->household, '2026-11'), $this->sam);
 
-    putContribution($this, $this->kim, $month, ['kind' => 'fixed', 'amount_minor' => 150000])
+    refusedContribution(fn () => putContribution($this, $this->kim, $month, ['kind' => 'fixed', 'amount_minor' => 150000]))
         ->assertConflict()
         ->assertJsonPath('message', 'A contribution can only change from a month after the latest closed one. Reopen the closed month first, or choose a later month.');
 
@@ -185,7 +203,7 @@ it('refuses a start in or before the latest closed month', function (string $mon
 it('asks for an income for a share, and takes it with the contribution', function (): void {
     $december = contributionMonth($this->household, '2026-12');
 
-    putContribution($this, $this->kim, '2026-12', ['kind' => 'share'])
+    refusedContribution(fn () => putContribution($this, $this->kim, '2026-12', ['kind' => 'share']))
         ->assertUnprocessable()
         ->assertJsonPath('message', 'Kim has no income in force for 2026-12. Add an income that starts on or before that month.');
 
@@ -201,7 +219,7 @@ it('asks for an income for a share, and takes it with the contribution', functio
         ->and(peopleOf($december))->toBe(['Alex' => ['share', null], 'Kim' => ['share', null]]);
 
     // One income per date: a second one from the same month is refused with everything else.
-    putContribution($this, $this->kim, '2026-12', ['kind' => 'share', 'income_minor' => 1200000])
+    refusedContribution(fn () => putContribution($this, $this->kim, '2026-12', ['kind' => 'share', 'income_minor' => 1200000]))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('income_minor');
 
@@ -211,7 +229,7 @@ it('asks for an income for a share, and takes it with the contribution', functio
 it('names the payer when the payer lacks the income', function (): void {
     $this->sam->incomes()->delete();
 
-    putContribution($this, $this->alex, '2027-01', ['kind' => 'share'])
+    refusedContribution(fn () => putContribution($this, $this->alex, '2027-01', ['kind' => 'share']))
         ->assertUnprocessable()
         ->assertJsonPath('message', 'Sam has no income in force for 2027-01. Add an income that starts on or before that month.');
 
@@ -231,8 +249,10 @@ it('asks for the income of the payer a stored month has, not only of the payer n
     MemberIncome::factory()->for($alex)->create();
     $alone->update(['payer_id' => $alex->id]);
 
-    expect(fn () => resolve(ContributionEditor::class)->set($kim, CarbonImmutable::parse('2026-12-01'), ContributionKind::Share, null))
-        ->toThrow(ContributionRefused::class, 'Robin');
+    refusedContribution(function () use ($kim): void {
+        expect(fn () => resolve(ContributionEditor::class)->set($kim, CarbonImmutable::parse('2026-12-01'), ContributionKind::Share, null))
+            ->toThrow(ContributionRefused::class, 'Robin');
+    });
 });
 
 it('refuses a share that leaves an open month with no income to split by', function (): void {
@@ -240,11 +260,25 @@ it('refuses a share that leaves an open month with no income to split by', funct
     $this->sam->incomes()->sole()->update(['amount' => Money::of(0, 'SEK')]);
     $december = contributionMonth($this->household, '2026-12');
 
-    putContribution($this, $this->kim, '2026-12', ['kind' => 'share', 'income_minor' => 0])->assertUnprocessable();
+    refusedContribution(fn () => putContribution($this, $this->kim, '2026-12', ['kind' => 'share', 'income_minor' => 0]))->assertUnprocessable();
 
     expect(peopleOf($december))->toBe([])
         ->and(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none'])
         ->and($this->kim->incomes()->count())->toBe(0);
+});
+
+it('refuses a share that leaves the first month not opened with no income to split by', function (): void {
+    $this->alex->contributions()->sole()->update(['kind' => ContributionKind::None]);
+    $this->sam->incomes()->sole()->update(['amount' => Money::of(0, 'SEK')]);
+
+    refusedContribution(fn () => putContribution($this, $this->kim, '2027-01', ['kind' => 'share', 'income_minor' => 0]))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'The incomes in force for 2027-01 add up to zero, so there is no income share to split by. Give a member an income above zero.');
+
+    expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none'])
+        ->and($this->kim->incomes()->count())->toBe(0);
+
+    putContribution($this, $this->kim, '2027-01', ['kind' => 'share', 'income_minor' => 100])->assertCreated();
 });
 
 it('refuses to change a received transfer and changes nothing', function (array $body): void {
@@ -255,7 +289,7 @@ it('refuses to change a received transfer and changes nothing', function (array 
     $incomes = MemberIncome::query()->count();
     $contributions = MemberContribution::query()->count();
 
-    putContribution($this, $this->kim, '2026-11', $body)
+    refusedContribution(fn () => putContribution($this, $this->kim, '2026-11', $body))
         ->assertConflict()
         ->assertJsonPath('message', 'The transfer of Kim for 2026-12 is marked as received. Remove the mark before changing the contribution.');
 
@@ -302,6 +336,30 @@ it('keeps the people a reopened month was closed with', function (): void {
         ->and($november->fresh()->payer_id)->toBe($this->sam->id);
 });
 
+it('keeps the other people of a reopened month when one persons contribution changes later', function (): void {
+    putContribution($this, $this->kim, '2026-11', ['kind' => 'fixed', 'amount_minor' => 150000])->assertCreated();
+    $november = contributionMonth($this->household, '2026-11');
+    resolve(MonthCloser::class)->close($november, $this->sam);
+    resolve(PayerChanger::class)->change($this->household, $this->alex);
+
+    $december = contributionMonth($this->household, '2026-12');
+    resolve(MonthCloser::class)->reopen($november);
+
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 200000])->assertCreated();
+
+    expect(peopleOf($november))->toBe(['Alex' => ['share', null], 'Kim' => ['fixed', 150000]])
+        ->and($november->fresh()->payer_id)->toBe($this->sam->id)
+        ->and(peopleOf($december))->toBe(['Sam' => ['share', null], 'Kim' => ['fixed', 200000]])
+        ->and($december->fresh()->payer_id)->toBe($this->alex->id);
+
+    // From the reopened month itself, only the person who changes does.
+    putContribution($this, $this->kim, '2026-11', ['kind' => 'fixed', 'amount_minor' => 170000])->assertOk();
+
+    expect(peopleOf($november))->toBe(['Alex' => ['share', null], 'Kim' => ['fixed', 170000]])
+        ->and($november->fresh()->payer_id)->toBe($this->sam->id)
+        ->and(peopleOf($december)['Kim'])->toBe(['fixed', 200000]);
+});
+
 it('leaves the months a member pays for alone, and syncs the ones with another payer', function (): void {
     $november = contributionMonth($this->household, '2026-11');
     resolve(PayerChanger::class)->change($this->household, $this->alex);
@@ -345,12 +403,12 @@ it('refuses to delete a contribution a closed month or a received transfer rests
     putContribution($this, $this->kim, '2026-11', ['kind' => 'fixed', 'amount_minor' => 150000])->assertCreated();
     $december->participants()->where('user_id', $this->kim->id)->sole()->update(['received_at' => now()]);
 
-    deleteContribution($this, $this->kim, '2026-11')->assertConflict();
+    refusedContribution(fn () => deleteContribution($this, $this->kim, '2026-11'))->assertConflict();
 
     $december->participants()->where('user_id', $this->kim->id)->sole()->update(['received_at' => null]);
     resolve(MonthCloser::class)->close($november, $this->sam);
 
-    deleteContribution($this, $this->kim, '2026-11')->assertConflict();
+    refusedContribution(fn () => deleteContribution($this, $this->kim, '2026-11'))->assertConflict();
 
     expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none', '2026-11-01' => 'fixed'])
         ->and(peopleOf($november)['Kim'])->toBe(['fixed', 150000])
@@ -361,7 +419,7 @@ it('refuses to delete a contribution when the share before it lacks an income', 
     putContribution($this, $this->alex, '2027-01', ['kind' => 'none'])->assertCreated();
     $this->alex->incomes()->delete();
 
-    deleteContribution($this, $this->alex, '2027-01')
+    refusedContribution(fn () => deleteContribution($this, $this->alex, '2027-01'))
         ->assertUnprocessable()
         ->assertJsonPath('message', 'Alex has no income in force for 2027-01. Add an income that starts on or before that month.');
 
@@ -375,7 +433,7 @@ it('refuses a deactivated member, whose contribution can still be ended', functi
     $this->kim->forceFill(['deactivated_at' => now()])->save();
     $message = 'Kim is deactivated and cannot contribute. Reactivate the member first.';
 
-    putContribution($this, $this->kim, '2027-01', ['kind' => 'fixed', 'amount_minor' => 100000])->assertUnprocessable()->assertJsonPath('message', $message);
+    refusedContribution(fn () => putContribution($this, $this->kim, '2027-01', ['kind' => 'fixed', 'amount_minor' => 100000]))->assertUnprocessable()->assertJsonPath('message', $message);
 
     resolve(ContributionEditor::class)->end($this->kim, CarbonImmutable::parse('2026-11-15'));
 
@@ -383,7 +441,7 @@ it('refuses a deactivated member, whose contribution can still be ended', functi
         ->and(peopleOf($december))->toBe(['Alex' => ['share', null]]);
 
     // Deleting the end would bring the contribution before it back.
-    deleteContribution($this, $this->kim, '2026-12')->assertUnprocessable()->assertJsonPath('message', $message);
+    refusedContribution(fn () => deleteContribution($this, $this->kim, '2026-12'))->assertUnprocessable()->assertJsonPath('message', $message);
 });
 
 it('ends a contribution after its last month', function (): void {
@@ -396,7 +454,9 @@ it('ends a contribution after its last month', function (): void {
     $editor->end($this->kim, CarbonImmutable::parse('2026-09-01'));
     expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none']);
 
-    expect(fn () => $editor->end($this->alex, CarbonImmutable::parse('2026-10-01')))->toThrow(ContributionRefused::class);
+    refusedContribution(function () use ($editor): void {
+        expect(fn () => $editor->end($this->alex, CarbonImmutable::parse('2026-10-01')))->toThrow(ContributionRefused::class);
+    });
 
     $editor->end($this->alex, CarbonImmutable::parse('2026-11-01'));
 
@@ -422,7 +482,7 @@ it('does not touch a member of another household', function (): void {
 });
 
 it('takes only the fields that belong to the kind', function (array $body, string $field): void {
-    putContribution($this, $this->kim, '2027-01', $body)->assertUnprocessable()->assertJsonValidationErrors($field);
+    refusedContribution(fn () => putContribution($this, $this->kim, '2027-01', $body))->assertUnprocessable()->assertJsonValidationErrors($field);
 
     expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none']);
 })->with([
@@ -457,13 +517,15 @@ it('takes in a month that was opened or closed while it waited for the household
         }
     });
 
+    $audits = Audit::query()->count();
     $response = putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 150000]);
 
     expect($injected)->toBeTrue();
 
     if ($status === 'closed') {
         $response->assertConflict();
-        expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none']);
+        expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none'])
+            ->and(Audit::query()->count())->toBe($audits);
 
         return;
     }

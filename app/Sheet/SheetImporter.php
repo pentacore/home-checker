@@ -96,8 +96,6 @@ final readonly class SheetImporter
         $current = CarbonImmutable::now()->startOfMonth();
         $last = $through->startOfMonth()->min($current->subMonthNoOverflow());
 
-        $this->assertReady($data, $household, $last);
-
         DB::beginTransaction();
 
         try {
@@ -145,8 +143,17 @@ final readonly class SheetImporter
         }
     }
 
+    /**
+     * @throws SheetImportFailed when the household or the sheet is not fit for it
+     */
     private function run(SheetData $data, Household $household, CarbonImmutable $current, CarbonImmutable $last): ParityReport
     {
+        // The first lock, before the incomes: the import can give the partner a contribution, which no month may open past.
+        // Whether the household is fit for the import, and who pays, is what it says once nothing else can change it.
+        Household::lockAgainstOpening($household->id);
+        $household->refresh();
+        $this->assertReady($data, $household, $last);
+
         [$payer, $partner] = $this->twoMembers($household);
         $this->importIncomes($data, $payer, $partner);
         $this->ensureContribution($household, $partner, $data->firstMonth);

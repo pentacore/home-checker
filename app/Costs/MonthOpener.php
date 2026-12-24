@@ -55,7 +55,8 @@ final readonly class MonthOpener
                 // A rule that is deleted at this moment (a cost version, a mortgage term) is deleted under the household's lock,
                 // after it has seen that no stored month rests on it. Taking a shared lock first makes this month either
                 // visible to that check or built on the rules as they stand once the delete is done: the lines are worked out
-                // again when the rules are not what the first look found. Only a delete takes the lock this one waits for.
+                // again when the rules are not what the first look found. A change of a contribution or of the payer takes the same lock
+                // (`Household::lockAgainstOpening`), so who takes part is read again under this one too.
                 $locked = Household::query()->whereKey($household->id)->lock('for key share')->firstOrFail();
                 $current = MonthAmounts::for($household)->forMonth($first);
 
@@ -63,7 +64,6 @@ final readonly class MonthOpener
                     $lines = $this->linesOf($current, $stored, $first);
                 }
 
-                // Who takes part, and on what terms, can have changed as well.
                 $people = HouseholdParticipants::for($locked)->inMonth($first);
 
                 if ($people->payer->id !== $parties->payer->id || $people->participants != $parties->participants) {

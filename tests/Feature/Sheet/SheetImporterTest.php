@@ -549,3 +549,30 @@ it('does not ask for the frozen shares of each line', function (): void {
 
     expect($single)->toBe(0);
 });
+
+it('locks the household before anything is written, and imports it as it is then', function (): void {
+    $statements = [];
+    $changed = false;
+
+    // Another request changes the payer after the import was asked for and before it holds the household's lock.
+    DB::listen(function ($query) use (&$statements, &$changed): void {
+        $statements[] = $query->sql;
+
+        if (! $changed && str_contains($query->sql, 'from "households"') && str_ends_with($query->sql, 'for update')) {
+            $changed = true;
+            DB::table('households')->where('id', $this->household->id)->update(['payer_id' => $this->alex->id]);
+        }
+    });
+
+    runSheetImport($this->household);
+
+    $locks = array_values(array_filter($statements, fn (string $sql): bool => preg_match('/ for (update|no key update|share|key share)$/', $sql) === 1));
+    $lock = array_search($locks[0], $statements, true);
+    $income = array_find_key($statements, fn (string $sql): bool => str_starts_with($sql, 'insert into "member_incomes"'));
+
+    // `for update`: the import can give the partner a contribution, which no month may open past.
+    expect($locks[0])->toContain('from "households"')->toEndWith('for update')
+        ->and($lock)->toBeLessThan($income)
+        ->and($changed)->toBeTrue()
+        ->and(CostMonth::query()->pluck('payer_id')->unique()->all())->toBe([$this->alex->id]);
+});

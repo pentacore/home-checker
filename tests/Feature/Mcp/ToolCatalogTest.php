@@ -181,7 +181,7 @@ it('carries what a call needs to build its api request', function (): void {
 
 it('marks reads, idempotent updates and creates', function (): void {
     expect(generatedTool('homechecker_household_show')['annotations'])->toBe(['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false])
-        ->and(generatedTool('homechecker_household_update')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false])
+        ->and(generatedTool('homechecker_household_update')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false])
         ->and(generatedTool('homechecker_member_incomes_create')['annotations'])->toBe(['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => false]);
 });
 

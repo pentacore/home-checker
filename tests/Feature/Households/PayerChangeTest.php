@@ -52,6 +52,19 @@ function payerContributions(User $member): array
         ->all();
 }
 
+/**
+ * A change of payer that is refused and leaves nothing in the history.
+ */
+function refusedPayer(mixed $test, int $payerId, array $more = [])
+{
+    $audits = Audit::query()->count();
+    $response = changePayer($test, $payerId, $more)->assertUnprocessable();
+
+    expect(Audit::query()->count())->toBe($audits);
+
+    return $response;
+}
+
 it('gives the old payer a share from the first month not opened', function (): void {
     payerMonth($this->household, '2026-11');
 
@@ -109,8 +122,7 @@ it('refuses a contributor or deactivated member as payer', function (string $sta
     $kim = User::factory()->inHousehold($this->household)->{$state}()->create(['name' => 'Kim']);
     MemberIncome::factory()->for($kim)->create();
 
-    changePayer($this, $kim->id, ['transfer_rounding_minor' => 500])
-        ->assertUnprocessable()
+    refusedPayer($this, $kim->id, ['transfer_rounding_minor' => 500])
         ->assertJsonPath('errors.payer_id.0', 'The payer must be an active manager of the household.');
 
     $household = $this->household->fresh();
@@ -123,8 +135,7 @@ it('refuses a contributor or deactivated member as payer', function (string $sta
 it('refuses when either lacks an income', function (string $name): void {
     $this->{strtolower($name)}->incomes()->delete();
 
-    changePayer($this, $this->alex->id, ['transfer_rounding_minor' => 500])
-        ->assertUnprocessable()
+    refusedPayer($this, $this->alex->id, ['transfer_rounding_minor' => 500])
         ->assertJsonPath('message', $name.' has no income in force for 2026-12. Add an income that starts on or before that month.');
 
     $household = $this->household->fresh();
@@ -133,6 +144,18 @@ it('refuses when either lacks an income', function (string $name): void {
         ->and($household->transfer_rounding_minor)->toBe(10000)
         ->and(payerContributions($this->sam))->toBe(['2000-01-01' => 'none']);
 })->with(['Sam', 'Alex']);
+
+it('refuses when the incomes add up to zero in the first month not opened', function (): void {
+    payerMonth($this->household, '2026-12');
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(0, 'SEK'), 'valid_from' => '2027-01-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(0, 'SEK'), 'valid_from' => '2027-01-01']);
+
+    refusedPayer($this, $this->alex->id)
+        ->assertJsonPath('message', 'The incomes in force for 2027-01 add up to zero, so there is no income share to split by. Give a member an income above zero.');
+
+    expect($this->household->fresh()->payer_id)->toBe($this->sam->id)
+        ->and(payerContributions($this->sam))->toBe(['2000-01-01' => 'none']);
+});
 
 it('changes nothing when the present payer is chosen', function (): void {
     $this->sam->incomes()->delete();
@@ -158,7 +181,7 @@ it('sets the first payer of a household without one', function (): void {
     // With someone who shares, both the split and the rule ask for one.
     $this->household->refresh()->update(['payer_id' => null]);
     $this->sam->contributions()->sole()->update(['kind' => ContributionKind::Share]);
-    changePayer($this, $this->alex->id)->assertUnprocessable();
+    refusedPayer($this, $this->alex->id);
     expect($this->household->fresh()->payer_id)->toBeNull();
 });
 

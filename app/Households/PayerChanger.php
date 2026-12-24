@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Costs\ContributionKind;
+use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\HouseholdParticipants;
 use App\Households\Exceptions\ContributionRefused;
 use App\Models\User;
@@ -24,6 +25,7 @@ final readonly class PayerChanger
      *
      * @throws ValidationException when the new payer is not an active manager of the household
      * @throws ContributionRefused when the old or the new payer has no income in force from then on
+     * @throws MonthCannotBePlanned when someone else on a share has none, or the incomes add up to zero then
      */
     public function change(Household $household, User $newPayer): void
     {
@@ -51,10 +53,15 @@ final readonly class PayerChanger
             }
 
             // With nobody else on a share the payer carries everything, and no income is needed.
-            if (HouseholdParticipants::for($locked)->inMonth($from, $payer)->sharers()->count() > 1) {
+            $parties = HouseholdParticipants::for($locked)->inMonth($from, $payer);
+
+            if ($parties->sharers()->count() > 1) {
                 foreach (array_filter([$old, $payer]) as $person) {
                     throw_unless($person->hasIncomeOn($from), ContributionRefused::noIncome($person, $from));
                 }
+
+                // Everyone has an income, but the month can also not be split when they add up to zero.
+                $parties->incomeShares($parties->incomes(), $from);
             }
 
             $locked->update(['payer_id' => $payer->id]);
