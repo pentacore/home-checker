@@ -21,15 +21,15 @@ final class PersonSeries
      *
      * @return array{payer_part: int, transfer: int, calculated: int, parts_unrounded: int, overridden: bool, override_reason: string|null}
      */
-    public static function of(ClosedMonth $month, int $sharedMinor, int $partsMinor): array
+    public static function of(ClosedMonth $month, int $sharedMinor): array
     {
         $calculated = 0;
         $transfer = 0;
         $reasons = [];
 
         foreach ($month->participants as $participant) {
-            // Closing freezes every transfer; a month without one falls back on its parts.
-            $frozen = $participant->frozen->minor ?? $participant->fixed->minor ?? $partsMinor;
+            // Closing freezes every transfer; a person without one falls back on their own parts.
+            $frozen = $participant->frozen->minor ?? $participant->fixed->minor ?? $month->parts[$participant->userId] ?? 0;
             $calculated += $frozen;
             $transfer += $participant->override->minor ?? $frozen;
 
@@ -42,7 +42,7 @@ final class PersonSeries
             'payer_part' => $sharedMinor - $transfer,
             'transfer' => $transfer,
             'calculated' => $calculated,
-            'parts_unrounded' => $partsMinor,
+            'parts_unrounded' => array_sum($month->parts),
             'overridden' => $reasons !== [],
             'override_reason' => $reasons[0] ?? null,
         ];

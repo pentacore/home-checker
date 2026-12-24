@@ -88,7 +88,7 @@ final readonly class ClosedMonths
     }
 
     /**
-     * The closed months of the range with their people and what they froze, the earliest first: two queries for any range.
+     * The closed months of the range with their people and what they froze, the earliest first: three queries for any range.
      *
      * @return list<ClosedMonth>
      */
@@ -104,6 +104,17 @@ final readonly class ClosedMonths
             ->orderBy('user_id')
             ->get()
             ->groupBy('cost_month_id');
+        $partRows = $this->linesIn($range)
+            ->join('cost_month_line_shares as s', 's.cost_month_line_id', '=', 'l.id')
+            ->groupBy('m.id', 's.user_id')
+            ->orderBy('s.user_id')
+            ->selectRaw('m.id, s.user_id, sum(s.part_minor) as parts')
+            ->get();
+        $parts = [];
+
+        foreach ($partRows as $part) {
+            $parts[(int) $part->id][(int) $part->user_id] = (int) $part->parts;
+        }
 
         return array_values($rows->map(fn (object $row): ClosedMonth => new ClosedMonth(
             (int) $row->id,
@@ -111,6 +122,7 @@ final readonly class ClosedMonths
             (int) $row->payer_id,
             $row->shared_total_minor === null ? null : (int) $row->shared_total_minor,
             array_values(($participants[$row->id] ?? collect())->map(fn (CostMonthMember $member): Participant => $member->toParticipant($this->household->base_currency))->all()),
+            $parts[(int) $row->id] ?? [],
         ))->all());
     }
 

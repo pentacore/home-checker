@@ -526,3 +526,26 @@ it('leaves a deactivated member out of the two', function (): void {
     expect(CostMonth::query()->count())->toBe(4)
         ->and(CostMonthMember::query()->where('user_id', '!=', $this->alex->id)->count())->toBe(0);
 });
+
+it('gives a partner without any contribution a share from the first month there is', function (): void {
+    $this->alex->contributions()->delete();
+
+    runSheetImport($this->household);
+
+    $contribution = $this->alex->contributions()->sole();
+
+    expect($contribution->kind)->toBe(ContributionKind::Share)
+        ->and($contribution->valid_from->toDateString())->toBe('1000-01-01')
+        ->and(CostMonth::query()->count())->toBe(4);
+});
+
+it('does not ask for the frozen shares of each line', function (): void {
+    $single = 0;
+    DB::listen(function ($query) use (&$single): void {
+        $single += str_contains($query->sql, 'from "cost_month_line_shares" where "cost_month_line_shares"."cost_month_line_id" = ?') ? 1 : 0;
+    });
+
+    runSheetImport($this->household);
+
+    expect($single)->toBe(0);
+});

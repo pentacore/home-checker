@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Costs\MonthKey;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -36,19 +37,15 @@ return new class extends Migration
             WHERE l.partner_part_minor IS NOT NULL
             SQL);
 
-        // A member who has a contribution keeps it, so going down and up again changes nothing. LEAST passes over a null.
+        // The two members of a household have always shared its costs, so the share starts at the first month anyone can ask
+        // for. A member who has a contribution keeps it, so going down and up again changes nothing.
         DB::statement(<<<'SQL'
             INSERT INTO member_contributions (user_id, kind, currency, valid_from, created_at, updated_at)
-            SELECT u.id, 'share', h.base_currency,
-                   COALESCE(LEAST(
-                       (SELECT MIN(m.month) FROM cost_months m WHERE m.household_id = h.id),
-                       (SELECT DATE_TRUNC('month', MIN(i.valid_from))::date FROM member_incomes i WHERE i.user_id = u.id)
-                   ), CAST(? AS date)),
-                   ?, ?
+            SELECT u.id, 'share', h.base_currency, CAST(? AS date), ?, ?
             FROM users u
             JOIN households h ON h.id = u.household_id
             WHERE NOT EXISTS (SELECT 1 FROM member_contributions c WHERE c.user_id = u.id)
-            SQL, [now()->startOfMonth()->toDateString(), now(), now()]);
+            SQL, [MonthKey::FIRST_DAY, now(), now()]);
 
         $this->assertClosedMonthsUnchanged();
 
@@ -138,10 +135,13 @@ return new class extends Migration
 
     /**
      * Sets every closed month's new rows against the figures it froze: the transfer, the sum of the line parts, and the
-     * shared total its lines give (each line's amount less what comes from savings, as a month shows it). A month without
-     * a frozen shared total shows what its lines give, before and after, so there is nothing to compare it with.
+     * shared total its lines give (each line's amount less what comes from savings, as a month shows it).
      *
-     * @throws RuntimeException when a figure differs, naming the month and both figures
+     * Closing froze the shared total and the transfer together. A month with neither shows what its lines give, before and
+     * after, so there is nothing to compare. A month with only one of them was shown from its lines before and would show the
+     * frozen figure after, so it stops the migration as well.
+     *
+     * @throws RuntimeException when a figure differs or only one of the two is frozen, naming the month and both figures
      */
     private function assertClosedMonthsUnchanged(): void
     {
@@ -161,6 +161,14 @@ return new class extends Migration
             SQL);
 
         foreach ($months as $month) {
+            throw_if(($month->old_shared === null) !== ($month->old_transfer === null), RuntimeException::class, sprintf(
+                'Stopped without changing anything: the closed month %s in household %s has a shared total of %s and a calculated transfer of %s, and a month freezes both or neither.',
+                $month->month,
+                $month->household_id,
+                $month->old_shared === null ? 'none' : $month->old_shared.' minor units',
+                $month->old_transfer === null ? 'none' : $month->old_transfer.' minor units',
+            ));
+
             foreach (['transfer' => 'calculated transfer', 'parts' => 'sum of the line parts', 'shared' => 'shared total'] as $figure => $name) {
                 // Sums come back as strings, and a missing figure is only equal to a missing one.
                 $old = $month->{'old_'.$figure} === null ? 'none' : (string) $month->{'old_'.$figure};

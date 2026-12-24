@@ -37,7 +37,7 @@ beforeEach(function (): void {
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
-    $strangerPartner = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
+    User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
     $this->otherHousehold->update(['payer_id' => $this->stranger->id]);
     $this->foreignMonth = CostMonth::factory()->for($this->otherHousehold)->create(['month' => '2026-12-01', 'payer_id' => $this->stranger->id]);
     $this->foreignLine = CostMonthLine::factory()->for($this->foreignMonth, 'month')->create(['item_name' => 'Secret', 'planned_minor' => 99999999, 'base_minor' => 99999999]);

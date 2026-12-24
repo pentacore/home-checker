@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Costs\CostMonth;
+use App\Costs\Exceptions\MonthCannotBePlanned;
+use App\Costs\MonthOpener;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,7 +21,7 @@ beforeEach(function (): void {
 
     $this->household = Household::factory()->create(['name' => 'Home']);
     // As 1.2.0 left them: members without a contribution.
-    $this->sam = User::factory()->create(['household_id' => $this->household->id, 'name' => 'Sam']);
+    $this->sam = User::factory()->create(['household_id' => $this->household->id, 'name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->create(['household_id' => $this->household->id, 'name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
 
@@ -149,6 +153,18 @@ it('stops and changes nothing when a figure differs', function (Closure $break, 
         fn (int $month) => DB::table('cost_months')->where('id', $month)->update(['shared_total_minor' => 799551]),
         'is 799550 minor units after the move and was 799551 before it',
     ],
+    'a shared total without a transfer' => [
+        fn (int $month) => DB::table('cost_months')->where('id', $month)->update(['calculated_transfer_minor' => null]),
+        'the closed month 2026-11 in household',
+    ],
+    'a shared total without a transfer, with both figures' => [
+        fn (int $month) => DB::table('cost_months')->where('id', $month)->update(['calculated_transfer_minor' => null]),
+        'has a shared total of 799550 minor units and a calculated transfer of none',
+    ],
+    'a transfer without a shared total' => [
+        fn (int $month) => DB::table('cost_months')->where('id', $month)->update(['shared_total_minor' => null]),
+        'has a shared total of none and a calculated transfer of 290000 minor units',
+    ],
     'the transfer' => [
         fn (int $month) => DB::table('cost_month_members')->insert(['cost_month_id' => $month, 'user_id' => test()->sam->id, 'kind' => 'share', 'calculated_minor' => 1]),
         'is 290001 minor units after the move and was 290000 before it',
@@ -159,23 +175,60 @@ it('stops and changes nothing when a figure differs', function (Closure $break, 
     ],
 ]);
 
-it('starts contributions at the first stored month or the first income, whichever is earlier', function (): void {
+it('starts contributions at the first month there is, whatever months and incomes are stored', function (): void {
     monthOf120('2026-10', []);
-    monthOf120('2026-11', []);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-11-01']);
     MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-25']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2200000, 'SEK'), 'valid_from' => '2026-09-01']);
-
-    // Another household's months do not count, and without months or incomes it is the current month.
-    $other = householdOf120();
-    $kim = User::factory()->create(['household_id' => $other]);
-    $robin = User::factory()->create(['household_id' => $other]);
-    MemberIncome::factory()->for($robin)->create(['amount' => Money::of(100, 'SEK'), 'valid_from' => '2027-02-01']);
 
     $this->migration->up();
 
-    expect(startsOfContributions($this->household->id))->toBe([[$this->sam->id, '2026-10-01'], [$this->alex->id, '2026-08-01']])
-        ->and(startsOfContributions($other))->toBe([[$kim->id, '2026-12-01'], [$robin->id, '2027-02-01']]);
+    expect(startsOfContributions($this->household->id))->toBe([[$this->sam->id, '1000-01-01'], [$this->alex->id, '1000-01-01']]);
+});
+
+it('refuses a month from before the first income of a migrated household and stores nothing', function (string $month): void {
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    monthOf120('2026-09', []);
+    $this->migration->up();
+    $household = Household::query()->findOrFail($this->household->id);
+
+    expect(fn (): CostMonth => resolve(MonthOpener::class)->open($household, CarbonImmutable::parse($month.'-01')))
+        ->toThrow(MonthCannotBePlanned::class, 'has no income in force for '.$month);
+
+    $this->withHeaders(['Authorization' => 'Bearer '.$this->sam->createToken('t', ['create'])->plainTextToken])
+        ->postJson('/api/v1/months', ['month' => $month])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Sam has no income in force for '.$month.'. Add an income that starts on or before that month.');
+
+    expect(DB::table('cost_months')->pluck('month')->all())->toBe(['2026-09-01']);
+})->with([
+    'just before the first income' => '2026-07',
+    'long before' => '1999-12',
+    // MonthKey::PATTERN takes no earlier one.
+    'the first month there is' => '1000-01',
+]);
+
+it('shows a migrated closed month through the API with the figures it closed with', function (): void {
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    // Closed at a step of 10 kronor; at today's step of 500 the same parts would give 3 000 kronor. One line has no frozen part.
+    monthOf120('2026-11', [[784550, 0, '0.3559322034', 279247], [49900, 10000, null, null]], closedBy120(824450, 294000));
+    DB::table('households')->where('id', $this->household->id)->update(['partner_rounding_minor' => 50000]);
+
+    $this->migration->up();
+
+    $this->withHeaders(['Authorization' => 'Bearer '.$this->sam->createToken('t', ['read'])->plainTextToken])
+        ->getJson('/api/v1/months/2026-11')
+        ->assertOk()
+        ->assertJsonPath('data.status', 'closed')
+        ->assertJsonPath('data.partner_id', $this->alex->id)
+        ->assertJsonPath('data.totals.shared.minor', 824450)
+        ->assertJsonPath('data.transfer.calculated.minor', 294000)
+        ->assertJsonPath('data.transfer.effective.minor', 294000)
+        ->assertJsonPath('data.totals.payer_remainder.minor', 530450)
+        ->assertJsonPath('data.lines.0.partner_part.minor', 279247)
+        // 399 kronor at the income share of 35,59322034 %, as a line without a frozen part was shown before.
+        ->assertJsonPath('data.lines.1.partner_part.minor', 14202)
+        ->assertJsonPath('data.totals.partner_parts.minor', 293449);
 });
 
 it('keeps the contributions a member already has', function (): void {
@@ -184,7 +237,7 @@ it('keeps the contributions a member already has', function (): void {
 
     $this->migration->up();
 
-    expect(startsOfContributions($this->household->id))->toBe([[$this->sam->id, '2026-10-01'], [$this->alex->id, '2026-11-01']]);
+    expect(startsOfContributions($this->household->id))->toBe([[$this->sam->id, '1000-01-01'], [$this->alex->id, '2026-11-01']]);
 });
 
 it('handles a household with one member and no months', function (): void {
@@ -194,7 +247,7 @@ it('handles a household with one member and no months', function (): void {
 
     $this->migration->up();
 
-    expect(startsOfContributions($alone))->toBe([[$kim->id, '2026-12-01']])
+    expect(startsOfContributions($alone))->toBe([[$kim->id, '1000-01-01']])
         ->and(DB::table('member_contributions')->where('user_id', $loner->id)->count())->toBe(0)
         ->and(DB::table('cost_month_members')->count())->toBe(0);
 });

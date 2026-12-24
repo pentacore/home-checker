@@ -999,3 +999,23 @@ it('caps the items at 500 series and says so', function (): void {
         ->and($response->json('data.items.0.name'))->toBe('Line 505')
         ->and(array_column($response->json('data.items'), 'name'))->not->toContain('Line 1');
 });
+
+it('counts each persons own parts when their transfer was not frozen', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    $month = CostMonth::factory()->for($this->household)->closed()
+        ->participant(['calculated_minor' => 30000])
+        ->participant(user: $kim)
+        ->create(['month' => '2026-08-01', 'shared_total_minor' => 100000]);
+    CostMonthLine::factory()->for($month, 'month')
+        ->frozen('0.2500000000', 25000, $this->alex)
+        ->frozen('0.1000000000', 10000, $kim)
+        ->create(['planned_minor' => 100000, 'base_minor' => 100000]);
+
+    // Alex at the frozen 300 kronor and Kim at Kim's own 100, not at the 350 of both.
+    $this->withHeaders(statBearer($this->sam, 'read'))
+        ->getJson('/api/v1/statistics/overview')
+        ->assertOk()
+        ->assertJsonPath('data.months.0.transfer.minor', 40000)
+        ->assertJsonPath('data.months.0.payer_part.minor', 60000)
+        ->assertJsonPath('data.months.0.partner_parts_unrounded.minor', 35000);
+});

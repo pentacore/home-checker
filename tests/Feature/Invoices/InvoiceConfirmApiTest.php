@@ -41,7 +41,7 @@ beforeEach(function (): void {
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger', 'locale' => 'en']);
-    $strangerPartner = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
+    User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
     $this->otherHousehold->update(['payer_id' => $this->stranger->id]);
     $this->foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Foreign']);
     $this->foreignItem = CostItem::factory()->for($this->otherHousehold)->for($this->foreignGroup, 'group')->create(['name' => 'Foreign item']);

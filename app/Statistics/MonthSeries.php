@@ -37,7 +37,7 @@ final class MonthSeries
             $total = array_sum(array_column($rows, 'total'));
             $fromSavings = array_sum(array_column($rows, 'from_savings'));
             $shared = $month->sharedMinor ?? $total - $fromSavings;
-            $person = PersonSeries::of($month, $shared, array_sum(array_column($rows, 'parts')));
+            $person = PersonSeries::of($month, $shared);
 
             $months[] = [
                 'month' => $month->key,

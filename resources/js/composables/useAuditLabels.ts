@@ -17,12 +17,14 @@ export function useAuditLabels(): {
             household: t('Household'),
             user: t('Member'),
             member_income: t('Income'),
+            member_contribution: t('Contribution'),
             cost_group: t('Cost group'),
             cost_item: t('Cost'),
             cost_item_version: t('Cost version'),
             utility_reading: t('Utility reading'),
             cost_month: t('Month'),
             cost_month_line: t('Month line'),
+            cost_month_member: t('Person in a month'),
         })[type] ?? humanizeColumn(type);
 
     const channelLabel = (channel: string): string =>

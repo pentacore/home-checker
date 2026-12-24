@@ -35,7 +35,7 @@ beforeEach(function (): void {
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
-    $strangerPartner = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
+    User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger partner']);
     $this->otherHousehold->update(['payer_id' => $this->stranger->id]);
     $foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Secret group']);
     $foreignItem = CostItem::factory()->for($this->otherHousehold)->for($foreignGroup, 'group')->create(['name' => 'Secret']);

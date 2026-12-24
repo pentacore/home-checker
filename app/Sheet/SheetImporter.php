@@ -208,7 +208,8 @@ final readonly class SheetImporter
     }
 
     /**
-     * Gives the partner a share of the costs from the first month of the sheet when no contribution of theirs is in force then.
+     * Gives the partner a share of the costs when no contribution of theirs is in force at the first month of the sheet: from
+     * then on, or since always for a partner who has no contribution at all.
      */
     private function ensureContribution(Household $household, User $partner, CarbonImmutable $firstMonth): void
     {
@@ -216,7 +217,11 @@ final readonly class SheetImporter
             return;
         }
 
-        $partner->contributions()->create(['kind' => ContributionKind::Share, 'currency' => $household->base_currency, 'valid_from' => $firstMonth]);
+        $partner->contributions()->create([
+            'kind' => ContributionKind::Share,
+            'currency' => $household->base_currency,
+            'valid_from' => $partner->contributions()->exists() ? $firstMonth->toDateString() : MonthKey::FIRST_DAY,
+        ]);
     }
 
     /**
@@ -418,7 +423,7 @@ final readonly class SheetImporter
             $opened = $this->opener->open($household, $month);
             $this->settleLines($data, $opened, $readings, $key);
 
-            $stored = CostMonth::query()->with(['household', 'lines.item'])->findOrFail($opened->id);
+            $stored = CostMonth::query()->with(['household', ...StoredMonthView::RELATIONS])->findOrFail($opened->id);
             $transfers = StoredMonthView::of($stored)->split->transfers;
 
             // The sheet knows two people: the months it gives are only theirs when nobody else takes part.

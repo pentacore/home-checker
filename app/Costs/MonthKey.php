@@ -15,6 +15,12 @@ use InvalidArgumentException;
  */
 final class MonthKey
 {
+    /**
+     * The first day of the first month `PATTERN` takes, so no request can ask for an earlier one. A contribution that has
+     * always applied starts here: from any later day the household would have months in which nobody but the payer takes part.
+     */
+    public const string FIRST_DAY = '1000-01-01';
+
     /** The pattern of a month key: a year from 1000, a month from 01 to 12, nothing before or after. */
     public const string PATTERN = '/^[1-9]\d{3}-(0[1-9]|1[0-2])$/D';
 
