@@ -2115,14 +2115,6 @@
                                 "sv",
                                 "en"
                             ]
-                        },
-                        "email": {
-                            "type": "string",
-                            "description": "Not accepted: changed in the browser only."
-                        },
-                        "role": {
-                            "type": "string",
-                            "description": "Not accepted: changed in the browser only."
                         }
                     },
                     "description": "The JSON request body."

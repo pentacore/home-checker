@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Households\Household;
 use App\Households\MemberRole;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 
 it('creates a household with the first member as its payer', function (): void {
     $this->artisan('homechecker:add-member', ['name' => 'Sam', 'email' => 'sam@example.test'])
@@ -95,4 +97,24 @@ it('creates a member whose email is already verified and who can reach the dashb
     expect($user->hasVerifiedEmail())->toBeTrue();
 
     $this->actingAs($user)->get('/dashboard')->assertOk();
+});
+
+it('drops a reset link that a former owner of the address left', function (): void {
+    Password::broker()->createToken(new User(['email' => 'kim@example.test']));
+
+    $this->artisan('homechecker:add-member', ['name' => 'Kim', 'email' => 'kim@example.test'])
+        ->expectsQuestion('Password', 'correct-horse-battery')
+        ->assertSuccessful();
+
+    expect(DB::table('password_reset_tokens')->count())->toBe(0);
+});
+
+it('stores the email in lower case, as the sign-in looks it up, and takes no other spelling of one in use', function (): void {
+    $this->artisan('homechecker:add-member', ['name' => 'Kim', 'email' => 'Kim@Example.test'])
+        ->expectsQuestion('Password', 'correct-horse-battery')
+        ->assertSuccessful();
+
+    expect(User::query()->sole()->email)->toBe('kim@example.test');
+
+    $this->artisan('homechecker:add-member', ['name' => 'Kim', 'email' => 'KIM@example.test'])->assertFailed();
 });

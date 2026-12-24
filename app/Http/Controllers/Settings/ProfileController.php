@@ -9,6 +9,7 @@ use App\Http\Requests\Settings\ProfileUpdateRequest;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,7 +32,8 @@ class ProfileController extends Controller
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         // The address stays verified when it changes: members are created by hand and trusted.
-        $request->user()->fill($request->validated())->save();
+        // With it go the reset links of both addresses (User::booted), or neither happens.
+        DB::transaction(fn (): bool => $request->user()->fill($request->validated())->save());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
 

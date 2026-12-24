@@ -13,6 +13,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 use function Laravel\Prompts\password;
@@ -23,7 +24,8 @@ class AddMemberCommand extends Command
 {
     public function handle(): int
     {
-        $input = ['name' => (string) $this->argument('name'), 'email' => (string) $this->argument('email')];
+        // The sign-in looks the address up in lower case.
+        $input = ['name' => (string) $this->argument('name'), 'email' => Str::lower(mb_trim((string) $this->argument('email')))];
         $validator = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Auth\AsExactMoment;
+use App\Auth\PasswordResetLinks;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
@@ -68,6 +69,21 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected $attributes = [
         'role' => MemberRole::Manager->value,
     ];
+
+    /**
+     * An address that is given up or taken leaves no reset link behind. A query that writes `users.email` past the model
+     * has to do the same.
+     */
+    #[Override]
+    protected static function booted(): void
+    {
+        self::created(fn (User $user) => PasswordResetLinks::forget($user->email));
+        self::updated(function (User $user): void {
+            if ($user->wasChanged('email')) {
+                PasswordResetLinks::forget($user->getRawOriginal('email'), $user->email);
+            }
+        });
+    }
 
     /**
      * @return BelongsTo<Household, $this>

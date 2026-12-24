@@ -262,3 +262,7 @@ it('trims what is nested below a body field and points to the full schema', func
         ->and($lean['description'])->toContain('homechecker_cost_create')->toContain('homechecker://schema/tools/homechecker_cost_create')
         ->and(resolve(LeanSchema::class)->lean('homechecker_me_update', ['type' => 'object', 'properties' => ['locale' => ['type' => 'string']]]))->toBe(['type' => 'object', 'properties' => ['locale' => ['type' => 'string']]]);
 });
+
+it('does not offer the fields of a member that only the browser changes', function (): void {
+    expect(array_keys(generatedTool('homechecker_members_update')['inputSchema']['properties']['body']['properties']))->toBe(['name', 'locale']);
+});

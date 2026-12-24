@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Audit\Audit;
+use App\Auth\PasswordResetLinks;
 use App\Costs\ContributionKind;
 use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\MonthKey;
@@ -17,7 +18,6 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -110,11 +110,6 @@ final readonly class MemberManager
                 return;
             }
 
-            if (isset($old['email'])) {
-                // Reset links are kept by address: one for the old address would work for whoever has it next.
-                DB::table($this->resetTable())->where('email', $old['email'])->delete();
-            }
-
             $current->save();
             $this->record($manager, $current, MemberEvent::AccountChanged, $old, $new);
         });
@@ -168,7 +163,7 @@ final readonly class MemberManager
             $this->contributions->end($current, $lastMonth);
 
             $current->tokens()->delete();
-            Password::broker()->deleteToken($current);
+            PasswordResetLinks::forget($current->email);
             $current->setRememberToken(Str::random(60));
 
             // The revocation is an instant to the microsecond, read after the member's row was locked: see SignInStamp.
@@ -189,8 +184,11 @@ final readonly class MemberManager
                 return;
             }
 
-            // One that a request under way made right after the deactivation.
+            // What a request that was under way at the deactivation can have made right after it: an API token, a reset link,
+            // or the remember token that a sign-in writes for someone who had none.
             $current->tokens()->delete();
+            PasswordResetLinks::forget($current->email);
+            $current->setRememberToken(Str::random(60));
             $current->forceFill(['deactivated_at' => null])->save();
             $this->record($manager, $current, MemberEvent::Reactivated, ['active' => false], ['active' => true]);
         });
@@ -283,10 +281,5 @@ final readonly class MemberManager
     {
         Audit::record($member, $event->value, $old, $new);
         MemberNotice::query()->create(['user_id' => $member->id, 'by_user_id' => $manager->id, 'kind' => $event]);
-    }
-
-    private function resetTable(): string
-    {
-        return config()->string('auth.passwords.users.table');
     }
 }

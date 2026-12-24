@@ -68,6 +68,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
@@ -267,7 +268,7 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureEventListeners(): void
     {
-        Event::listen(Login::class, SignInStamp::class);
+        Event::listen([Login::class, TwoFactorAuthenticationChallenged::class], SignInStamp::class);
         Event::listen(CostRulesChanged::class, RefreshOpenMonths::class);
         Event::listen(UtilityReadingSaved::class, ApplyUtilityReading::class);
         Event::listen(MortgageActualSaved::class, ApplyMortgageActual::class);

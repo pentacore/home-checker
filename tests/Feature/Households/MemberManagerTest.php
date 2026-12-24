@@ -187,14 +187,32 @@ it('writes nothing when the account is as asked already', function (): void {
     expect(memberState())->toEqual($before);
 });
 
-it('drops a reset link that was sent to the old address', function (): void {
+it('drops the reset links of both addresses when an email changes', function (): void {
+    $old = Password::broker()->createToken($this->kim);
+    $new = Password::broker()->createToken(new User(['email' => 'kim.new@example.com']));
+
+    $this->manager->changeAccount($this->sam, $this->kim, 'Kim.New@example.com', MemberRole::Contributor);
+
+    expect(DB::table('password_reset_tokens')->count())->toBe(0)
+        ->and(Password::broker()->tokenExists($this->kim->fresh(), $old))->toBeFalse()
+        ->and(Password::broker()->tokenExists($this->kim->fresh(), $new))->toBeFalse();
+});
+
+it('drops a reset link that a former owner of the address left, for a new member', function (): void {
+    $token = Password::broker()->createToken(new User(['email' => 'robin@example.com']));
+
+    $robin = addRobin($this);
+    $this->post('/reset-password', ['token' => $token, 'email' => 'robin@example.com', 'password' => 'a-new-Secret-1', 'password_confirmation' => 'a-new-Secret-1']);
+
+    expect(Hash::check('a-new-Secret-1', $robin->fresh()->password))->toBeFalse();
+});
+
+it('keeps a reset link when something else than the email changes', function (): void {
     $token = Password::broker()->createToken($this->kim);
 
-    $this->manager->changeAccount($this->sam, $this->kim, 'kim.new@example.com', MemberRole::Contributor);
-    // Whoever has the address next must not be reached by the link.
-    $this->alex->update(['email' => 'kim@example.com']);
+    $this->manager->changeAccount($this->sam, $this->kim, 'kim@example.com', MemberRole::Manager);
 
-    expect(Password::broker()->tokenExists($this->alex->fresh(), $token))->toBeFalse();
+    expect(Password::broker()->tokenExists($this->kim->fresh(), $token))->toBeTrue();
 });
 
 it('refuses to demote or deactivate yourself, the payer or the last manager', function (): void {
@@ -337,8 +355,10 @@ it('ends every sign-in at deactivation and gives none back at reactivation', fun
         ->and($deactivated->sessions_revoked_at->equalTo(now()))->toBeTrue()
         ->and(Password::broker()->tokenExists($deactivated, $token))->toBeFalse();
 
-    // A request that was under way when the member was deactivated can have made one since.
+    // A request that was under way when the member was deactivated can have made these since.
     $deactivated->createToken('late', ['read']);
+    $lateLink = Password::broker()->createToken($deactivated);
+    $deactivated->forceFill(['remember_token' => 'late'])->save();
     $this->travel(1)->days();
     $this->manager->reactivate($this->sam, $this->alex);
     $reactivated = $this->alex->fresh();
@@ -346,7 +366,8 @@ it('ends every sign-in at deactivation and gives none back at reactivation', fun
     expect($reactivated->isActive())->toBeTrue()
         ->and($reactivated->tokens()->count())->toBe(0)
         ->and($reactivated->sessions_revoked_at->equalTo($deactivated->sessions_revoked_at))->toBeTrue()
-        ->and($reactivated->remember_token)->toBe($deactivated->remember_token)
+        ->and(Password::broker()->tokenExists($reactivated, $lateLink))->toBeFalse()
+        ->and(mb_strlen((string) $reactivated->remember_token))->toBe(60)
         // A contribution has to be set again.
         ->and($reactivated->contributions()->orderByDesc('valid_from')->first()->kind)->toBe(ContributionKind::None);
 

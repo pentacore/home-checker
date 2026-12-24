@@ -143,8 +143,8 @@ function waysIn(): array
 
 dataset('ways in', fn (): array => waysIn());
 
-// What was handed out before a deactivation. A password, a passkey and a second factor are the person's own and work again.
-dataset('ways in that end for good', fn (): array => Arr::only(waysIn(), ['remember cookie', 'session', 'session on the api', 'token', 'reset link']));
+// What was handed out or begun before a deactivation. A password, a passkey and a second factor are the person's own and work again.
+dataset('ways in that end for good', fn (): array => Arr::only(waysIn(), ['two factor challenge with a code', 'two factor challenge with a recovery code', 'remember cookie', 'session', 'session on the api', 'token', 'reset link']));
 
 it('lets an active member in', function (Closure $prepare): void {
     $enter = $prepare($this);
@@ -252,22 +252,49 @@ it('ends only the sessions of the person, and keeps their other remember cookies
         ->and($sam->isSignedIn())->toBeTrue();
 });
 
-it('does not let a sign in that was under way when the member was deactivated count after reactivation', function (): void {
-    $browser = new Browser($this);
+it('does not let a sign in that was under way when the member was deactivated count after reactivation', function (?string $rememberToken): void {
+    // Without a token of their own yet, the sign-in writes one after the deactivation has set its own.
+    $this->kim->forceFill(['remember_token' => $rememberToken])->save();
     $waited = false;
     DB::listen(function (QueryExecuted $query) use (&$waited): void {
         $waited = $waited || str_ends_with($query->sql, 'for share');
     });
     // Between the check of the password and the end of the sign-in, the member is deactivated.
-    Event::listen(Validated::class, function (): void {
-        DB::table('users')->where('id', $this->kim->id)->update(['deactivated_at' => now(), 'sessions_revoked_at' => now()->subMinute()]);
-    });
-    signIn($browser);
+    Event::listen(Validated::class, fn () => deactivateKim($this));
+    $browser = signIn(new Browser($this), remember: true);
     Event::forget(Validated::class);
-    DB::table('users')->where('id', $this->kim->id)->update(['deactivated_at' => null]);
+    $restarted = clone $browser;
+    $restarted->restart();
+    reactivateKim($this);
 
     expect($waited)->toBeTrue('the sign-in does not wait for a deactivation under way')
-        ->and($browser->isSignedIn())->toBeFalse();
+        ->and($browser->isSignedIn())->toBeFalse()
+        ->and($restarted->isSignedIn())->toBeFalse();
+})->with(['with a remember token' => 'a-remember-token', 'without one' => null]);
+
+it('goes on with a two factor challenge from before there was a time of its start', function (): void {
+    $this->kim->forceFill(['two_factor_secret' => encrypt('secret'), 'two_factor_recovery_codes' => encrypt('["recovery-code-1"]'), 'two_factor_confirmed_at' => now()])->save();
+    $browser = signIn(new Browser($this));
+
+    foreach (File::files($this->sessions) as $file) {
+        $session = json_decode($file->getContents(), true);
+        unset($session['login']['started_at']);
+        File::put($file->getPathname(), (string) json_encode($session));
+    }
+
+    $browser->post('/two-factor-challenge', ['recovery_code' => 'recovery-code-1']);
+
+    expect($browser->isSignedIn())->toBeTrue();
+});
+
+it('takes a two factor challenge that starts after the reactivation', function (): void {
+    $this->kim->forceFill(['two_factor_secret' => encrypt('secret'), 'two_factor_recovery_codes' => encrypt('["recovery-code-1"]'), 'two_factor_confirmed_at' => now()])->save();
+    deactivateKim($this);
+    reactivateKim($this);
+    $browser = signIn(new Browser($this));
+    $browser->post('/two-factor-challenge', ['recovery_code' => 'recovery-code-1']);
+
+    expect($browser->isSignedIn())->toBeTrue();
 });
 
 it('answers a deactivated member as it answers a wrong password', function (): void {

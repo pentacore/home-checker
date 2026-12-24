@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Models\User;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 
 it('displays the profile page', function (): void {
     $this->actingAs(User::factory()->create())
@@ -144,4 +147,25 @@ it('changes the email after the password was confirmed and keeps it verified', f
 
     expect($user->email)->toBe('new@example.com')
         ->and($user->email_verified_at)->not->toBeNull();
+});
+
+it('drops the reset links of both addresses when the email changes, so none works for the next owner', function (): void {
+    $kim = User::factory()->create(['email' => 'kim@example.com']);
+    $token = Password::broker()->createToken($kim);
+    Password::broker()->createToken(new User(['email' => 'kim.new@example.com']));
+
+    $this->actingAs($kim)
+        ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
+        ->patch('/settings/profile', ['name' => 'Kim', 'email' => 'Kim.New@example.com'])
+        ->assertSessionHasNoErrors();
+
+    expect(DB::table('password_reset_tokens')->count())->toBe(0);
+
+    $this->post('/logout');
+    // The next owner, put in place without the application's own clean-up.
+    $robin = User::factory()->create();
+    DB::table('users')->where('id', $robin->id)->update(['email' => 'kim@example.com']);
+    $this->post('/reset-password', ['token' => $token, 'email' => 'kim@example.com', 'password' => 'a-new-Secret-1', 'password_confirmation' => 'a-new-Secret-1']);
+
+    expect(Hash::check('password', $robin->fresh()->password))->toBeTrue();
 });

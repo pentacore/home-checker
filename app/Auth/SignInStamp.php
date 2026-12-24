@@ -10,6 +10,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\DB;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 
 /**
  * When a session was signed in, to tell the sessions from before a revocation (`users.sessions_revoked_at`) from those
@@ -21,12 +22,16 @@ use Illuminate\Support\Facades\DB;
  */
 final class SignInStamp
 {
-    private const string KEY = 'signed_in_at';
+    private const string SIGNED_IN = 'signed_in_at';
+
+    /** Beside Fortify's `login.id` and `login.remember`. */
+    private const string CHALLENGED = 'login.started_at';
 
     /**
-     * Listens to every sign-in: password, passkey, two-factor challenge and remember cookie.
+     * Listens to every sign-in (password, passkey, two-factor challenge and remember cookie), and to the start of a
+     * two-factor challenge, which is a sign-in under way.
      */
-    public function handle(Login $event): void
+    public function handle(Login|TwoFactorAuthenticationChallenged $event): void
     {
         if (! $event->user instanceof User || ! request()->hasSession()) {
             return;
@@ -38,11 +43,12 @@ final class SignInStamp
 
             return $user instanceof User && $user->isActive() ? self::microseconds(CarbonImmutable::now('UTC')) : null;
         });
+        $key = $event instanceof Login ? self::SIGNED_IN : self::CHALLENGED;
 
         if ($stamp === null) {
-            request()->session()->forget(self::KEY);
+            request()->session()->forget($key);
         } else {
-            request()->session()->put(self::KEY, $stamp);
+            request()->session()->put($key, $stamp);
         }
     }
 
@@ -52,11 +58,22 @@ final class SignInStamp
      */
     public static function isRevoked(Session $session, User $user): bool
     {
+        return self::isBeforeRevocation($session->get(self::SIGNED_IN), $user);
+    }
+
+    /**
+     * The same for the two-factor challenge in the session: whether its password was given before the revocation.
+     */
+    public static function isChallengeRevoked(Session $session, User $user): bool
+    {
+        return self::isBeforeRevocation($session->get(self::CHALLENGED), $user);
+    }
+
+    private static function isBeforeRevocation(mixed $stamp, User $user): bool
+    {
         if (! $user->sessions_revoked_at instanceof CarbonInterface) {
             return false;
         }
-
-        $stamp = $session->get(self::KEY);
 
         return ! is_int($stamp) || $stamp <= self::microseconds($user->sessions_revoked_at);
     }

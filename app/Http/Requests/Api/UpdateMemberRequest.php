@@ -12,7 +12,8 @@ use Illuminate\Validation\Rule;
 final class UpdateMemberRequest extends FormRequest
 {
     /**
-     * `missing` and not `prohibited`, which lets an empty value by without a word.
+     * The email and the role are refused, and left out of the documentation. By `missing` and not `prohibited`, which lets
+     * an empty value by without a word.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -23,9 +24,9 @@ final class UpdateMemberRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             /** The language of the app for the member. */
             'locale' => ['sometimes', 'required', 'string', Rule::in(SetLocale::SUPPORTED)],
-            /** Not accepted: changed in the browser only. */
+            /** @ignoreParam */
             'email' => ['missing'],
-            /** Not accepted: changed in the browser only. */
+            /** @ignoreParam */
             'role' => ['missing'],
         ];
     }
