@@ -14,6 +14,8 @@ use App\Http\RouteAccess;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
 use App\Money\Money;
+use Dedoc\Scramble\Generator;
+use Dedoc\Scramble\Scramble;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -263,4 +265,26 @@ it('changes nothing but the own settings through the open routes', function (): 
         ->and($kim->household_id)->toBe($this->household->id)
         ->and($kim->contributions()->sole()->kind)->toBe(ContributionKind::Share)
         ->and($kim->incomes()->count())->toBe(0);
+});
+
+it('documents that a contributor is refused on the manager operations and on no other', function (): void {
+    $config = Scramble::getGeneratorConfig(Scramble::DEFAULT_API);
+    $document = json_decode((string) json_encode(resolve(Generator::class)->generate($config)->spec($config->openApiVersion())), true);
+    $wrong = [];
+
+    foreach (classifiableRoutes() as $route) {
+        if (! str_starts_with($route->uri(), 'api/v1/')) {
+            continue;
+        }
+
+        $path = Str::after($route->uri(), 'api/v1');
+        $operation = $document['paths'][$path][strtolower($route->methods()[0])];
+        $says = str_contains((string) ($operation['responses']['403']['description'] ?? ''), 'contributor');
+
+        if ($says !== in_array($route->getName(), RouteAccess::MANAGER, true)) {
+            $wrong[] = $route->getName();
+        }
+    }
+
+    expect($wrong)->toBe([]);
 });

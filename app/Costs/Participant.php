@@ -22,4 +22,13 @@ final readonly class Participant
         public ?CarbonImmutable $receivedAt = null,
         public ?Money $frozen = null,
     ) {}
+
+    /**
+     * What the person transfers as far as it is known without calculating the month, in the order `MonthSplitter` has:
+     * the override, else the frozen amount, else the fixed one. Null for a share that has to be calculated.
+     */
+    public function known(): ?Money
+    {
+        return $this->override ?? $this->frozen ?? ($this->kind === ContributionKind::Fixed ? $this->fixed : null);
+    }
 }

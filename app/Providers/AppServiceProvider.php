@@ -22,6 +22,7 @@ use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
+use App\Http\RouteAccess;
 use App\Invoices\InvoiceExtractor;
 use App\Invoices\InvoiceImport;
 use App\Invoices\LaravelAiInvoiceExtractor;
@@ -46,7 +47,10 @@ use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -57,6 +61,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
+use Laravel\Passkeys\Passkey;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -96,6 +101,15 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->members()->findOrFail($id);
+        });
+
+        // Fortify's own route would answer 403 for the passkey of someone else and so tell that it exists. Its route has
+        // no pattern, so the id is checked here: anything but a bigint would fail in PostgreSQL.
+        Route::bind('passkey', function (string $id): Passkey {
+            $caller = request()->user();
+            throw_unless($caller instanceof User && preg_match('/^\d{1,18}$/D', $id) === 1, ModelNotFoundException::class);
+
+            return $caller->passkeys()->findOrFail($id);
         });
 
         // An income is one of a member of the caller's household.
@@ -286,12 +300,25 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The API is called with a personal access token as a bearer token.
+     * The API is called with a personal access token as a bearer token. What a contributor is refused is said here for
+     * every operation `RouteAccess` keeps to managers, not in each controller.
      */
     protected function configureApiDocs(): void
     {
         Scramble::afterOpenApiGenerated(function (OpenApi $openApi): void {
             $openApi->secure(SecurityScheme::http('bearer'));
+        });
+
+        Scramble::configure()->withOperationTransformers(function (Operation $operation, RouteInfo $route): void {
+            if (RouteAccess::isOpenToContributors($route->route->getName())) {
+                return;
+            }
+
+            foreach ($operation->responses ?? [] as $response) {
+                if ($response instanceof Response && (int) $response->code === 403) {
+                    $response->setDescription($response->description.' Or the caller is a contributor: this operation is only for managers.');
+                }
+            }
         });
     }
 }

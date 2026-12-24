@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
+use Laravel\Passkeys\Passkey;
 
 it('displays the security page', function (): void {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
@@ -92,3 +93,33 @@ it('requires the correct password to update the password', function (): void {
         ->assertSessionHasErrors('current_password')
         ->assertRedirect('/settings/security');
 });
+
+it('answers the same for the passkey of someone else as for one that does not exist', function (string $confirmed): void {
+    $kim = User::factory()->create();
+    $theirs = passkeyOf(User::factory()->create());
+    $this->actingAs($kim)->withSession($confirmed === 'confirmed' ? ['auth.password_confirmed_at' => Date::now()->getTimestamp()] : []);
+
+    foreach ([$theirs->id, 999999, 'abc', '99999999999999999999'] as $id) {
+        $this->deleteJson('/user/passkeys/'.$id)->assertNotFound();
+    }
+
+    expect($theirs->fresh())->not->toBeNull();
+})->with(['confirmed', 'not confirmed']);
+
+it('deletes an own passkey only after the password is confirmed', function (): void {
+    $kim = User::factory()->create();
+    $passkey = passkeyOf($kim);
+
+    $this->actingAs($kim)->deleteJson('/user/passkeys/'.$passkey->id)->assertStatus(423);
+    expect($passkey->fresh())->not->toBeNull();
+
+    $this->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
+        ->deleteJson('/user/passkeys/'.$passkey->id)
+        ->assertSuccessful();
+    expect($passkey->fresh())->toBeNull();
+});
+
+function passkeyOf(User $user): Passkey
+{
+    return $user->passkeys()->create(['name' => 'Laptop', 'credential_id' => 'credential-'.$user->id, 'credential' => []]);
+}

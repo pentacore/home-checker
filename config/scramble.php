@@ -61,7 +61,7 @@ return [
         'description' => <<<'MD'
 The HomeChecker API v1. Every operation needs a Sanctum personal access token sent as `Authorization: Bearer <token>`; a signed-in browser session (cookies and CSRF) of the app itself is accepted too.
 
-A token carries any of the abilities `read`, `create`, `update` and `delete`, and an operation needs exactly what it names (confirming an invoice import names two, `create` and `update`): the abilities are not hierarchical, so a token with only `update` cannot create. A missing or invalid token gives 401 and a missing ability 403, both as `{"message": "..."}`.
+A token carries any of the abilities `read`, `create`, `update` and `delete`, and an operation needs exactly what it names (confirming an invoice import names two, `create` and `update`): the abilities are not hierarchical, so a token with only `update` cannot create. A missing or invalid token gives 401 and a missing ability, or a contributor on an operation that is only for managers, 403, both as `{"message": "..."}`.
 
 Money is `{"minor": 123450, "currency": "SEK"}`: an integer of minor units (öre, cent) and an ISO currency code, never a float. Request fields stay flat (`amount_minor`, `currency`).
 MD,

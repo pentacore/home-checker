@@ -13,6 +13,7 @@ use App\Costs\SplitRule;
 use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberIncome;
+use App\Invoices\InvoiceImport;
 use App\Ledger\EntryKind;
 use App\Ledger\EntryRecorder;
 use App\Ledger\LedgerEntry;
@@ -22,6 +23,8 @@ use App\Ledger\SplitMode;
 use App\Models\User;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
@@ -277,3 +280,94 @@ it('needs the read ability and a household', function (string $path): void {
     $alone = User::factory()->contributor()->create();
     $this->getJson('/api/v1/me/'.$path, ownBearer($alone))->assertNotFound();
 })->with(['transfers', 'contributions', 'ledger/entries', 'ledger/balances']);
+
+it('shows an own amount that is known although the income of someone else is missing', function (bool $opened): void {
+    if ($opened) {
+        openOwnMonth($this->household, '2026-12');
+    }
+
+    $this->kim->incomes()->delete();
+
+    $this->getJson('/api/v1/me/transfers', ownBearer($this->robin))->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.amount', ['minor' => 150000, 'currency' => 'SEK']);
+    // Kim's own part has to be calculated, so it is the one that is not ready.
+    $this->getJson('/api/v1/me/transfers', ownBearer($this->kim))->assertOk()->assertJsonPath('data.0.amount', null);
+})->with(['open' => true, 'planned' => false]);
+
+it('takes an override before the frozen amount, and either without calculating the month', function (): void {
+    $month = openOwnMonth($this->household, '2026-12');
+    $this->sam->incomes()->delete();
+    $kim = $month->participants()->where('user_id', $this->kim->id)->sole();
+
+    $kim->update(['override_minor' => 111100, 'override_reason' => 'Agreed']);
+    $this->getJson('/api/v1/me/transfers', ownBearer($this->kim))->assertJsonPath('data.0.amount.minor', 111100);
+
+    $kim->update(['calculated_minor' => 222200]);
+    $this->getJson('/api/v1/me/transfers', ownBearer($this->kim))->assertJsonPath('data.0.amount.minor', 111100);
+
+    $kim->update(['override_minor' => null, 'override_reason' => null]);
+    $this->getJson('/api/v1/me/transfers', ownBearer($this->kim))->assertJsonPath('data.0.amount.minor', 222200);
+});
+
+it('shows a planned share as not ready and a fixed amount as it is when a foreign cost has no rate', function (): void {
+    Http::fake(['api.frankfurter.dev/*' => Http::response('', 500)]);
+    $streaming = CostItem::factory()->for($this->household)->for($this->rent->group, 'group')->create(['name' => 'Streaming', 'currency' => 'EUR']);
+    CostItemVersion::factory()->for($streaming, 'item')->create(['amount_minor' => 1299, 'valid_from' => '2026-08-01']);
+
+    $response = $this->getJson('/api/v1/me/transfers', ownBearer($this->kim))->assertOk()
+        ->assertJsonPath('data.0.status', 'planned')
+        ->assertJsonPath('data.0.amount', null);
+    expect($response->getContent())->not->toContain('EUR')
+        ->and(Http::recorded())->not->toBeEmpty();
+
+    $this->getJson('/api/v1/me/transfers', ownBearer($this->robin))->assertOk()
+        ->assertJsonPath('data.0.status', 'planned')
+        ->assertJsonPath('data.0.amount.minor', 150000);
+});
+
+it('lists the current month once when it is opened while the list is read', function (): void {
+    $headers = ownBearer($this->kim);
+    $opened = false;
+
+    // The month is opened right after the first look at the stored months.
+    DB::listen(function ($query) use (&$opened): void {
+        if (! $opened && str_contains((string) $query->sql, 'from "cost_months"')) {
+            $opened = true;
+            openOwnMonth(test()->household, '2026-12');
+        }
+    });
+
+    expect($this->getJson('/api/v1/me/transfers', $headers)->assertOk()->json('data.*.month'))->toBe(['2026-12'])
+        ->and($opened)->toBeTrue();
+});
+
+it('needs no more queries for many months than for few', function (): void {
+    $count = function (): int {
+        $headers = ownBearer($this->kim);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/v1/me/transfers', $headers)->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    MemberIncome::query()->update(['valid_from' => '2026-01-01']);
+    CostItemVersion::query()->update(['valid_from' => '2026-01-01']);
+
+    // Every month has a line with its own invoice.
+    $open = fn (string $month): bool => openOwnMonth($this->household, $month)->lines()->sole()->update([
+        'invoice_import_id' => InvoiceImport::factory()->for($this->household)->create()->id,
+    ]);
+
+    $open('2026-12');
+    $open('2026-11');
+    $two = $count();
+
+    foreach (range(1, 10) as $month) {
+        $open(sprintf('2026-%02d', $month));
+    }
+
+    expect($count())->toBe($two)
+        ->and($this->getJson('/api/v1/me/transfers', ownBearer($this->kim))->json('data'))->toHaveCount(12);
+});
