@@ -56,7 +56,7 @@ Errors are JSON with a `message`. Validation errors also have `errors`, listed p
 | 401 | The token is missing, wrong, expired or revoked |
 | 403 | The token lacks the ability, or a contributor called an operation that is for managers |
 | 404 | The record doesn't exist, or belongs to another household |
-| 409 | The current state doesn't allow it, such as changing a closed month |
+| 409 | The current state doesn't allow it, such as changing a closed month or an amount marked as received |
 | 422 | The input isn't valid |
 | 429 | Too many requests; wait the number of seconds in `Retry-After` |
 | 503 | An exchange rate couldn't be fetched |
@@ -78,13 +78,23 @@ Callers written for 1.x need these changes:
 
 | Where | 1.x | 2.0.0 |
 |---|---|---|
-| Month, and each forecast month | `partner_id`, `transfer` | `transfers`, one for each person |
-| Month line | `partner_part`, `payer_part` | `shares`, one for each person |
-| Month totals | `partner_parts` | `fixed_contributions`; each person's parts are in `transfers` |
-| Household, also in requests | `partner_rounding`, `partner_rounding_minor` | `transfer_rounding`, `transfer_rounding_minor` |
+| Month, and each forecast month | `partner_id` | `member_id` in each of `transfers` |
+| The same | `transfer` | `transfers`, one for each person besides the payer, with the same fields and `member_id`, `kind`, `parts` and `reduction` |
+| Month line | `partner_part`, `payer_part` | `part` in each of `shares`, the payer's first |
+| Month totals | `partner_parts` | `parts` in each of `transfers`. New in the totals is `fixed_contributions` |
+| Household | `partner_rounding` | `transfer_rounding` |
+| `PATCH /household` | `partner_rounding_minor` | `transfer_rounding_minor` |
+| The same | `payer_id` could be any member | Must be an active manager, and applies to months opened from then on |
 | Set an override or mark as received | `PATCH /months/{month}` with `transfer_override`, `transfer_received` | `PATCH /months/{month}/transfers/{member}` with `override`, `received` |
 | The same, MCP tool | `homechecker_months_update` | `homechecker_month_transfers_update` |
-| Statistics overview | `partner_id`, `payer_part`, `partner_part`, `transfer`, `transfer_calculated`, `partner_parts_unrounded`, `transfer_overridden`, `transfer_override_reason`, `transfer_overridden_months` | `people`, and a `members` list in each month and in the totals |
+| Statistics overview | `partner_id` | `people`, everyone who took part |
+| Each month there | `partner_id` | `member_id` in each of `members`, with their `role` |
+| Each month there, and the totals | `payer_part`, `partner_part`, `transfer` | `amount` in each of `members` |
+| The same | `transfer_calculated`, `partner_parts_unrounded` | `calculated`, `parts_unrounded` in each of `members` |
+| Each month there | `transfer_overridden`, `transfer_override_reason` | `overridden`, `override_reason` in each of `members` |
+| The totals there | `transfer_overridden_months` | `overridden_months` in each of `members` |
+
+`payer_id` stays where it was. The answer to a changed transfer is still the month in full.
 
 ### Limits
 

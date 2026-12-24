@@ -186,10 +186,20 @@ To go back a version, set the older tag **and** restore the backup from before t
 
 2.0.0 lets a household have any number of members, and stores what each of them pays in a new way.
 
-- **Back up first**, as described under [Backups](#backups). Going back to 1.x means restoring that backup.
-- The `migrate` service moves every month to the new form and compares every closed month with what it was. If a figure differs, it stops without changing any of them and says which month. `web`, `queue` and `scheduler` then don't start: see `docker compose logs migrate`, and set the image back to the version you ran before.
+**Before:**
+
+- **Back up**, as described under [Backups](#backups). Going back to 1.x after the upgrade means restoring that backup.
+- Note what the open month shows: the transfer, and what the payer pays.
+- Choose a time when no month is about to open. The scheduler does that at 02:30, in the time zone in `APP_TIMEZONE`.
+- Stop the app with `docker compose stop web queue scheduler`, then upgrade as above. If you leave it running, pages give errors for a moment, because the old version meets the new database until it is replaced.
+
+**If `migrate` fails**, your data is unchanged. The service moves every month to the new form and compares every closed month with what it was; if a figure differs, it undoes the move and says which month. Depending on your version of Compose, the app is then down or still runs the old version. See which with `docker compose ps`, and why with `docker compose logs migrate`. To run 1.x again, set the image back to the version you had and run `docker compose up -d`.
+
+**After:**
+
+- Look at the open month again. Its figures are the same as before.
 - Both existing members become managers and go on sharing the costs.
-- Scripts and AI agents that use the API or MCP [must be adapted](api-and-mcp.md#changes-in-200). Tokens keep working.
+- Scripts and AI agents that use the API or MCP [must be adapted](api-and-mcp.md#changes-in-200). Tokens keep working. An AI agent must also read the list of tools again: reconnect it to the MCP server.
 - Times saved from now on are in the app's time zone (`APP_TIMEZONE`). Times from before the upgrade, such as when a transfer was marked as received, can show one or two hours late.
 
 ## Import a spreadsheet
