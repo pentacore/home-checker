@@ -11,6 +11,7 @@ use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\CostMonthMember;
 use App\Costs\Events\CostRulesChanged;
 use App\Costs\Listeners\ApplyUtilityReading;
 use App\Costs\Listeners\RefreshOpenMonths;
@@ -19,6 +20,7 @@ use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
 use App\Households\Contact;
 use App\Households\Household;
+use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Invoices\InvoiceExtractor;
 use App\Invoices\InvoiceImport;
@@ -237,6 +239,7 @@ class AppServiceProvider extends ServiceProvider
             'user' => User::class,
             'household' => Household::class,
             'member_income' => MemberIncome::class,
+            'member_contribution' => MemberContribution::class,
             'contact' => Contact::class,
             'cost_group' => CostGroup::class,
             'cost_item' => CostItem::class,
@@ -244,6 +247,7 @@ class AppServiceProvider extends ServiceProvider
             'utility_reading' => UtilityReading::class,
             'cost_month' => CostMonth::class,
             'cost_month_line' => CostMonthLine::class,
+            'cost_month_member' => CostMonthMember::class,
             'ledger_entry' => LedgerEntry::class,
             'ledger_share' => LedgerShare::class,
             'invoice_import' => InvoiceImport::class,

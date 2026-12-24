@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Households\Household;
+use App\Households\MemberContribution;
 use App\Households\MemberIncome;
+use App\Households\MemberRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -21,6 +23,7 @@ use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
+use Override;
 
 /**
  * @property int $id
@@ -30,6 +33,9 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string $locale
+ * @property MemberRole $role
+ * @property Carbon|null $deactivated_at
+ * @property Carbon|null $sessions_revoked_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -49,6 +55,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     use Notifiable;
     use PasskeyAuthenticatable;
     use TwoFactorAuthenticatable;
+
+    /**
+     * The database's default, so that a user just made has it too.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = [
+        'role' => MemberRole::Manager->value,
+    ];
 
     /**
      * @return BelongsTo<Household, $this>
@@ -80,6 +96,26 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * How the member contributes, each version in force from its `valid_from` date.
+     *
+     * @return HasMany<MemberContribution, $this>
+     */
+    public function contributions(): HasMany
+    {
+        return $this->hasMany(MemberContribution::class);
+    }
+
+    public function isManager(): bool
+    {
+        return $this->role === MemberRole::Manager;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -90,6 +126,9 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'role' => MemberRole::class,
+            'deactivated_at' => 'datetime',
+            'sessions_revoked_at' => 'datetime',
         ];
     }
 }

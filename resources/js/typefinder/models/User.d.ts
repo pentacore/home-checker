@@ -5,7 +5,9 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { Household } from './Household';
+import type { MemberContribution } from './MemberContribution';
 import type { MemberIncome } from './MemberIncome';
+import type { MemberRole } from '../enums';
 
 export type User = {
   id: number;
@@ -17,8 +19,12 @@ export type User = {
   two_factor_confirmed_at: string | null;
   household_id: number | null;
   locale: string;
+  role: MemberRole;
+  deactivated_at: string | null;
+  sessions_revoked_at: string | null;
   household?: Household | null;
   incomes?: MemberIncome[];
+  contributions?: MemberContribution[];
   passkeys?: unknown[];
 };
 

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One line of a stored month: what a cost is in that month, planned and, once paid, actual.
@@ -159,6 +160,16 @@ class CostMonthLine extends Model
     public function invoiceImport(): BelongsTo
     {
         return $this->belongsTo(InvoiceImport::class);
+    }
+
+    /**
+     * The sharers' frozen parts of the line; none while its month is open.
+     *
+     * @return HasMany<CostMonthLineShare, $this>
+     */
+    public function shares(): HasMany
+    {
+        return $this->hasMany(CostMonthLineShare::class)->orderBy('user_id');
     }
 
     /**

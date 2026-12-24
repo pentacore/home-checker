@@ -164,6 +164,16 @@ class CostMonth extends Model
     }
 
     /**
+     * The people of the month besides the payer.
+     *
+     * @return HasMany<CostMonthMember, $this>
+     */
+    public function participants(): HasMany
+    {
+        return $this->hasMany(CostMonthMember::class)->orderBy('user_id')->chaperone('month');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

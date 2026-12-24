@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { CostMonthLine } from './CostMonthLine';
+import type { CostMonthMember } from './CostMonthMember';
 import type { Household } from './Household';
 import type { MonthStatus } from '../enums';
 import type { User } from './User';
@@ -30,6 +31,7 @@ export type CostMonth = {
   payer?: User | null;
   partner?: User | null;
   lines?: CostMonthLine[];
+  participants?: CostMonthMember[];
 };
 
 export type CostMonthCreate = {

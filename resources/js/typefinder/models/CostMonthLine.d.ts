@@ -6,6 +6,7 @@
 
 import type { CostItem } from './CostItem';
 import type { CostMonth } from './CostMonth';
+import type { CostMonthLineShare } from './CostMonthLineShare';
 import type { InvoiceImport } from './InvoiceImport';
 import type { LineSource, SplitRule } from '../enums';
 
@@ -38,6 +39,7 @@ export type CostMonthLine = {
   month?: CostMonth | null;
   item?: CostItem | null;
   invoice_import?: InvoiceImport | null;
+  shares?: CostMonthLineShare[];
 };
 
 export type CostMonthLineCreate = {

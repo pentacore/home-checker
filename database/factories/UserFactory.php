@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Costs\ContributionKind;
 use App\Households\Household;
+use App\Households\MemberContribution;
+use App\Households\MemberRole;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -15,6 +18,9 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
+    /** The month the contributions of the states below start in: before any month a test looks at. */
+    private const string SINCE = '2000-01-01';
+
     /**
      * The current password being used by the factory.
      */
@@ -42,13 +48,51 @@ class UserFactory extends Factory
     }
 
     /**
-     * Place the user in a household.
+     * Place the user in a household, on a share of its costs since long ago unless another state says otherwise.
      */
     public function inHousehold(Household $household): static
     {
         return $this->state(fn (array $attributes): array => [
             'household_id' => $household->id,
+        ])->afterCreating(function (User $user) use ($household): void {
+            MemberContribution::withoutEvents(fn (): MemberContribution => $user->contributions()->firstOrCreate(
+                ['valid_from' => self::SINCE],
+                ['kind' => ContributionKind::Share, 'currency' => $household->base_currency],
+            ));
+        });
+    }
+
+    /**
+     * A member who only sees what concerns them.
+     */
+    public function contributor(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'role' => MemberRole::Contributor,
         ]);
+    }
+
+    /**
+     * A member who can no longer sign in, and so does not contribute.
+     */
+    public function deactivated(): static
+    {
+        return $this->notContributing()->state(fn (array $attributes): array => [
+            'deactivated_at' => now(),
+        ]);
+    }
+
+    /**
+     * A member who does not contribute.
+     */
+    public function notContributing(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            MemberContribution::withoutEvents(fn (): MemberContribution => $user->contributions()->updateOrCreate(
+                ['valid_from' => self::SINCE],
+                ['kind' => ContributionKind::None, 'currency' => $user->household->base_currency ?? 'SEK'],
+            ));
+        });
     }
 
     /**
