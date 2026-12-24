@@ -14,3 +14,9 @@ export type NavItem = {
     /** The item is active on every page under this path, not just on its own. */
     matchPrefix?: string;
 };
+
+export type NavSection = {
+    /** A section without a title is shown without a heading. */
+    title: string | null;
+    items: NavItem[];
+};

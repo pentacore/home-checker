@@ -46,6 +46,71 @@ it('fits the page inside a phone screen', function (string $url): void {
     'api tokens' => '/settings/api-tokens',
 ]);
 
+const SIDEBAR_SECTIONS = [
+    [null, ['Hem']],
+    ['Hushåll', ['Månader', 'Kostnader', 'Förbrukning', 'Fakturor', 'Skuldboken']],
+    ['Planering', ['Prognos', 'Bolån']],
+    ['Uppföljning', ['Statistik', 'Historik']],
+    [null, ['Inställningar']],
+];
+
+/** Each group of the sidebar as its heading (null when it has none) and the names of its links. */
+const SIDEBAR_SECTIONS_SCRIPT = <<<'JS'
+    [...document.querySelectorAll('[data-sidebar="content"] [data-sidebar="group"]')].map((group) => [
+        group.querySelector('[data-sidebar="group-label"]')?.innerText.trim() ?? null,
+        [...group.querySelectorAll('a')].map((link) => link.innerText.trim()),
+    ])
+    JS;
+
+const VISIBLE_SEPARATORS_SCRIPT = <<<'JS'
+    [...document.querySelectorAll('[data-sidebar="content"] [data-sidebar="separator"]')]
+        .filter((line) => line.getBoundingClientRect().height > 0).length
+    JS;
+
+it('shows the sidebar sections and separates them by a line when collapsed', function (): void {
+    $page = visit('/dashboard')->on()->desktop()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    expect($page->script(SIDEBAR_SECTIONS_SCRIPT))->toBe(SIDEBAR_SECTIONS);
+    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 0)
+        // Settings lies against the bottom of the menu, not right under the last section.
+        ->assertScript(<<<'JS'
+            document.querySelector('[data-sidebar="content"]').getBoundingClientRect().bottom
+                - [...document.querySelectorAll('[data-sidebar="content"] a')].at(-1).getBoundingClientRect().bottom < 2
+            JS);
+
+    $page->click('[data-sidebar="trigger"]');
+    $page->script(waitUntilScript("document.querySelector('[data-collapsible=\"icon\"]')"));
+    // The width and the headings move for 200 ms before the icons are where they stay.
+    $page->script('new Promise((resolve) => setTimeout(resolve, 400))');
+
+    // Three lines between the four upper sections, each inside the narrow sidebar.
+    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 3)
+        ->assertScript(<<<'JS'
+            [...document.querySelectorAll('[data-sidebar="content"] [data-sidebar="separator"]')].every((line) =>
+                line.getBoundingClientRect().right <= document.querySelector('[data-sidebar="content"]').getBoundingClientRect().right)
+            JS)
+        // Nothing lies on top of an icon, such as the hidden heading of the section below it.
+        ->assertScript(<<<'JS'
+            [...document.querySelectorAll('[data-sidebar="content"] a')].every((link) => {
+                const box = link.getBoundingClientRect();
+
+                return [box.top + 2, box.bottom - 2].every((y) => link.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+            })
+            JS);
+});
+
+it('shows the sidebar sections in the phone menu', function (): void {
+    $page = visit('/dashboard')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    $page->click('[data-sidebar="trigger"]');
+    $page->script(waitUntilScript("document.querySelector('[data-mobile=\"true\"] a')"));
+
+    expect($page->script(SIDEBAR_SECTIONS_SCRIPT))->toBe(SIDEBAR_SECTIONS);
+    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 0);
+});
+
 it('keeps the new token inside a phone screen and shows it once', function (): void {
     $page = visit('/settings/api-tokens')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());

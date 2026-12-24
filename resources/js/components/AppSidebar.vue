@@ -36,73 +36,102 @@ import { index as mortgagePages } from '@/routes/mortgage-pages';
 import { edit as editProfile } from '@/routes/profile';
 import { index as statisticsPages } from '@/routes/statistics-pages';
 import { index as utilityPages } from '@/routes/utility-pages';
-import type { NavItem } from '@/types';
+import type { NavSection } from '@/types';
 
-const mainNavItems: NavItem[] = [
+const mainSections: NavSection[] = [
     {
-        title: 'Home',
-        href: dashboard(),
-        icon: House,
+        title: null,
+        items: [
+            {
+                title: 'Home',
+                href: dashboard(),
+                icon: House,
+            },
+        ],
     },
     {
-        title: 'Months',
-        href: monthPages(),
-        icon: CalendarDays,
-        matchPrefix: '/months',
+        title: 'Household',
+        items: [
+            {
+                title: 'Months',
+                href: monthPages(),
+                icon: CalendarDays,
+                matchPrefix: '/months',
+            },
+            {
+                title: 'Costs',
+                href: costPages(),
+                icon: Receipt,
+                matchPrefix: '/costs',
+            },
+            {
+                title: 'Utilities',
+                href: utilityPages(),
+                icon: Zap,
+                matchPrefix: '/utilities',
+            },
+            {
+                title: 'Invoices',
+                href: invoicePages(),
+                icon: FileText,
+                matchPrefix: '/invoices',
+            },
+            {
+                title: 'Ledger',
+                href: ledgerPages(),
+                icon: HandCoins,
+                matchPrefix: '/ledger',
+            },
+        ],
     },
     {
-        title: 'Ledger',
-        href: ledgerPages(),
-        icon: HandCoins,
-        matchPrefix: '/ledger',
+        title: 'Planning',
+        items: [
+            {
+                title: 'Forecast',
+                href: forecastPages(),
+                icon: TrendingUp,
+                matchPrefix: '/forecast',
+            },
+            {
+                title: 'Mortgage',
+                href: mortgagePages(),
+                icon: Landmark,
+                matchPrefix: '/mortgage',
+            },
+        ],
     },
     {
-        title: 'Costs',
-        href: costPages(),
-        icon: Receipt,
-        matchPrefix: '/costs',
+        title: 'Follow-up',
+        items: [
+            {
+                title: 'Statistics',
+                href: statisticsPages(),
+                icon: ChartColumn,
+                matchPrefix: '/statistics',
+            },
+            {
+                title: 'History',
+                href: historyPages(),
+                icon: History,
+                matchPrefix: '/history',
+            },
+        ],
     },
+];
+
+// Apart from the others: it sits at the bottom of the sidebar.
+const bottomSections: NavSection[] = [
     {
-        title: 'Utilities',
-        href: utilityPages(),
-        icon: Zap,
-        matchPrefix: '/utilities',
-    },
-    {
-        title: 'Invoices',
-        href: invoicePages(),
-        icon: FileText,
-        matchPrefix: '/invoices',
-    },
-    {
-        title: 'Forecast',
-        href: forecastPages(),
-        icon: TrendingUp,
-        matchPrefix: '/forecast',
-    },
-    {
-        title: 'Mortgage',
-        href: mortgagePages(),
-        icon: Landmark,
-        matchPrefix: '/mortgage',
-    },
-    {
-        title: 'History',
-        href: historyPages(),
-        icon: History,
-        matchPrefix: '/history',
-    },
-    {
-        title: 'Statistics',
-        href: statisticsPages(),
-        icon: ChartColumn,
-        matchPrefix: '/statistics',
-    },
-    {
-        title: 'Settings',
-        href: editProfile(),
-        icon: Settings,
-        matchPrefix: '/settings',
+        title: null,
+        items: [
+            {
+                title: 'Settings',
+                href: editProfile(),
+                icon: Settings,
+                matchPrefix: '/settings',
+            },
+        ],
     },
 ];
 </script>
@@ -122,7 +151,10 @@ const mainNavItems: NavItem[] = [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" />
+            <NavMain :sections="mainSections" />
+            <div class="mt-auto">
+                <NavMain :sections="bottomSections" />
+            </div>
         </SidebarContent>
 
         <SidebarFooter>
