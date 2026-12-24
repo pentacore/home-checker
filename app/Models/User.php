@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Auth\AsExactMoment;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Households\MemberRole;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -36,7 +38,7 @@ use Override;
  * @property string $locale
  * @property MemberRole $role
  * @property Carbon|null $deactivated_at
- * @property Carbon|null $sessions_revoked_at
+ * @property CarbonImmutable|null $sessions_revoked_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -84,6 +86,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function householdOrFail(): Household
     {
         return $this->household()->firstOrFail();
+    }
+
+    /**
+     * The household a member's changes are recorded for. The model is not `Audited`, which would put password hashes and
+     * two-factor secrets in the trail: `MemberManager` records what may be told with `Audit::record()`.
+     */
+    public function auditHouseholdId(): ?int
+    {
+        return $this->household_id;
     }
 
     /**
@@ -137,7 +148,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             'role' => MemberRole::class,
             'deactivated_at' => 'datetime',
-            'sessions_revoked_at' => 'datetime',
+            'sessions_revoked_at' => AsExactMoment::class,
         ];
     }
 }

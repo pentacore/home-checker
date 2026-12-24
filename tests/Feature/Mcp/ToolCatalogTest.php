@@ -63,6 +63,8 @@ it('names the tools as the public contract says', function (): void {
         'my-ledger-balances.index' => 'homechecker_my_ledger_balances_list',
         'household.show' => 'homechecker_household_show',
         'household.update' => 'homechecker_household_update',
+        'members.index' => 'homechecker_members_list',
+        'members.update' => 'homechecker_members_update',
         'member-incomes.index' => 'homechecker_member_incomes_list',
         'member-incomes.store' => 'homechecker_member_incomes_create',
         'member-incomes.destroy' => 'homechecker_member_incomes_delete',

@@ -87,9 +87,9 @@ it('renders balances, entries and parties', function (): void {
             ->has('entries.data.1.shares', 3)
             ->where('entries.meta.next_cursor', null)
             ->where('parties', [
-                ['type' => 'member', 'id' => $this->alex->id, 'name' => 'Alex'],
-                ['type' => 'member', 'id' => $this->sam->id, 'name' => 'Sam'],
-                ['type' => 'contact', 'id' => $this->mormor->id, 'name' => 'Mormor'],
+                ['type' => 'member', 'id' => $this->alex->id, 'name' => 'Alex', 'active' => true],
+                ['type' => 'member', 'id' => $this->sam->id, 'name' => 'Sam', 'active' => true],
+                ['type' => 'contact', 'id' => $this->mormor->id, 'name' => 'Mormor', 'active' => true],
             ])
             ->where('filters', ['kind' => null, 'party' => null, 'with' => null, 'from' => null, 'to' => null])
             ->where('baseCurrency', 'SEK')

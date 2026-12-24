@@ -33,6 +33,7 @@ import {
     inferSplit,
     inShareOrder,
     parsePartyKey,
+    partiesFor,
     parsePercent,
     partyKey,
 } from '@/lib/ledger';
@@ -128,8 +129,27 @@ const totalMinor = computed(() => parseMoneyInput(totalText.value, code.value));
 const keyOf = (party: PartyResource): string => partyKey(party);
 const partyOf = (key: string): PartyRef | null => parsePartyKey(key);
 
+/** Who can be chosen for this kind of entry. */
+const choices = computed(() =>
+    partiesFor(kind.value, props.parties, props.entry),
+);
+
+const firstOther = (key: string): string =>
+    choices.value.map(keyOf).find((other) => other !== key) ?? '';
+
+/** The person signed in, or else the first who can be chosen. */
+function defaultPayer(): string {
+    const me = page.props.auth.user?.id;
+    const party =
+        choices.value.find(
+            (choice) => choice.type === 'member' && choice.id === me,
+        ) ?? choices.value[0];
+
+    return party ? keyOf(party) : '';
+}
+
 const rows = computed<ShareRow[]>(() =>
-    props.parties.map((party) => ({
+    choices.value.map((party) => ({
         key: keyOf(party),
         included: included.value[keyOf(party)] === true,
         text: texts.value[keyOf(party)] ?? '',
@@ -166,7 +186,7 @@ const equalAmounts = computed<Record<string, number>>(() => {
 });
 
 const others = computed(() =>
-    props.parties.filter((party) => keyOf(party) !== payerKey.value),
+    choices.value.filter((party) => keyOf(party) !== payerKey.value),
 );
 
 const money = (minor: number): string =>
@@ -240,19 +260,12 @@ const blurb = computed(
         })[kind.value],
 );
 
-/** The start of a new entry: all members share it equally, and the person signed in paid. */
+/** The start of a new entry: all active members share it equally, and the person signed in paid. */
 function startNew(draft: EntryDraft | null): void {
-    const me = page.props.auth.user?.id;
-    const mine = props.parties.find(
-        (party) => party.type === 'member' && party.id === me,
-    );
-
     kind.value = draft?.kind ?? 'expense';
     day.value = props.today;
     description.value = draft?.description ?? '';
-    payerKey.value =
-        draft?.payer ??
-        (mine ? keyOf(mine) : props.parties[0] ? keyOf(props.parties[0]) : '');
+    payerKey.value = draft?.payer ?? defaultPayer();
     currency.value = draft?.currency ?? props.baseCurrency;
     totalText.value =
         draft?.totalMinor === undefined
@@ -262,15 +275,12 @@ function startNew(draft: EntryDraft | null): void {
     mode.value = 'equal';
     included.value = Object.fromEntries(
         props.parties
-            .filter((party) => party.type === 'member')
+            .filter((party) => party.type === 'member' && party.active)
             .map((party) => [keyOf(party), true]),
     );
     texts.value = {};
     shareOrder.value = [];
-    recipientKey.value =
-        draft?.recipient ??
-        props.parties.map(keyOf).find((key) => key !== payerKey.value) ??
-        '';
+    recipientKey.value = draft?.recipient ?? firstOther(payerKey.value);
 }
 
 /** The start of an edit: what the entry holds, the split recognised from its shares. */
@@ -329,20 +339,27 @@ watch(open, (isOpen) => {
     clear();
 });
 
-// A recipient is needed once the entry is an IOU or a payment, and an expense that is edited has none yet.
+// A recipient is needed once the entry is an IOU or a payment, and an expense that is edited has none yet. Someone who
+// can only be named in a payment is taken off when it becomes something else.
 watch(kind, () => {
-    if (recipientKey.value === '') {
-        recipientKey.value =
-            props.parties.map(keyOf).find((key) => key !== payerKey.value) ??
-            '';
+    const keys = choices.value.map(keyOf);
+
+    if (!keys.includes(payerKey.value)) {
+        payerKey.value = defaultPayer();
+    }
+
+    if (
+        !keys.includes(recipientKey.value) ||
+        recipientKey.value === payerKey.value
+    ) {
+        recipientKey.value = firstOther(payerKey.value);
     }
 });
 
 // A person cannot owe themselves: choosing the payer as the recipient moves the recipient on.
 watch(payerKey, (key) => {
     if (recipientKey.value === key) {
-        recipientKey.value =
-            props.parties.map(keyOf).find((other) => other !== key) ?? '';
+        recipientKey.value = firstOther(key);
     }
 });
 
@@ -536,7 +553,7 @@ function save(): void {
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem
-                                v-for="party in parties"
+                                v-for="party in choices"
                                 :key="keyOf(party)"
                                 :value="keyOf(party)"
                             >
@@ -644,7 +661,7 @@ function save(): void {
                             }}
                         </legend>
                         <div
-                            v-for="(party, index) in parties"
+                            v-for="(party, index) in choices"
                             :key="keyOf(party)"
                             class="flex items-center gap-3"
                             :data-share="party.name"

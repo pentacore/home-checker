@@ -5,7 +5,7 @@ import ChangeValueText from '@/components/history/ChangeValueText.vue';
 import ChannelBadge from '@/components/history/ChannelBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { useAuditLabels } from '@/composables/useAuditLabels';
-import { formatDateTime } from '@/composables/useFormat';
+import { formatDateTime, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { changeRows } from '@/lib/audit';
 import type { PageProps } from '@/typefinder/pages';
@@ -17,6 +17,7 @@ import type { AuditResource } from '@/typefinder/resources';
  */
 const props = defineProps<{
     audit: AuditResource;
+    subjects: PageProps['history/Index']['subjects'];
     members: PageProps['history/Index']['members'];
     tokens: PageProps['history/Index']['tokens'];
     baseCurrency: string;
@@ -25,15 +26,40 @@ const props = defineProps<{
 const { t } = useTranslate();
 const { typeLabel, eventLabel } = useAuditLabels();
 
+/** The month of a contribution that has always been in force. */
+const FROM_THE_START = '1000-01';
+
+const nameOf = (id: number): string =>
+    props.members.find((member) => member.id === id)?.name ??
+    t('Member #:id', { id });
+
 const who = computed(() => {
     if (props.audit.user_id === null) {
         return t('No member');
     }
 
-    return (
-        props.members.find((member) => member.id === props.audit.user_id)
-            ?.name ?? t('Member #:id', { id: props.audit.user_id })
+    return nameOf(props.audit.user_id);
+});
+
+/** Who the record is about, and for which month: a member themselves, or whose transfer or contribution it is. */
+const about = computed(() => {
+    if (props.audit.auditable_type === 'user') {
+        return nameOf(props.audit.auditable_id);
+    }
+
+    const subject = props.subjects.find(
+        (entry) =>
+            entry.type === props.audit.auditable_type &&
+            entry.id === props.audit.auditable_id,
     );
+
+    return subject === undefined
+        ? null
+        : `${nameOf(subject.member_id)}, ${
+              subject.month === FROM_THE_START
+                  ? t('from the start')
+                  : formatMonth(subject.month)
+          }`;
 });
 
 const token = computed(() => {
@@ -76,6 +102,13 @@ const rows = computed(() =>
             </Badge>
             <span class="min-w-0 text-sm [overflow-wrap:anywhere]">
                 {{ typeLabel(audit.auditable_type) }} #{{ audit.auditable_id }}
+                <span
+                    v-if="about !== null"
+                    class="font-medium"
+                    data-testid="audit-about"
+                >
+                    {{ about }}
+                </span>
             </span>
             <ChannelBadge :channel="audit.channel" class="ml-auto" />
         </header>

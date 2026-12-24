@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\LedgerEntryController;
 use App\Http\Controllers\Api\LedgerPartyController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberContributionController;
+use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
 use App\Http\Controllers\Api\MonthLineController;
@@ -55,6 +56,13 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
 
     Route::get('household', [HouseholdController::class, 'show'])->middleware('ability:read')->name('household.show');
     Route::patch('household', [HouseholdController::class, 'update'])->middleware('ability:update')->name('household.update');
+
+    // Only the name and language: who can sign in, and as what, is decided in the browser.
+    Route::get('members', [MemberController::class, 'index'])->middleware('ability:read')->name('members.index');
+    Route::patch('members/{member}', [MemberController::class, 'update'])
+        ->where('member', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('members.update');
 
     Route::get('members/{member}/incomes', [MemberIncomeController::class, 'index'])
         ->where('member', '[0-9]{1,18}')

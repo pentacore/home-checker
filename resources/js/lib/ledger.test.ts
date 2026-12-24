@@ -6,11 +6,13 @@ import {
     inferSplit,
     inShareOrder,
     parsePartyKey,
+    partiesFor,
     parsePercent,
     partyKey,
     PERCENT_TOTAL,
 } from '@/lib/ledger';
 import type { ShareRow } from '@/lib/ledger';
+import type { PartyResource } from '@/typefinder/resources';
 
 describe('partyKey', () => {
     it('joins the type and the id and reads them back', () => {
@@ -247,5 +249,39 @@ describe('inShareOrder', () => {
             'member:1': 33,
             'member:2': 33,
         });
+    });
+});
+
+describe('partiesFor', () => {
+    const party = (id: number, active: boolean): PartyResource => ({
+        type: 'member',
+        id,
+        name: `Member ${id}`,
+        active,
+    });
+    const sam = party(1, true);
+    const alex = party(2, false);
+    const kim = party(3, false);
+    const all = [sam, alex, kim];
+
+    it('offers a deactivated member for a payment only', () => {
+        expect(partiesFor('payment', all, null)).toEqual(all);
+        expect(partiesFor('expense', all, null)).toEqual([sam]);
+        expect(partiesFor('debt', all, null)).toEqual([sam]);
+    });
+
+    it('keeps those an edited entry names already', () => {
+        const money = { minor: 100, currency: 'SEK' };
+
+        expect(
+            partiesFor('expense', all, {
+                payer: sam,
+                shares: [{ party: alex, amount: money, base_amount: money }],
+            }),
+        ).toEqual([sam, alex]);
+        expect(partiesFor('expense', all, { payer: kim, shares: [] })).toEqual([
+            sam,
+            kim,
+        ]);
     });
 });

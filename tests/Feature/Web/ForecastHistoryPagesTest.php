@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 use App\Audit\Audit;
 use App\Audit\AuditChannel;
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\MonthOpener;
 use App\Costs\SplitRule;
+use App\Households\ContributionEditor;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
 use App\Utilities\UtilityReading;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -331,3 +335,25 @@ it('shows only the households history', function (): void {
 it('leaves a member outside any household without a page', function (string $url): void {
     $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
 })->with(['/forecast', '/history']);
+
+it('says whose transfer or contribution an entry is about, and for which month', function (): void {
+    $this->actingAs($this->sam);
+    $editor = resolve(ContributionEditor::class);
+    $month = resolve(MonthOpener::class)->open($this->household->fresh(), CarbonImmutable::parse('2026-12-01'));
+    $transfer = $month->participants()->where('user_id', $this->alex->id)->sole();
+    // The entry of an update names only the columns that changed.
+    $transfer->update(['override_minor' => 100, 'override_reason' => 'Paid in cash']);
+
+    $gone = $editor->set($this->alex, CarbonImmutable::parse('2027-03-01'), ContributionKind::Fixed, Money::of(1000, 'SEK'));
+    $editor->set($this->alex, CarbonImmutable::parse('2027-03-01'), ContributionKind::Fixed, Money::of(2000, 'SEK'));
+    $editor->remove($gone);
+
+    $subjects = collect($this->get('/history')->assertOk()->inertiaProps('subjects'));
+    $of = fn (string $type, int $id): ?array => $subjects->first(fn (array $subject): bool => $subject['type'] === $type && $subject['id'] === $id);
+
+    expect($of('cost_month_member', $transfer->id))->toBe(['type' => 'cost_month_member', 'id' => $transfer->id, 'member_id' => $this->alex->id, 'month' => '2026-12'])
+        ->and($of('member_contribution', $gone->id))->toBe(['type' => 'member_contribution', 'id' => $gone->id, 'member_id' => $this->alex->id, 'month' => '2027-03'])
+        // Only the two kinds, each record once.
+        ->and($subjects->pluck('type')->unique()->sort()->values()->all())->toBe(['cost_month_member', 'member_contribution'])
+        ->and($subjects->unique(fn (array $subject): string => $subject['type'].$subject['id'])->count())->toBe($subjects->count());
+});

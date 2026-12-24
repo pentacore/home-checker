@@ -466,3 +466,84 @@ it('refuses a currency code that is no currency, before any rate is looked up', 
 
     expect(LedgerEntry::query()->count())->toBe(0);
 });
+
+function recDeactivate(User $user): void
+{
+    $user->forceFill(['deactivated_at' => now()])->save();
+}
+
+it('records a payment but no new expense for a deactivated member', function (): void {
+    recDeactivate($this->alex);
+
+    $payment = $this->recorder->record($this->household, $this->sam, recData([
+        'kind' => EntryKind::Payment,
+        'payer' => recMember($this->alex),
+        'parts' => [['party' => recMember($this->sam)]],
+    ]));
+    $back = $this->recorder->record($this->household, $this->sam, recData([
+        'kind' => EntryKind::Payment,
+        'parts' => [['party' => recMember($this->alex)]],
+    ]));
+
+    expect($payment->payer()->key())->toBe('member:'.$this->alex->id)
+        ->and(recShares($back))->toBe(['member:'.$this->alex->id => 10000]);
+
+    foreach ([
+        'holds a share' => recData(),
+        'paid' => recData(['payer' => recMember($this->alex)]),
+        'owes' => recData(['kind' => EntryKind::Debt, 'parts' => [['party' => recMember($this->alex)]]]),
+        'lent' => recData(['kind' => EntryKind::Debt, 'payer' => recMember($this->alex), 'parts' => [['party' => recMember($this->sam)]]]),
+    ] as $case => $data) {
+        expect(fn (): LedgerEntry => $this->recorder->record($this->household, $this->sam, $data))->toThrow(InvalidLedgerEntry::class, 'Alex', $case);
+    }
+
+    expect(LedgerEntry::query()->count())->toBe(2);
+});
+
+it('answers 422 for a new expense that names a deactivated member', function (): void {
+    recDeactivate($this->alex);
+    $this->sam->update(['locale' => 'en']);
+
+    $this->actingAs($this->sam)->postJson('/api/v1/ledger/entries', [
+        'kind' => 'expense', 'occurred_on' => '2026-12-10', 'description' => 'Dinner', 'payer' => ['type' => 'member', 'id' => $this->sam->id],
+        'total_minor' => 10000, 'currency' => 'SEK', 'split' => 'equal',
+        'parts' => [['party' => ['type' => 'member', 'id' => $this->alex->id]]],
+    ])->assertUnprocessable()->assertJsonPath('message', 'Alex is deactivated: only a payment can still name them.');
+});
+
+it('keeps a deactivated member on an entry that is edited', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    $entry = $this->recorder->record($this->household, $this->sam, recData());
+    recDeactivate($this->alex);
+    recDeactivate($kim);
+
+    $edited = $this->recorder->replace($entry, $this->sam, recData(['description' => 'Late dinner', 'total_minor' => 20000]));
+
+    expect($edited->description)->toBe('Late dinner')
+        ->and(recShares($edited))->toBe(['member:'.$this->sam->id => 10000, 'member:'.$this->alex->id => 10000]);
+
+    // Someone else who is deactivated cannot be put on it, and once taken off the first one cannot come back.
+    $parts = fn (User ...$people): array => ['parts' => array_map(fn (User $user): array => ['party' => recMember($user)], $people)];
+
+    expect(fn (): LedgerEntry => $this->recorder->replace($entry, $this->sam, recData($parts($this->sam, $this->alex, $kim))))->toThrow(InvalidLedgerEntry::class, 'Kim')
+        ->and(recShares($entry->fresh()))->toHaveCount(2);
+
+    $this->recorder->replace($entry, $this->sam, recData(['parts' => [['party' => recContact($this->mormor)]]]));
+
+    expect(fn (): LedgerEntry => $this->recorder->replace($entry, $this->sam, recData()))->toThrow(InvalidLedgerEntry::class, 'Alex');
+});
+
+it('takes the lock a deactivation waits for before it looks at the members', function (): void {
+    $entry = $this->recorder->record($this->household, $this->sam, recData());
+    $locks = [];
+    DB::listen(function ($query) use (&$locks): void {
+        if (preg_match('/from "(\w+)".*\b(for update|for share|for key share)$/s', $query->sql, $match) === 1) {
+            $locks[] = $match[1].' '.$match[2];
+        }
+    });
+
+    $this->recorder->record($this->household, $this->sam, recData());
+    $this->recorder->replace($entry, $this->sam, recData());
+
+    expect($locks)->toBe(['households for key share', 'households for key share', 'ledger_entries for update']);
+});

@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { MemberRole } from '../enums';
 import type { MoneyResource } from './MoneyResource';
 
 export type HouseholdResource = {
@@ -12,5 +13,5 @@ export type HouseholdResource = {
   base_currency: string;
   payer_id: number | null;
   transfer_rounding: MoneyResource;
-  members: { id: number; name: string; locale: string }[];
+  members: { id: number; name: string; locale: string; role: MemberRole; active: boolean }[];
 };

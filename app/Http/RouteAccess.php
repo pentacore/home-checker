@@ -98,6 +98,8 @@ final class RouteAccess
         // The API.
         'household.show',
         'household.update',
+        'members.index',
+        'members.update',
         'member-incomes.index',
         'member-incomes.store',
         'member-incomes.destroy',

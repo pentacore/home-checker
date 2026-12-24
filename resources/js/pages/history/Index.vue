@@ -71,6 +71,7 @@ const goTo = (cursor: string): void => {
             <li v-for="audit in audits.data" :key="audit.id">
                 <AuditEntry
                     :audit="audit"
+                    :subjects="subjects"
                     :members="members"
                     :tokens="tokens"
                     :base-currency="baseCurrency"

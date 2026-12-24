@@ -72,6 +72,11 @@ final class InvalidLedgerEntry extends RuntimeException
         return new self(__('Everyone in an entry must be a member or contact of the household.'));
     }
 
+    public static function deactivatedParty(string $name): self
+    {
+        return new self(__(':name is deactivated: only a payment can still name them.', ['name' => $name]));
+    }
+
     public static function needsOneOtherHolder(): self
     {
         return new self(__('A debt or payment is between the payer and exactly one other person.'));

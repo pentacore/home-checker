@@ -1,5 +1,9 @@
 import { parseMoneyInput } from '@/lib/parseMoneyInput';
-import type { PartyType, SplitMode } from '@/typefinder/enums';
+import type { EntryKind, PartyType, SplitMode } from '@/typefinder/enums';
+import type {
+    LedgerEntryResource,
+    PartyResource,
+} from '@/typefinder/resources';
 
 /** A member or a contact, as the ledger names them. */
 export type PartyRef = {
@@ -13,6 +17,30 @@ export const PERCENT_TOTAL = 100_000_000;
 /** `member:3`: a string that names a party and no other, as the API's `party` and `with` filters take it. */
 export const partyKey = (party: PartyRef): string =>
     `${party.type}:${party.id}`;
+
+/**
+ * The parties an entry of a kind can name, as the API has it: a deactivated
+ * member only in a payment, or on an entry that names them already.
+ */
+export function partiesFor(
+    kind: EntryKind,
+    parties: PartyResource[],
+    entry: Pick<LedgerEntryResource, 'payer' | 'shares'> | null,
+): PartyResource[] {
+    const named =
+        entry === null
+            ? []
+            : [entry.payer, ...entry.shares.map((share) => share.party)].map(
+                  partyKey,
+              );
+
+    return parties.filter(
+        (party) =>
+            kind === 'payment' ||
+            party.active ||
+            named.includes(partyKey(party)),
+    );
+}
 
 /** The party a key such as `member:3` names, or null when it is not a type and a positive id. */
 export function parsePartyKey(key: string): PartyRef | null {

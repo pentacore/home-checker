@@ -17,7 +17,7 @@ final class LedgerPartyController extends Controller
     /**
      * List Ledger Parties
      *
-     * Returns every household member and every contact of the caller's household as `{type, id, name}`, members first, each group sorted by name. A ledger entry names its payer and its shares by `type` and `id`.
+     * Returns every household member and every contact of the caller's household as `{type, id, name, active}`, members first, each group sorted by name. A ledger entry names its payer and its shares by `type` and `id`. A deactivated member (`active` false) can be named in a payment, but not in a new expense or debt.
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     public function index(Request $request): AnonymousResourceCollection

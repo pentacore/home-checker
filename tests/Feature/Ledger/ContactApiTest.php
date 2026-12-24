@@ -175,10 +175,10 @@ it('lists members and contacts as parties', function (): void {
         ->getJson('/api/v1/ledger/parties')
         ->assertOk()
         ->assertExactJson(['data' => [
-            ['type' => 'member', 'id' => $this->alex->id, 'name' => 'Alex'],
-            ['type' => 'member', 'id' => $this->sam->id, 'name' => 'Sam'],
-            ['type' => 'contact', 'id' => $anna->id, 'name' => 'Anna'],
-            ['type' => 'contact', 'id' => $zorro->id, 'name' => 'Zorro'],
+            ['type' => 'member', 'id' => $this->alex->id, 'name' => 'Alex', 'active' => true],
+            ['type' => 'member', 'id' => $this->sam->id, 'name' => 'Sam', 'active' => true],
+            ['type' => 'contact', 'id' => $anna->id, 'name' => 'Anna', 'active' => true],
+            ['type' => 'contact', 'id' => $zorro->id, 'name' => 'Zorro', 'active' => true],
         ]]);
 
     expect($response->getContent())->not->toContain('Stranger')->not->toContain('Secret');

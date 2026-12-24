@@ -8,4 +8,5 @@ export type PartyResource = {
   type: 'member' | 'contact';
   id: number;
   name: string;
+  active: boolean;
 };

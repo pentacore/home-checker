@@ -43,7 +43,7 @@ final readonly class EntryRecorder
     /**
      * @param  EntryInput  $data
      *
-     * @throws InvalidLedgerEntry when the entry is not valid: a party of another household, shares that do not add up, a payment to oneself
+     * @throws InvalidLedgerEntry when the entry is not valid: a party of another household, a deactivated member in anything but a payment, shares that do not add up, a payment to oneself
      * @throws RateUnavailable when the total is in another currency than the base currency and no rate can be had
      */
     public function record(Household $household, User $by, array $data): LedgerEntry
@@ -51,7 +51,9 @@ final readonly class EntryRecorder
         $plan = $this->plan($household, $data);
 
         return DB::transaction(function () use ($household, $by, $plan): LedgerEntry {
+            Household::lockBeforeMonths($household->id);
             $this->assertStillBelong($household, $plan);
+            $this->assertNoneDeactivated($household, $plan);
 
             $entry = new LedgerEntry($plan['attributes']);
             $entry->household_id = $household->id;
@@ -71,7 +73,7 @@ final readonly class EntryRecorder
      *
      * @param  EntryInput  $data
      *
-     * @throws InvalidLedgerEntry as `record`
+     * @throws InvalidLedgerEntry as `record`, but a deactivated member the entry already names can stay on it
      * @throws RateUnavailable as `record`
      * @throws ModelNotFoundException when the entry has been deleted by now
      */
@@ -81,9 +83,11 @@ final readonly class EntryRecorder
         $plan = $this->plan($household, $data);
 
         return DB::transaction(function () use ($entry, $household, $plan): LedgerEntry {
+            Household::lockBeforeMonths($household->id);
             // The entry as it is now, under the lock: another edit or a delete that got here first has finished.
             $locked = $this->lock($entry);
             $this->assertStillBelong($household, $plan);
+            $this->assertNoneDeactivated($household, $plan, $locked);
 
             $locked->fill($plan['attributes']);
             $locked->save();
@@ -193,6 +197,31 @@ final readonly class EntryRecorder
     private function assertStillBelong(Household $household, array $plan): void
     {
         $this->assertBelongToHousehold($household, [$plan['payer'], ...array_map(fn (array $share): Party => $share['party'], $plan['shares'])], lock: true);
+    }
+
+    /**
+     * A deactivated member can settle what they owe or are owed, but takes on nothing new. Runs after the household's
+     * shared lock is taken, which a deactivation (`MemberManager`) waits for and holds back, so the members are read as
+     * they are until the entry is written.
+     *
+     * @param  PlannedEntry  $plan
+     * @param  LedgerEntry|null  $stored  The entry being edited: whoever it names now can stay.
+     *
+     * @throws InvalidLedgerEntry naming the first deactivated member
+     */
+    private function assertNoneDeactivated(Household $household, array $plan, ?LedgerEntry $stored = null): void
+    {
+        if ($plan['attributes']['kind'] === EntryKind::Payment) {
+            return;
+        }
+
+        $named = [$plan['payer'], ...array_map(fn (array $share): Party => $share['party'], $plan['shares'])];
+        $kept = $stored instanceof LedgerEntry ? [$stored->payer(), ...$stored->shares()->get()->map(fn (LedgerShare $share): Party => $share->party())->all()] : [];
+        $new = array_filter($named, fn (Party $party): bool => $party->type === PartyType::Member && ! array_any($kept, $party->equals(...)));
+
+        $deactivated = $household->members()->whereNotNull('deactivated_at')->whereIn('id', array_map(fn (Party $party): int => $party->id, $new))->orderBy('id')->first();
+
+        throw_if($deactivated instanceof User, fn (): InvalidLedgerEntry => InvalidLedgerEntry::deactivatedParty((string) $deactivated?->name));
     }
 
     /**

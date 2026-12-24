@@ -281,3 +281,31 @@ it('stays usable while the currency is being typed in the amounts split', functi
     expect($page->script('window.__problems'))->toBe([]);
     $page->assertNoSmoke();
 });
+
+it('offers a deactivated member for a payment but not for a new expense', function (): void {
+    responsiveLedger();
+    $this->alex->forceFill(['deactivated_at' => now()])->save();
+
+    $page = visit('/ledger')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    $named = "[...document.querySelectorAll('[data-share]')].map((row) => row.dataset.share).join()";
+
+    $page->click('[data-testid="add-expense"]');
+    $page->script(waitUntilScript("document.querySelector('[data-share]')"));
+    $page->assertScript($named, 'Sam,Mormor');
+    $page->click('#entry-kind');
+    $page->script(waitUntilScript("document.querySelector('[role=\"option\"]')"));
+    $page->script("[...document.querySelectorAll('[role=\"option\"]')].at(-1).focus()");
+    $page->keys('[role="option"]:last-child', 'Enter');
+    $page->script(waitUntilScript("document.querySelector('#entry-recipient')"));
+    $page->click('#entry-recipient');
+    $page->script(waitUntilScript("[...document.querySelectorAll('[role=\"option\"]')].some((option) => option.textContent.includes('Alex'))"));
+
+    // The gift names Alex already, so an edit still does.
+    $page = visit('/ledger')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->click('[data-entry^="A present"] [data-testid="edit-entry"]');
+    $page->script(waitUntilScript("document.querySelectorAll('[data-share]').length === 3"));
+    $page->assertScript("document.querySelector('#entry-payer').textContent.includes('Alex')", true);
+});

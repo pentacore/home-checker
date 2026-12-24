@@ -17,7 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PartyResource extends JsonResource
 {
     /**
-     * @return array{type: 'member'|'contact', id: int, name: string}
+     * @return array{type: 'member'|'contact', id: int, name: string, active: bool}
      */
     public function toArray(Request $request): array
     {
@@ -26,6 +26,8 @@ final class PartyResource extends JsonResource
             'type' => $this->resource instanceof User ? 'member' : 'contact',
             'id' => $this->resource->id,
             'name' => $this->resource->name,
+            /** False for a deactivated member, whom only a payment can still name; a contact is always active. */
+            'active' => ! $this->resource instanceof User || $this->resource->isActive(),
         ];
     }
 }

@@ -73,8 +73,8 @@ it('shows the household with its members and the rounding as money', function ()
             'payer_id' => $this->sam->id,
             'transfer_rounding' => ['minor' => 10000, 'currency' => 'SEK'],
             'members' => [
-                ['id' => $this->sam->id, 'name' => 'Sam', 'locale' => 'sv'],
-                ['id' => $this->alex->id, 'name' => 'Alex', 'locale' => 'en'],
+                ['id' => $this->sam->id, 'name' => 'Sam', 'locale' => 'sv', 'role' => 'manager', 'active' => true],
+                ['id' => $this->alex->id, 'name' => 'Alex', 'locale' => 'en', 'role' => 'manager', 'active' => true],
             ],
         ]]);
 });

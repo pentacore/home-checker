@@ -54,6 +54,14 @@ defineOptions({
 
 const household = computed(() => props.household?.data ?? null);
 const me = computed(() => props.me.data);
+
+/** Who a form can choose. The stored incomes are listed for everyone. */
+const activeMembers = computed(
+    () => household.value?.members.filter((member) => member.active) ?? [],
+);
+const payerChoices = computed(() =>
+    activeMembers.value.filter((member) => member.role === 'manager'),
+);
 const baseCurrency = computed(() => household.value?.base_currency ?? 'SEK');
 
 /** Set when a call fails for a reason other than validation (a 403, a lost connection). */
@@ -301,7 +309,7 @@ function addIncome(): void {
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem
-                                    v-for="member in household.members"
+                                    v-for="member in payerChoices"
                                     :key="member.id"
                                     :value="String(member.id)"
                                 >
@@ -421,7 +429,7 @@ function addIncome(): void {
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem
-                                    v-for="member in household.members"
+                                    v-for="member in activeMembers"
                                     :key="member.id"
                                     :value="String(member.id)"
                                 >

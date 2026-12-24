@@ -43,7 +43,7 @@ class Audit extends Model
     /**
      * Records an event that is not a model change, such as an import or a restore.
      *
-     * @param  Model  $auditable  A model that uses `Audited`.
+     * @param  Model  $auditable  A model that uses `Audited`, or a user.
      * @param  array<string, mixed>  $old
      * @param  array<string, mixed>  $new
      *
@@ -51,7 +51,7 @@ class Audit extends Model
      */
     public static function record(Model $auditable, string $event, array $old = [], array $new = []): self
     {
-        throw_unless(method_exists($auditable, 'auditHouseholdId'), LogicException::class, sprintf('%s does not use the Audited trait.', $auditable::class));
+        throw_unless(method_exists($auditable, 'auditHouseholdId'), LogicException::class, sprintf('%s does not say which household its audits belong to.', $auditable::class));
 
         $householdId = $auditable->auditHouseholdId();
 

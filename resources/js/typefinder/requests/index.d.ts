@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+export type { ActiveTwoFactorLoginRequest } from './ActiveTwoFactorLoginRequest';
 export type { ChangesRequest, ChangesRequestQuery } from './ChangesRequest';
 export type { CompareMortgageProjectionRequest, CompareMortgageProjectionRequestQuery } from './CompareMortgageProjectionRequest';
 export type { ConfirmInvoiceImportRequest } from './ConfirmInvoiceImportRequest';
@@ -41,6 +42,7 @@ export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
 export type { UpdateLedgerEntryRequest } from './UpdateLedgerEntryRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
 export type { UpdateMemberContributionRequest } from './UpdateMemberContributionRequest';
+export type { UpdateMemberRequest } from './UpdateMemberRequest';
 export type { UpdateMonthLineRequest } from './UpdateMonthLineRequest';
 export type { UpdateMonthTransferRequest } from './UpdateMonthTransferRequest';
 export type { UpdateMortgageActualRequest } from './UpdateMortgageActualRequest';

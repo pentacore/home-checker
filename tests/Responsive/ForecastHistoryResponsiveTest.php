@@ -159,3 +159,17 @@ it('filters the history and pages through it in the browser', function (): void 
     $page->assertScript("document.querySelector('[data-testid=\"previous-page\"]').disabled === false")
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
 });
+
+it('says whose record an entry is about in the browser', function (): void {
+    $entry = ['household_id' => $this->household->id, 'user_id' => $this->member->id, 'channel' => 'web', 'old_values' => ['active' => true], 'new_values' => ['active' => false], 'created_at' => Date::parse('2027-03-02 10:00:00')];
+    $contribution = $this->member->contributions()->firstOrFail();
+    Audit::factory()->create([...$entry, 'event' => 'deactivated', 'auditable_type' => 'user', 'auditable_id' => $this->member->id]);
+    Audit::factory()->create([...$entry, 'event' => 'updated', 'auditable_type' => 'member_contribution', 'auditable_id' => $contribution->id]);
+
+    $page = visit('/history')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    $page->assertScript("[...document.querySelectorAll('[data-testid=\"audit-about\"]')].map((about) => about.textContent.trim()).join('; ')", 'Sam, January 2000; Sam')
+        ->assertSee('Deactivated')
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+});

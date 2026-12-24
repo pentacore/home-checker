@@ -1325,7 +1325,7 @@
     {
         "name": "homechecker_ledger_entries_create",
         "title": "Add Ledger Entry",
-        "description": "Add Ledger Entry. Records an expense, a debt or a payment in the caller's household; the token needs the `create` ability. `payer` paid `total_minor` of `currency` on `occurred_on`, and `parts` say who it was for. An expense is divided by `split`: `equal` evenly (the remainder goes to the earlier parts), `amounts` by the `amount_minor` of each part, which must add up to the total, or `percentages` by the `percent` of each part, which must add up to exactly 100. The payer may be one of the parts: their own share, which is nobody's debt; at least one other part must hold something. A `debt` (an IOU) or `payment` (money handed over to settle a debt) names exactly one other party in `parts`, who holds the whole total, and `split` is ignored. Every party is a member or contact of the household, as `{type, id}`: see the ledger parties. In another currency than the base currency the total is converted at the rate of `occurred_on`, fetched from the exchange rate source (503 when none can be had: nothing is recorded), or at the `rate` typed by hand, which is kept and marked. The base shares are exact: they add up to the base total. A total that is worth less than the smallest unit of the base currency is refused. The answer is the entry with its shares.",
+        "description": "Add Ledger Entry. Records an expense, a debt or a payment in the caller's household; the token needs the `create` ability. `payer` paid `total_minor` of `currency` on `occurred_on`, and `parts` say who it was for. An expense is divided by `split`: `equal` evenly (the remainder goes to the earlier parts), `amounts` by the `amount_minor` of each part, which must add up to the total, or `percentages` by the `percent` of each part, which must add up to exactly 100. The payer may be one of the parts: their own share, which is nobody's debt; at least one other part must hold something. A `debt` (an IOU) or `payment` (money handed over to settle a debt) names exactly one other party in `parts`, who holds the whole total, and `split` is ignored. Every party is a member or contact of the household, as `{type, id}`: see the ledger parties. A deactivated member can only be named in a payment. In another currency than the base currency the total is converted at the rate of `occurred_on`, fetched from the exchange rate source (503 when none can be had: nothing is recorded), or at the `rate` typed by hand, which is kept and marked. The base shares are exact: they add up to the base total. A total that is worth less than the smallest unit of the base currency is refused. The answer is the entry with its shares.",
         "route": "ledger-entries.store",
         "method": "POST",
         "uri": "api/v1/ledger/entries",
@@ -1568,7 +1568,7 @@
     {
         "name": "homechecker_ledger_entries_update",
         "title": "Update Ledger Entry",
-        "description": "Update Ledger Entry. Replaces an entry of the caller's household with a new one made from the same body as an addition, in one step: the shares are rewritten, the entry keeps its id and its author, and the audit trail records who changed it and from what. Everything must be sent again. The token needs the `update` ability.",
+        "description": "Update Ledger Entry. Replaces an entry of the caller's household with a new one made from the same body as an addition, in one step: the shares are rewritten, the entry keeps its id and its author, and the audit trail records who changed it and from what. Everything must be sent again. A deactivated member the entry already names can stay on it. The token needs the `update` ability.",
         "route": "ledger-entries.update",
         "method": "PUT",
         "uri": "api/v1/ledger/entries/{entry}",
@@ -1687,7 +1687,7 @@
     {
         "name": "homechecker_ledger_parties_list",
         "title": "List Ledger Parties",
-        "description": "List Ledger Parties. Returns every household member and every contact of the caller's household as `{type, id, name}`, members first, each group sorted by name. A ledger entry names its payer and its shares by `type` and `id`.",
+        "description": "List Ledger Parties. Returns every household member and every contact of the caller's household as `{type, id, name, active}`, members first, each group sorted by name. A ledger entry names its payer and its shares by `type` and `id`. A deactivated member (`active` false) can be named in a payment, but not in a new expense or debt.",
         "route": "ledger-parties.index",
         "method": "GET",
         "uri": "api/v1/ledger/parties",
@@ -2054,6 +2054,89 @@
             "readOnlyHint": true,
             "destructiveHint": false,
             "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_members_list",
+        "title": "List Members",
+        "description": "List Members. Returns every member of the caller's household by id, with their role and whether they are active. A deactivated member is listed too: old months, the ledger and the history still name them.",
+        "route": "members.index",
+        "method": "GET",
+        "uri": "api/v1/members",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_members_update",
+        "title": "Update Member",
+        "description": "Update Member. Changes the name or the app language of a member of the caller's household; a field left out stays as it is. The email and the role are refused with a 422: they decide who can sign in and what they see, so they are changed in the browser under Settings > Members, as is adding or deactivating a member.",
+        "route": "members.update",
+        "method": "PATCH",
+        "uri": "api/v1/members/{member}",
+        "path": [
+            "member"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "member": {
+                    "type": "integer",
+                    "description": "The id of a member of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name the member is shown with.",
+                            "maxLength": 255
+                        },
+                        "locale": {
+                            "type": "string",
+                            "description": "The language of the app for the member.",
+                            "enum": [
+                                "sv",
+                                "en"
+                            ]
+                        },
+                        "email": {
+                            "type": "string",
+                            "description": "Not accepted: changed in the browser only."
+                        },
+                        "role": {
+                            "type": "string",
+                            "description": "Not accepted: changed in the browser only."
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "member"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
             "openWorldHint": false
         }
     },

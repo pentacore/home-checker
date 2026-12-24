@@ -59,11 +59,11 @@ final class LedgerEntryController extends Controller
     /**
      * Add Ledger Entry
      *
-     * Records an expense, a debt or a payment in the caller's household; the token needs the `create` ability. `payer` paid `total_minor` of `currency` on `occurred_on`, and `parts` say who it was for. An expense is divided by `split`: `equal` evenly (the remainder goes to the earlier parts), `amounts` by the `amount_minor` of each part, which must add up to the total, or `percentages` by the `percent` of each part, which must add up to exactly 100. The payer may be one of the parts: their own share, which is nobody's debt; at least one other part must hold something. A `debt` (an IOU) or `payment` (money handed over to settle a debt) names exactly one other party in `parts`, who holds the whole total, and `split` is ignored. Every party is a member or contact of the household, as `{type, id}`: see the ledger parties. In another currency than the base currency the total is converted at the rate of `occurred_on`, fetched from the exchange rate source (503 when none can be had: nothing is recorded), or at the `rate` typed by hand, which is kept and marked. The base shares are exact: they add up to the base total. A total that is worth less than the smallest unit of the base currency is refused. The answer is the entry with its shares.
+     * Records an expense, a debt or a payment in the caller's household; the token needs the `create` ability. `payer` paid `total_minor` of `currency` on `occurred_on`, and `parts` say who it was for. An expense is divided by `split`: `equal` evenly (the remainder goes to the earlier parts), `amounts` by the `amount_minor` of each part, which must add up to the total, or `percentages` by the `percent` of each part, which must add up to exactly 100. The payer may be one of the parts: their own share, which is nobody's debt; at least one other part must hold something. A `debt` (an IOU) or `payment` (money handed over to settle a debt) names exactly one other party in `parts`, who holds the whole total, and `split` is ignored. Every party is a member or contact of the household, as `{type, id}`: see the ledger parties. A deactivated member can only be named in a payment. In another currency than the base currency the total is converted at the rate of `occurred_on`, fetched from the exchange rate source (503 when none can be had: nothing is recorded), or at the `rate` typed by hand, which is kept and marked. The base shares are exact: they add up to the base total. A total that is worth less than the smallest unit of the base currency is refused. The answer is the entry with its shares.
      */
     #[ResponseDoc(403, 'The token does not have the `create` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A field is invalid, a party is not in the household, the shares do not add up to the total, or a rate is given for the base currency.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'A field is invalid, a party is not in the household or is a deactivated member, the shares do not add up to the total, or a rate is given for the base currency.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     #[ResponseDoc(503, 'No exchange rate can be had right now. Nothing was recorded.', type: 'array{message: string}')]
     public function store(StoreLedgerEntryRequest $request, EntryRecorder $recorder): JsonResponse
     {
@@ -76,12 +76,12 @@ final class LedgerEntryController extends Controller
     /**
      * Update Ledger Entry
      *
-     * Replaces an entry of the caller's household with a new one made from the same body as an addition, in one step: the shares are rewritten, the entry keeps its id and its author, and the audit trail records who changed it and from what. Everything must be sent again. The token needs the `update` ability.
+     * Replaces an entry of the caller's household with a new one made from the same body as an addition, in one step: the shares are rewritten, the entry keeps its id and its author, and the audit trail records who changed it and from what. Everything must be sent again. A deactivated member the entry already names can stay on it. The token needs the `update` ability.
      */
     #[PathParameter('entry', "The id of an entry of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The entry does not exist in the caller's household.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A field is invalid, a party is not in the household, the shares do not add up to the total, or a rate is given for the base currency. The entry is unchanged.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'A field is invalid, a party is not in the household or is a deactivated member the entry did not name, the shares do not add up to the total, or a rate is given for the base currency. The entry is unchanged.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     #[ResponseDoc(503, 'No exchange rate can be had right now. The entry is unchanged.', type: 'array{message: string}')]
     public function update(UpdateLedgerEntryRequest $request, LedgerEntry $entry, EntryRecorder $recorder): LedgerEntryResource
     {

@@ -12,6 +12,7 @@ use App\Costs\Exceptions\MonthNotOpened;
 use App\Currency\RateUnavailable;
 use App\Households\Exceptions\ContributionRefused;
 use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\EndRevokedSessions;
 use App\Http\Middleware\EnforceRole;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -25,6 +26,7 @@ use App\Invoices\Exceptions\CannotConfirm;
 use App\Invoices\Exceptions\DailyLimitReached;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Money\AmountTooLarge;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -91,7 +93,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnforceRole::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireAbility::class);
 
+        // Before authentication, which would let the user of an ended session through to the page.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: EndRevokedSessions::class);
+        $middleware->api(append: [EndRevokedSessions::class]);
+
         $middleware->web(append: [
+            EndRevokedSessions::class,
             HandleAppearance::class,
             SetLocale::class,
             EnforceRole::class,

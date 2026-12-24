@@ -6,6 +6,8 @@ namespace App\Providers;
 
 use App\Api\RateLimits;
 use App\Audit\AuditContext;
+use App\Auth\ActiveUserProvider;
+use App\Auth\SignInStamp;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
@@ -22,6 +24,7 @@ use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
+use App\Http\Requests\ActiveTwoFactorLoginRequest;
 use App\Http\RouteAccess;
 use App\Invoices\InvoiceExtractor;
 use App\Invoices\InvoiceImport;
@@ -51,9 +54,13 @@ use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Dedoc\Scramble\Support\RouteInfo;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -61,7 +68,11 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
+use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\Passkeys;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -74,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(WorkbookReader::class, OpenSpoutWorkbookReader::class);
         $this->app->bind(InvoiceExtractor::class, LaravelAiInvoiceExtractor::class);
         $this->app->scoped(AuditContext::class);
+        $this->app->bind(TwoFactorLoginRequest::class, ActiveTwoFactorLoginRequest::class);
     }
 
     /**
@@ -82,11 +94,28 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureSignIn();
         $this->configureRouteBindings();
         $this->configureMorphMap();
         $this->configureEventListeners();
         $this->configureApiDocs();
         RateLimits::register();
+    }
+
+    /**
+     * A deactivated member gets in by no way. The provider of the guard covers the password, the session, the remember
+     * cookie and the password reset; a passkey and a token find their user themselves, and so does the two-factor
+     * challenge (`ActiveTwoFactorLoginRequest`, bound above).
+     */
+    protected function configureSignIn(): void
+    {
+        Auth::provider('active-users', fn (Application $app, array $config): ActiveUserProvider => new ActiveUserProvider($app->make('hash'), $config['model']));
+
+        Passkeys::authorizeLoginUsing(fn (Request $request, mixed $user): bool => $user instanceof User && $user->isActive());
+
+        Sanctum::authenticateAccessTokensUsing(
+            fn (PersonalAccessToken $token, bool $isValid): bool => $isValid && $token->tokenable instanceof User && $token->tokenable->isActive(),
+        );
     }
 
     /**
@@ -233,11 +262,12 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * A change of the cost rules reaches the open months it is effective in, a saved utility reading reaches the line of
-     * its utility in the open month it is for, and the bank's saved figures for the mortgage reach the Loan line likewise. The listeners are not discovered: they live with the costs, outside
+     * its utility in the open month it is for, and the bank's saved figures for the mortgage reach the Loan line likewise. A sign-in leaves its time in the session. The listeners are not discovered: they live with the costs, outside
      * `app/Listeners`.
      */
     protected function configureEventListeners(): void
     {
+        Event::listen(Login::class, SignInStamp::class);
         Event::listen(CostRulesChanged::class, RefreshOpenMonths::class);
         Event::listen(UtilityReadingSaved::class, ApplyUtilityReading::class);
         Event::listen(MortgageActualSaved::class, ApplyMortgageActual::class);

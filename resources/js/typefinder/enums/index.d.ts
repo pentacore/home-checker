@@ -11,6 +11,7 @@ export type { ContributionKind } from './ContributionKind';
 export type { EntryKind } from './EntryKind';
 export type { InvoiceImportStatus } from './InvoiceImportStatus';
 export type { LineSource } from './LineSource';
+export type { MemberEvent } from './MemberEvent';
 export type { MemberRole } from './MemberRole';
 export type { MonthStatus } from './MonthStatus';
 export type { PartyType } from './PartyType';

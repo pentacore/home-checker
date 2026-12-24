@@ -18,6 +18,23 @@ describe('useAuditLabels', () => {
         expect((sv as Record<string, string>)[label]).toBe(swedish);
     });
 
+    it.each([
+        ['member_added', 'Member added', 'Medlem tillagd'],
+        ['account_changed', 'Account changed', 'Konto ändrat'],
+        [
+            'two_factor_removed',
+            'Two-factor login removed',
+            'Tvåfaktorsinloggning borttagen',
+        ],
+        ['deactivated', 'Deactivated', 'Inaktiverad'],
+        ['reactivated', 'Reactivated', 'Återaktiverad'],
+    ])('names the event %s in both languages', (event, english, swedish) => {
+        const label = useAuditLabels().eventLabel(event);
+
+        expect((en as Record<string, string>)[label]).toBe(english);
+        expect((sv as Record<string, string>)[label]).toBe(swedish);
+    });
+
     it('reads an unknown type as words', () => {
         expect(useAuditLabels().typeLabel('some_new_record')).toBe(
             'Some new record',

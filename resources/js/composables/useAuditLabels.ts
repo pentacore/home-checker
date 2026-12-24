@@ -40,6 +40,11 @@ export function useAuditLabels(): {
             created: t('Created'),
             updated: t('Updated'),
             deleted: t('Deleted'),
+            member_added: t('Member added'),
+            account_changed: t('Account changed'),
+            two_factor_removed: t('Two-factor login removed'),
+            deactivated: t('Deactivated'),
+            reactivated: t('Reactivated'),
         })[event] ?? humanizeColumn(event);
 
     return { typeLabel, channelLabel, eventLabel };
