@@ -43,6 +43,8 @@ The payer always takes a share and never transfers anything.
 
 Choose **Contribution** on a member to change it. The month must be after the latest closed one, so closed months don't change. Saving again with the same start month replaces the contribution; if the person's transfer is already marked as received in an open month from then on, remove the mark first. A share needs an income when two or more share the costs, and the form asks for it if it is missing.
 
+What one person contributes also changes what the others on a share transfer. If that would alter an amount already marked as received, the change is refused, also when you add or deactivate a member. Remove the mark first, or let the change start after that month.
+
 ### Manage members
 
 Under **Settings → Members**, a manager can, after confirming their own password:
@@ -79,7 +81,7 @@ The current month opens by itself during the night. You can also open the curren
 - mark part of a cost as paid from savings, which leaves that part out of the split;
 - type an exchange rate by hand for a cost in another currency;
 - replace a person's calculated transfer with your own amount, giving a reason;
-- mark a person's transfer as received, which you can also do after closing.
+- mark a person's transfer as received, which you can also do after closing. While it is marked, a [contribution](#contributions) that would change its amount is refused.
 
 A month keeps the people it was opened with, unless a contribution changes. Reopening a closed month brings back the people and fixed amounts it was closed with. A change of payer applies to months opened afterwards.
 

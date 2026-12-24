@@ -43,7 +43,7 @@ final class MemberContributionController extends Controller
     #[PathParameter('month', 'The first month of the contribution as `YYYY-MM`.', example: '2027-01')]
     #[ResponseDoc(403, 'The token does not have the `update` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The user is not a member of the caller's household, or the month is not a `YYYY-MM`.", type: 'array{message: string}')]
-    #[ResponseDoc(409, "The month is not after the latest closed month, or the member's transfer for a month it changes is marked as received.", type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The month is not after the latest closed month, or a transfer it changes, of the member or of someone on a share, is marked as received for an open month.', type: 'array{message: string}')]
     #[ResponseDoc(422, 'A field is missing or does not belong to the kind, the member or the payer has no income in force, or the member is deactivated.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function update(UpdateMemberContributionRequest $request, User $member, CarbonImmutable $month, ContributionEditor $editor): JsonResponse
     {
@@ -68,7 +68,7 @@ final class MemberContributionController extends Controller
     #[PathParameter('month', 'The first month of the contribution as `YYYY-MM`.', example: '2027-01')]
     #[ResponseDoc(403, 'The token does not have the `delete` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The user is not a member of the caller's household, or no contribution of theirs starts in the month.", type: 'array{message: string}')]
-    #[ResponseDoc(409, "The month is not after the latest closed month, or the member's transfer for a month it changes is marked as received.", type: 'array{message: string}')]
+    #[ResponseDoc(409, 'The month is not after the latest closed month, or a transfer it changes, of the member or of someone on a share, is marked as received for an open month.', type: 'array{message: string}')]
     #[ResponseDoc(422, 'The contribution before it is a share and the member or the payer has no income in force, or the member is deactivated.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function destroy(User $member, CarbonImmutable $month, ContributionEditor $editor): Response
     {

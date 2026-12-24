@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 use App\Audit\Audit;
 use App\Costs\ContributionKind;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\MonthKey;
+use App\Costs\MonthOpener;
 use App\Costs\MonthStatus;
+use App\Costs\SplitRule;
 use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberEvent;
@@ -16,6 +21,7 @@ use App\Households\MemberNotice;
 use App\Households\MemberRole;
 use App\Models\User;
 use App\Money\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -373,6 +379,27 @@ it('says why a change is refused', function (Closure $prepare, string $method, s
         $month->participants()->where('user_id', $test->alex->id)->sole()->update(['received_at' => now()]);
     }, 'POST', '/settings/members/:alex/deactivate', ['last_month' => '2026-11'], 'member', 'The transfer of Alex for 2026-12 is marked as received. Remove the mark before changing the contribution.'],
     'no last month' => [fn (): null => null, 'POST', '/settings/members/:kim/deactivate', [], 'last_month', 'The last month field is required.'],
+]);
+
+it('leaves nothing of a new member who would change a received transfer', function (string $locale, string $message, array $with): void {
+    $this->sam->update(['locale' => $locale]);
+    $rent = CostItem::factory()->for($this->household)->for(CostGroup::factory()->for($this->household), 'group')->create();
+    CostItemVersion::factory()->for($rent, 'item')->create(['amount_minor' => 1040000, 'split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
+    $december = resolve(MonthOpener::class)->open($this->household->fresh(), CarbonImmutable::parse('2026-12-01'));
+    $december->participants()->sole()->update(['received_at' => now()]);
+    $counts = fn (): array => [User::query()->count(), MemberContribution::query()->count(), MemberIncome::query()->count(), MemberLink::query()->count(), MemberNotice::query()->count(), Audit::query()->count(), $december->participants()->count()];
+    $before = $counts();
+
+    manages($this->sam)->post('/settings/members', newMember(['month' => '2026-12', ...$with]))
+        ->assertRedirect('/settings/members')->assertSessionHasErrors(['member' => $message]);
+
+    expect($counts())->toBe($before);
+})->with([
+    'in English' => ['en', 'The transfer of Alex for 2026-12 is marked as received, and this change would give it another amount. Remove the mark first, or let the change start after that month.'],
+    'in Swedish' => ['sv', 'Överföringen från Alex för 2026-12 är markerad som mottagen, och ändringen skulle ge den ett annat belopp. Ta bort markeringen först, eller låt ändringen börja gälla efter den månaden.'],
+])->with([
+    'with a fixed amount' => [['amount_minor' => 180000]],
+    'on a share' => [['kind' => 'share', 'amount_minor' => null, 'income_minor' => 2500000]],
 ]);
 
 it('refuses a link for a deactivated member', function (): void {

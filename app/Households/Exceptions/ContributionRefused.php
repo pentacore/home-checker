@@ -43,6 +43,17 @@ final class ContributionRefused extends RuntimeException
     }
 
     /**
+     * The change would give someone else, on a share, another amount than the one that has been received.
+     */
+    public static function receivedAmountChanges(User $member, CarbonInterface $month): self
+    {
+        return new self(__('The transfer of :name for :month is marked as received, and this change would give it another amount. Remove the mark first, or let the change start after that month.', [
+            'name' => $member->name,
+            'month' => MonthKey::format($month),
+        ]), 409);
+    }
+
+    /**
      * Costs cannot be shared by income between people of whom one has none.
      */
     public static function noIncome(User $member, CarbonInterface $month): self

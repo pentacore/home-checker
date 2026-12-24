@@ -9,9 +9,11 @@ use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthMember;
+use App\Costs\MemberTransfer;
 use App\Costs\MonthCloser;
 use App\Costs\MonthOpener;
 use App\Costs\SplitRule;
+use App\Costs\StoredMonthView;
 use App\Households\ContributionEditor;
 use App\Households\Exceptions\ContributionRefused;
 use App\Households\Household;
@@ -316,6 +318,116 @@ it('keeps a received transfer when the terms are the same or someone else change
 
     expect(peopleOf($december))->toBe(['Alex' => ['fixed', 90000], 'Kim' => ['fixed', 150000]])
         ->and($december->participants()->where('user_id', $this->kim->id)->sole()->received_at)->not->toBeNull();
+});
+
+/**
+ * December with Alex's transfer of 2 000 kronor, a quarter of the rent, marked as received.
+ */
+function receivedDecember(mixed $test): CostMonth
+{
+    $december = contributionMonth($test->household, '2026-12');
+    $december->participants()->where('user_id', $test->alex->id)->sole()->update(['received_at' => now()]);
+
+    return $december;
+}
+
+/**
+ * What each person of a month transfers, by name.
+ *
+ * @return array<string, int>
+ */
+function transfersOf(CostMonth $month): array
+{
+    $names = User::query()->pluck('name', 'id');
+
+    return collect(StoredMonthView::of($month->fresh())->split->transfers)
+        ->mapWithKeys(fn (MemberTransfer $transfer): array => [$names[$transfer->userId] => $transfer->effective->minor])
+        ->all();
+}
+
+const RECEIVED_AMOUNT_CHANGES = 'The transfer of Alex for 2026-12 is marked as received, and this change would give it another amount. Remove the mark first, or let the change start after that month.';
+
+it('refuses a contribution that changes the received transfer of someone on a share', function (?array $before, array $body): void {
+    if ($before !== null) {
+        putContribution($this, $this->kim, '2026-11', $before)->assertCreated();
+    }
+
+    $november = contributionMonth($this->household, '2026-11');
+    $december = receivedDecember($this);
+    $months = [$november, $december];
+    $state = fn (): array => [contributionsOf($this->kim), $this->kim->incomes()->count(), array_map(peopleOf(...), $months), array_map(transfersOf(...), $months)];
+    $was = $state();
+
+    // November comes first and is changed before December refuses.
+    refusedContribution(fn () => putContribution($this, $this->kim, '2026-11', $body))
+        ->assertConflict()
+        ->assertJsonPath('message', RECEIVED_AMOUNT_CHANGES);
+
+    expect($state())->toBe($was);
+
+    // The two ways out: a later start, and removing the mark.
+    putContribution($this, $this->kim, '2027-01', $body)->assertCreated();
+    expect(transfersOf($december))->toBe($was[3][1]);
+
+    $december->participants()->update(['received_at' => null]);
+    putContribution($this, $this->kim, '2026-11', $body)->assertSuccessful();
+    expect(transfersOf($december)['Alex'])->not->toBe($was[3][1]['Alex']);
+})->with([
+    'a new fixed amount' => [null, ['kind' => 'fixed', 'amount_minor' => 180000]],
+    'a new share' => [null, ['kind' => 'share', 'income_minor' => 4000000]],
+    'another fixed amount' => [['kind' => 'fixed', 'amount_minor' => 180000], ['kind' => 'fixed', 'amount_minor' => 100000]],
+    'a fixed amount that ends' => [['kind' => 'fixed', 'amount_minor' => 180000], ['kind' => 'none']],
+    'a share that ends' => [['kind' => 'share', 'income_minor' => 4000000], ['kind' => 'none']],
+]);
+
+it('refuses to delete a contribution that a received transfer was calculated with', function (): void {
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 180000])->assertCreated();
+    $december = receivedDecember($this);
+
+    refusedContribution(fn () => deleteContribution($this, $this->kim, '2026-12'))
+        ->assertConflict()
+        ->assertJsonPath('message', RECEIVED_AMOUNT_CHANGES);
+
+    expect(contributionsOf($this->kim))->toBe(['2000-01-01' => 'none', '2026-12-01' => 'fixed'])
+        ->and(transfersOf($december))->toBe(['Alex' => 155000, 'Kim' => 180000]);
+});
+
+it('takes a change that leaves the received transfer at its amount', function (): void {
+    $december = receivedDecember($this);
+
+    // A quarter of one krona is taken off, and rounding up to the krona gives it back.
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 100])->assertCreated();
+    expect(transfersOf($december))->toBe(['Alex' => 200000, 'Kim' => 100]);
+
+    // An amount set by hand is what was transferred, whatever the calculated one becomes.
+    $december->participants()->where('user_id', $this->alex->id)->sole()->update(['override_minor' => 190000, 'override_reason' => 'Agreed']);
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 180000])->assertOk();
+    expect(transfersOf($december))->toBe(['Alex' => 190000, 'Kim' => 180000]);
+});
+
+it('refuses nothing for a received transfer when the people of the month stay as they are', function (): void {
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 180000])->assertCreated();
+    $december = receivedDecember($this);
+
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 180000])->assertOk();
+    // The payer's own contribution is dormant.
+    putContribution($this, $this->sam, '2026-12', ['kind' => 'none'])->assertCreated();
+    // The month follows a cost that changes, as it always has: only a change of the people is refused.
+    CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 900000, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-12-01']);
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'fixed', 'amount_minor' => 180000])->assertOk();
+
+    expect(transfersOf($december))->toBe(['Alex' => 180000, 'Kim' => 180000]);
+});
+
+it('can mend a month that cannot be split although a transfer in it is received', function (): void {
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'share', 'income_minor' => 4000000])->assertCreated();
+    $december = receivedDecember($this);
+    // No route does this: the month has no amounts to compare with.
+    $this->kim->incomes()->delete();
+
+    putContribution($this, $this->kim, '2026-12', ['kind' => 'none'])->assertOk();
+
+    expect(transfersOf($december))->toBe(['Alex' => 200000]);
 });
 
 it('keeps the people a reopened month was closed with', function (): void {

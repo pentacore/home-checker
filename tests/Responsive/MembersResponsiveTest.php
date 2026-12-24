@@ -3,15 +3,22 @@
 declare(strict_types=1);
 
 use App\Costs\ContributionKind;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
+use App\Costs\MonthOpener;
 use App\Costs\MonthStatus;
+use App\Costs\SplitRule;
 use App\Households\Household;
+use App\Households\MemberContribution;
 use App\Households\MemberEvent;
 use App\Households\MemberIncome;
 use App\Households\MemberLink;
 use App\Households\MemberNotice;
 use App\Models\User;
 use App\Money\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 
 /*
@@ -321,6 +328,47 @@ it('brings a refusal in a dialog into view', function (string $dialog): void {
         $page->assertScript("document.querySelector('[data-testid=\"api-action-alert\"] a') === null");
     }
 })->with(['add', 'edit', 'contribution', 'deactivate']);
+
+it('says in each dialog that a change would alter a received transfer', function (string $dialog): void {
+    $rent = CostItem::factory()->for($this->household)->for(CostGroup::factory()->for($this->household), 'group')->create();
+    CostItemVersion::factory()->for($rent, 'item')->create(['amount_minor' => 1040000, 'split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
+    $kim = User::factory()->inHousehold($this->household)->contributor()->notContributing()->create(['name' => 'Kim']);
+    MemberContribution::factory()->for($kim)->create(['kind' => ContributionKind::Fixed, 'amount_minor' => 180000, 'valid_from' => '2026-11-01']);
+
+    // November and December, both with Alex's transfer received.
+    foreach (['2026-11-01', '2026-12-01'] as $month) {
+        resolve(MonthOpener::class)->open($this->household->fresh(), CarbonImmutable::parse($month))
+            ->participants()->where('user_id', $this->alex->id)->sole()->update(['received_at' => now()]);
+    }
+
+    $page = onPhone(visit('/settings/members'));
+
+    if ($dialog === 'add') {
+        $page->click('[data-testid="add-member"]');
+        $page->script(dialogShows('Lägg till medlem'));
+        $page->type('#member-name', 'Robin')->type('#member-email', 'robin@example.com')->type('#member-amount', '1 500');
+        $button = 'save-member';
+    } elseif ($dialog === 'contribution') {
+        $page->click("[data-testid=\"member-{$kim->id}\"] button:has-text(\"Bidrag\")");
+        $page->script(dialogShows('Vad Kim bidrar med'));
+        $page->type('#contribution-amount', '1 500');
+        $button = 'save-contribution';
+    } else {
+        $page->click('[aria-label="Mer för Kim"]')->click('[role="menuitem"]:has-text("Inaktivera")');
+        $page->script(dialogShows('Inaktivera Kim?'));
+        $page->script(chooseMonthScript('#last-month', '2026-11'));
+        $button = 'confirm-deactivate';
+    }
+
+    $page->click('[data-testid="'.$button.'"]');
+    $page->script(dialogShows('Överföringen från Alex för 2026-12 är markerad som mottagen, och ändringen skulle ge den ett annat belopp.'));
+    $page->script(waitUntilScript(REFUSAL_IN_VIEW));
+    fitsThePhone($page);
+
+    expect($this->household->members()->count())->toBe(3)
+        ->and($kim->fresh()->isActive())->toBeTrue()
+        ->and($kim->contributions()->orderByDesc('valid_from')->firstOrFail()->amount_minor)->toBe(180000);
+})->with(['add', 'contribution', 'deactivate']);
 
 it('brings an error of a field into view', function (): void {
     $page = onPhone(visit('/settings/members'));

@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 use App\Audit\Audit;
 use App\Costs\ContributionKind;
+use App\Costs\CostGroup;
+use App\Costs\CostItem;
+use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\MonthCloser;
 use App\Costs\MonthOpener;
+use App\Costs\SplitRule;
 use App\Households\ContributionEditor;
 use App\Households\Exceptions\ContributionRefused;
 use App\Households\Exceptions\MemberChangeRefused;
@@ -145,6 +149,61 @@ it('adds nobody when the contribution is refused', function (): void {
     resolve(MonthCloser::class)->close($november, $this->sam);
 
     refusesMemberChange(fn (): User => addRobin($this, ['from' => CarbonImmutable::parse('2026-11-01')]), ContributionRefused::class);
+});
+
+/**
+ * December with a rent of 8 000 kronor, of which Alex has a quarter, marked as received.
+ */
+function receivedRent(mixed $test): CostMonth
+{
+    $rent = CostItem::factory()->for($test->household)->for(CostGroup::factory()->for($test->household), 'group')->create();
+    CostItemVersion::factory()->for($rent, 'item')->create(['amount_minor' => 800000, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);
+    $december = resolve(MonthOpener::class)->open($test->household->fresh(), $test->december);
+    $december->participants()->where('user_id', $test->alex->id)->sole()->update(['received_at' => now()]);
+
+    return $december;
+}
+
+const ALEX_IS_RECEIVED = 'The transfer of Alex for 2026-12 is marked as received, and this change would give it another amount.';
+
+it('adds nobody who would change a received transfer', function (array $with): void {
+    $december = receivedRent($this);
+
+    refusesMemberChange(fn (): User => addRobin($this, $with), ContributionRefused::class, ALEX_IS_RECEIVED);
+    expect($december->participants()->pluck('user_id')->all())->toBe([$this->alex->id]);
+
+    addRobin($this, [...$with, 'from' => CarbonImmutable::parse('2027-01-01')]);
+    addRobin($this, ['email' => 'max@example.com', 'kind' => ContributionKind::None, 'income' => null]);
+
+    expect($december->participants()->pluck('user_id')->all())->toBe([$this->alex->id]);
+})->with([
+    'on a share' => [[]],
+    'with a fixed amount' => [['kind' => ContributionKind::Fixed, 'amount' => Money::of(180000, 'SEK'), 'income' => null]],
+]);
+
+it('deactivates nobody whose end would change a received transfer', function (): void {
+    $editor = resolve(ContributionEditor::class);
+    $editor->set($this->kim, $this->december, ContributionKind::Fixed, Money::of(180000, 'SEK'));
+
+    $december = receivedRent($this);
+    $this->kim->createToken('t', ['read']);
+
+    refusesMemberChange(fn () => $this->manager->deactivate($this->sam, $this->kim, CarbonImmutable::parse('2026-11-01')), ContributionRefused::class, ALEX_IS_RECEIVED);
+    expect($this->kim->fresh()->isActive())->toBeTrue()
+        ->and($december->participants()->count())->toBe(2);
+
+    // Until the received month itself nothing changes in it.
+    $this->manager->deactivate($this->sam, $this->kim, $this->december);
+
+    // Back again, they contribute nothing until something is set: that is what can change the month.
+    $this->manager->reactivate($this->sam, $this->kim);
+
+    expect($this->kim->fresh()->isActive())->toBeTrue();
+
+    refusesMemberChange(fn () => $editor->set($this->kim->fresh(), $this->december, ContributionKind::Fixed, Money::of(100000, 'SEK')), ContributionRefused::class, ALEX_IS_RECEIVED);
+    $editor->set($this->kim->fresh(), CarbonImmutable::parse('2027-01-01'), ContributionKind::Fixed, Money::of(100000, 'SEK'));
+
+    expect($december->participants()->where('user_id', $this->kim->id)->sole()->fixed_minor)->toBe(180000);
 });
 
 it('refuses an email someone has, however it is written', function (): void {
