@@ -87,7 +87,7 @@ it('sets an actual and recomputes the base, shares and totals', function (): voi
         ->assertJsonPath('data.shared', ['minor' => 810000, 'currency' => 'SEK'])
         ->assertJsonPath('data.basis', 'rule');
 
-    expect($response->json('data.partner_part.minor') + $response->json('data.payer_part.minor'))->toBe(810000)
+    expect($response->json('data.shares.1.part.minor') + $response->json('data.shares.0.part.minor'))->toBe(810000)
         ->and($rent->fresh()?->base_minor)->toBe(810000);
 
     $this->withHeaders(lineBearer($this->sam, 'read'))
@@ -95,7 +95,7 @@ it('sets an actual and recomputes the base, shares and totals', function (): voi
         ->assertOk()
         ->assertJsonPath('data.totals.total', ['minor' => 849900, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.shared', ['minor' => 849900, 'currency' => 'SEK'])
-        ->assertJsonPath('data.totals.partner_parts.minor', $response->json('data.partner_part.minor') + 19950);
+        ->assertJsonPath('data.transfers.0.parts.minor', $response->json('data.shares.1.part.minor') + 19950);
 });
 
 it('clears an actual back to the planned amount', function (): void {
@@ -176,9 +176,9 @@ it('applies funding from savings to the shared amount and the transfer', functio
         ->assertJsonPath('data.note', 'Från sparande')
         ->assertJsonPath('data.shared', ['minor' => 1508600, 'currency' => 'SEK']);
 
-    $partner = $response->json('data.partner_part.minor');
+    $partner = $response->json('data.shares.1.part.minor');
 
-    expect($partner + $response->json('data.payer_part.minor'))->toBe(1508600);
+    expect($partner + $response->json('data.shares.0.part.minor'))->toBe(1508600);
 
     $this->withHeaders(lineBearer($this->sam, 'read'))
         ->getJson('/api/v1/months/2026-11')
@@ -186,7 +186,7 @@ it('applies funding from savings to the shared amount and the transfer', functio
         ->assertJsonPath('data.totals.total', ['minor' => 1908600, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.from_savings', ['minor' => 400000, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.shared', ['minor' => 1508600, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfer.calculated.minor', (int) (ceil($partner / 10000) * 10000));
+        ->assertJsonPath('data.transfers.0.calculated.minor', (int) (ceil($partner / 10000) * 10000));
 });
 
 it('rejects savings above the converted cost', function (): void {
@@ -223,7 +223,7 @@ it('adds and deletes a one-off line but not a rule line', function (): void {
         ->assertJsonPath('data.item_id', null)
         ->assertJsonPath('data.actual', ['minor' => 39900, 'currency' => 'SEK'])
         ->assertJsonPath('data.occurred_on', '2026-12-01')
-        ->assertJsonPath('data.partner_part', ['minor' => 19950, 'currency' => 'SEK'])
+        ->assertJsonPath('data.shares.1.part', ['minor' => 19950, 'currency' => 'SEK'])
         ->assertJsonPath('data.note', 'Birthday');
 
     $line = CostMonthLine::query()->findOrFail($created->json('data.id'));

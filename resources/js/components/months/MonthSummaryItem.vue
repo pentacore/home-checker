@@ -1,20 +1,27 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import MonthStatusBadge from '@/components/months/MonthStatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { memberName } from '@/lib/months';
 import { show } from '@/routes/month-pages';
 import type { MonthResource } from '@/typefinder/resources';
 
 /**
- * One month in a list, as a link to its page: its status, total and transfer, and what needs attention.
+ * One month in a list, as a link to its page: its status, total and each person's transfer, and what needs attention.
  */
-defineProps<{
+const props = defineProps<{
     month: MonthResource;
+    members: { id: number; name: string }[];
 }>();
 
 const { t } = useTranslate();
+
+const overridden = computed(() =>
+    props.month.transfers.filter((transfer) => transfer.override !== null),
+);
 </script>
 
 <template>
@@ -41,23 +48,32 @@ const { t } = useTranslate();
                     {{ formatMoney(month.totals.total) }}
                 </dd>
             </div>
-            <div class="flex gap-1">
-                <dt class="text-muted-foreground">{{ t('Transfer') }}</dt>
+            <div
+                v-for="transfer in month.transfers"
+                :key="transfer.member_id"
+                class="flex flex-wrap gap-x-1"
+                data-testid="summary-transfer"
+            >
+                <dt class="break-words text-muted-foreground">
+                    {{
+                        t(':name transfers', {
+                            name: memberName(members, transfer.member_id),
+                        })
+                    }}
+                </dt>
                 <dd class="font-medium whitespace-nowrap">
-                    {{ formatMoney(month.transfer.effective) }}
+                    {{ formatMoney(transfer.effective) }}
                 </dd>
-            </div>
-            <div v-if="month.status !== 'planned'">
-                <dt class="sr-only">{{ t('Received') }}</dt>
                 <dd
+                    v-if="month.status !== 'planned'"
                     :class="
-                        month.transfer.received_at
+                        transfer.received_at
                             ? 'text-muted-foreground'
                             : 'text-amber-700 dark:text-amber-300'
                     "
                 >
                     {{
-                        month.transfer.received_at
+                        transfer.received_at
                             ? t('Received')
                             : t('Not received yet')
                     }}
@@ -65,13 +81,15 @@ const { t } = useTranslate();
             </div>
         </dl>
         <p
-            v-if="month.transfer.override"
+            v-for="transfer in overridden"
+            :key="transfer.member_id"
             class="text-xs break-words text-muted-foreground sm:basis-full"
             data-testid="override-reason"
         >
             {{
-                t('Transfer set by hand: :reason', {
-                    reason: month.transfer.override_reason ?? '',
+                t(':name: transfer set by hand: :reason', {
+                    name: memberName(members, transfer.member_id),
+                    reason: transfer.override_reason ?? '',
                 })
             }}
         </p>

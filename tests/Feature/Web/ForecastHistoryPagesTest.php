@@ -68,7 +68,7 @@ it('renders the forecast from the current month, twelve months by default', func
             ->where('months.0.month', '2026-12')
             ->where('months.0.status', 'planned')
             ->where('months.0.totals.total', ['minor' => 784550, 'currency' => 'SEK'])
-            ->where('months.0.transfer.effective.currency', 'SEK')
+            ->where('months.0.transfers.0.effective.currency', 'SEK')
             ->where('months.11.month', '2027-11')
             ->where('from', '2026-12')
             ->where('count', 12)
@@ -162,7 +162,7 @@ it('shows a month the household has opened as it is stored and does not mark it'
             ->where('months.0.status', 'open')
             ->where('months.0.totals.total.minor', 810000)
             ->where('months.0.totals.pending_conversions', 1)
-            ->where('months.0.transfer.override_reason', 'The sheet used 36 %')
+            ->where('months.0.transfers.0.override_reason', 'The sheet used 36 %')
             ->where('months.1.status', 'planned')
             ->where('estimates', []));
 });

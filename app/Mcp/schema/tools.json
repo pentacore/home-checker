@@ -920,7 +920,7 @@
     {
         "name": "homechecker_forecast_show",
         "title": "Get Forecast",
-        "description": "Get Forecast. Returns the caller's household month by month from `from` (`YYYY-MM`, the current month when left out) for `months` months (1 to 240, 12 when left out); the token needs the `read` ability. A month the household has opened is shown as it is stored, `open` or `closed`; every other month is calculated from the cost rules in force then and nothing is stored, its `status` being `planned`. Its `totals` add up the lines, and its `transfer` is what the partner moves, the sum of the partner's parts rounded up once to the household's step. A utility with no reading for its month is estimated from the last three before it, or counts zero when there is none; an amount in a foreign currency is converted at today's rate. Lines are left out of this summary. A household without a payer or without exactly two members, or a member without an income in force for a month, cannot be planned and is refused with the reason.",
+        "description": "Get Forecast. Returns the caller's household month by month from `from` (`YYYY-MM`, the current month when left out) for `months` months (1 to 240, 12 when left out); the token needs the `read` ability. A month the household has opened is shown as it is stored, `open` or `closed`; every other month is calculated from the cost rules in force then and nothing is stored, its `status` being `planned`. Its `totals` add up the lines, and its `transfers` are what each member who contributes then moves to the payer: a fixed amount, or the sum of their parts less what the fixed amounts take off it, rounded up once to the household's step. A utility with no reading for its month is estimated from the last three before it, or counts zero when there is none; an amount in a foreign currency is converted at today's rate. Lines are left out of this summary. A household without a payer, or with several members who share the costs and one of them without an income in force for a month, cannot be planned and is refused with the reason.",
         "route": "forecast.show",
         "method": "GET",
         "uri": "api/v1/forecast",
@@ -957,7 +957,7 @@
     {
         "name": "homechecker_household_show",
         "title": "Get Household",
-        "description": "Get Household. Returns the signed-in person's household with its members, who pays the bills and how the partner's transfer is rounded. Only the caller's own household is ever shown.",
+        "description": "Get Household. Returns the signed-in person's household with its members, who pays the bills and how the transfers to the payer are rounded. Only the caller's own household is ever shown.",
         "route": "household.show",
         "method": "GET",
         "uri": "api/v1/household",
@@ -978,7 +978,7 @@
     {
         "name": "homechecker_household_update",
         "title": "Update Household",
-        "description": "Update Household. Changes the household fields that are sent: who pays the bills (`payer_id`, a member of this household) and the partner rounding step. Fields left out stay as they are.",
+        "description": "Update Household. Changes the household fields that are sent: who pays the bills (`payer_id`, a member of this household) and the step the transfers are rounded up to (`transfer_rounding_minor`). Fields left out stay as they are.",
         "route": "household.update",
         "method": "PATCH",
         "uri": "api/v1/household",
@@ -995,9 +995,9 @@
                             "type": "integer",
                             "description": "The member who pays the bills; must be a member of this household."
                         },
-                        "partner_rounding_minor": {
+                        "transfer_rounding_minor": {
                             "type": "integer",
-                            "description": "The partner's transfer is rounded up to a multiple of this many minor units.",
+                            "description": "The transfer of a member on a share of the costs is rounded up to a multiple of this many minor units.",
                             "minimum": 1,
                             "maximum": 9.223372036854776e+18
                         }
@@ -2151,9 +2151,67 @@
         }
     },
     {
+        "name": "homechecker_month_transfers_update",
+        "title": "Update Month Transfer",
+        "description": "Update Month Transfer. Changes what an opened month of the caller's household says about one member's transfer to the payer, `month` being `YYYY-MM` and `member` the `member_id` of one of the month's `transfers`. `override` is what the member transfers instead of the calculated amount, `{amount_minor, reason}`, in the base currency: the reason is required and not blank, the amount from 0 to the month's shared amount, and the calculated transfer stays beside it; null takes the override away. It changes nobody else's transfer: the payer carries the difference. An override is for an open month only. `received` marks the transfer as received (true) or not (false), and is allowed on a closed month too. The answer is the month in full. The token needs the `update` ability.",
+        "route": "month-transfers.update",
+        "method": "PATCH",
+        "uri": "api/v1/months/{month}/transfers/{member}",
+        "path": [
+            "month",
+            "member"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "member": {
+                    "type": "integer",
+                    "description": "The id of a member who transfers to the payer in the month.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "override": {
+                            "type": "object",
+                            "description": "What the member transfers instead of the calculated amount, with the reason; null takes an override away. Only while the month is open, and never above the month's shared amount. Fields: amount_minor, reason."
+                        },
+                        "received": {
+                            "type": "boolean",
+                            "description": "Marks the member's transfer as received (true, now) or not received (false); allowed on a closed month too."
+                        }
+                    },
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_month_transfers_update`."
+                }
+            },
+            "required": [
+                "month",
+                "member"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_months_close",
         "title": "Close Month",
-        "description": "Close Month. Closes an open month of the caller's household, `month` being `YYYY-MM`, and freezes it: every line that still waits for its exchange rate is converted first, and the month is refused (422) with the lines named if a rate cannot be had, or if a line takes more from savings than it costs, or if the transfer set by hand is above the shared amount. Then each line's partner ratio and part, the month's shared total and the calculated transfer are fixed, so that nothing changes when incomes, cost rules or the rounding step change later. A closed month answers 409 to every change but marking the transfer as received, until it is reopened. The answer is the month in full. The token needs the `update` ability.",
+        "description": "Close Month. Closes an open month of the caller's household, `month` being `YYYY-MM`, and freezes it: every line that still waits for its exchange rate is converted first, and the month is refused (422) with the lines named if a rate cannot be had, or if a line takes more from savings than it costs, or if a transfer set by hand is above the shared amount. Then each member's ratio and part of every line, the month's shared total and the calculated transfers are fixed, so that nothing changes when incomes, cost rules or the rounding step change later. A closed month answers 409 to every change but marking a transfer as received, until it is reopened. The answer is the month in full. The token needs the `update` ability.",
         "route": "months.close",
         "method": "POST",
         "uri": "api/v1/months/{month}/close",
@@ -2188,7 +2246,7 @@
     {
         "name": "homechecker_months_list",
         "title": "List Months",
-        "description": "List Months. Returns the months the caller's household has opened, the latest first, as a summary: each month's `status` (`open` or `closed`), its `totals` and its `transfer`, which is what the partner moves; the lines are left out, ask for a month to see them. Months still to come are not listed: see the forecast for them. The token needs the `read` ability.",
+        "description": "List Months. Returns the months the caller's household has opened, the latest first, as a summary: each month's `status` (`open` or `closed`), its `totals` and its `transfers`, which is what each member moves to the payer; the lines are left out, ask for a month to see them. Months still to come are not listed: see the forecast for them. The token needs the `read` ability.",
         "route": "months.index",
         "method": "GET",
         "uri": "api/v1/months",
@@ -2209,7 +2267,7 @@
     {
         "name": "homechecker_months_open",
         "title": "Open Month",
-        "description": "Open Month. Opens a month of the caller's household, `month` being `YYYY-MM`: it is stored with a line for every cost the rules make in it, each at its planned amount, so amounts can be entered. A utility that has a reading for the month takes it as its amount. The month records who pays and who transfers as of now. Only the current month and earlier ones can be opened, once each; a month also opens by itself on the 1st. The token needs the `create` ability.",
+        "description": "Open Month. Opens a month of the caller's household, `month` being `YYYY-MM`: it is stored with a line for every cost the rules make in it, each at its planned amount, so amounts can be entered. A utility that has a reading for the month takes it as its amount. The month records who pays and who contributes as of now. Only the current month and earlier ones can be opened, once each; a month also opens by itself on the 1st. The token needs the `create` ability.",
         "route": "months.store",
         "method": "POST",
         "uri": "api/v1/months",
@@ -2249,7 +2307,7 @@
     {
         "name": "homechecker_months_reopen",
         "title": "Reopen Month",
-        "description": "Reopen Month. Reopens a closed month of the caller's household, `month` being `YYYY-MM`, so that its lines can be changed again. The frozen figures are cleared and worked out once more when the month is closed again; the exchange rates of the lines, the transfer override and whether the transfer was received stay. The change is recorded with who made it. The answer is the month in full. The token needs the `update` ability.",
+        "description": "Reopen Month. Reopens a closed month of the caller's household, `month` being `YYYY-MM`, so that its lines can be changed again. The frozen figures are cleared and worked out once more when the month is closed again; the exchange rates of the lines, the people of the month, the transfers set by hand and whether each was received stay. The change is recorded with who made it. The answer is the month in full. The token needs the `update` ability.",
         "route": "months.reopen",
         "method": "POST",
         "uri": "api/v1/months/{month}/reopen",
@@ -2284,7 +2342,7 @@
     {
         "name": "homechecker_months_show",
         "title": "Show Month",
-        "description": "Show Month. Returns one month of the caller's household in full, `month` being `YYYY-MM`, with its lines, their split, its totals and its transfer. A month the household has opened is shown as it is stored. Any other month is calculated from the cost rules in force then and nothing is stored: its `status` is `planned` and its lines have no id. A utility with no reading for its month is estimated from the last three before it, and an amount in a foreign currency is converted at today's rate. The token needs the `read` ability.",
+        "description": "Show Month. Returns one month of the caller's household in full, `month` being `YYYY-MM`, with its lines, their split, its totals and its transfers, one per member besides the payer who contributes. A month the household has opened is shown as it is stored. Any other month is calculated from the cost rules in force then and nothing is stored: its `status` is `planned` and its lines have no id. A utility with no reading for its month is estimated from the last three before it, and an amount in a foreign currency is converted at today's rate. The token needs the `read` ability.",
         "route": "months.show",
         "method": "GET",
         "uri": "api/v1/months/{month}",
@@ -2313,55 +2371,6 @@
             "readOnlyHint": true,
             "destructiveHint": false,
             "idempotentHint": false,
-            "openWorldHint": false
-        }
-    },
-    {
-        "name": "homechecker_months_update",
-        "title": "Update Month",
-        "description": "Update Month. Changes what an opened month of the caller's household says about the transfer, `month` being `YYYY-MM`. `transfer_override` is the transfer the partner makes instead of the calculated one, `{amount_minor, reason}`, in the base currency: the reason is required and not blank, the amount from 0 to the month's shared amount, and the calculated transfer stays beside it; null takes the override away. An override is for an open month only. `transfer_received` marks the partner's transfer as received (true) or not (false), and is allowed on a closed month too. The answer is the month in full. The token needs the `update` ability.",
-        "route": "months.update",
-        "method": "PATCH",
-        "uri": "api/v1/months/{month}",
-        "path": [
-            "month"
-        ],
-        "query": [],
-        "has_body": true,
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "month": {
-                    "type": "string",
-                    "description": "The month as `YYYY-MM`.",
-                    "examples": [
-                        "2026-12"
-                    ]
-                },
-                "body": {
-                    "type": "object",
-                    "properties": {
-                        "transfer_override": {
-                            "type": "object",
-                            "description": "The transfer the partner makes instead of the calculated one, with the reason; null takes an override away. Only while the month is open, and never above the month's shared amount. Fields: amount_minor, reason."
-                        },
-                        "transfer_received": {
-                            "type": "boolean",
-                            "description": "Marks the partner's transfer as received (true, now) or not received (false); allowed on a closed month too."
-                        }
-                    },
-                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_months_update`."
-                }
-            },
-            "required": [
-                "month"
-            ],
-            "additionalProperties": false
-        },
-        "annotations": {
-            "readOnlyHint": false,
-            "destructiveHint": false,
-            "idempotentHint": true,
             "openWorldHint": false
         }
     },

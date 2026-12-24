@@ -60,7 +60,10 @@ const previous = computed(() => props.previous?.data ?? null);
             :current-month="currentMonth"
         />
 
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div
+            class="grid gap-6"
+            :class="{ 'lg:grid-cols-2': month.transfers.length > 0 }"
+        >
             <TransferCard :month="month" :members="members" />
 
             <div class="space-y-6">
@@ -76,7 +79,7 @@ const previous = computed(() => props.previous?.data ?? null);
             <h2 class="text-sm font-medium text-muted-foreground">
                 {{ t('Last month') }}
             </h2>
-            <MonthSummaryItem :month="previous" />
+            <MonthSummaryItem :month="previous" :members="members" />
         </section>
     </div>
 

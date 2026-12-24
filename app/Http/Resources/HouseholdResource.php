@@ -15,7 +15,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class HouseholdResource extends JsonResource
 {
     /**
-     * @return array{id: int, name: string, base_currency: string, payer_id: int|null, partner_rounding: MoneyResource, members: list<array{id: int, name: string, locale: string}>}
+     * @return array{id: int, name: string, base_currency: string, payer_id: int|null, transfer_rounding: MoneyResource, members: list<array{id: int, name: string, locale: string}>}
      */
     public function toArray(Request $request): array
     {
@@ -24,10 +24,10 @@ final class HouseholdResource extends JsonResource
             'name' => $this->resource->name,
             /** The currency totals are shown and settled in. */
             'base_currency' => $this->resource->base_currency,
-            /** The member who pays the bills; the other member is the partner. */
+            /** The member who pays the bills; the others transfer to them. */
             'payer_id' => $this->resource->payer_id,
-            /** The partner's transfer is rounded up to a multiple of this amount. */
-            'partner_rounding' => MoneyResource::make(Money::of($this->resource->transfer_rounding_minor, $this->resource->base_currency)),
+            /** The transfer of a member on a share of the costs is rounded up to a multiple of this amount. */
+            'transfer_rounding' => MoneyResource::make(Money::of($this->resource->transfer_rounding_minor, $this->resource->base_currency)),
             /** The people with a login in the household, by id. */
             'members' => array_values($this->resource->members->sortBy('id')->map(fn ($member): array => [
                 'id' => $member->id,

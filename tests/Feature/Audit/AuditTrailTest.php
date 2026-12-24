@@ -51,7 +51,7 @@ it('records a web session change as web', function (): void {
     $this->actingAs($this->alex)
         ->withSession(['_token' => 'csrf-token'])
         ->withHeaders(['Origin' => 'http://localhost', 'Referer' => 'http://localhost/settings/household', 'X-CSRF-TOKEN' => 'csrf-token'])
-        ->patchJson('/api/v1/household', ['partner_rounding_minor' => 5000])
+        ->patchJson('/api/v1/household', ['transfer_rounding_minor' => 5000])
         ->assertOk();
 
     $audit = latestAudit('household');

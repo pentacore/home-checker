@@ -4,10 +4,10 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type UpdateMonthRequest = {
-  transfer_override?: {
+export type UpdateMonthTransferRequest = {
+  override?: {
     amount_minor?: number;
     reason?: string;
   } | null;
-  transfer_received?: boolean;
+  received?: boolean;
 };

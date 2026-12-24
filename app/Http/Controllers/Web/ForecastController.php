@@ -44,6 +44,7 @@ final class ForecastController extends Controller
         props: [
             'months' => 'list<'.MonthResource::class.'>',
             'estimates' => 'list<array{month: string, estimated: int, no_data: int, foreign: int}>',
+            'members' => 'list<array{id: int, name: string}>',
             'from' => 'string',
             'count' => 'int',
             'horizons' => 'list<int>',
@@ -65,6 +66,7 @@ final class ForecastController extends Controller
         return Inertia::render('forecast/Index', [
             'months' => $views === null ? [] : MonthResource::collection($views)->response($request)->getData(true)['data'],
             'estimates' => $views === null ? [] : $this->estimates($views, $household->base_currency),
+            'members' => $this->membersOf($household),
             'from' => MonthKey::format($first),
             'count' => $count,
             'horizons' => self::HORIZONS,

@@ -54,7 +54,7 @@ defineOptions({
 
         <ul v-else class="space-y-2">
             <li v-for="month in months" :key="month.month">
-                <MonthSummaryItem :month="month" />
+                <MonthSummaryItem :month="month" :members="members" />
             </li>
         </ul>
     </div>

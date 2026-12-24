@@ -4,7 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { MoneyResource } from './MoneyResource';
+import type { MemberTransferResource } from './MemberTransferResource';
 import type { MonthLineResource } from './MonthLineResource';
 import type { MonthTotalsResource } from './MonthTotalsResource';
 
@@ -12,8 +12,7 @@ export type MonthResource = {
   month: string;
   status: 'planned' | 'open' | 'closed';
   payer_id: number;
-  partner_id: number;
   totals: MonthTotalsResource;
-  transfer: { calculated: MoneyResource; override: MoneyResource | null; override_reason: string | null; effective: MoneyResource; received_at: string | null };
+  transfers: MemberTransferResource[];
   lines?: MonthLineResource[];
 };

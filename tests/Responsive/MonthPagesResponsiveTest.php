@@ -2,16 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\MonthOpener;
 use App\Costs\SplitRule;
 use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -117,8 +120,8 @@ it('sets the transfer by hand, marks it received and names the lines that stop a
     $page->type('#override-reason', 'Alex paid the cleaner')->click('button[type="submit"]:has-text("Save")');
     $page->script(waitUntilScript("document.querySelector('[data-testid=\"override-banner\"]')?.textContent.includes('Alex paid the cleaner')"));
 
-    $page->click('#transfer-received');
-    $page->script(waitUntilScript("document.querySelector('label[for=\"transfer-received\"]')?.textContent.includes('Received December')"));
+    $page->click('[data-testid="transfer-received"]');
+    $page->script(waitUntilScript("document.querySelector('label[for^=\"transfer-received\"]')?.textContent.includes('Received December')"));
 
     // The API's 422 names the line; the page lists it under the message.
     $page->click('[data-testid="close-month"]');
@@ -133,4 +136,30 @@ it('sets the transfer by hand, marks it received and names the lines that stop a
         ->and($transfer->received_at)->not->toBeNull()
         ->and($month->status->value)->toBe('open')
         ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
+});
+
+it('fits a month with four people', function (): void {
+    $household = $this->member->household;
+    $kim = User::factory()->inHousehold($household)->create(['name' => 'Kim']);
+    MemberIncome::factory()->for($kim)->create(['amount' => Money::of(2500000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $robin = User::factory()->inHousehold($household)->create(['name' => 'Robin']);
+    $robin->contributions()->sole()->update(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
+    resolve(MonthOpener::class)->open($household, CarbonImmutable::parse('2026-12-01'));
+
+    $page = visit('/months/2026-12')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    // The page stays as wide as the phone; the table, with a column per person who shares, scrolls in its own box.
+    $page->assertScript('window.innerWidth', 375)
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth')
+        ->assertScript('document.querySelectorAll(\'[data-testid="transfer-row"]\').length', 3)
+        ->assertScript('[...document.querySelectorAll(\'[data-testid="sharer-column"]\')].map((column) => column.innerText).join("|")', 'Sam|Alex With A Remarkably Long Name That Should Wrap|Kim')
+        ->assertScript('(() => { const box = document.querySelector("table").closest(".overflow-x-auto"); return box.scrollWidth > box.clientWidth; })()');
+
+    foreach (['/dashboard', '/months', '/forecast'] as $url) {
+        $other = visit($url)->on()->mobile()->assertNoSmoke();
+        $other->script(pageRenderedScript());
+        $other->assertScript('document.documentElement.scrollWidth <= window.innerWidth')
+            ->assertScript('document.body.innerText.includes("Robin")');
+    }
 });

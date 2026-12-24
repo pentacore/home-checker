@@ -61,6 +61,7 @@ defineOptions({
             v-if="months.length > 0"
             :months="months"
             :estimates="estimates"
+            :members="members"
         />
     </div>
 </template>

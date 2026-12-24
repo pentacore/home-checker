@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
@@ -77,7 +78,7 @@ it('renders the dashboard with the current month', function (): void {
             ->where('month.data.totals.pending_conversions', 1)
             ->where('previous.data.month', '2026-11')
             ->where('previous.data.status', 'closed')
-            ->where('previous.data.transfer.override_reason', 'The sheet used 36 %')
+            ->where('previous.data.transfers.0.override_reason', 'The sheet used 36 %')
             ->missing('previous.data.lines')
             ->where('currentMonth', '2026-12')
             ->where('problem', null)
@@ -139,7 +140,7 @@ it('lists months', function (): void {
             ->missing('months.0.lines')
             ->where('months.1.month', '2026-11')
             ->where('months.1.status', 'closed')
-            ->where('months.1.transfer.effective', ['minor' => 263000, 'currency' => 'SEK'])
+            ->where('months.1.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
             ->where('currentMonth', '2026-12')
             ->where('problem', null));
 
@@ -163,7 +164,7 @@ it('renders a month page with lines grouped', function (): void {
             ->where('month.data.lines.0.group', 'Boende')
             ->where('month.data.lines.1.name', 'Present')
             ->where('month.data.lines.1.group', 'Övrigt')
-            ->where('month.data.transfer.override_reason', 'The sheet used 36 %')
+            ->where('month.data.transfers.0.override_reason', 'The sheet used 36 %')
             ->where('groups', [['id' => $this->housing->id, 'name' => 'Boende'], ['id' => $this->media->id, 'name' => 'Media']])
             ->where('problem', null));
 
@@ -206,3 +207,36 @@ it('404s the month pages for a member outside any household', function (string $
 it('requires authentication', function (string $url): void {
     $this->get($url)->assertRedirect('/login');
 })->with(['/dashboard', '/months', '/months/2026-12']);
+
+it('shows a month of several people with the names of everyone in the household, also who has left', function (): void {
+    closedNovemberPage();
+    $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
+    $robin->contributions()->sole()->update(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
+    $this->alex->forceFill(['deactivated_at' => now()])->save();
+    $this->alex->contributions()->sole()->update(['kind' => ContributionKind::None]);
+
+    $members = [['id' => $this->sam->id, 'name' => 'Sam'], ['id' => $this->alex->id, 'name' => 'Alex'], ['id' => $robin->id, 'name' => 'Robin']];
+
+    foreach (['/dashboard', '/months', '/months/2026-11', '/forecast'] as $url) {
+        $this->actingAs($this->sam)->get($url)->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page->where('problem', null)->where('members', $members));
+    }
+
+    $this->actingAs($this->sam)->get('/dashboard')
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->has('month.data.transfers', 1)
+            ->where('month.data.transfers.0.member_id', $robin->id)
+            ->where('month.data.transfers.0.kind', 'fixed')
+            ->where('previous.data.transfers.0.member_id', $this->alex->id));
+});
+
+it('shows the pages of a person living alone', function (): void {
+    $this->alex->contributions()->sole()->update(['kind' => ContributionKind::None]);
+
+    $this->actingAs($this->sam)->get('/dashboard')->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page->where('problem', null)->where('month.data.transfers', []));
+    $this->actingAs($this->sam)->get('/months/2026-12')->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page->where('problem', null)->where('month.data.transfers', [])->has('month.data.lines.0.shares', 1));
+    $this->actingAs($this->sam)->get('/forecast')->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page->where('problem', null)->where('months.0.transfers', []));
+});

@@ -29,7 +29,8 @@ it('answers initialize with the server info and the instructions', function (): 
     ]), $this->headers)->assertOk()
         ->assertJsonPath('result.serverInfo.name', 'HomeChecker');
 
-    expect($response->json('result.instructions'))->toContain('homechecker_<group>_<verb>')->toContain('403');
+    expect($response->json('result.instructions'))->toContain('homechecker_<group>_<verb>')->toContain('403')
+        ->toContain('one household of one or more people');
 });
 
 it('lists the tools without ever loading the api document generator', function (): void {

@@ -10,7 +10,7 @@ export type MonthTotalsResource = {
   total: MoneyResource;
   from_savings: MoneyResource;
   shared: MoneyResource;
-  partner_parts: MoneyResource;
+  fixed_contributions: MoneyResource;
   payer_remainder: MoneyResource;
   pending_conversions: number;
 };

@@ -88,7 +88,7 @@ it('freezes ratios, parts and the calculated transfer', function (): void {
         ->and($rentShare->part_minor)->toBe(279247)
         ->and($broadbandShare->ratio)->toBe('0.5000000000')
         ->and($broadbandShare->part_minor)->toBe(19950)
-        ->and($response->json('data.transfer.calculated.minor'))->toBe($calculated)
+        ->and($response->json('data.transfers.0.calculated.minor'))->toBe($calculated)
         ->and($response->json('data.totals.shared.minor'))->toBe(824450);
 });
 
@@ -238,7 +238,7 @@ it('answers 409 for a planned month, a month that is open already and a month th
             ->assertConflict();
     }
 
-    $this->withHeaders(closerBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-09', ['transfer_received' => true])->assertConflict();
+    $this->withHeaders(closerBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-09/transfers/'.$this->alex->id, ['received' => true])->assertConflict();
 
     $month = closerDecember();
 
@@ -346,13 +346,14 @@ it('changes one persons transfer and refuses someone who does not take part', fu
         ->and(fn (): CostMonth => $editor->update($month, $this->sam, ['received' => true]))->toThrow(ModelNotFoundException::class);
 });
 
-it('answers 422 for a month the API cannot show yet', function (): void {
+it('shows and changes a month of three people through the API', function (): void {
     $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
     MemberIncome::factory()->for($kim)->create(['valid_from' => '2026-08-01']);
     $month = closerDecember();
 
-    $this->withHeaders(closerBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-12')->assertUnprocessable();
-    $this->withHeaders(closerBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-12', ['transfer_received' => true])->assertUnprocessable();
+    $this->withHeaders(closerBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-12')->assertOk()
+        ->assertJsonPath('data.transfers.*.member_id', [$this->alex->id, $kim->id]);
+    $this->withHeaders(closerBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-12/transfers/'.$kim->id, ['received' => true])->assertOk();
 
-    expect($month->participants()->whereNotNull('received_at')->count())->toBe(0);
+    expect($month->participants()->whereNotNull('received_at')->pluck('user_id')->all())->toBe([$kim->id]);
 });

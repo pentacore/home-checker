@@ -103,17 +103,17 @@ function changeLocale(value: unknown): void {
     );
 }
 
-// Who pays and how the partner's transfer is rounded
+// Who pays and how the transfers to them are rounded
 
 const payerForm = useHttp({
     payer_id: household.value?.payer_id ?? 0,
-    partner_rounding_minor: household.value?.partner_rounding.minor ?? 0,
+    transfer_rounding_minor: household.value?.transfer_rounding.minor ?? 0,
 });
 const roundingText = ref(
     household.value
         ? moneyInputValue(
-              household.value.partner_rounding.minor,
-              household.value.partner_rounding.currency,
+              household.value.transfer_rounding.minor,
+              household.value.transfer_rounding.currency,
           )
         : '',
 );
@@ -131,7 +131,7 @@ function savePayer(): void {
     }
 
     roundingError.value = '';
-    payerForm.partner_rounding_minor = minor;
+    payerForm.transfer_rounding_minor = minor;
 
     void send(
         () => payerForm.submit(updateHousehold()),
@@ -282,7 +282,7 @@ function addIncome(): void {
                     :title="t('Payer and rounding')"
                     :description="
                         t(
-                            'The payer pays the bills. The partner transfers their share, rounded up to a multiple of the rounding step.',
+                            'The payer pays the bills. Everyone else on a share of the costs transfers their part, rounded up to a multiple of the rounding step.',
                         )
                     "
                 />
@@ -330,7 +330,7 @@ function addIncome(): void {
                         <InputError
                             :message="
                                 roundingError ||
-                                payerForm.errors.partner_rounding_minor
+                                payerForm.errors.transfer_rounding_minor
                             "
                         />
                     </div>

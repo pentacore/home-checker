@@ -220,15 +220,15 @@ it('shows a migrated closed month through the API with the figures it closed wit
         ->getJson('/api/v1/months/2026-11')
         ->assertOk()
         ->assertJsonPath('data.status', 'closed')
-        ->assertJsonPath('data.partner_id', $this->alex->id)
+        ->assertJsonPath('data.transfers.0.member_id', $this->alex->id)
         ->assertJsonPath('data.totals.shared.minor', 824450)
-        ->assertJsonPath('data.transfer.calculated.minor', 294000)
-        ->assertJsonPath('data.transfer.effective.minor', 294000)
+        ->assertJsonPath('data.transfers.0.calculated.minor', 294000)
+        ->assertJsonPath('data.transfers.0.effective.minor', 294000)
         ->assertJsonPath('data.totals.payer_remainder.minor', 530450)
-        ->assertJsonPath('data.lines.0.partner_part.minor', 279247)
+        ->assertJsonPath('data.lines.0.shares.1.part.minor', 279247)
         // 399 kronor at the income share of 35,59322034 %, as a line without a frozen part was shown before.
-        ->assertJsonPath('data.lines.1.partner_part.minor', 14202)
-        ->assertJsonPath('data.totals.partner_parts.minor', 293449);
+        ->assertJsonPath('data.lines.1.shares.1.part.minor', 14202)
+        ->assertJsonPath('data.transfers.0.parts.minor', 293449);
 });
 
 it('keeps the contributions a member already has', function (): void {

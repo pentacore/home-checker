@@ -35,6 +35,7 @@ final class MonthController extends Controller
         component: 'months/Index',
         props: [
             'months' => 'list<'.MonthResource::class.'>',
+            'members' => 'list<array{id: int, name: string}>',
             'currentMonth' => 'string',
             'problem' => '?string',
         ],
@@ -57,6 +58,7 @@ final class MonthController extends Controller
 
         return Inertia::render('months/Index', [
             'months' => $months ?? [],
+            'members' => $this->membersOf($household),
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'problem' => $problem,
         ]);

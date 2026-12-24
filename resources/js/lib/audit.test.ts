@@ -6,6 +6,13 @@ describe('humanizeColumn', () => {
         expect(humanizeColumn('from_savings_minor')).toBe('From savings minor');
         expect(humanizeColumn('name')).toBe('Name');
     });
+
+    it('names a replaced column by what it is called today', () => {
+        expect(humanizeColumn('partner_rounding_minor')).toBe(
+            'Transfer rounding minor',
+        );
+        expect(humanizeColumn('partner_id')).toBe('Member id');
+    });
 });
 
 describe('changeRows', () => {

@@ -11,6 +11,6 @@ export type HouseholdResource = {
   name: string;
   base_currency: string;
   payer_id: number | null;
-  partner_rounding: MoneyResource;
+  transfer_rounding: MoneyResource;
   members: { id: number; name: string; locale: string }[];
 };

@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  * closing it is what insists, and checks the savings of such a line then.
  *
  * Converting may ask the rate source over the network while the lock is held; the month is the household's own, so
- * only its two members wait.
+ * only its members wait.
  */
 final readonly class LineEditor
 {

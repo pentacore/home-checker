@@ -23,8 +23,8 @@ final class UpdateHouseholdRequest extends FormRequest
                 'integer',
                 Rule::exists('users', 'id')->where('household_id', $this->user()?->household_id),
             ],
-            /** The partner's transfer is rounded up to a multiple of this many minor units. */
-            'partner_rounding_minor' => ['sometimes', 'required', 'integer', 'min:1', 'max:'.PHP_INT_MAX],
+            /** The transfer of a member on a share of the costs is rounded up to a multiple of this many minor units. */
+            'transfer_rounding_minor' => ['sometimes', 'required', 'integer', 'min:1', 'max:'.PHP_INT_MAX],
         ];
     }
 }

@@ -13,7 +13,7 @@ import TransferCard from '@/components/months/TransferCard.vue';
 import { Button } from '@/components/ui/button';
 import { formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { shiftMonth } from '@/lib/months';
+import { memberName, shiftMonth } from '@/lib/months';
 import { index, show } from '@/routes/month-pages';
 import type { PageProps } from '@/typefinder/pages';
 import type { MonthLineResource } from '@/typefinder/resources';
@@ -39,8 +39,21 @@ const month = computed(() => props.month?.data ?? null);
 const previousKey = computed(() => shiftMonth(props.monthKey, -1));
 const nextKey = computed(() => shiftMonth(props.monthKey, 1));
 
-const nameOf = (id: number | undefined): string =>
-    props.members.find((member) => member.id === id)?.name ?? '';
+/** The payer, then everyone on a share, as the lines list them; nobody when the payer has no one to share with. */
+const sharers = computed(() => {
+    const others = (month.value?.transfers ?? [])
+        .filter((transfer) => transfer.kind === 'share')
+        .map((transfer) => transfer.member_id);
+
+    if (month.value === null || others.length === 0) {
+        return [];
+    }
+
+    return [month.value.payer_id, ...others].map((id) => ({
+        id,
+        name: memberName(props.members, id),
+    }));
+});
 
 const editedLine = ref<MonthLineResource | null>(null);
 const editOpen = ref(false);
@@ -101,7 +114,10 @@ function edit(line: MonthLineResource): void {
         <ApiActionAlert :message="problem" />
 
         <template v-if="month">
-            <div class="grid gap-6 lg:grid-cols-2">
+            <div
+                class="grid gap-6"
+                :class="{ 'lg:grid-cols-2': month.transfers.length > 0 }"
+            >
                 <TransferCard :month="month" :members="members" />
                 <MonthTotalsList :totals="month.totals" />
             </div>
@@ -130,8 +146,7 @@ function edit(line: MonthLineResource): void {
                     v-else
                     :lines="month.lines ?? []"
                     :base-currency="month.totals.total.currency"
-                    :partner-name="nameOf(month.partner_id)"
-                    :payer-name="nameOf(month.payer_id)"
+                    :sharers="sharers"
                     :editable="month.status === 'open'"
                     @edit="edit"
                 />

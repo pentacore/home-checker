@@ -50,7 +50,7 @@ it('shows the same split as the month page for months closed for real, rounded a
 
     // November: the partner transfers less than calculated, set by hand. December: a part is paid from savings.
     $this->withHeaders(reconciliationBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-11', ['transfer_override' => ['amount_minor' => 263000, 'reason' => 'The sheet used 36 %']])
+        ->patchJson('/api/v1/months/2026-11/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 263000, 'reason' => 'The sheet used 36 %']])
         ->assertOk();
 
     $december = $this->household->costMonths()->where('month', '2026-12-01')->sole();
@@ -78,12 +78,12 @@ it('shows the same split as the month page for months closed for real, rounded a
             ->and($row['from_savings'])->toBe($page['totals']['from_savings'])
             ->and($row['shared'])->toBe($page['totals']['shared'])
             ->and($row['payer_part'])->toBe($page['totals']['payer_remainder'])
-            ->and($row['partner_part'])->toBe($page['transfer']['effective'])
-            ->and($row['transfer'])->toBe($page['transfer']['effective'])
-            ->and($row['transfer_calculated'])->toBe($page['transfer']['calculated'])
-            ->and($row['partner_parts_unrounded'])->toBe($page['totals']['partner_parts'])
-            ->and($row['transfer_overridden'])->toBe($page['transfer']['override'] !== null)
-            ->and($row['transfer_override_reason'])->toBe($page['transfer']['override_reason'])
+            ->and($row['partner_part'])->toBe($page['transfers'][0]['effective'])
+            ->and($row['transfer'])->toBe($page['transfers'][0]['effective'])
+            ->and($row['transfer_calculated'])->toBe($page['transfers'][0]['calculated'])
+            ->and($row['partner_parts_unrounded'])->toBe($page['transfers'][0]['parts'])
+            ->and($row['transfer_overridden'])->toBe($page['transfers'][0]['override'] !== null)
+            ->and($row['transfer_override_reason'])->toBe($page['transfers'][0]['override_reason'])
             // The two people carry the shared amount between them, exactly.
             ->and($row['payer_part']['minor'] + $row['partner_part']['minor'])->toBe($row['shared']['minor']);
 

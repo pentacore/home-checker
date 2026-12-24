@@ -49,3 +49,9 @@ export function groupLines(
 /** Whether a line is in another currency than the base currency. */
 export const isForeign = (line: MonthLineResource): boolean =>
     line.original.currency !== line.shared.currency;
+
+/** The name of someone in the household, also of a member who is no longer active; empty for an id it does not have. */
+export const memberName = (
+    members: { id: number; name: string }[],
+    id: number,
+): string => members.find((member) => member.id === id)?.name ?? '';

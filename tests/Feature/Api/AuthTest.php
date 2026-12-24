@@ -30,7 +30,7 @@ it('refuses a read only token on a write route with the same json shape as other
     $token = $this->user->createToken('t', ['read'])->plainTextToken;
 
     $response = $this->withToken($token)
-        ->patchJson('/api/v1/household', ['partner_rounding_minor' => 5000])
+        ->patchJson('/api/v1/household', ['transfer_rounding_minor' => 5000])
         ->assertForbidden();
 
     expect(array_keys($response->json()))->toBe(['message'])
@@ -112,7 +112,7 @@ it('refuses a wildcard token on every route, since only the four named abilities
         ->and($this->user->fresh()->locale)->toBe('sv');
 })->with([
     'read' => ['GET', '/api/v1/me', []],
-    'update' => ['PATCH', '/api/v1/household', ['partner_rounding_minor' => 5000]],
+    'update' => ['PATCH', '/api/v1/household', ['transfer_rounding_minor' => 5000]],
     'create' => ['POST', '/api/v1/members/{member}/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
 ]);
 

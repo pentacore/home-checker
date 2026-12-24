@@ -70,7 +70,7 @@ it('shows the household with its members and the rounding as money', function ()
             'name' => 'Home',
             'base_currency' => 'SEK',
             'payer_id' => $this->sam->id,
-            'partner_rounding' => ['minor' => 10000, 'currency' => 'SEK'],
+            'transfer_rounding' => ['minor' => 10000, 'currency' => 'SEK'],
             'members' => [
                 ['id' => $this->sam->id, 'name' => 'Sam', 'locale' => 'sv'],
                 ['id' => $this->alex->id, 'name' => 'Alex', 'locale' => 'en'],
@@ -88,12 +88,12 @@ it('never shows another household or its members', function (): void {
         ->and($response->getContent())->not->toContain('Sam')->not->toContain('Alex');
 });
 
-it('updates the payer and the partner rounding', function (): void {
+it('updates the payer and the transfer rounding', function (): void {
     $this->withHeaders(bearer($this->sam, 'update'))
-        ->patchJson('/api/v1/household', ['payer_id' => $this->alex->id, 'partner_rounding_minor' => 5000])
+        ->patchJson('/api/v1/household', ['payer_id' => $this->alex->id, 'transfer_rounding_minor' => 5000])
         ->assertOk()
         ->assertJsonPath('data.payer_id', $this->alex->id)
-        ->assertJsonPath('data.partner_rounding', ['minor' => 5000, 'currency' => 'SEK']);
+        ->assertJsonPath('data.transfer_rounding', ['minor' => 5000, 'currency' => 'SEK']);
 
     $household = $this->household->fresh();
 
@@ -103,7 +103,7 @@ it('updates the payer and the partner rounding', function (): void {
 
 it('changes only the household fields that are sent', function (): void {
     $this->withHeaders(bearer($this->sam, 'update'))
-        ->patchJson('/api/v1/household', ['partner_rounding_minor' => 2500])
+        ->patchJson('/api/v1/household', ['transfer_rounding_minor' => 2500])
         ->assertOk();
 
     $household = $this->household->fresh();
@@ -128,11 +128,11 @@ it('rejects a payer that does not exist', function (): void {
         ->assertJsonValidationErrors(['payer_id']);
 });
 
-it('rejects a null payer and a partner rounding below one', function (): void {
+it('rejects a null payer and a transfer rounding below one', function (): void {
     $this->withHeaders(bearer($this->sam, 'update'))
-        ->patchJson('/api/v1/household', ['payer_id' => null, 'partner_rounding_minor' => 0])
+        ->patchJson('/api/v1/household', ['payer_id' => null, 'transfer_rounding_minor' => 0])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['payer_id', 'partner_rounding_minor']);
+        ->assertJsonValidationErrors(['payer_id', 'transfer_rounding_minor']);
 });
 
 it('adds an income and lists it', function (): void {

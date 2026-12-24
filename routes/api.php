@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
 use App\Http\Controllers\Api\MonthLineController;
+use App\Http\Controllers\Api\MonthTransferController;
 use App\Http\Controllers\Api\MortgageActualController;
 use App\Http\Controllers\Api\MortgageController;
 use App\Http\Controllers\Api\MortgagePartController;
@@ -141,10 +142,6 @@ Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(fun
         ->middleware('ability:read')
         ->name('months.show');
     Route::post('months', [MonthController::class, 'store'])->middleware('ability:create')->name('months.store');
-    Route::patch('months/{month}', [MonthController::class, 'update'])
-        ->where('month', MonthKey::ROUTE_PATTERN)
-        ->middleware('ability:update')
-        ->name('months.update');
     Route::post('months/{month}/close', [MonthController::class, 'close'])
         ->where('month', MonthKey::ROUTE_PATTERN)
         ->middleware('ability:update')
@@ -153,6 +150,11 @@ Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(fun
         ->where('month', MonthKey::ROUTE_PATTERN)
         ->middleware('ability:update')
         ->name('months.reopen');
+
+    Route::patch('months/{month}/transfers/{member}', [MonthTransferController::class, 'update'])
+        ->where(['month' => MonthKey::ROUTE_PATTERN, 'member' => '[0-9]{1,18}'])
+        ->middleware('ability:update')
+        ->name('month-transfers.update');
 
     Route::post('months/{month}/lines', [MonthLineController::class, 'store'])
         ->where('month', MonthKey::ROUTE_PATTERN)

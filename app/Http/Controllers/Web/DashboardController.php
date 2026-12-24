@@ -17,7 +17,7 @@ use Inertia\Response;
 use Pentacore\Typefinder\Attributes\TypefinderPage;
 
 /**
- * The home page: the current month with its transfer, planned when it is not opened yet, and the month before it. It
+ * The home page: the current month with its transfers, planned when it is not opened yet, and the month before it. It
  * only reads; every change on it is a call to the API from the browser. The props are the API's own resources.
  */
 final class DashboardController extends Controller
@@ -52,7 +52,7 @@ final class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'month' => $months[0] ?? null,
-            // The month before, only when it was opened: whether it is closed and its transfer received.
+            // The month before, only when it was opened: whether it is closed and its transfers received.
             'previous' => $months[1] ?? null,
             'currentMonth' => MonthKey::format($current),
             'members' => $this->membersOf($household),

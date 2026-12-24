@@ -40,7 +40,7 @@ trait ExplainsMonthProblems
     }
 
     /**
-     * The members of the household by id, so a page can name the payer and the partner.
+     * Everyone in the household by id, also those who are no longer active, so a page can name the people of any month.
      *
      * @return list<array{id: int, name: string}>
      */

@@ -822,6 +822,27 @@ it('has no partner while the household has no payer or not two members', functio
         ->assertJsonPath('data.partner_id', null);
 });
 
+it('answers for months of several people and of one, adding up what everyone transfers', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    $line = ['item_name' => 'Rent', 'group_name' => 'Housing', 'planned_minor' => 1000000, 'base_minor' => 1000000];
+
+    $several = CostMonth::factory()->for($this->household)->closed()
+        ->participant(['calculated_minor' => 300000], $this->alex)
+        ->participant(['calculated_minor' => 250000], $kim)
+        ->create(['month' => '2026-10-01', 'shared_total_minor' => 1000000]);
+    CostMonthLine::factory()->for($several, 'month')->create($line);
+    $alone = CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-11-01', 'shared_total_minor' => 1000000]);
+    $alone->participants()->delete();
+    CostMonthLine::factory()->for($alone, 'month')->create($line);
+
+    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')
+        ->assertOk()
+        ->assertJsonPath('data.months.*.partner_id', [null, null])
+        ->assertJsonPath('data.months.*.shared.minor', [1000000, 1000000])
+        ->assertJsonPath('data.months.*.partner_part.minor', [550000, 0])
+        ->assertJsonPath('data.months.*.payer_part.minor', [450000, 1000000]);
+});
+
 it('never refuses a request without a range, however far apart the closed months are', function (): void {
     foreach (range(1, 11) as $number) {
         statMonth($this->household, sprintf('2000-%02d', $number), [['name' => 'A', 'group' => 'G', 'base' => 100]]);

@@ -30,7 +30,7 @@ final readonly class MonthView
             MonthStatus::Planned,
             $month->payerId,
             $month->split,
-            array_map(MonthLineView::fromPlanned(...), $month->lines),
+            array_map(fn (PlannedLine $line): MonthLineView => MonthLineView::fromPlanned($line, $month->payerId), $month->lines),
         );
     }
 }

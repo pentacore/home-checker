@@ -58,7 +58,7 @@ final class StoredMonthView
 
             $share = self::frozenSplit($line, $counted, $savings, $parties) ?? MonthSplitter::line($counted, $savings, $ratios($line->split_rule));
 
-            $views[] = self::lineView($line, $base, $savings, $share);
+            $views[] = self::lineView($line, $base, $savings, $share, $month->payer_id);
             $shares[] = $share;
             $total = $total->plus($counted);
             $fromSavings = $fromSavings->plus($savings);
@@ -142,7 +142,7 @@ final class StoredMonthView
         return $month->shared_total_minor === null ? null : Money::of($month->shared_total_minor, $month->household->base_currency);
     }
 
-    private static function lineView(CostMonthLine $line, ?Money $base, Money $savings, LineSplit $share): MonthLineView
+    private static function lineView(CostMonthLine $line, ?Money $base, Money $savings, LineSplit $share, int $payerId): MonthLineView
     {
         return new MonthLineView(
             id: $line->id,
@@ -163,6 +163,7 @@ final class StoredMonthView
             note: $line->note,
             share: $share,
             basis: self::basis($line),
+            payerId: $payerId,
             invoiceId: $line->invoice_import_id,
             invoiceName: $line->invoiceImport?->original_name,
             actualFromMortgage: $line->actual_from_mortgage,

@@ -47,9 +47,19 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const sideOf = (values: unknown): Record<string, unknown> =>
     isRecord(values) ? values : {};
 
-/** `from_savings_minor` as "From savings minor": the column read as words, nothing dropped. */
+/** Columns that have been replaced since the entry was recorded, by the name that says the same today. */
+const renamedColumns: Record<string, string> = {
+    partner_id: 'member_id',
+    partner_rounding_minor: 'transfer_rounding_minor',
+    partner_ratio: 'ratio',
+    partner_part_minor: 'part_minor',
+};
+
+/** `from_savings_minor` as "From savings minor": the column read as words, nothing dropped; a replaced column by its present name. */
 export function humanizeColumn(column: string): string {
-    const words = column.replaceAll('_', ' ').trim();
+    const words = (renamedColumns[column] ?? column)
+        .replaceAll('_', ' ')
+        .trim();
 
     return words.charAt(0).toUpperCase() + words.slice(1);
 }

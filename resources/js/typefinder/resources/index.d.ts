@@ -21,6 +21,7 @@ export type { LedgerEntryResource } from './LedgerEntryResource';
 export type { LedgerShareResource } from './LedgerShareResource';
 export type { MeResource } from './MeResource';
 export type { MemberIncomeResource } from './MemberIncomeResource';
+export type { MemberTransferResource } from './MemberTransferResource';
 export type { MoneyResource } from './MoneyResource';
 export type { MonthLineResource } from './MonthLineResource';
 export type { MonthResource } from './MonthResource';

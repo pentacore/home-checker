@@ -41,7 +41,7 @@ final readonly class MonthEditor
 
                     if ($override['amount_minor'] > $shared->minor) {
                         // The field of the request the API takes the override in.
-                        throw ValidationException::withMessages(['transfer_override.amount_minor' => __('The transfer cannot be larger than the shared amount of the month.')]);
+                        throw ValidationException::withMessages(['override.amount_minor' => __('The transfer cannot be larger than the shared amount of the month.')]);
                     }
                 }
 

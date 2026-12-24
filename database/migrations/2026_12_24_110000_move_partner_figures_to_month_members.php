@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Costs\MonthKey;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -38,14 +37,15 @@ return new class extends Migration
             SQL);
 
         // The two members of a household have always shared its costs, so the share starts at the first month anyone can ask
-        // for. A member who has a contribution keeps it, so going down and up again changes nothing.
+        // for (MonthKey::FIRST_DAY, written out so that a later change of the constant cannot alter this migration). A member who
+        // has a contribution keeps it, so going down and up again changes nothing.
         DB::statement(<<<'SQL'
             INSERT INTO member_contributions (user_id, kind, currency, valid_from, created_at, updated_at)
-            SELECT u.id, 'share', h.base_currency, CAST(? AS date), ?, ?
+            SELECT u.id, 'share', h.base_currency, CAST('1000-01-01' AS date), ?, ?
             FROM users u
             JOIN households h ON h.id = u.household_id
             WHERE NOT EXISTS (SELECT 1 FROM member_contributions c WHERE c.user_id = u.id)
-            SQL, [MonthKey::FIRST_DAY, now(), now()]);
+            SQL, [now(), now()]);
 
         $this->assertClosedMonthsUnchanged();
 

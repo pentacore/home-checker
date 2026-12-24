@@ -6,5 +6,5 @@
 
 export type UpdateHouseholdRequest = {
   payer_id?: number;
-  partner_rounding_minor?: number;
+  transfer_rounding_minor?: number;
 };

@@ -18,14 +18,17 @@ import { useApiAction } from '@/composables/useApiAction';
 import { formatMoney } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
-import { update } from '@/routes/months';
-import type { MonthResource } from '@/typefinder/resources';
+import { update } from '@/routes/month-transfers';
+import type { MemberTransferResource } from '@/typefinder/resources';
 
 /**
- * Sets the transfer by hand, with the reason it is required to have, or takes the override away again.
+ * Sets one person's transfer by hand, with the reason it is required to have, or takes the override away again.
  */
 const props = defineProps<{
-    month: MonthResource;
+    monthKey: string;
+    transfer: MemberTransferResource;
+    /** Who transfers to whom. */
+    heading: string;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -33,33 +36,34 @@ const open = defineModel<boolean>('open', { required: true });
 const { t } = useTranslate();
 const { message, run, clear } = useApiAction();
 
-const currency = (): string => props.month.transfer.effective.currency;
+const currency = (): string => props.transfer.effective.currency;
+
+const target = () =>
+    update({ month: props.monthKey, member: props.transfer.member_id });
 
 const amountText = ref('');
 const amountError = ref('');
 const reasonError = ref('');
 
 const form = useHttp({ amount_minor: 0, reason: '' }).transform((data) => ({
-    transfer_override: data,
+    override: data,
 }));
-const removeForm = useHttp({ transfer_override: null });
+const removeForm = useHttp({ override: null });
 
 const fieldError = (field: string): string | undefined =>
-    (form.errors as Record<string, string | undefined>)[
-        `transfer_override.${field}`
-    ];
+    (form.errors as Record<string, string | undefined>)[`override.${field}`];
 
-// Each time the dialog opens it starts from the month's override, or the calculated transfer when there is none.
+// Each time the dialog opens it starts from the person's override, or the calculated transfer when there is none.
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
     }
 
-    const override = props.month.transfer.override;
-    const start = override ?? props.month.transfer.calculated;
+    const override = props.transfer.override;
+    const start = override ?? props.transfer.calculated;
 
     amountText.value = moneyInputValue(start.minor, start.currency);
-    form.reason = props.month.transfer.override_reason ?? '';
+    form.reason = props.transfer.override_reason ?? '';
     amountError.value = '';
     reasonError.value = '';
     form.clearErrors();
@@ -91,14 +95,14 @@ function save(): void {
 
     form.amount_minor = minor;
 
-    void run(() => form.submit(update({ month: props.month.month })), {
-        fields: ['transfer_override.amount_minor', 'transfer_override.reason'],
+    void run(() => form.submit(target()), {
+        fields: ['override.amount_minor', 'override.reason'],
         onSuccess: done,
     });
 }
 
 function remove(): void {
-    void run(() => removeForm.submit(update({ month: props.month.month })), {
+    void run(() => removeForm.submit(target()), {
         onSuccess: done,
     });
 }
@@ -112,14 +116,13 @@ function remove(): void {
                     <DialogTitle>{{
                         t('Set the transfer by hand')
                     }}</DialogTitle>
+                    <p class="text-sm font-medium break-words">{{ heading }}</p>
                     <DialogDescription>
                         {{
                             t(
                                 'The calculated transfer is :amount. The transfer you set counts instead, and the reason is shown wherever the transfer is.',
                                 {
-                                    amount: formatMoney(
-                                        month.transfer.calculated,
-                                    ),
+                                    amount: formatMoney(transfer.calculated),
                                 },
                             )
                         }}
@@ -160,7 +163,7 @@ function remove(): void {
 
                 <DialogFooter class="gap-2">
                     <Button
-                        v-if="month.transfer.override"
+                        v-if="transfer.override"
                         type="button"
                         variant="outline"
                         :disabled="form.processing || removeForm.processing"

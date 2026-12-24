@@ -61,14 +61,14 @@ function monthTransfer(User $user, string $month): array
 }
 
 it('splits the open month by an income added in or before it, and leaves the closed month as it closed', function (): void {
-    expect(monthTransfer($this->sam, '2026-12')['transfer']['calculated']['minor'])->toBe(500000)
-        ->and(monthTransfer($this->sam, '2026-11')['transfer']['calculated']['minor'])->toBe(500000);
+    expect(monthTransfer($this->sam, '2026-12')['transfers'][0]['calculated']['minor'])->toBe(500000)
+        ->and(monthTransfer($this->sam, '2026-11')['transfers'][0]['calculated']['minor'])->toBe(500000);
 
     // Alex's income falls to a third of the household's from December 1.
     addIncome($this->sam, $this->alex, 1500000, '2026-12-01');
 
-    expect(monthTransfer($this->sam, '2026-12')['transfer']['calculated']['minor'])->toBe(333400)
-        ->and(monthTransfer($this->sam, '2026-11')['transfer']['calculated']['minor'])->toBe(500000);
+    expect(monthTransfer($this->sam, '2026-12')['transfers'][0]['calculated']['minor'])->toBe(333400)
+        ->and(monthTransfer($this->sam, '2026-11')['transfers'][0]['calculated']['minor'])->toBe(500000);
 });
 
 it('announces the rule change from the income month after it is stored', function (): void {

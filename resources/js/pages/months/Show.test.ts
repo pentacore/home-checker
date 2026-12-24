@@ -2,7 +2,11 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { defineComponent, h, reactive } from 'vue';
 import Show from '@/pages/months/Show.vue';
-import type { MoneyResource, MonthResource } from '@/typefinder/resources';
+import type {
+    MemberTransferResource,
+    MoneyResource,
+    MonthResource,
+} from '@/typefinder/resources';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
@@ -50,37 +54,53 @@ const line = {
     from_savings: money(0),
     note: null,
     shared: money(784550),
-    partner_part: money(279248),
-    payer_part: money(505302),
+    shares: [
+        { member_id: 1, part: money(505302) },
+        { member_id: 2, part: money(279248) },
+    ],
     basis: 'rule',
     actual_from_mortgage: false,
     invoice: null,
 } satisfies NonNullable<MonthResource['lines']>[number];
 
+const transferOf = (
+    memberId: number,
+    minor: number,
+    overrides: Partial<MemberTransferResource> = {},
+): MemberTransferResource => ({
+    member_id: memberId,
+    kind: 'share',
+    parts: money(minor),
+    reduction: money(0),
+    calculated: money(minor),
+    override: null,
+    override_reason: null,
+    effective: money(minor),
+    received_at: null,
+    ...overrides,
+});
+
 function monthPage(
     status: MonthResource['status'],
     lines: NonNullable<MonthResource['lines']> = [line],
+    transfers: MemberTransferResource[] = [
+        transferOf(2, 279300, { parts: money(279248) }),
+    ],
+    payerRemainder = 505250,
 ) {
     const month: MonthResource = {
         month: '2026-11',
         status,
         payer_id: 1,
-        partner_id: 2,
         totals: {
             total: money(784550),
             from_savings: money(0),
             shared: money(784550),
-            partner_parts: money(279300),
-            payer_remainder: money(505250),
+            fixed_contributions: money(0),
+            payer_remainder: money(payerRemainder),
             pending_conversions: 0,
         },
-        transfer: {
-            calculated: money(279300),
-            override: null,
-            override_reason: null,
-            effective: money(279300),
-            received_at: null,
-        },
+        transfers,
         lines,
     };
 
@@ -92,6 +112,8 @@ function monthPage(
             members: [
                 { id: 1, name: 'Sam' },
                 { id: 2, name: 'Alex' },
+                { id: 3, name: 'Kim' },
+                { id: 4, name: 'Robin' },
             ],
             currentMonth: '2026-12',
             problem: null,
@@ -106,7 +128,7 @@ const controls = (wrapper: ReturnType<typeof monthPage>) => ({
     open: wrapper.find('[data-testid="open-month"]').exists(),
     close: wrapper.find('[data-testid="close-month"]').exists(),
     reopen: wrapper.find('[data-testid="reopen-month"]').exists(),
-    received: wrapper.find('#transfer-received').exists(),
+    received: wrapper.find('[data-testid="transfer-received"]').exists(),
 });
 
 describe('the marker for a line the bank figures set', () => {
@@ -169,5 +191,102 @@ describe('the month page by status', () => {
             reopen: false,
             received: true,
         });
+    });
+});
+
+describe('the month page by who takes part', () => {
+    const columns = (wrapper: ReturnType<typeof monthPage>): string[] =>
+        wrapper
+            .findAll('[data-testid="sharer-column"]')
+            .map((column) => column.text());
+
+    it('hides the transfer card and split columns when alone', () => {
+        const alone = {
+            ...line,
+            shares: [{ member_id: 1, part: money(784550) }],
+        };
+        const wrapper = monthPage('open', [alone], [], 784550);
+
+        expect(wrapper.find('[data-testid="transfer-card"]').exists()).toBe(
+            false,
+        );
+        expect(columns(wrapper)).toEqual([]);
+        // The cost, the planned, paid and shared amounts, and the edit button.
+        expect(wrapper.findAll('thead th')).toHaveLength(5);
+        expect(wrapper.find('tbody th').attributes('colspan')).toBe('5');
+        expect(wrapper.find('[data-testid="payer-remainder"]').text()).toBe(
+            'SEK\u00a07,845.50',
+        );
+    });
+
+    it('has a row per person and a column per sharer, the payer first', () => {
+        const shared = {
+            ...line,
+            shares: [
+                { member_id: 1, part: money(300000) },
+                { member_id: 2, part: money(200000) },
+                { member_id: 3, part: money(284550) },
+            ],
+        };
+        const wrapper = monthPage(
+            'open',
+            [shared],
+            [
+                transferOf(2, 180000, { received_at: '2026-12-01T08:00:00Z' }),
+                transferOf(3, 260000, {
+                    override: money(100000),
+                    override_reason: 'Kim was away',
+                    effective: money(100000),
+                }),
+                transferOf(4, 150000, { kind: 'fixed', parts: money(0) }),
+            ],
+        );
+        const rows = wrapper.findAll('[data-testid="transfer-row"]');
+
+        expect(rows.map((row) => row.find('h2').text())).toEqual([
+            'Alex transfers to Sam',
+            'Kim transfers to Sam',
+            'Robin transfers to Sam',
+        ]);
+        expect(
+            rows.map((row) =>
+                row.find('[data-testid="override-banner"]').exists(),
+            ),
+        ).toEqual([false, true, false]);
+        expect(
+            rows.map((row) =>
+                row
+                    .find('[data-testid="transfer-received"]')
+                    .attributes('aria-checked'),
+            ),
+        ).toEqual(['true', 'false', 'false']);
+        expect(rows[2]?.text()).toContain('Fixed amount');
+        expect(columns(wrapper)).toEqual(['Sam', 'Alex', 'Kim']);
+        expect(
+            wrapper
+                .findAll('[data-line="Avgift"] td')
+                .slice(4, 7)
+                .map((cell) => cell.text()),
+        ).toEqual([
+            'SEK\u00a03,000.00',
+            'SEK\u00a02,000.00',
+            'SEK\u00a02,845.50',
+        ]);
+    });
+
+    it('shows a surplus as a positive amount', () => {
+        const wrapper = monthPage(
+            'closed',
+            [line],
+            [transferOf(4, 900000, { kind: 'fixed', parts: money(0) })],
+            -115450,
+        );
+        const remainder = wrapper.find('[data-testid="payer-remainder"]');
+
+        expect(remainder.text()).toBe('SEK\u00a01,154.50');
+        expect(remainder.element.parentElement?.textContent).toContain(
+            'Surplus',
+        );
+        expect(wrapper.text()).not.toContain('The payer pays');
     });
 });

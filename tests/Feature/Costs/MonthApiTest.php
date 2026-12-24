@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Audit\Audit;
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
@@ -90,12 +91,12 @@ it('lists months', function (): void {
         ->assertJsonPath('data.1.month', '2026-11')
         ->assertJsonPath('data.1.status', 'closed')
         ->assertJsonPath('data.1.payer_id', $this->sam->id)
-        ->assertJsonPath('data.1.partner_id', $this->alex->id)
+        ->assertJsonPath('data.1.transfers.0.member_id', $this->alex->id)
         ->assertJsonPath('data.1.totals.total', ['minor' => 824450, 'currency' => 'SEK'])
-        ->assertJsonPath('data.1.transfer.calculated', ['minor' => 300000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.1.transfer.override', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.1.transfer.override_reason', 'The sheet used 36 %')
-        ->assertJsonPath('data.1.transfer.effective', ['minor' => 263000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.transfers.0.calculated', ['minor' => 300000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.transfers.0.override', ['minor' => 263000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.transfers.0.override_reason', 'The sheet used 36 %')
+        ->assertJsonPath('data.1.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
         ->assertJsonPath('data.2.month', '2026-10');
 
     // A summary: no lines. And never the other household's month.
@@ -116,7 +117,7 @@ it('shows a planned month without storing it', function (): void {
         ->assertJsonPath('data.lines.0.source', 'rule')
         ->assertJsonPath('data.lines.0.actual', null)
         ->assertJsonPath('data.totals.total', ['minor' => 824450, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfer.received_at', null);
+        ->assertJsonPath('data.transfers.0.received_at', null);
 
     expect($response->json('data.lines.1.id'))->toBeNull()
         ->and(CostMonth::query()->where('household_id', $this->household->id)->count())->toBe(0)
@@ -156,17 +157,17 @@ it('shows an open month', function (): void {
         ->assertJsonPath('data.totals.total', ['minor' => 849900, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.from_savings', ['minor' => 10000, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.shared', ['minor' => 839900, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfer.override', null);
+        ->assertJsonPath('data.transfers.0.override', null);
 
     // The parts add up to the shared amount, line by line, and the transfer is the parts rounded up once.
     $lines = $response->json('data.lines');
-    $partner = array_sum(array_column(array_column($lines, 'partner_part'), 'minor'));
-    $payer = array_sum(array_column(array_column($lines, 'payer_part'), 'minor'));
+    $partner = array_sum(array_map(fn (array $line): int => $line['shares'][1]['part']['minor'], $lines));
+    $payer = array_sum(array_map(fn (array $line): int => $line['shares'][0]['part']['minor'], $lines));
 
     expect($partner + $payer)->toBe(839900)
-        ->and($response->json('data.totals.partner_parts.minor'))->toBe($partner)
-        ->and($response->json('data.transfer.calculated.minor'))->toBe((int) (ceil($partner / 10000) * 10000))
-        ->and($response->json('data.totals.payer_remainder.minor'))->toBe(839900 - $response->json('data.transfer.effective.minor'));
+        ->and($response->json('data.transfers.0.parts.minor'))->toBe($partner)
+        ->and($response->json('data.transfers.0.calculated.minor'))->toBe((int) (ceil($partner / 10000) * 10000))
+        ->and($response->json('data.totals.payer_remainder.minor'))->toBe(839900 - $response->json('data.transfers.0.effective.minor'));
 });
 
 it('shows a closed month at its frozen figures', function (): void {
@@ -179,19 +180,19 @@ it('shows a closed month at its frozen figures', function (): void {
         ->getJson('/api/v1/months/2026-11')
         ->assertOk()
         ->assertJsonPath('data.status', 'closed')
-        ->assertJsonPath('data.lines.0.partner_part', ['minor' => 279248, 'currency' => 'SEK'])
-        ->assertJsonPath('data.lines.0.payer_part', ['minor' => 784550 - 279248, 'currency' => 'SEK'])
-        ->assertJsonPath('data.lines.1.partner_part', ['minor' => 19950, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.0.shares.1.part', ['minor' => 279248, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.0.shares.0.part', ['minor' => 784550 - 279248, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.1.shares.1.part', ['minor' => 19950, 'currency' => 'SEK'])
         ->assertJsonPath('data.lines.1.source', 'manual')
         ->assertJsonPath('data.lines.1.id', CostMonthLine::query()->where('item_name', 'Present')->firstOrFail()->id)
         ->assertJsonPath('data.lines.1.item_id', null)
-        ->assertJsonPath('data.totals.partner_parts', ['minor' => 279248 + 19950, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.parts', ['minor' => 279248 + 19950, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.shared', ['minor' => 824450, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfer.calculated', ['minor' => 300000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfer.effective', ['minor' => 263000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 300000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.payer_remainder', ['minor' => 824450 - 263000, 'currency' => 'SEK']);
 
-    expect($response->json('data.transfer.received_at'))->toStartWith('2026-11-05T09:00:00');
+    expect($response->json('data.transfers.0.received_at'))->toStartWith('2026-11-05T09:00:00');
 });
 
 it('shows a foreign line with its rate and a pending conversion', function (): void {
@@ -235,7 +236,7 @@ it('opens a month', function (): void {
         ->assertJsonPath('data.month', '2026-12')
         ->assertJsonPath('data.status', 'open')
         ->assertJsonPath('data.payer_id', $this->sam->id)
-        ->assertJsonPath('data.partner_id', $this->alex->id)
+        ->assertJsonPath('data.transfers.0.member_id', $this->alex->id)
         ->assertJsonCount(2, 'data.lines')
         ->assertJsonPath('data.totals.total', ['minor' => 824450, 'currency' => 'SEK']);
 
@@ -424,4 +425,88 @@ it('opens and lists months through the tools', function (): void {
 
     // The audit rows of a tool call carry the tool.
     expect(Audit::query()->where('auditable_type', 'cost_month')->where('household_id', $this->household->id)->sole()->tool)->toBe('homechecker_months_open');
+});
+
+it('returns a transfer per participant and a share per sharer', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    MemberIncome::factory()->for($kim)->create(['amount' => Money::of(2500000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
+    $robin->contributions()->sole()->update(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
+    // The payer comes first in the shares, whatever their id.
+    $this->household->update(['payer_id' => $this->alex->id]);
+
+    $sek = fn (int $minor): array => ['minor' => $minor, 'currency' => 'SEK'];
+    $transfer = fn (User $member, string $kind, int $parts, int $reduction, int $amount): array => [
+        'member_id' => $member->id,
+        'kind' => $kind,
+        'parts' => $sek($parts),
+        'reduction' => $sek($reduction),
+        'calculated' => $sek($amount),
+        'override' => null,
+        'override_reason' => null,
+        'effective' => $sek($amount),
+        'received_at' => null,
+    ];
+    $expected = [
+        'payer_id' => $this->alex->id,
+        'totals' => [
+            'total' => $sek(824450),
+            'from_savings' => $sek(0),
+            'shared' => $sek(824450),
+            'fixed_contributions' => $sek(150000),
+            'payer_remainder' => $sek(824450 - 310000 - 210000 - 150000),
+            'pending_conversions' => 0,
+        ],
+        'transfers' => [
+            $transfer($this->sam, 'share', 354915 + 13300, 66993, 310000),
+            $transfer($kim, 'share', 233497 + 13300, 44902, 210000),
+            $transfer($robin, 'fixed', 0, 0, 150000),
+        ],
+    ];
+    $shares = [
+        [['member_id' => $this->alex->id, 'part' => $sek(196138)], ['member_id' => $this->sam->id, 'part' => $sek(354915)], ['member_id' => $kim->id, 'part' => $sek(233497)]],
+        [['member_id' => $this->alex->id, 'part' => $sek(13300)], ['member_id' => $this->sam->id, 'part' => $sek(13300)], ['member_id' => $kim->id, 'part' => $sek(13300)]],
+    ];
+
+    $figures = fn (array $data): array => ['payer_id' => $data['payer_id'], 'totals' => $data['totals'], 'transfers' => $data['transfers']];
+
+    // Planned, opened, closed and reopened: the same people and figures.
+    $planned = $this->withHeaders(monthBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-12')->assertOk()->json('data');
+    $opened = $this->withHeaders(monthBearer($this->sam, 'create'))->postJson('/api/v1/months', ['month' => '2026-12'])->assertCreated()->json('data');
+    $closed = $this->withHeaders(monthBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/close')->assertOk()->json('data');
+    $reopened = $this->withHeaders(monthBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/reopen')->assertOk()->json('data');
+
+    foreach (['planned' => $planned, 'open' => $opened, 'closed' => $closed] as $status => $month) {
+        expect($month['status'])->toBe($status)
+            ->and(array_keys($month))->toBe(['month', 'status', 'payer_id', 'totals', 'transfers', 'lines'])
+            ->and($figures($month))->toBe($expected)
+            ->and(array_column($month['lines'], 'shares'))->toBe($shares);
+    }
+
+    expect($reopened['status'])->toBe('open')
+        ->and($figures($reopened))->toBe($expected);
+
+    $this->withHeaders(monthBearer($this->sam, 'read'))->getJson('/api/v1/months')
+        ->assertOk()
+        ->assertJsonPath('data.0.transfers', $expected['transfers']);
+});
+
+it('returns no transfers for a person living alone', function (): void {
+    $this->alex->contributions()->sole()->update(['kind' => ContributionKind::None]);
+
+    $alone = function (array $month): void {
+        expect($month['transfers'])->toBe([])
+            ->and($month['totals']['shared']['minor'])->toBe(824450)
+            ->and($month['totals']['fixed_contributions']['minor'])->toBe(0)
+            ->and($month['totals']['payer_remainder']['minor'])->toBe(824450)
+            ->and(array_column($month['lines'], 'shares'))->toBe([
+                [['member_id' => $this->sam->id, 'part' => ['minor' => 784550, 'currency' => 'SEK']]],
+                [['member_id' => $this->sam->id, 'part' => ['minor' => 39900, 'currency' => 'SEK']]],
+            ]);
+    };
+
+    $alone($this->withHeaders(monthBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-12')->assertOk()->json('data'));
+    $alone($this->withHeaders(monthBearer($this->sam, 'create'))->postJson('/api/v1/months', ['month' => '2026-12'])->assertCreated()->json('data'));
+    $alone($this->withHeaders(monthBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/close')->assertOk()->json('data'));
+    $alone($this->withHeaders(monthBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/reopen')->assertOk()->json('data'));
 });

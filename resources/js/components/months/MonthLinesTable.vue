@@ -10,14 +10,15 @@ import { file } from '@/routes/invoice-imports';
 import type { MonthLineResource } from '@/typefinder/resources';
 
 /**
- * The lines of a month under their groups, with each group's subtotal. The table scrolls sideways inside its own
+ * The lines of a month under their groups, with each group's subtotal, and what each person carries of them when there
+ * are `sharers`. The table scrolls sideways inside its own
  * box on a narrow screen, never the page.
  */
 const props = defineProps<{
     lines: MonthLineResource[];
     baseCurrency: string;
-    partnerName: string;
-    payerName: string;
+    /** Everyone the shared costs are divided between, by name; empty when nobody shares them with the payer. */
+    sharers: { id: number; name: string }[];
     editable: boolean;
 }>();
 
@@ -28,7 +29,17 @@ const emit = defineEmits<{
 const { t } = useTranslate();
 
 const groups = computed(() => groupLines(props.lines, props.baseCurrency));
-const columns = computed(() => (props.editable ? 7 : 6));
+const columns = computed(
+    () => 4 + props.sharers.length + (props.editable ? 1 : 0),
+);
+/** Room for the fixed columns and one per person, so names and amounts never crowd: the box scrolls instead. */
+const minWidth = computed(() => `${34 + 6 * props.sharers.length}rem`);
+
+const partOf = (line: MonthLineResource, memberId: number): string => {
+    const share = line.shares.find((entry) => entry.member_id === memberId);
+
+    return share ? formatMoney(share.part) : '–';
+};
 </script>
 
 <template>
@@ -38,7 +49,7 @@ const columns = computed(() => (props.editable ? 7 : 6));
         tabindex="0"
         :aria-label="t('Lines')"
     >
-        <table class="w-full min-w-[46rem] text-sm">
+        <table class="w-full text-sm" :style="{ minWidth }">
             <thead class="bg-muted/50 text-left text-muted-foreground">
                 <tr>
                     <th scope="col" class="px-3 py-2 font-medium">
@@ -54,18 +65,14 @@ const columns = computed(() => (props.editable ? 7 : 6));
                         {{ t('Shared') }}
                     </th>
                     <th
+                        v-for="sharer in sharers"
+                        :key="sharer.id"
                         scope="col"
                         class="max-w-32 truncate px-3 py-2 text-right font-medium"
-                        :title="partnerName"
+                        :title="sharer.name"
+                        data-testid="sharer-column"
                     >
-                        {{ partnerName || t('Partner') }}
-                    </th>
-                    <th
-                        scope="col"
-                        class="max-w-32 truncate px-3 py-2 text-right font-medium"
-                        :title="payerName"
-                    >
-                        {{ payerName || t('Payer') }}
+                        {{ sharer.name }}
                     </th>
                     <th v-if="editable" scope="col" class="w-12 px-3 py-2">
                         <span class="sr-only">{{ t('Edit') }}</span>
@@ -202,11 +209,12 @@ const columns = computed(() => (props.editable ? 7 : 6));
                             }}
                         </div>
                     </td>
-                    <td class="px-3 py-2 text-right whitespace-nowrap">
-                        {{ formatMoney(line.partner_part) }}
-                    </td>
-                    <td class="px-3 py-2 text-right whitespace-nowrap">
-                        {{ formatMoney(line.payer_part) }}
+                    <td
+                        v-for="sharer in sharers"
+                        :key="sharer.id"
+                        class="px-3 py-2 text-right whitespace-nowrap"
+                    >
+                        {{ partOf(line, sharer.id) }}
                     </td>
                     <td v-if="editable" class="px-3 py-1 text-right">
                         <Button

@@ -86,7 +86,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `member_incomes`, `contacts`, `audit` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
-| Months | `months`, `month_lines`, `forecast` |
+| Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Ledger | `ledger_entries`, `ledger_balances`, `ledger_parties` |
 | Invoices | `invoice_imports` |
 | Mortgage | `mortgage`, `mortgage_parts`, `mortgage_part_terms`, `mortgage_actuals`, `mortgage_scenarios`, `mortgage_projection`, `property`, `property_valuations`, `amortisation_rules`, `amortisation_status` |

@@ -29,7 +29,6 @@ function sameInBothLanguages(): array
         'kWh',
         'Laracasts',
         'MCP',
-        'Partner',
         'Passkeys',
         'Period',
         'Person',

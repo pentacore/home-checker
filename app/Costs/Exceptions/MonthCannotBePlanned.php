@@ -22,7 +22,7 @@ final class MonthCannotBePlanned extends RuntimeException
 
     public static function notTwoMembers(): self
     {
-        return new self(__('A month can only be planned for a household of exactly two members.'));
+        return new self(__('The sheet can only be imported for a household of exactly two members.'));
     }
 
     public static function noIncome(User $member, CarbonInterface $month): self
