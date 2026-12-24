@@ -39,6 +39,7 @@ export type { UpdateCostItemRequest } from './UpdateCostItemRequest';
 export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
 export type { UpdateLedgerEntryRequest } from './UpdateLedgerEntryRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
+export type { UpdateMemberContributionRequest } from './UpdateMemberContributionRequest';
 export type { UpdateMonthLineRequest } from './UpdateMonthLineRequest';
 export type { UpdateMonthTransferRequest } from './UpdateMonthTransferRequest';
 export type { UpdateMortgageActualRequest } from './UpdateMortgageActualRequest';

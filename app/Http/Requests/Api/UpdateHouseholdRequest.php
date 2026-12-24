@@ -16,7 +16,7 @@ final class UpdateHouseholdRequest extends FormRequest
     public function rules(): array
     {
         return [
-            /** The member who pays the bills; must be a member of this household. */
+            /** The member who pays the bills, for the months opened from now on; must be an active manager of this household. */
             'payer_id' => [
                 'sometimes',
                 'required',

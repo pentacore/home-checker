@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\LedgerBalanceController;
 use App\Http\Controllers\Api\LedgerEntryController;
 use App\Http\Controllers\Api\LedgerPartyController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\MemberContributionController;
 use App\Http\Controllers\Api\MemberIncomeController;
 use App\Http\Controllers\Api\MonthController;
 use App\Http\Controllers\Api\MonthLineController;
@@ -56,6 +57,19 @@ Route::middleware(['auth:sanctum', SetLocale::class, 'throttle:api'])->group(fun
         ->where('income', '[0-9]{1,18}')
         ->middleware('ability:delete')
         ->name('member-incomes.destroy');
+
+    Route::get('members/{member}/contributions', [MemberContributionController::class, 'index'])
+        ->where('member', '[0-9]{1,18}')
+        ->middleware('ability:read')
+        ->name('member-contributions.index');
+    Route::put('members/{member}/contributions/{month}', [MemberContributionController::class, 'update'])
+        ->where(['member' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
+        ->middleware('ability:update')
+        ->name('member-contributions.update');
+    Route::delete('members/{member}/contributions/{month}', [MemberContributionController::class, 'destroy'])
+        ->where(['member' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
+        ->middleware('ability:delete')
+        ->name('member-contributions.destroy');
 
     Route::get('cost-groups', [CostGroupController::class, 'index'])->middleware('ability:read')->name('cost-groups.index');
     Route::post('cost-groups', [CostGroupController::class, 'store'])->middleware('ability:create')->name('cost-groups.store');

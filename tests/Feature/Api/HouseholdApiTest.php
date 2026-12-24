@@ -89,6 +89,10 @@ it('never shows another household or its members', function (): void {
 });
 
 it('updates the payer and the transfer rounding', function (): void {
+    // The two share the costs from then on, so both need an income.
+    MemberIncome::factory()->for($this->sam)->create(['valid_from' => '2020-01-01']);
+    MemberIncome::factory()->for($this->alex)->create(['valid_from' => '2020-01-01']);
+
     $this->withHeaders(bearer($this->sam, 'update'))
         ->patchJson('/api/v1/household', ['payer_id' => $this->alex->id, 'transfer_rounding_minor' => 5000])
         ->assertOk()

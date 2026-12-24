@@ -33,7 +33,10 @@ final readonly class MonthRefresher
      */
     public function refresh(CostMonth $month): void
     {
-        DB::transaction(fn () => $this->refreshUnderLock($month, null));
+        DB::transaction(function () use ($month): void {
+            Household::lockBeforeMonths($month->household_id);
+            $this->refreshUnderLock($month, null);
+        });
     }
 
     /**
@@ -52,6 +55,7 @@ final readonly class MonthRefresher
         }
 
         DB::transaction(function () use ($household, $months): void {
+            Household::lockBeforeMonths($household->id);
             CostMonth::query()->whereKey($months->modelKeys())->orderBy('month')->lockForUpdate()->pluck('id');
 
             $amounts = MonthAmounts::for($household);

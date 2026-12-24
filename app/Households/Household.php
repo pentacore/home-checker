@@ -63,6 +63,26 @@ class Household extends Model
     }
 
     /**
+     * Locks the household's row for a write that no month may open past, such as a change of who contributes or pays, as the
+     * first lock of the transaction. A month being opened holds `FOR KEY SHARE` on the row (`MonthOpener`), and only
+     * `FOR UPDATE` waits for that: `lockForWrites` would let it by. Months are locked after it, in month order.
+     */
+    public static function lockAgainstOpening(int $id): self
+    {
+        return self::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * Takes the household's shared lock before a stored month is locked. The audit of a change to the month takes it
+     * anyway, through its foreign key: taken after the month's lock it would deadlock with a write that holds
+     * `lockAgainstOpening` and waits for the month. It blocks nothing else.
+     */
+    public static function lockBeforeMonths(int $id): void
+    {
+        self::query()->whereKey($id)->lock('for key share')->firstOrFail();
+    }
+
+    /**
      * Who pays the bills. The others transfer to them what their contribution comes to.
      *
      * @return BelongsTo<User, $this>

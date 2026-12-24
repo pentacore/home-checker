@@ -10,6 +10,7 @@ use App\Costs\Exceptions\MonthIsClosed;
 use App\Costs\Exceptions\MonthIsOpen;
 use App\Costs\Exceptions\MonthNotOpened;
 use App\Currency\RateUnavailable;
+use App\Households\Exceptions\ContributionRefused;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -137,6 +138,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (MonthInFuture $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json(['message' => $e->getMessage(), 'errors' => ['month' => [$e->getMessage()]]], 422);
+            }
+        });
+
+        // A contribution or a payer that cannot be changed as asked: 409 for a closed month or a received transfer, 422 for an
+        // income that is missing or a member who is deactivated.
+        $exceptions->render(function (ContributionRefused $e, Request $request) {
+            if ($request->is('api/*', 'mcp')) {
+                return response()->json(['message' => $e->getMessage()], $e->status);
             }
         });
 

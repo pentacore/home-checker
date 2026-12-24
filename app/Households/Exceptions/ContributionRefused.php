@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Households\Exceptions;
+
+use App\Costs\MonthKey;
+use App\Models\User;
+use Carbon\CarbonInterface;
+use RuntimeException;
+
+/**
+ * What a member contributes, or who pays the bills, cannot be changed as asked. Nothing was changed. The message is in
+ * the language of the caller and is what the API answers with, with `$status`.
+ */
+final class ContributionRefused extends RuntimeException
+{
+    public function __construct(string $message, public readonly int $status)
+    {
+        parent::__construct($message);
+    }
+
+    /**
+     * The change would reach into a closed month.
+     */
+    public static function closedMonth(): self
+    {
+        return new self(__('A contribution can only change from a month after the latest closed one. Reopen the closed month first, or choose a later month.'), 409);
+    }
+
+    /**
+     * The change would take out, or change the terms of, someone whose transfer has been received.
+     */
+    public static function transferReceived(User $member, CarbonInterface $month): self
+    {
+        return new self(__('The transfer of :name for :month is marked as received. Remove the mark before changing the contribution.', [
+            'name' => $member->name,
+            'month' => MonthKey::format($month),
+        ]), 409);
+    }
+
+    /**
+     * Costs cannot be shared by income between people of whom one has none.
+     */
+    public static function noIncome(User $member, CarbonInterface $month): self
+    {
+        return new self(__(':name has no income in force for :month. Add an income that starts on or before that month.', [
+            'name' => $member->name,
+            'month' => MonthKey::format($month),
+        ]), 422);
+    }
+
+    /**
+     * A deactivated member contributes nothing until they are reactivated.
+     */
+    public static function deactivated(User $member): self
+    {
+        return new self(__(':name is deactivated and cannot contribute. Reactivate the member first.', ['name' => $member->name]), 422);
+    }
+}

@@ -978,7 +978,7 @@
     {
         "name": "homechecker_household_update",
         "title": "Update Household",
-        "description": "Update Household. Changes the household fields that are sent: who pays the bills (`payer_id`, a member of this household) and the step the transfers are rounded up to (`transfer_rounding_minor`). Fields left out stay as they are.",
+        "description": "Update Household. Changes the household fields that are sent: who pays the bills (`payer_id`, an active manager of this household) and the step the transfers are rounded up to (`transfer_rounding_minor`). Fields left out stay as they are. A new payer pays from the first month after the stored ones, which keep theirs. From that month the old payer contributes a share of the costs, in place of any contribution of theirs from then on, and both need an income in force.",
         "route": "household.update",
         "method": "PATCH",
         "uri": "api/v1/household",
@@ -993,7 +993,7 @@
                     "properties": {
                         "payer_id": {
                             "type": "integer",
-                            "description": "The member who pays the bills; must be a member of this household."
+                            "description": "The member who pays the bills, for the months opened from now on; must be an active manager of this household."
                         },
                         "transfer_rounding_minor": {
                             "type": "integer",
@@ -1758,6 +1758,160 @@
                 }
             },
             "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_member_contributions_delete",
+        "title": "Delete Member Contribution",
+        "description": "Delete Member Contribution. Deletes the contribution of a member of the caller's household that starts in a month, `month` being `YYYY-MM`, to correct one entered by mistake. The one before it applies again from that month, and without one the member contributes nothing. The month must come after the latest closed month, and the open months from then on are planned again. To stop a contribution, save `none` from a month instead.",
+        "route": "member-contributions.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/members/{member}/contributions/{month}",
+        "path": [
+            "member",
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "member": {
+                    "type": "integer",
+                    "description": "The id of a member of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "description": "The first month of the contribution as `YYYY-MM`.",
+                    "examples": [
+                        "2027-01"
+                    ]
+                }
+            },
+            "required": [
+                "member",
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_member_contributions_list",
+        "title": "List Member Contributions",
+        "description": "List Member Contributions. Returns every contribution of a member of the caller's household, the latest `valid_from` first; each is in force until the next one starts. The payer's own contribution is dormant while they pay the bills.",
+        "route": "member-contributions.index",
+        "method": "GET",
+        "uri": "api/v1/members/{member}/contributions",
+        "path": [
+            "member"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "member": {
+                    "type": "integer",
+                    "description": "The id of a member of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "member"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_member_contributions_update",
+        "title": "Save Member Contribution",
+        "description": "Save Member Contribution. Sets how a member of the caller's household contributes from a month on, `month` being `YYYY-MM`. A contribution that starts in the same month is replaced (200), else one is added (201); a later one still applies from its own month. The month must come after the latest closed month. The open months from then on get the new terms and are planned again; an amount set by hand for the member's transfer stays. A `share` needs an income in force for the member and for the payer: `income_minor` adds the member's in the same go. The payer's own contribution is dormant while they pay the bills.",
+        "route": "member-contributions.update",
+        "method": "PUT",
+        "uri": "api/v1/members/{member}/contributions/{month}",
+        "path": [
+            "member",
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "member": {
+                    "type": "integer",
+                    "description": "The id of a member of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "description": "The first month of the contribution as `YYYY-MM`.",
+                    "examples": [
+                        "2027-01"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {
+                            "type": "string",
+                            "description": "How the member contributes from the month on: `share` takes part in the split of every shared cost, `fixed` pays a set amount a month, `none` does not contribute.",
+                            "enum": [
+                                "share",
+                                "fixed",
+                                "none"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The amount a month in minor units of the household's base currency: required for `fixed`, and not allowed otherwise.",
+                            "minimum": 1,
+                            "maximum": 1000000000000
+                        },
+                        "income_minor": {
+                            "type": "integer",
+                            "description": "The member's monthly income from the same month, in minor units of the household's base currency, added together with the contribution. Only with `share`, and only when the member has no income from that date.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "kind"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "member",
+                "month",
                 "body"
             ],
             "additionalProperties": false

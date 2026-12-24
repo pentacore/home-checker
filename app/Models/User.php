@@ -8,6 +8,7 @@ use App\Households\Household;
 use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Households\MemberRole;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -103,6 +104,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function contributions(): HasMany
     {
         return $this->hasMany(MemberContribution::class);
+    }
+
+    /**
+     * Whether the member has an income in force on a day.
+     */
+    public function hasIncomeOn(CarbonInterface $day): bool
+    {
+        return $this->incomes()->where('valid_from', '<=', $day->toDateString())->exists();
     }
 
     public function isManager(): bool

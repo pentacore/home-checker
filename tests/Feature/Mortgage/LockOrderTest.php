@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
+use App\Costs\MonthEditor;
 use App\Costs\MonthOpener;
+use App\Costs\MonthRefresher;
 use App\Costs\SplitRule;
 use App\Households\Household;
 use App\Households\MemberIncome;
@@ -167,4 +169,44 @@ it('keeps the shared lock of the household when a month opens', function (): voi
 
     expect($locks)->toContain('households for key share')
         ->and(householdLockedFirst($locks))->toBeTrue();
+});
+
+it('locks the household so that no month can open, then the months in order, when a contribution or the payer is changed', function (): void {
+    foreach (['2026-10', '2026-11', '2026-12'] as $month) {
+        resolve(MonthOpener::class)->open($this->household->fresh(), CarbonImmutable::parse($month.'-01'));
+    }
+
+    $path = '/api/v1/members/'.$this->alex->id.'/contributions/2026-11';
+    $months = [];
+    $set = locksTakenBy(function () use ($path, &$months): void {
+        DB::listen(function ($query) use (&$months): void {
+            if (str_contains($query->sql, 'from "cost_months"') && str_ends_with($query->sql, 'for update')) {
+                $months[] = $query->sql;
+            }
+        });
+
+        $this->withHeaders(lockBearer($this->sam, 'update'))->putJson($path, ['kind' => 'fixed', 'amount_minor' => 100000])->assertCreated();
+    });
+    $removed = locksTakenBy(fn () => $this->withHeaders(lockBearer($this->sam, 'delete'))->deleteJson($path)->assertNoContent());
+    $payer = locksTakenBy(fn () => $this->withHeaders(lockBearer($this->sam, 'update'))->patchJson('/api/v1/household', ['payer_id' => $this->alex->id])->assertOk());
+
+    // A month being opened holds `for key share`, which only `for update` waits for: `for no key update` would let it by.
+    expect(array_slice($set, 0, 2))->toBe(['households for update', 'cost_months for update'])
+        ->and($months[0])->toContain('order by "month" asc')
+        ->and(array_slice($removed, 0, 2))->toBe(['households for update', 'cost_months for update'])
+        ->and($payer[0])->toBe('households for update');
+});
+
+it('takes the shared lock of the household before a month is changed or refreshed', function (): void {
+    $month = resolve(MonthOpener::class)->open($this->household->fresh(), CarbonImmutable::parse('2026-12-01'));
+
+    // The audit of a change takes it in any case: after the month's lock it would cross a contribution change, which holds
+    // the household and waits for the month.
+    $edited = locksTakenBy(fn () => resolve(MonthEditor::class)->update($month, $this->alex, ['received' => true]));
+    $refreshed = locksTakenBy(fn () => resolve(MonthRefresher::class)->refresh($month));
+    $all = locksTakenBy(fn () => resolve(MonthRefresher::class)->refreshAll($this->household, $this->household->costMonths()->get()));
+
+    expect(array_slice($edited, 0, 2))->toBe(['households for key share', 'cost_months for update'])
+        ->and(array_slice($refreshed, 0, 2))->toBe(['households for key share', 'cost_months for update'])
+        ->and(array_slice($all, 0, 2))->toBe(['households for key share', 'cost_months for update']);
 });

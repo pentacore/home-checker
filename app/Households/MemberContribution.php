@@ -8,6 +8,7 @@ use App\Audit\Audited;
 use App\Costs\ContributionKind;
 use App\Households\Concerns\HasValidFrom;
 use App\Models\User;
+use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Database\Factories\MemberContributionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -40,6 +41,27 @@ class MemberContribution extends Model
     use HasFactory;
 
     use HasValidFrom;
+
+    /**
+     * Stores what a member contributes from the first day of a month on, in place of a version that starts the same day.
+     * It touches no month: `ContributionEditor` and `PayerChanger` call it under the household's lock.
+     */
+    public static function put(User $member, CarbonImmutable $from, ContributionKind $kind, ?Money $amount, string $currency): self
+    {
+        return $member->contributions()->updateOrCreate(
+            ['valid_from' => $from->toDateString()],
+            ['kind' => $kind, 'amount_minor' => $amount?->minor, 'currency' => $currency],
+        );
+    }
+
+    /**
+     * Deletes the versions of a member that start after a day, one by one so that each is in the audit trail.
+     */
+    public static function deleteAfter(User $member, CarbonImmutable $day): void
+    {
+        $member->contributions()->where('valid_from', '>', $day->toDateString())->orderBy('valid_from')->get()
+            ->each(fn (self $version): ?bool => $version->delete());
+    }
 
     /**
      * A contribution belongs to the household of its member.

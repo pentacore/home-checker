@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Costs\Exceptions\MonthIsClosed;
+use App\Households\Household;
 
 /**
  * Takes the lock every change to a month's figures goes through. A request that loaded the month earlier is stale by the
@@ -16,10 +17,12 @@ use App\Costs\Exceptions\MonthIsClosed;
 final class MonthLock
 {
     /**
-     * The month as it is stored now, locked, with its household.
+     * The month as it is stored now, locked, with its household, whose shared lock comes first.
      */
     public static function acquire(CostMonth $month): CostMonth
     {
+        Household::lockBeforeMonths($month->household_id);
+
         return CostMonth::query()->with('household')->whereKey($month->id)->lockForUpdate()->firstOrFail();
     }
 

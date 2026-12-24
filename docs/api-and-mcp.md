@@ -84,7 +84,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 
 | Area | Tool groups |
 |---|---|
-| Household | `me`, `household`, `member_incomes`, `contacts`, `audit` |
+| Household | `me`, `household`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Ledger | `ledger_entries`, `ledger_balances`, `ledger_parties` |
