@@ -164,7 +164,7 @@ const seriesOf = (item: Item) => {
                 :aria-label="item.name"
                 :data-testid="`utility-table-${item.item_id}`"
             >
-                <table class="w-full min-w-[32rem] text-sm">
+                <table class="sticky-first-column w-full min-w-[32rem] text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
                             <th scope="col" class="px-3 py-2 font-medium">

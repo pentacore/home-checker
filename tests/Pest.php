@@ -69,6 +69,49 @@ function waitUntilScript(string $condition): string
 }
 
 /**
+ * Scrolls every table that is wider than its box to the end, and returns what is wrong with its first column: a cell that
+ * did not stay at the left edge, lets the cells beneath it show through or leaves less than half of the box for them.
+ */
+function firstColumnStaysScript(): string
+{
+    return <<<'JS'
+        (() => {
+            const wrong = [];
+            const wide = [...document.querySelectorAll('main table')].filter((table) => table.checkVisibility()
+                && table.parentElement.scrollWidth > table.parentElement.clientWidth);
+
+            if (wide.length === 0) {
+                wrong.push('no table is wider than its box');
+            }
+
+            for (const table of wide) {
+                const box = table.parentElement;
+                box.scrollLeft = box.scrollWidth;
+
+                for (const cell of table.querySelectorAll('tr > :first-child:not([colspan])')) {
+                    const place = cell.getBoundingClientRect();
+                    const context = document.createElement('canvas').getContext('2d');
+                    context.fillStyle = getComputedStyle(cell).backgroundColor;
+                    context.fillRect(0, 0, 1, 1);
+
+                    if (Math.abs(place.left - box.getBoundingClientRect().left) > 2) {
+                        wrong.push(`${cell.innerText}: moved`);
+                    }
+                    if (context.getImageData(0, 0, 1, 1).data[3] !== 255) {
+                        wrong.push(`${cell.innerText}: see-through`);
+                    }
+                    if (place.width > box.clientWidth / 2) {
+                        wrong.push(`${cell.innerText}: ${place.width} px wide`);
+                    }
+                }
+            }
+
+            return wrong;
+        })()
+    JS;
+}
+
+/**
  * Waits until the Inertia app has mounted and drawn the page's heading.
  */
 function pageRenderedScript(): string

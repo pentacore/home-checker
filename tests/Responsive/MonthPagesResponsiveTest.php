@@ -90,6 +90,23 @@ it('shows the override reason and the pending conversion on the month page', fun
         ->assertScript("document.querySelector('[data-line=\"Netflix\"] [data-testid=\"line-conversion\"]').textContent.includes('11.4825')");
 });
 
+it('keeps the costs in sight while the lines are scrolled sideways', function (string $colorScheme): void {
+    $page = visit('/months/2026-11')->on()->mobile();
+    $page->script("document.documentElement.classList.toggle('dark', '{$colorScheme}' === 'dark')");
+    $page->script(pageRenderedScript());
+
+    expect($page->script(firstColumnStaysScript()))->toBe([]);
+    // The name of a group and its subtotal stay too.
+    $page->assertScript(<<<'JS'
+        (() => {
+            const box = document.querySelector('[data-testid="month-lines"]');
+            const group = box.querySelector('th[scope="colgroup"] > *').getBoundingClientRect();
+
+            return box.scrollLeft > 0 && group.left >= box.getBoundingClientRect().left && group.right <= box.getBoundingClientRect().right;
+        })()
+        JS);
+})->with(['light', 'dark']);
+
 it('edits a line actual in the browser', function (): void {
     $page = visit('/months/2026-11')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());

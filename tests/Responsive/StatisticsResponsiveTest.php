@@ -380,7 +380,7 @@ it('flags the month whose transfer was set by hand', function (): void {
         ->assertScript("document.querySelector('[data-testid=\"overview-table\"]').innerText.includes('add up to the shared amount') === false && document.querySelector('[data-testid=\"overview-panel\"]').innerText.includes('add up to the shared amount')");
 });
 
-it('fits an overview of four people, one of them from the latest month on', function (int $width): void {
+it('fits an overview of four people, two of them only in the latest month', function (int $width): void {
     $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
     $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
     $latest = CostMonth::query()->where('household_id', $this->household->id)->where('month', '2026-11-01')->sole();
@@ -396,9 +396,41 @@ it('fits an overview of four people, one of them from the latest month on', func
     // A column per person, the deactivated one too; the table scrolls inside its box and the page does not.
     $page->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] thead th[data-member]').length === 4")
         ->assertScript("document.querySelector('[data-month=\"2026-11\"]').innerText.includes('SEK\u00a02,500.00')")
-        ->assertScript("document.querySelector('[data-month=\"2026-10\"] td[data-member=\"{$kim->id}\"]').innerText.includes('–')")
+        // The dash is hidden from a screen reader, which is told what it means instead.
+        ->assertScript("document.querySelector('[data-month=\"2026-10\"] td[data-member=\"{$kim->id}\"] [aria-hidden=\"true\"]').innerText === '–'")
+        ->assertScript("document.querySelector('[data-month=\"2026-10\"] td[data-member=\"{$kim->id}\"] .sr-only').innerText.trim() === 'Not part of this month'")
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
 })->with([375, 1280]);
+
+it('names who pays the bills, and who paid them in an earlier month', function (): void {
+    $alex = User::query()->where('name', 'like', 'Alex%')->sole();
+    $october = CostMonth::query()->where('household_id', $this->household->id)->where('month', '2026-10-01')->sole();
+    $october->participants()->delete();
+    $october->forceFill(['payer_id' => $alex->id])->save();
+    CostMonthMember::factory()->for($october, 'month')->for($this->member)->create(['calculated_minor' => 300000]);
+
+    $page = visit('/statistics')->on()->desktop()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    $cell = fn (string $row, User $person): string => "document.querySelector('[data-testid=\"overview-table\"] {$row} [data-member=\"{$person->id}\"]').innerText";
+
+    $page->assertScript($cell('thead', $this->member).".includes('Pays the bills')")
+        ->assertScript('!'.$cell('thead', $alex).".includes('Pays the bills')")
+        ->assertScript($cell('[data-month="2026-10"]', $alex).".includes('Paid the bills')")
+        // Said only where it differs from the header.
+        ->assertScript('!'.$cell('[data-month="2026-10"]', $this->member).".includes('Paid the bills')")
+        ->assertScript('!'.$cell('[data-month="2026-11"]', $this->member).".includes('Paid the bills')");
+});
+
+it('keeps the first column in sight while a table is scrolled sideways', function (string $tab, string $colorScheme): void {
+    $page = visit('/statistics?tab='.$tab.($tab === 'changes' ? '&since=2025-10' : ''))->on()->mobile();
+    $page->script("document.documentElement.classList.toggle('dark', '{$colorScheme}' === 'dark')");
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY[$tab]));
+
+    expect($page->script(firstColumnStaysScript()))->toBe([]);
+})->with(['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest'])->with(['light', 'dark']);
 
 it('tells an increase and a decrease by arrows and signs as well as colour', function (): void {
     $page = visit('/statistics?tab=changes&since=2026-05')->on()->mobile()->assertNoSmoke();

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useHttp } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import DeleteDialog from '@/components/costs/DeleteDialog.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -14,6 +15,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useApiAction } from '@/composables/useApiAction';
 import { formatDate, formatMoney } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
@@ -63,32 +65,9 @@ const payerChoices = computed(() =>
 );
 const baseCurrency = computed(() => household.value?.base_currency ?? 'SEK');
 
-/** Set when a call fails for a reason other than validation (a 403, a lost connection). */
-const failed = ref(false);
-
-/**
- * Sends a change to the API as the signed-in session and reloads the page props when it went through. A 422 puts
- * its messages on the form's errors; anything else shows one general message.
- */
-async function send(
-    action: () => Promise<unknown>,
-    onSaved?: () => void,
-): Promise<void> {
-    failed.value = false;
-
-    try {
-        const response = await action();
-
-        if (response !== undefined) {
-            onSaved?.();
-        }
-    } catch {
-        failed.value = true;
-    }
-}
-
 // Who pays and how the transfers to them are rounded
 
+const { message: payerMessage, run: runPayer } = useApiAction();
 const payerForm = useHttp({
     payer_id: household.value?.payer_id ?? 0,
     transfer_rounding_minor: household.value?.transfer_rounding.minor ?? 0,
@@ -117,10 +96,10 @@ function savePayer(): void {
     roundingError.value = '';
     payerForm.transfer_rounding_minor = minor;
 
-    void send(
-        () => payerForm.submit(updateHousehold()),
-        () => router.reload(),
-    );
+    void runPayer(() => payerForm.submit(updateHousehold()), {
+        fields: ['payer_id', 'transfer_rounding_minor'],
+        onSuccess: () => router.reload(),
+    });
 }
 
 // Incomes
@@ -128,6 +107,7 @@ function savePayer(): void {
 const incomeMemberId = ref(String(me.value.id));
 const incomeAmount = ref('');
 const incomeAmountError = ref('');
+const { message: incomeMessage, run: runIncome } = useApiAction();
 const incomeForm = useHttp({
     amount_minor: 0,
     currency: baseCurrency.value,
@@ -181,14 +161,17 @@ function addIncome(): void {
     incomeForm.currency = currency;
     incomeForm.amount_minor = minor;
 
-    void send(
+    void runIncome(
         () =>
             incomeForm.submit(
                 storeIncome({ member: Number(incomeMemberId.value) }),
             ),
-        () => {
-            incomeAmount.value = '';
-            router.reload();
+        {
+            fields: ['amount_minor', 'currency', 'valid_from'],
+            onSuccess: () => {
+                incomeAmount.value = '';
+                router.reload();
+            },
         },
     );
 }
@@ -200,14 +183,6 @@ function addIncome(): void {
     <h1 class="sr-only">{{ t('Household settings') }}</h1>
 
     <div class="space-y-12">
-        <p
-            v-if="failed"
-            role="alert"
-            class="text-sm text-red-600 dark:text-red-500"
-        >
-            {{ t('Something went wrong. Reload the page and try again.') }}
-        </p>
-
         <section class="space-y-4" data-testid="invoice-ai-notice">
             <Heading
                 variant="small"
@@ -283,6 +258,8 @@ function addIncome(): void {
                             "
                         />
                     </div>
+
+                    <ApiActionAlert :message="payerMessage" />
 
                     <Button type="submit" :disabled="payerForm.processing">
                         {{ t('Save') }}
@@ -427,6 +404,8 @@ function addIncome(): void {
                         />
                         <InputError :message="incomeForm.errors.valid_from" />
                     </div>
+
+                    <ApiActionAlert :message="incomeMessage" />
 
                     <Button type="submit" :disabled="incomeForm.processing">
                         {{ t('Add income') }}

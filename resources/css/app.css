@@ -7,6 +7,42 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * On a table that scrolls sideways inside its box: the first column stays while the others go beneath it. Its cells have
+ * to be opaque, so each part of the table has the tint it has elsewhere, mixed with the page behind it. On a phone the
+ * column takes less than half of the box, with a line where the others disappear.
+ */
+@utility sticky-first-column {
+    & tr > :first-child:not([colspan]) {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background-color: var(--background);
+
+        @media (width < 40rem) {
+            max-width: 9.5rem;
+            overflow-wrap: anywhere;
+            box-shadow: inset -1px 0 var(--border);
+        }
+    }
+
+    & thead tr > :first-child:not([colspan]) {
+        background-color: color-mix(
+            in oklab,
+            var(--muted) 50%,
+            var(--background)
+        );
+    }
+
+    & tfoot tr > :first-child:not([colspan]) {
+        background-color: color-mix(
+            in oklab,
+            var(--muted) 30%,
+            var(--background)
+        );
+    }
+}
+
 @theme inline {
     --font-sans:
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif,

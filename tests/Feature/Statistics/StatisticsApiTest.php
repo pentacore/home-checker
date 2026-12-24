@@ -8,6 +8,7 @@ use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthLine;
+use App\Costs\CostMonthMember;
 use App\Households\Household;
 use App\Mcp\ToolManifest;
 use App\Models\User;
@@ -935,18 +936,18 @@ it('follows a change of payer inside the range', function (): void {
     expect(array_column($none->json('data.people'), 'member_id'))->toBe([$this->sam->id, $this->alex->id]);
 });
 
-it('runs the same number of queries for one month and for twenty four', function (): void {
+it('runs the same number of queries for one month and for twenty four, and for one person more', function (): void {
     $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
     $month = fn (int $number): CostMonth => statSharedMonth($this->household, sprintf('%d-%02d', 2025 + intdiv($number - 1, 12), ($number - 1) % 12 + 1), 1000000, [
         [$this->alex, ['calculated_minor' => 300000]],
         [$kim, ['calculated_minor' => 200000]],
     ]);
 
-    $count = function (): int {
+    $count = function (int $people = 3): int {
         $headers = statBearer($this->sam, 'read');
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $this->withHeaders($headers)->getJson('/api/v1/statistics/overview?from=2025-01&to=2026-12')->assertOk()->assertJsonCount(3, 'data.people');
+        $this->withHeaders($headers)->getJson('/api/v1/statistics/overview?from=2025-01&to=2026-12')->assertOk()->assertJsonCount($people, 'data.people');
         $queries = count(DB::getQueryLog());
         DB::disableQueryLog();
 
@@ -960,6 +961,14 @@ it('runs the same number of queries for one month and for twenty four', function
     array_map($month, range(2, 24));
 
     expect($count())->toBe($before);
+
+    $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
+
+    foreach (CostMonth::query()->get() as $stored) {
+        CostMonthMember::factory()->for($stored, 'month')->for($robin)->create(['calculated_minor' => 100000]);
+    }
+
+    expect($count(people: 4))->toBe($before);
 });
 
 it('never refuses a request without a range, however far apart the closed months are', function (): void {

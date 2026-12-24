@@ -158,7 +158,7 @@ const partName = (id: number): string =>
                 :aria-label="t('Month by month')"
                 data-testid="interest-table"
             >
-                <table class="w-full min-w-[40rem] text-sm">
+                <table class="sticky-first-column w-full min-w-[40rem] text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
                             <th scope="col" class="px-3 py-2 font-medium">
@@ -243,8 +243,12 @@ const partName = (id: number): string =>
                     tabindex="0"
                     :aria-label="t('By loan part')"
                 >
-                    <table class="w-full min-w-[40rem] text-sm">
-                        <thead class="sticky top-0 bg-background text-left">
+                    <table
+                        class="sticky-first-column w-full min-w-[40rem] text-sm"
+                    >
+                        <thead
+                            class="sticky top-0 z-10 bg-background text-left"
+                        >
                             <tr>
                                 <th scope="col" class="px-3 py-2 font-medium">
                                     {{ t('Month') }}

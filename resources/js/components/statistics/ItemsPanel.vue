@@ -170,7 +170,9 @@ const series = computed(() =>
                     :aria-label="t('Every item')"
                     data-testid="items-table"
                 >
-                    <table class="w-full min-w-[46rem] text-sm">
+                    <table
+                        class="sticky-first-column w-full min-w-[46rem] text-sm"
+                    >
                         <thead
                             class="bg-muted/50 text-left text-muted-foreground"
                         >

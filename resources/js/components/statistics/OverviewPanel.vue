@@ -48,7 +48,7 @@ const nameOf = (id: number): string =>
 const rows = computed(() =>
     months.value.map((month) => ({
         month,
-        overridden: month.members.some((member) => member.overridden),
+        hasOverride: month.members.some((member) => member.overridden),
         cells: people.value.map((person) => ({
             id: person.member_id,
             member: month.members.find(
@@ -108,7 +108,7 @@ const rows = computed(() =>
                 :aria-label="t('Who carried what')"
                 data-testid="overview-table"
             >
-                <table class="w-full min-w-[44rem] text-sm">
+                <table class="sticky-first-column w-full min-w-[44rem] text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
                             <th scope="col" class="px-3 py-2 font-medium">
@@ -157,11 +157,11 @@ const rows = computed(() =>
                     </thead>
                     <tbody>
                         <tr
-                            v-for="{ month, cells, ...row } in rows"
+                            v-for="{ month, hasOverride, cells } in rows"
                             :key="month.month"
                             class="border-t align-top"
                             :data-month="month.month"
-                            :data-override="row.overridden"
+                            :data-override="hasOverride"
                         >
                             <th
                                 scope="row"

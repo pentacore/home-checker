@@ -67,6 +67,34 @@ const VISIBLE_SEPARATORS_SCRIPT = <<<'JS'
         .filter((line) => line.getBoundingClientRect().height > 0).length
     JS;
 
+/** Resolves once the sidebar has the width of the icons and nothing in it moves any more. */
+const SIDEBAR_IS_STILL_SCRIPT = <<<'JS'
+    (async () => {
+        const sidebar = document.querySelector('[data-sidebar="sidebar"]');
+        const measure = () => [sidebar, ...sidebar.querySelectorAll('a')].map((element) => {
+            const { top, width } = element.getBoundingClientRect();
+
+            return `${top}/${width}`;
+        }).join();
+        let before = '';
+        let same = 0;
+
+        for (let attempt = 0; attempt < 250; attempt++) {
+            const now = measure();
+            same = now === before && sidebar.getBoundingClientRect().width < 100 ? same + 1 : 0;
+            before = now;
+
+            if (same === 5) {
+                return true;
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+
+        throw new Error('The sidebar does not come to rest.');
+    })()
+    JS;
+
 it('shows the sidebar sections and separates them by a line when collapsed', function (): void {
     $page = visit('/dashboard')->on()->desktop()->assertNoSmoke();
     $page->script(pageRenderedScript());
@@ -81,11 +109,10 @@ it('shows the sidebar sections and separates them by a line when collapsed', fun
 
     $page->click('[data-sidebar="trigger"]');
     $page->script(waitUntilScript("document.querySelector('[data-collapsible=\"icon\"]')"));
-    // The width and the headings move for 200 ms before the icons are where they stay.
-    $page->script('new Promise((resolve) => setTimeout(resolve, 400))');
+    $page->script(SIDEBAR_IS_STILL_SCRIPT);
 
-    // Three lines between the four upper sections, each inside the narrow sidebar.
-    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 3)
+    // Three lines between the four upper sections and one before Settings, each inside the narrow sidebar.
+    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 4)
         ->assertScript(<<<'JS'
             [...document.querySelectorAll('[data-sidebar="content"] [data-sidebar="separator"]')].every((line) =>
                 line.getBoundingClientRect().right <= document.querySelector('[data-sidebar="content"]').getBoundingClientRect().right)
@@ -97,6 +124,38 @@ it('shows the sidebar sections and separates them by a line when collapsed', fun
 
                 return [box.top + 2, box.bottom - 2].every((y) => link.contains(document.elementFromPoint(box.left + box.width / 2, y)));
             })
+            JS);
+});
+
+it('reaches every icon of the collapsed sidebar in a window that is too short for them', function (): void {
+    $page = visit('/dashboard')->resize(1280, 420)->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->click('[data-sidebar="trigger"]');
+    $page->script(waitUntilScript("document.querySelector('[data-collapsible=\"icon\"]')"));
+    $page->script(SIDEBAR_IS_STILL_SCRIPT);
+
+    // As a wheel does it: only a box that scrolls for the person counts, not one that a script can move.
+    $page->assertScript(<<<'JS'
+        (() => {
+            const box = document.querySelector('[data-sidebar="content"]');
+            const link = [...box.querySelectorAll('a')].at(-1);
+
+            return box.scrollHeight > box.clientHeight
+                && ['auto', 'scroll'].includes(getComputedStyle(box).overflowY)
+                && link.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom;
+        })()
+        JS)
+        ->assertScript(<<<'JS'
+            (() => {
+                const box = document.querySelector('[data-sidebar="content"]');
+                const link = [...box.querySelectorAll('a')].at(-1);
+                box.scrollTop = box.scrollHeight;
+                const place = link.getBoundingClientRect();
+
+                return link.getAttribute('href') === '/settings/profile'
+                    && place.width >= 32
+                    && link.contains(document.elementFromPoint(place.left + place.width / 2, place.bottom - 2));
+            })()
             JS);
 });
 

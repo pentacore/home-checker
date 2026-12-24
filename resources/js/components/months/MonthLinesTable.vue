@@ -48,7 +48,7 @@ const partOf = (line: MonthLineResource, memberId: number): string => {
         tabindex="0"
         :aria-label="t('Lines')"
     >
-        <table class="w-full text-sm" :style="{ minWidth }">
+        <table class="sticky-first-column w-full text-sm" :style="{ minWidth }">
             <thead class="bg-muted/50 text-left text-muted-foreground">
                 <tr>
                     <th scope="col" class="px-3 py-2 font-medium">
@@ -85,10 +85,15 @@ const partOf = (line: MonthLineResource, memberId: number): string => {
                         :colspan="columns"
                         class="px-3 py-2 text-left font-semibold"
                     >
-                        <span class="break-words">{{ group.name }}</span>
-                        <span class="ml-2 font-normal text-muted-foreground">
-                            {{ formatMoney(group.subtotal) }}
-                        </span>
+                        <!-- As wide as the table, so it is its text that stays when the box scrolls. -->
+                        <div class="sticky left-3 w-fit max-w-72">
+                            <span class="break-words">{{ group.name }}</span>
+                            <span
+                                class="ml-2 font-normal text-muted-foreground"
+                            >
+                                {{ formatMoney(group.subtotal) }}
+                            </span>
+                        </div>
                     </th>
                 </tr>
                 <tr

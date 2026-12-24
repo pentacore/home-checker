@@ -184,7 +184,9 @@ const series = computed(() => [
                         :aria-label="t('Month by month')"
                         data-testid="year-table"
                     >
-                        <table class="w-full min-w-[36rem] text-sm">
+                        <table
+                            class="sticky-first-column w-full min-w-[36rem] text-sm"
+                        >
                             <thead
                                 class="bg-muted/50 text-left text-muted-foreground"
                             >
@@ -261,7 +263,9 @@ const series = computed(() => [
                         :aria-label="t('By group')"
                         data-testid="year-groups"
                     >
-                        <table class="w-full min-w-[36rem] text-sm">
+                        <table
+                            class="sticky-first-column w-full min-w-[36rem] text-sm"
+                        >
                             <thead
                                 class="bg-muted/50 text-left text-muted-foreground"
                             >

@@ -281,6 +281,21 @@ it('says once, after the password is confirmed, that the change was not saved', 
     expect($this->kim->fresh()->name)->toBe('Kim');
 });
 
+it('forgets the change that was not saved when the person does something else than confirm', function (int $minutes, bool $told): void {
+    $this->actingAs($this->sam)->withSession(['auth.password_confirmed_at' => Date::now()->subHours(4)->getTimestamp()])
+        ->from(url('/settings/members'))
+        ->post('/settings/members/'.$this->kim->id.'/deactivate', ['last_month' => '2026-12'])
+        ->assertRedirect('/user/confirm-password');
+
+    // They leave the page that asks for the password, and come to the members another way.
+    $this->get('/dashboard')->assertOk();
+    $this->travel($minutes)->minutes();
+
+    $flash = manages($this->sam)->get('/settings/members')->assertOk()->inertiaPage()['flash'] ?? [];
+
+    expect($flash['notSaved'] ?? false)->toBe($told);
+})->with(['within some minutes' => [4, true], 'later' => [6, false]]);
+
 it('marks a refusal that an income would mend', function (Closure $prepare, array $with, bool $marked): void {
     $prepare($this);
 

@@ -73,6 +73,37 @@ it('adds an income through the api from a phone', function (): void {
         ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
 });
 
+it('says why the payer cannot be changed, and saves it once that is mended', function (): void {
+    config()->set('sanctum.stateful', ['127.0.0.1:*']);
+
+    $household = Household::factory()->create();
+    $sam = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
+    $alex = User::factory()->inHousehold($household)->create(['name' => 'Alex']);
+    $household->update(['payer_id' => $sam->id]);
+    MemberIncome::factory()->for($sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $this->actingAs($sam);
+
+    $page = visit('/settings/household')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    // Alex has no income, which is no field of this form.
+    $page->click('#payer');
+    $page->click('[role="option"]:has-text("Alex")');
+    $page->click('button:has-text("Save")');
+    $page->script(waitUntilScript("document.querySelector('[data-testid=\"api-action-alert\"]')?.innerText.includes('Alex')"));
+
+    expect($household->fresh()->payer_id)->toBe($sam->id)
+        ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
+
+    MemberIncome::factory()->for($alex)->create(['amount' => Money::of(3000000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $page->click('button:has-text("Save")');
+    // The page is read again when the change went through.
+    $page->script(waitUntilScript("performance.getEntriesByType('resource').some((entry) => new URL(entry.name).pathname === '/settings/household')"));
+    $page->assertScript("document.querySelector('[data-testid=\"api-action-alert\"]') === null");
+
+    expect($household->fresh()->payer_id)->toBe($alex->id);
+});
+
 it('deletes a mistaken income after asking, and shows the refusal for one a stored month rests on', function (): void {
     config()->set('sanctum.stateful', ['127.0.0.1:*']);
 

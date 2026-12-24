@@ -25,6 +25,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarSeparator,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as costPages } from '@/routes/cost-pages';
@@ -163,9 +164,15 @@ const bottomSections: NavSection[] = [
             </SidebarMenu>
         </SidebarHeader>
 
-        <SidebarContent>
+        <!-- Collapsed too it scrolls when the window is too short, without a bar, which would take half of the width. -->
+        <SidebarContent
+            class="group-data-[collapsible=icon]:[scrollbar-width:none] group-data-[collapsible=icon]:overflow-y-auto"
+        >
             <NavMain :sections="mainSections" />
-            <div class="mt-auto">
+            <div class="mt-auto flex flex-col gap-2">
+                <SidebarSeparator
+                    class="hidden group-data-[collapsible=icon]:block data-[orientation=horizontal]:w-auto"
+                />
                 <NavMain :sections="bottomSections" />
             </div>
         </SidebarContent>
