@@ -99,6 +99,9 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Laravel writes a time as wall-clock time without an offset, so the session has to read it in the app's zone
+            // (config/app.php), or a timestampTz holds another instant than the one that was saved.
+            'timezone' => env('APP_TIMEZONE', 'Europe/Stockholm'),
         ],
 
         'sqlsrv' => [
