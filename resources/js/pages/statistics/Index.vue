@@ -141,7 +141,6 @@ const resetRange = (): void => {
                     <OverviewPanel
                         v-if="overview"
                         :overview="overview.data"
-                        :members="members"
                         :locale="locale"
                     />
                 </Deferred>

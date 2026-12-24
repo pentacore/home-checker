@@ -34,7 +34,7 @@ final class StatisticsController extends Controller
     /**
      * Get Statistics Overview
      *
-     * Returns the household's closed months, the earliest first, from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. Each month has its `total` (the sum of its lines), `from_savings` (the part paid from savings), `shared` (what was split), its `groups` (the totals per cost group name as the lines froze it), `payer_part` and `partner_part`, as the month page shows them: `partner_part` (also `transfer`) is what the partner transferred, the transfer set by hand when `transfer_overridden` is true (with its reason) and else the calculated one, and `payer_part` is `shared` less that, so the two always add up to `shared`; `transfer_calculated` is what the rules calculated and `partner_parts_unrounded` the sum of the lines' frozen partner parts before the transfer was rounded up. Only closed months count, and only months that were closed appear: a month without a closed month is not made up. `totals` adds the range up and lists the month keys it was built from; the household's `payer_id` and `partner_id` are given too. A household without closed months gets empty lists.
+     * Returns the household's closed months, the earliest first, from `from` to `to` (`YYYY-MM`; the latest 12 closed months when both are left out; at most 240 months); the token needs the `read` ability. Each month has its `total` (the sum of its lines), `from_savings` (the part paid from savings), `shared` (what was split), its `groups` (the totals per cost group name as the lines froze it), its `payer_id` and `members`, one entry per person of that month with their `role` (`payer`, `share` or `fixed`) and their `amount`, as the month page shows it: a person's `amount` is what they transferred, the transfer set by hand when `overridden` is true (with `override_reason`) and else the `calculated` one, and the payer's `amount` is `shared` less all transfers, so the amounts always add up to `shared`; `parts_unrounded` is the sum of the person's frozen line parts before the transfer was rounded up, and `calculated` and `parts_unrounded` are null for the payer. `people` names everyone who took part in a month of the range, deactivated members included, the household's current payer first and then by id. Only closed months count, and only months that were closed appear: a month without a closed month is not made up. `totals` adds the range up, per person in `members` too, and lists the month keys it was built from; the household's `payer_id` is given as well. A household without closed months gets empty lists.
      */
     #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
@@ -50,8 +50,7 @@ final class StatisticsController extends Controller
             'currency' => $household->base_currency,
             'range' => $range,
             'payer_id' => $parties->payerId,
-            'partner_id' => $parties->partnerId,
-            'overview' => MonthSeries::load($closed, $range),
+            'overview' => MonthSeries::load($closed, $range, $parties),
         ]);
     }
 

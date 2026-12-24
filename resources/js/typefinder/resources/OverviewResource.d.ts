@@ -10,7 +10,7 @@ export type OverviewResource = {
   from: string | null;
   to: string | null;
   payer_id: number | null;
-  partner_id: number | null;
-  months: { month: string; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; groups: { name: string; total: MoneyResource }[]; payer_id: number; partner_id: number | null; payer_part: MoneyResource; partner_part: MoneyResource; transfer: MoneyResource; transfer_calculated: MoneyResource; partner_parts_unrounded: MoneyResource; transfer_overridden: boolean; transfer_override_reason: string | null }[];
-  totals: { months: string[]; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; payer_part: MoneyResource; partner_part: MoneyResource; transfer: MoneyResource; transfer_calculated: MoneyResource; partner_parts_unrounded: MoneyResource; transfer_overridden_months: string[]; groups: { name: string; total: MoneyResource }[] };
+  people: { member_id: number; name: string }[];
+  months: { month: string; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; groups: { name: string; total: MoneyResource }[]; payer_id: number; members: { member_id: number; role: 'payer' | 'share' | 'fixed'; amount: MoneyResource; calculated: MoneyResource | null; parts_unrounded: MoneyResource | null; overridden: boolean; override_reason: string | null }[] }[];
+  totals: { months: string[]; total: MoneyResource; from_savings: MoneyResource; shared: MoneyResource; members: { member_id: number; amount: MoneyResource; calculated: MoneyResource | null; parts_unrounded: MoneyResource | null; overridden_months: string[] }[]; groups: { name: string; total: MoneyResource }[] };
 };

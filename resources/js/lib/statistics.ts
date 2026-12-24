@@ -160,3 +160,14 @@ export function groupSeries(
         }),
     }));
 }
+
+/** The transfers of an overview that were set by hand, each with its month, in the order of the months and their people. */
+export function overriddenTransfers<Member extends { overridden: boolean }>(
+    months: { month: string; members: Member[] }[],
+): { month: string; member: Member }[] {
+    return months.flatMap(({ month, members }) =>
+        members
+            .filter((member) => member.overridden)
+            .map((member) => ({ month, member })),
+    );
+}

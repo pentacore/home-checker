@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Audit\Audit;
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
@@ -125,7 +126,8 @@ it('returns nothing for a household without closed months', function (): void {
         ->assertJsonPath('data.totals.months', [])
         ->assertJsonPath('data.totals.total', ['minor' => 0, 'currency' => 'SEK'])
         ->assertJsonPath('data.payer_id', $this->sam->id)
-        ->assertJsonPath('data.partner_id', $this->alex->id);
+        ->assertJsonPath('data.people', [])
+        ->assertJsonPath('data.totals.members', []);
 
     expect($response->json('data.totals.groups'))->toBe([]);
 
@@ -189,14 +191,31 @@ it('shows the months of the overview with their groups, parts and transfer', fun
             ['name' => 'Mat', 'total' => ['minor' => 500000, 'currency' => 'SEK']],
         ],
         'payer_id' => $this->sam->id,
-        'partner_id' => $this->alex->id,
-        'payer_part' => ['minor' => 1384550 - 585000, 'currency' => 'SEK'],
-        'partner_part' => ['minor' => 585000, 'currency' => 'SEK'],
-        'transfer' => ['minor' => 585000, 'currency' => 'SEK'],
-        'transfer_calculated' => ['minor' => 585000, 'currency' => 'SEK'],
-        'partner_parts_unrounded' => ['minor' => 585000, 'currency' => 'SEK'],
-        'transfer_overridden' => false,
-        'transfer_override_reason' => null,
+        'members' => [
+            [
+                'member_id' => $this->sam->id,
+                'role' => 'payer',
+                'amount' => ['minor' => 1384550 - 585000, 'currency' => 'SEK'],
+                'calculated' => null,
+                'parts_unrounded' => null,
+                'overridden' => false,
+                'override_reason' => null,
+            ],
+            [
+                'member_id' => $this->alex->id,
+                'role' => 'share',
+                'amount' => ['minor' => 585000, 'currency' => 'SEK'],
+                'calculated' => ['minor' => 585000, 'currency' => 'SEK'],
+                'parts_unrounded' => ['minor' => 585000, 'currency' => 'SEK'],
+                'overridden' => false,
+                'override_reason' => null,
+            ],
+        ],
+    ]);
+
+    expect($response->json('data.people'))->toBe([
+        ['member_id' => $this->sam->id, 'name' => 'Sam'],
+        ['member_id' => $this->alex->id, 'name' => 'Alex'],
     ]);
 
     expect($response->json('data.totals.groups'))->toBe([
@@ -204,10 +223,10 @@ it('shows the months of the overview with their groups, parts and transfer', fun
         ['name' => 'Mat', 'total' => ['minor' => 1020000, 'currency' => 'SEK']],
     ])
         ->and($response->json('data.totals.shared.minor'))->toBe(1384550 + 1454550)
-        ->and($response->json('data.totals.partner_part.minor'))->toBe(585000 + 606000)
-        ->and($response->json('data.totals.transfer_calculated.minor'))->toBe(585000 + 606000)
-        ->and($response->json('data.totals.partner_parts_unrounded.minor'))->toBe(585000 + 606000)
-        ->and($response->json('data.totals.transfer_overridden_months'))->toBe([]);
+        ->and($response->json('data.totals.members.1.amount.minor'))->toBe(585000 + 606000)
+        ->and($response->json('data.totals.members.1.calculated.minor'))->toBe(585000 + 606000)
+        ->and($response->json('data.totals.members.1.parts_unrounded.minor'))->toBe(585000 + 606000)
+        ->and($response->json('data.totals.members.1.overridden_months'))->toBe([]);
 });
 
 it('shows the transfer override and flags it', function (): void {
@@ -222,23 +241,22 @@ it('shows the transfer override and flags it', function (): void {
         ->getJson('/api/v1/statistics/overview')
         ->assertOk();
 
-    expect($response->json('data.months.0.transfer'))->toBe(['minor' => 250000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.0.transfer_calculated'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.0.transfer_overridden'))->toBeTrue()
-        ->and($response->json('data.months.0.transfer_override_reason'))->toBe('Alex paid the rest in cash')
-        // The partner's amount is the override, and the payer carries the rest: the two add up to the shared amount.
-        ->and($response->json('data.months.0.partner_part'))->toBe(['minor' => 250000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.0.payer_part'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
+    // Alex's amount is the override, and the payer carries the rest: the two add up to the shared amount.
+    expect($response->json('data.months.0.members.1.amount'))->toBe(['minor' => 250000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.0.members.1.calculated'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.0.members.1.overridden'))->toBeTrue()
+        ->and($response->json('data.months.0.members.1.override_reason'))->toBe('Alex paid the rest in cash')
+        ->and($response->json('data.months.0.members.0.amount'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.0.members.0.overridden'))->toBeFalse()
         ->and($response->json('data.months.0.shared'))->toBe(['minor' => 800000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.0.partner_parts_unrounded'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.1.payer_part'))->toBe(['minor' => 500000, 'currency' => 'SEK'])
-        ->and($response->json('data.totals.payer_part'))->toBe(['minor' => 1050000, 'currency' => 'SEK'])
-        ->and($response->json('data.totals.partner_part'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
-        ->and($response->json('data.totals.transfer_calculated'))->toBe(['minor' => 600000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.1.transfer'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
-        ->and($response->json('data.months.1.transfer_overridden'))->toBeFalse()
-        ->and($response->json('data.totals.transfer'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
-        ->and($response->json('data.totals.transfer_overridden_months'))->toBe(['2026-09']);
+        ->and($response->json('data.months.0.members.1.parts_unrounded'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.1.members.0.amount'))->toBe(['minor' => 500000, 'currency' => 'SEK'])
+        ->and($response->json('data.totals.members.0.amount'))->toBe(['minor' => 1050000, 'currency' => 'SEK'])
+        ->and($response->json('data.totals.members.1.amount'))->toBe(['minor' => 550000, 'currency' => 'SEK'])
+        ->and($response->json('data.totals.members.1.calculated'))->toBe(['minor' => 600000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.1.members.1.amount'))->toBe(['minor' => 300000, 'currency' => 'SEK'])
+        ->and($response->json('data.months.1.members.1.overridden'))->toBeFalse()
+        ->and($response->json('data.totals.members.1.overridden_months'))->toBe(['2026-09']);
 });
 
 it('sums items back to the month total exactly', function (): void {
@@ -799,48 +817,149 @@ it('never mixes households', function (): void {
     $theirs = $this->withHeaders(statBearer($this->stranger, 'read'))->getJson('/api/v1/statistics/overview?from=2026-01&to=2026-12')->assertOk();
 
     expect($theirs->json('data.totals.months'))->toBe(['2026-07', '2026-08', '2026-09', '2026-11'])
-        ->and($theirs->json('data.partner_id'))->toBe($this->strangerPartner->id);
+        ->and(array_column($theirs->json('data.people'), 'member_id'))->toBe([$this->stranger->id, $this->strangerPartner->id]);
 
     $this->withHeaders(statBearer($this->stranger, 'read'))->getJson($urls['interest'])->assertOk()->assertJsonPath('data.parts.0.name', 'Secret part');
     expect($this->withHeaders(statBearer($this->stranger, 'read'))->getJson($urls['utilities'])->assertOk()->json('data.items.0.name'))->toBe('Secret water');
 });
 
-it('has no partner while the household has no payer or not two members', function (): void {
-    $this->household->update(['payer_id' => null]);
+/**
+ * A closed month of the household with one line of its whole shared amount and what each person besides the payer was asked
+ * for; people not listed took no part.
+ *
+ * @param  list<array{User, array<string, mixed>}>  $participants
+ */
+function statSharedMonth(Household $household, string $month, int $shared, array $participants, ?User $payer = null): CostMonth
+{
+    $factory = CostMonth::factory()->for($household)->closed();
 
-    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')
-        ->assertOk()
-        ->assertJsonPath('data.payer_id', null)
-        ->assertJsonPath('data.partner_id', null);
+    foreach ($participants as [$user, $attributes]) {
+        $factory = $factory->participant($attributes, $user);
+    }
 
-    $this->household->update(['payer_id' => $this->sam->id]);
-    User::factory()->inHousehold($this->household)->create(['name' => 'Third']);
+    $row = $factory->create(['month' => $month.'-01', 'shared_total_minor' => $shared, ...($payer instanceof User ? ['payer_id' => $payer->id] : [])]);
+    // The factory gives a month the household's first other member; drop whoever was not asked for.
+    $row->participants()->whereNotIn('user_id', array_map(fn (array $participant): int => $participant[0]->id, $participants))->delete();
+    CostMonthLine::factory()->for($row, 'month')->create(['planned_minor' => $shared, 'base_minor' => $shared]);
 
-    $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')
-        ->assertOk()
-        ->assertJsonPath('data.payer_id', $this->sam->id)
-        ->assertJsonPath('data.partner_id', null);
+    return $row;
+}
+
+it('gives a series per person who took part', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
+
+    statSharedMonth($this->household, '2026-10', 1000000, [
+        [$this->alex, ['calculated_minor' => 300000]],
+        [$kim, ['kind' => ContributionKind::Fixed, 'fixed_minor' => 250000, 'calculated_minor' => 250000]],
+    ]);
+    statSharedMonth($this->household, '2026-11', 1000000, []);
+
+    $response = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')->assertOk();
+
+    // Robin is in the household but took no part in the range.
+    expect($response->json('data.people'))->toBe([
+        ['member_id' => $this->sam->id, 'name' => 'Sam'],
+        ['member_id' => $this->alex->id, 'name' => 'Alex'],
+        ['member_id' => $kim->id, 'name' => 'Kim'],
+    ])
+        ->and(array_column($response->json('data.months.0.members'), 'role'))->toBe(['payer', 'share', 'fixed'])
+        ->and(array_column($response->json('data.months.1.members'), 'member_id'))->toBe([$this->sam->id])
+        ->and($response->json('data.months.0.members.2.calculated.minor'))->toBe(250000)
+        ->and($response->json('data.months.0.members.2.parts_unrounded.minor'))->toBe(0)
+        ->and(array_column($response->json('data.totals.members'), 'member_id'))->toBe([$this->sam->id, $this->alex->id, $kim->id])
+        ->and($response->json('data.totals.members.*.amount.minor'))->toBe([450000 + 1000000, 300000, 250000]);
 });
 
-it('answers for months of several people and of one, adding up what everyone transfers', function (): void {
+it('includes a deactivated member', function (): void {
     $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
-    $line = ['item_name' => 'Rent', 'group_name' => 'Housing', 'planned_minor' => 1000000, 'base_minor' => 1000000];
-
-    $several = CostMonth::factory()->for($this->household)->closed()
-        ->participant(['calculated_minor' => 300000], $this->alex)
-        ->participant(['calculated_minor' => 250000], $kim)
-        ->create(['month' => '2026-10-01', 'shared_total_minor' => 1000000]);
-    CostMonthLine::factory()->for($several, 'month')->create($line);
-    $alone = CostMonth::factory()->for($this->household)->closed()->create(['month' => '2026-11-01', 'shared_total_minor' => 1000000]);
-    $alone->participants()->delete();
-    CostMonthLine::factory()->for($alone, 'month')->create($line);
+    statSharedMonth($this->household, '2026-10', 1000000, [[$kim, ['calculated_minor' => 200000]]]);
+    $kim->forceFill(['deactivated_at' => now()])->save();
 
     $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')
         ->assertOk()
-        ->assertJsonPath('data.months.*.partner_id', [null, null])
-        ->assertJsonPath('data.months.*.shared.minor', [1000000, 1000000])
-        ->assertJsonPath('data.months.*.partner_part.minor', [550000, 0])
-        ->assertJsonPath('data.months.*.payer_part.minor', [450000, 1000000]);
+        ->assertJsonPath('data.people', [['member_id' => $this->sam->id, 'name' => 'Sam'], ['member_id' => $kim->id, 'name' => 'Kim']])
+        ->assertJsonPath('data.totals.members.*.amount.minor', [800000, 200000]);
+});
+
+it('adds up to the shared amount in every month and in total', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
+
+    statSharedMonth($this->household, '2026-09', 1000001, [
+        [$this->alex, ['calculated_minor' => 333400]],
+        [$kim, ['calculated_minor' => 333400, 'override_minor' => 100001, 'override_reason' => 'Paid in cash']],
+        [$robin, ['kind' => ContributionKind::Fixed, 'fixed_minor' => 50000, 'calculated_minor' => 50000]],
+    ]);
+    statSharedMonth($this->household, '2026-10', 100000, [[$this->alex, ['calculated_minor' => 150000]]]);
+    statSharedMonth($this->household, '2026-11', 777777, [[$robin, ['calculated_minor' => 70000]]]);
+
+    $response = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')->assertOk();
+    $amounts = fn (array $members): int => array_sum(array_map(fn (array $member): int => $member['amount']['minor'], $members));
+
+    foreach ($response->json('data.months') as $month) {
+        expect($amounts($month['members']))->toBe($month['shared']['minor'], $month['month']);
+    }
+
+    // The payer carries less than nothing when the others transferred more than was shared.
+    expect($response->json('data.months.1.members.0.amount.minor'))->toBe(-50000)
+        ->and($amounts($response->json('data.totals.members')))->toBe($response->json('data.totals.shared.minor'))
+        ->and($response->json('data.totals.members.2.overridden_months'))->toBe(['2026-09'])
+        ->and($response->json('data.totals.members.1.overridden_months'))->toBe([]);
+});
+
+it('follows a change of payer inside the range', function (): void {
+    statSharedMonth($this->household, '2026-10', 1000000, [[$this->sam, ['calculated_minor' => 400000]]], $this->alex);
+    statSharedMonth($this->household, '2026-11', 1000000, [[$this->alex, ['calculated_minor' => 300000]]]);
+
+    $response = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')->assertOk();
+
+    // Sam pays the bills today and is listed first, though Alex paid them in October.
+    expect(array_column($response->json('data.people'), 'member_id'))->toBe([$this->sam->id, $this->alex->id])
+        ->and($response->json('data.months.0.payer_id'))->toBe($this->alex->id)
+        ->and(array_column($response->json('data.months.0.members'), 'role'))->toBe(['share', 'payer'])
+        ->and($response->json('data.months.0.members.*.amount.minor'))->toBe([400000, 600000])
+        ->and($response->json('data.months.1.members.*.amount.minor'))->toBe([700000, 300000])
+        ->and($response->json('data.totals.members.*.amount.minor'))->toBe([1100000, 900000])
+        // What was transferred counts only the months the person transferred in.
+        ->and($response->json('data.totals.members.*.calculated.minor'))->toBe([400000, 300000]);
+
+    $this->household->update(['payer_id' => $this->alex->id]);
+    $after = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')->assertOk();
+
+    expect(array_column($after->json('data.people'), 'member_id'))->toBe([$this->alex->id, $this->sam->id]);
+
+    $this->household->update(['payer_id' => null]);
+    $none = $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/overview')->assertOk()->assertJsonPath('data.payer_id', null);
+
+    expect(array_column($none->json('data.people'), 'member_id'))->toBe([$this->sam->id, $this->alex->id]);
+});
+
+it('runs the same number of queries for one month and for twenty four', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    $month = fn (int $number): CostMonth => statSharedMonth($this->household, sprintf('%d-%02d', 2025 + intdiv($number - 1, 12), ($number - 1) % 12 + 1), 1000000, [
+        [$this->alex, ['calculated_minor' => 300000]],
+        [$kim, ['calculated_minor' => 200000]],
+    ]);
+
+    $count = function (): int {
+        $headers = statBearer($this->sam, 'read');
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->withHeaders($headers)->getJson('/api/v1/statistics/overview?from=2025-01&to=2026-12')->assertOk()->assertJsonCount(3, 'data.people');
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $queries;
+    };
+
+    $month(1);
+    $count();
+    $before = $count();
+
+    array_map($month, range(2, 24));
+
+    expect($count())->toBe($before);
 });
 
 it('never refuses a request without a range, however far apart the closed months are', function (): void {
@@ -1036,7 +1155,6 @@ it('counts each persons own parts when their transfer was not frozen', function 
     $this->withHeaders(statBearer($this->sam, 'read'))
         ->getJson('/api/v1/statistics/overview')
         ->assertOk()
-        ->assertJsonPath('data.months.0.transfer.minor', 40000)
-        ->assertJsonPath('data.months.0.payer_part.minor', 60000)
-        ->assertJsonPath('data.months.0.partner_parts_unrounded.minor', 35000);
+        ->assertJsonPath('data.months.0.members.*.amount.minor', [60000, 30000, 10000])
+        ->assertJsonPath('data.months.0.members.*.parts_unrounded.minor', [null, 25000, 10000]);
 });

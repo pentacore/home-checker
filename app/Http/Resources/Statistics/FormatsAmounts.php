@@ -16,4 +16,9 @@ trait FormatsAmounts
     {
         return MoneyResource::make(Money::of($minor, $currency));
     }
+
+    private function optionalMoney(?int $minor, string $currency): ?MoneyResource
+    {
+        return $minor === null ? null : $this->money($minor, $currency);
+    }
 }

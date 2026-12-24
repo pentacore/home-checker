@@ -58,9 +58,8 @@ final class StatisticsController extends Controller
      * range. `since` (changes) is the closed month compared with the latest closed one, by default the first month of the default
      * range; `year` (year over year) the year compared with the one before it, by default the year of the latest closed month;
      * `group` (items) keeps one group, `groups` lists the groups to pick from and `closedMonths` the months `since` can be
-     * (changes only), the latest first. `years` lists the years with a closed month (year over year) and `members` the household's
-     * members by id (overview), who the payer and partner ids of a month stand for. `hasClosedMonths` says whether the household
-     * has closed any month at all.
+     * (changes only), the latest first. `years` lists the years with a closed month (year over year). `hasClosedMonths` says whether
+     * the household has closed any month at all.
      */
     #[TypefinderPage(
         component: 'statistics/Index',
@@ -74,7 +73,6 @@ final class StatisticsController extends Controller
             'groups' => 'list<string>',
             'closedMonths' => 'list<string>',
             'years' => 'list<int>',
-            'members' => 'list<array{id: int, name: string}>',
             'hasClosedMonths' => 'bool',
             'baseCurrency' => 'string',
             'overview' => OverviewResource::class,
@@ -115,7 +113,6 @@ final class StatisticsController extends Controller
             'groups' => [],
             'closedMonths' => [],
             'years' => [],
-            'members' => [],
             // The lookups the page itself needs are closures: a deferred reload asks for one prop only, and Inertia does not call
             // the closures of the others, so it does not run their queries again.
             'hasClosedMonths' => fn (): bool => $closed->latest() instanceof CarbonImmutable,
@@ -145,13 +142,11 @@ final class StatisticsController extends Controller
 
         return [
             ...$this->echoed($range),
-            'members' => $parties->members->map(fn ($member): array => ['id' => $member->id, 'name' => $member->name])->values()->all(),
             'overview' => $this->deferred(fn (): JsonResource => OverviewResource::make([
                 'currency' => $household->base_currency,
                 'range' => $range,
                 'payer_id' => $parties->payerId,
-                'partner_id' => $parties->partnerId,
-                'overview' => MonthSeries::load($closed, $range),
+                'overview' => MonthSeries::load($closed, $range, $parties),
             ])),
         ];
     }

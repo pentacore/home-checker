@@ -5,6 +5,7 @@ import {
     formatSignedMoney,
     groupSeries,
     monthName,
+    overriddenTransfers,
     rangeIsOrdered,
     signedPercent,
     statisticsQuery,
@@ -157,5 +158,32 @@ describe('visitStatistics', () => {
         expect(cancels.invocationCallOrder[1]).toBeLessThan(
             visits.invocationCallOrder[1],
         );
+    });
+});
+
+describe('overriddenTransfers', () => {
+    it('lists each transfer set by hand with its month, by month and person', () => {
+        const member = (member_id: number, overridden: boolean) => ({
+            member_id,
+            overridden,
+        });
+
+        expect(
+            overriddenTransfers([
+                {
+                    month: '2026-09',
+                    members: [member(1, false), member(2, true)],
+                },
+                { month: '2026-10', members: [member(2, false)] },
+                {
+                    month: '2026-11',
+                    members: [member(2, true), member(3, true)],
+                },
+            ]),
+        ).toEqual([
+            { month: '2026-09', member: member(2, true) },
+            { month: '2026-11', member: member(2, true) },
+            { month: '2026-11', member: member(3, true) },
+        ]);
     });
 });

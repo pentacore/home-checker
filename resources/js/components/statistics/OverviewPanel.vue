@@ -9,23 +9,28 @@ import type { MoneyAmount } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { formatMoneyCompact } from '@/lib/mortgage';
 import { plural } from '@/lib/plural';
-import { formatMonthShort, groupSeries } from '@/lib/statistics';
+import {
+    formatMonthShort,
+    groupSeries,
+    overriddenTransfers,
+} from '@/lib/statistics';
 import type { OverviewResource } from '@/typefinder/resources';
 
 /**
  * The closed months of the range: what each group cost as stacked bars (with the month's total in the numbers under
- * them), who carried what with the months whose transfer was set by hand flagged, and everything added up over the range.
+ * them), what each person who took part carried with the transfers set by hand flagged, and everything added up over the
+ * range.
  * Every figure is the frozen amount of a closed month, so each total can be explained by its lines.
  */
 const props = defineProps<{
     overview: OverviewResource;
-    members: { id: number; name: string }[];
     locale: string;
 }>();
 
 const { t } = useTranslate();
 
 const months = computed(() => props.overview.months);
+const people = computed(() => props.overview.people);
 const groups = computed(() => props.overview.totals.groups);
 const currency = computed(() => props.overview.totals.total.currency);
 const exact = (minor: number): string =>
@@ -34,17 +39,24 @@ const money = (amount: MoneyAmount): string => formatMoney(amount);
 const axis = (minor: number): string =>
     formatMoneyCompact({ minor, currency: currency.value }, props.locale);
 
-const nameOf = (id: number): string =>
-    props.members.find((member) => member.id === id)?.name ?? '';
-
 const series = computed(() => groupSeries(months.value, groups.value));
-const overridden = computed(() =>
-    months.value.filter((month) => month.transfer_overridden),
-);
+const overridden = computed(() => overriddenTransfers(months.value));
+const nameOf = (id: number): string =>
+    people.value.find((person) => person.member_id === id)?.name ?? '';
 
-/** The month's name when the person in the role was not the household's today. */
-const differs = (id: number | null, today: number | null): string =>
-    id !== null && today !== null && id !== today ? nameOf(id) : '';
+/** Each month with what each person of the range carries in it; none for a person the month does not have. */
+const rows = computed(() =>
+    months.value.map((month) => ({
+        month,
+        overridden: month.members.some((member) => member.overridden),
+        cells: people.value.map((person) => ({
+            id: person.member_id,
+            member: month.members.find(
+                (member) => member.member_id === person.member_id,
+            ),
+        })),
+    })),
+);
 </script>
 
 <template>
@@ -86,7 +98,7 @@ const differs = (id: number | null, today: number | null): string =>
             <p class="max-w-prose text-sm text-muted-foreground">
                 {{
                     t(
-                        'The payer pays what is left of the shared amount after the partner has transferred theirs: payer + partner = shared, in every month. A transfer that was set by hand instead of calculated is marked.',
+                        'The payer pays what is left of the shared amount after the others have transferred theirs, so the amounts of a month add up to the shared amount. A transfer that was set by hand instead of calculated is marked.',
                     )
                 }}
             </p>
@@ -104,43 +116,52 @@ const differs = (id: number | null, today: number | null): string =>
                             </th>
                             <th
                                 scope="col"
-                                class="px-3 py-2 text-right font-medium"
+                                class="px-2 py-2 text-right font-medium"
                             >
                                 {{ t('Total') }}
                             </th>
                             <th
                                 scope="col"
-                                class="px-3 py-2 text-right font-medium"
+                                class="px-2 py-2 text-right font-medium"
                             >
                                 {{ t('From savings') }}
                             </th>
                             <th
                                 scope="col"
-                                class="px-3 py-2 text-right font-medium"
+                                class="px-2 py-2 text-right font-medium"
                             >
                                 {{ t('Shared') }}
                             </th>
                             <th
+                                v-for="person in people"
+                                :key="person.member_id"
                                 scope="col"
-                                class="px-3 py-2 text-right font-medium"
+                                class="px-2 py-2 text-right align-bottom font-medium"
+                                :data-member="person.member_id"
                             >
-                                {{ t('The payer pays') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="px-3 py-2 text-right font-medium"
-                            >
-                                {{ t('The partner transfers') }}
+                                <span
+                                    class="ml-auto block w-max max-w-36 break-words"
+                                >
+                                    {{ person.name }}
+                                </span>
+                                <span
+                                    v-if="
+                                        person.member_id === overview.payer_id
+                                    "
+                                    class="block text-xs font-normal"
+                                >
+                                    {{ t('Pays the bills') }}
+                                </span>
                             </th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr
-                            v-for="month in months"
+                            v-for="{ month, cells, ...row } in rows"
                             :key="month.month"
                             class="border-t align-top"
                             :data-month="month.month"
-                            :data-override="month.transfer_overridden"
+                            :data-override="row.overridden"
                         >
                             <th
                                 scope="row"
@@ -149,70 +170,57 @@ const differs = (id: number | null, today: number | null): string =>
                                 {{ formatMonth(month.month) }}
                             </th>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ money(month.total) }}
                             </td>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ money(month.from_savings) }}
                             </td>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ money(month.shared) }}
                             </td>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                v-for="{ id, member } in cells"
+                                :key="id"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
+                                :data-member="id"
                             >
-                                {{ money(month.payer_part) }}
-                                <span
-                                    v-if="
-                                        differs(
-                                            month.payer_id,
-                                            overview.payer_id,
-                                        )
-                                    "
-                                    class="block text-xs text-muted-foreground"
-                                >
-                                    {{
-                                        differs(
-                                            month.payer_id,
-                                            overview.payer_id,
-                                        )
-                                    }}
-                                </span>
-                            </td>
-                            <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
-                            >
-                                {{ money(month.partner_part) }}
-                                <span
-                                    v-if="
-                                        differs(
-                                            month.partner_id,
-                                            overview.partner_id,
-                                        )
-                                    "
-                                    class="block text-xs text-muted-foreground"
-                                >
-                                    {{
-                                        differs(
-                                            month.partner_id,
-                                            overview.partner_id,
-                                        )
-                                    }}
-                                </span>
-                                <Badge
-                                    v-if="month.transfer_overridden"
-                                    variant="outline"
-                                    class="mt-1"
-                                    data-testid="override-flag"
-                                >
-                                    <Pencil />
-                                    {{ t('Set by hand') }}
-                                </Badge>
+                                <template v-if="member">
+                                    {{ money(member.amount) }}
+                                    <span
+                                        v-if="
+                                            member.role === 'payer' &&
+                                            id !== overview.payer_id
+                                        "
+                                        class="block text-xs text-muted-foreground"
+                                    >
+                                        {{ t('Paid the bills') }}
+                                    </span>
+                                    <span
+                                        v-if="member.overridden"
+                                        class="block"
+                                    >
+                                        <Badge
+                                            variant="outline"
+                                            class="mt-1"
+                                            data-testid="override-flag"
+                                        >
+                                            <Pencil />
+                                            {{ t('Set by hand') }}
+                                        </Badge>
+                                    </span>
+                                </template>
+                                <template v-else>
+                                    <span aria-hidden="true">–</span>
+                                    <span class="sr-only">
+                                        {{ t('Not part of this month') }}
+                                    </span>
+                                </template>
                             </td>
                         </tr>
                     </tbody>
@@ -229,29 +237,27 @@ const differs = (id: number | null, today: number | null): string =>
                                 }}
                             </th>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ money(overview.totals.total) }}
                             </td>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ money(overview.totals.from_savings) }}
                             </td>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
                             >
                                 {{ money(overview.totals.shared) }}
                             </td>
                             <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
+                                v-for="member in overview.totals.members"
+                                :key="member.member_id"
+                                class="px-2 py-2 text-right whitespace-nowrap tabular-nums"
+                                :data-member="member.member_id"
                             >
-                                {{ money(overview.totals.payer_part) }}
-                            </td>
-                            <td
-                                class="px-3 py-2 text-right whitespace-nowrap tabular-nums"
-                            >
-                                {{ money(overview.totals.partner_part) }}
+                                {{ money(member.amount) }}
                             </td>
                         </tr>
                     </tfoot>
@@ -263,21 +269,28 @@ const differs = (id: number | null, today: number | null): string =>
                 class="space-y-1 text-sm text-muted-foreground"
                 data-testid="override-notes"
             >
-                <li v-for="month in overridden" :key="month.month">
+                <li
+                    v-for="{ month, member } in overridden"
+                    :key="`${month}-${member.member_id}`"
+                    class="break-words"
+                >
                     {{
                         t(
-                            ':month: the transfer was set by hand to :set; the rules had calculated :calculated.',
+                            ':month: the transfer from :name was set by hand to :set; the rules had calculated :calculated.',
                             {
-                                month: formatMonth(month.month),
-                                set: money(month.transfer),
-                                calculated: money(month.transfer_calculated),
+                                month: formatMonth(month),
+                                name: nameOf(member.member_id),
+                                set: money(member.amount),
+                                calculated: member.calculated
+                                    ? money(member.calculated)
+                                    : '',
                             },
                         )
                     }}
-                    <template v-if="month.transfer_override_reason">
+                    <template v-if="member.override_reason">
                         {{
                             t('Reason: :reason', {
-                                reason: month.transfer_override_reason,
+                                reason: member.override_reason,
                             })
                         }}
                     </template>

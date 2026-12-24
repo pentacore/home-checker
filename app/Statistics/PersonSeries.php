@@ -4,47 +4,56 @@ declare(strict_types=1);
 
 namespace App\Statistics;
 
+use App\Costs\ContributionKind;
 use App\Money\Money;
 
 /**
- * What a closed month asked of the payer and of those who transfer to them, from the figures it froze, as the month page shows
- * them: each transfer is the one set by hand when there is one, flagged, else the calculated one, and the payer carries the
- * shared amount less the transfers, so the two always add up to the shared amount (`MonthSplit::$payerRemainder` is the same
- * figure).
+ * What a closed month asked of each person who took part in it, from the figures it froze, as the month page shows them: each
+ * transfer is the one set by hand when there is one, flagged, else the calculated one, and the payer carries the shared amount
+ * less all the transfers, so the amounts always add up to the shared amount (`MonthSplit::$payerRemainder` is the same figure).
+ *
+ * @phpstan-type Person array{role: 'payer'|'share'|'fixed', amount: int, calculated: int|null, parts_unrounded: int|null, overridden: bool, override_reason: string|null}
  */
 final class PersonSeries
 {
     /**
-     * `transfer` is what everyone but the payer transfers, `payer_part` what the payer carries of the shared amount: they add up
-     * to it. `calculated` is what the rules made of the transfers and `parts_unrounded` the sum of the lines' frozen parts, before
-     * a transfer was rounded up.
+     * `amount` is what the person carries of the shared amount. `calculated` is what the rules made of their transfer and
+     * `parts_unrounded` the sum of their lines' frozen parts, before the transfer was rounded up; both are null for the payer,
+     * who transfers nothing.
      *
-     * @return array{payer_part: int, transfer: int, calculated: int, parts_unrounded: int, overridden: bool, override_reason: string|null}
+     * @return array<int, Person> by member id
      */
     public static function of(ClosedMonth $month, int $sharedMinor): array
     {
-        $calculated = 0;
-        $transfer = 0;
-        $reasons = [];
+        $people = [];
+        $transferred = 0;
 
         foreach ($month->participants as $participant) {
             // Closing freezes every transfer; a person without one falls back on their own parts.
-            $frozen = $participant->frozen->minor ?? $participant->fixed->minor ?? $month->parts[$participant->userId] ?? 0;
-            $calculated += $frozen;
-            $transfer += $participant->override->minor ?? $frozen;
+            $calculated = $participant->frozen->minor ?? $participant->fixed->minor ?? $month->parts[$participant->userId] ?? 0;
+            $amount = $participant->override->minor ?? $calculated;
+            $overridden = $participant->override instanceof Money;
+            $transferred += $amount;
 
-            if ($participant->override instanceof Money) {
-                $reasons[] = $participant->overrideReason;
-            }
+            $people[$participant->userId] = [
+                'role' => $participant->kind === ContributionKind::Fixed ? 'fixed' : 'share',
+                'amount' => $amount,
+                'calculated' => $calculated,
+                'parts_unrounded' => $month->parts[$participant->userId] ?? 0,
+                'overridden' => $overridden,
+                'override_reason' => $overridden ? $participant->overrideReason : null,
+            ];
         }
 
-        return [
-            'payer_part' => $sharedMinor - $transfer,
-            'transfer' => $transfer,
-            'calculated' => $calculated,
-            'parts_unrounded' => array_sum($month->parts),
-            'overridden' => $reasons !== [],
-            'override_reason' => $reasons[0] ?? null,
+        $people[$month->payerId] = [
+            'role' => 'payer',
+            'amount' => $sharedMinor - $transferred,
+            'calculated' => null,
+            'parts_unrounded' => null,
+            'overridden' => false,
+            'override_reason' => null,
         ];
+
+        return $people;
     }
 }

@@ -11,18 +11,18 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The closed months of a range with what each cost and what each of the two people carries.
+ * The closed months of a range with what each cost and what each person who took part carries.
  *
  * @phpstan-import-type Overview from MonthSeries
  *
- * @property array{currency: string, range: MonthRange|null, payer_id: int|null, partner_id: int|null, overview: Overview} $resource
+ * @property array{currency: string, range: MonthRange|null, payer_id: int|null, overview: Overview} $resource
  */
 final class OverviewResource extends JsonResource
 {
     use FormatsAmounts;
 
     /**
-     * @return array{from: string|null, to: string|null, payer_id: int|null, partner_id: int|null, months: list<array{month: string, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, groups: list<array{name: string, total: MoneyResource}>, payer_id: int, partner_id: int|null, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden: bool, transfer_override_reason: string|null}>, totals: array{months: list<string>, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, payer_part: MoneyResource, partner_part: MoneyResource, transfer: MoneyResource, transfer_calculated: MoneyResource, partner_parts_unrounded: MoneyResource, transfer_overridden_months: list<string>, groups: list<array{name: string, total: MoneyResource}>}}
+     * @return array{from: string|null, to: string|null, payer_id: int|null, people: list<array{member_id: int, name: string}>, months: list<array{month: string, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, groups: list<array{name: string, total: MoneyResource}>, payer_id: int, members: list<array{member_id: int, role: 'payer'|'share'|'fixed', amount: MoneyResource, calculated: MoneyResource|null, parts_unrounded: MoneyResource|null, overridden: bool, override_reason: string|null}>}>, totals: array{months: list<string>, total: MoneyResource, from_savings: MoneyResource, shared: MoneyResource, members: list<array{member_id: int, amount: MoneyResource, calculated: MoneyResource|null, parts_unrounded: MoneyResource|null, overridden_months: list<string>}>, groups: list<array{name: string, total: MoneyResource}>}}
      */
     public function toArray(Request $request): array
     {
@@ -36,10 +36,10 @@ final class OverviewResource extends JsonResource
             'from' => $range?->fromKey(),
             /** The last month of the range actually read, `YYYY-MM`; null when the household has no closed month. */
             'to' => $range?->toKey(),
-            /** The household's payer today, the member who pays the bills. Each month also names the two it was split between. */
+            /** The household's payer today, the member who pays the bills. Each month also names its own. */
             'payer_id' => $this->resource['payer_id'],
-            /** The household's partner today, the other of its two members; null unless the household has exactly two members and a payer. */
-            'partner_id' => $this->resource['partner_id'],
+            /** Everyone who took part in a month of the range, deactivated members included: today's payer first, then by id. */
+            'people' => $overview['people'],
             /** The closed months of the range, the earliest first; a month the household never closed is not here, and no month is made up. */
             'months' => array_map(fn (array $month): array => [
                 /** The month as `YYYY-MM`. */
@@ -48,28 +48,28 @@ final class OverviewResource extends JsonResource
                 'total' => $this->money($month['total'], $currency),
                 /** The part of the cost paid from savings, which nobody splits. */
                 'from_savings' => $this->money($month['from_savings'], $currency),
-                /** What was split between the two, as frozen when the month closed. */
+                /** What was split, as frozen when the month closed. */
                 'shared' => $this->money($month['shared'], $currency),
                 /** What each cost group counted, by the group names the lines froze, the largest first. */
                 'groups' => array_map(fn (array $group): array => ['name' => $group['name'], 'total' => $this->money($group['total'], $currency)], $month['groups']),
                 /** The payer of the month, as it was when the month opened. */
                 'payer_id' => $month['payer_id'],
-                /** The partner of the month, as it was when the month opened; null when the month does not have exactly one person besides the payer. */
-                'partner_id' => $month['member_id'],
-                /** What the payer carries of the shared amount: `shared` less the transfer, the month page's "The payer pays". `payer_part` + `partner_part` = `shared`, always. */
-                'payer_part' => $this->money($month['payer_part'], $currency),
-                /** What the partner carries: the transfer, the one set by hand when `transfer_overridden`, else the calculated one. The same figure as `transfer`. */
-                'partner_part' => $this->money($month['transfer'], $currency),
-                /** The partner's transfer, as the month page shows it (the override when set). */
-                'transfer' => $this->money($month['transfer'], $currency),
-                /** The transfer the rules calculated when the month closed (the partner's parts rounded up once to the household's step), whether or not it was overridden. */
-                'transfer_calculated' => $this->money($month['calculated'], $currency),
-                /** The sum of the lines' frozen partner parts, before the transfer was rounded up; it explains `transfer_calculated` line by line and is not what anyone paid. */
-                'partner_parts_unrounded' => $this->money($month['parts_unrounded'], $currency),
-                /** Whether `transfer` was set by hand instead of calculated. */
-                'transfer_overridden' => $month['overridden'],
-                /** Why the transfer was set by hand; null without an override. */
-                'transfer_override_reason' => $month['override_reason'],
+                /** What each person of the month carries, in the order of `people`; a person who took no part in the month is not listed. The amounts add up to `shared`. */
+                'members' => array_map(fn (array $member): array => [
+                    'member_id' => $member['member_id'],
+                    /** `payer` paid the bills of the month, `share` took part in the split of the costs, `fixed` paid a set amount. */
+                    'role' => $member['role'],
+                    /** What the person carries of the shared amount. For the payer, `shared` less all transfers; for the others their transfer, the one set by hand when `overridden`, else the calculated one. */
+                    'amount' => $this->money($member['amount'], $currency),
+                    /** The transfer the rules calculated when the month closed, whether or not it was overridden; null for the payer. */
+                    'calculated' => $this->optionalMoney($member['calculated'], $currency),
+                    /** The sum of the person's frozen line parts, before the transfer was rounded up; it explains `calculated` line by line and is not what anyone paid. Null for the payer. */
+                    'parts_unrounded' => $this->optionalMoney($member['parts_unrounded'], $currency),
+                    /** Whether the transfer was set by hand instead of calculated. */
+                    'overridden' => $member['overridden'],
+                    /** Why the transfer was set by hand; null without an override. */
+                    'override_reason' => $member['override_reason'],
+                ], $month['members']),
             ], $overview['months']),
             /** The same figures added up over the months of the range. `months` lists the month keys they were built from. */
             'totals' => [
@@ -77,13 +77,16 @@ final class OverviewResource extends JsonResource
                 'total' => $this->money($totals['total'], $currency),
                 'from_savings' => $this->money($totals['from_savings'], $currency),
                 'shared' => $this->money($totals['shared'], $currency),
-                'payer_part' => $this->money($totals['payer_part'], $currency),
-                'partner_part' => $this->money($totals['transfer'], $currency),
-                'transfer' => $this->money($totals['transfer'], $currency),
-                'transfer_calculated' => $this->money($totals['calculated'], $currency),
-                'partner_parts_unrounded' => $this->money($totals['parts_unrounded'], $currency),
-                /** The months whose transfer was set by hand. */
-                'transfer_overridden_months' => $totals['overridden_months'],
+                /** Each of `people` added up, in the same order. The amounts add up to `shared`. */
+                'members' => array_map(fn (array $member): array => [
+                    'member_id' => $member['member_id'],
+                    'amount' => $this->money($member['amount'], $currency),
+                    /** The calculated transfers of the months the person transferred in; null when they paid the bills in all of theirs. */
+                    'calculated' => $this->optionalMoney($member['calculated'], $currency),
+                    'parts_unrounded' => $this->optionalMoney($member['parts_unrounded'], $currency),
+                    /** The months whose transfer by this person was set by hand. */
+                    'overridden_months' => $member['overridden_months'],
+                ], $totals['members']),
                 'groups' => array_map(fn (array $group): array => ['name' => $group['name'], 'total' => $this->money($group['total'], $currency)], $totals['groups']),
             ],
         ];

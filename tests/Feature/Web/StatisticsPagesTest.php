@@ -44,10 +44,7 @@ it('renders the overview tab with the latest closed months', function (): void {
             ->where('to', '2026-11')
             ->where('hasClosedMonths', true)
             ->where('baseCurrency', 'SEK')
-            ->where('members', [
-                ['id' => $this->sam->id, 'name' => 'Sam'],
-                ['id' => $this->alex->id, 'name' => 'Alex'],
-            ])
+            ->missing('members')
             ->missing('overview')
             ->loadDeferredProps(fn (Assert $reload): Assert => $reload
                 ->has('overview.data.months', 12)
@@ -55,8 +52,12 @@ it('renders the overview tab with the latest closed months', function (): void {
                 ->where('overview.data.months.11.month', '2026-11')
                 ->where('overview.data.months.0.total', ['minor' => 1404550, 'currency' => 'SEK'])
                 ->where('overview.data.months.0.groups.0.name', 'Boende')
-                ->where('overview.data.months.0.payer_part', ['minor' => 799550, 'currency' => 'SEK'])
-                ->where('overview.data.months.0.partner_part', ['minor' => 585000, 'currency' => 'SEK'])
+                ->where('overview.data.people', [
+                    ['member_id' => $this->sam->id, 'name' => 'Sam'],
+                    ['member_id' => $this->alex->id, 'name' => 'Alex'],
+                ])
+                ->where('overview.data.months.0.members.0.amount', ['minor' => 799550, 'currency' => 'SEK'])
+                ->where('overview.data.months.0.members.1.amount', ['minor' => 585000, 'currency' => 'SEK'])
                 ->where('overview.data.totals.total', ['minor' => 12 * 1404550, 'currency' => 'SEK'])
                 ->has('overview.data.totals.months', 12)));
 });
@@ -335,19 +336,22 @@ it('does not take a since that is only open or another households', function ():
     }
 });
 
-it('names a partner only when the household has exactly two members and a payer among them, like the API', function (): void {
+it('names the people who took part whatever the household looks like today, like the API', function (): void {
     StatisticsFixtures::months($this->household, '2026-10', '2026-11');
-    $partner = fn (): mixed => statisticsPageWithDeferred($this, $this->sam, '/statistics', 'overview')['deferred'];
-    $partnerId = fn (string $json): mixed => json_decode($json, true, flags: JSON_THROW_ON_ERROR)['props']['overview']['data']['partner_id'];
+    $people = function (): array {
+        $json = statisticsPageWithDeferred($this, $this->sam, '/statistics', 'overview')['deferred'];
 
-    expect($partnerId($partner()))->toBe($this->alex->id);
+        return array_column(json_decode($json, true, flags: JSON_THROW_ON_ERROR)['props']['overview']['data']['people'], 'name');
+    };
 
-    $this->household->update(['payer_id' => null]);
-    expect($partnerId($partner()))->toBeNull();
+    expect($people())->toBe(['Sam', 'Alex']);
 
-    $this->household->update(['payer_id' => $this->sam->id]);
+    $this->household->update(['payer_id' => $this->alex->id]);
+    expect($people())->toBe(['Alex', 'Sam']);
+
+    // Someone who joined later took no part in these months.
     User::factory()->inHousehold($this->household)->create(['name' => 'Third']);
-    expect($partnerId($partner()))->toBeNull();
+    expect($people())->toBe(['Alex', 'Sam']);
 });
 
 it('does not repeat the pickers lookups on the deferred reload of a tab', function (string $url, string $prop, string $lookup): void {

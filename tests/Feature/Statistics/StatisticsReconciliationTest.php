@@ -77,29 +77,26 @@ it('shows the same split as the month page for months closed for real, rounded a
         expect($row['total'])->toBe($page['totals']['total'])
             ->and($row['from_savings'])->toBe($page['totals']['from_savings'])
             ->and($row['shared'])->toBe($page['totals']['shared'])
-            ->and($row['payer_part'])->toBe($page['totals']['payer_remainder'])
-            ->and($row['partner_part'])->toBe($page['transfers'][0]['effective'])
-            ->and($row['transfer'])->toBe($page['transfers'][0]['effective'])
-            ->and($row['transfer_calculated'])->toBe($page['transfers'][0]['calculated'])
-            ->and($row['partner_parts_unrounded'])->toBe($page['transfers'][0]['parts'])
-            ->and($row['transfer_overridden'])->toBe($page['transfers'][0]['override'] !== null)
-            ->and($row['transfer_override_reason'])->toBe($page['transfers'][0]['override_reason'])
-            // The two people carry the shared amount between them, exactly.
-            ->and($row['payer_part']['minor'] + $row['partner_part']['minor'])->toBe($row['shared']['minor']);
-
-        $rounded = $rounded || $row['transfer_calculated']['minor'] !== $row['partner_parts_unrounded']['minor'];
-        $overridden = $overridden || $row['transfer_overridden'];
+            ->and($row['members'][0]['amount'])->toBe($page['totals']['payer_remainder'])
+            ->and($row['members'][1]['amount'])->toBe($page['transfers'][0]['effective'])
+            ->and($row['members'][1]['calculated'])->toBe($page['transfers'][0]['calculated'])
+            ->and($row['members'][1]['parts_unrounded'])->toBe($page['transfers'][0]['parts'])
+            ->and($row['members'][1]['overridden'])->toBe($page['transfers'][0]['override'] !== null)
+            ->and($row['members'][1]['override_reason'])->toBe($page['transfers'][0]['override_reason'])
+            ->and($row['members'][0]['amount']['minor'] + $row['members'][1]['amount']['minor'])->toBe($row['shared']['minor']);
+        $rounded = $rounded || $row['members'][1]['calculated']['minor'] !== $row['members'][1]['parts_unrounded']['minor'];
+        $overridden = $overridden || $row['members'][1]['overridden'];
     }
 
     // The test covers the cases that make the figures differ: a transfer rounded up and a transfer set by hand.
     expect($rounded)->toBeTrue()
         ->and($overridden)->toBeTrue()
-        ->and($overview->json('data.months.1.partner_part.minor'))->toBe(263000)
-        ->and($overview->json('data.months.1.transfer_overridden'))->toBeTrue()
-        ->and($overview->json('data.months.0.transfer_overridden'))->toBeFalse();
+        ->and($overview->json('data.months.1.members.1.amount.minor'))->toBe(263000)
+        ->and($overview->json('data.months.1.members.1.overridden'))->toBeTrue()
+        ->and($overview->json('data.months.0.members.1.overridden'))->toBeFalse();
 
     $totals = $overview->json('data.totals');
 
-    expect($totals['payer_part']['minor'] + $totals['partner_part']['minor'])->toBe($totals['shared']['minor'])
-        ->and($totals['partner_part']['minor'])->toBe(array_sum(array_map(fn (array $month): int => $month['partner_part']['minor'], $overview->json('data.months'))));
+    expect($totals['members'][0]['amount']['minor'] + $totals['members'][1]['amount']['minor'])->toBe($totals['shared']['minor'])
+        ->and($totals['members'][1]['amount']['minor'])->toBe(array_sum(array_map(fn (array $month): int => $month['members'][1]['amount']['minor'], $overview->json('data.months'))));
 });

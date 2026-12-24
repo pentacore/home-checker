@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
+use App\Costs\CostMonth;
+use App\Costs\CostMonthMember;
 use App\Households\Household;
 use App\Models\User;
 use App\Mortgage\Mortgage;
@@ -373,9 +376,29 @@ it('flags the month whose transfer was set by hand', function (): void {
         ->assertScript("document.querySelector('[data-month=\"2026-09\"]').innerText.includes('Set by hand') && document.querySelector('[data-month=\"2026-09\"]').innerText.includes('SEK\u00a09,000.00')")
         ->assertScript("document.querySelector('[data-month=\"2026-10\"]').dataset.override === 'false' && !document.querySelector('[data-month=\"2026-10\"]').innerText.includes('Set by hand')")
         ->assertScript("document.querySelector('[data-testid=\"override-notes\"]').innerText.includes('Alex paid the deposit')")
-        // The two parts add up to the shared amount in the row, written out in the table.
-        ->assertScript("document.querySelector('[data-testid=\"overview-table\"]').innerText.includes('payer + partner = shared') === false && document.querySelector('[data-testid=\"overview-panel\"]').innerText.includes('payer + partner = shared')");
+        // The amounts of a month add up to the shared amount, written out above the table and not in it.
+        ->assertScript("document.querySelector('[data-testid=\"overview-table\"]').innerText.includes('add up to the shared amount') === false && document.querySelector('[data-testid=\"overview-panel\"]').innerText.includes('add up to the shared amount')");
 });
+
+it('fits an overview of four people, one of them from the latest month on', function (int $width): void {
+    $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
+    $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
+    $latest = CostMonth::query()->where('household_id', $this->household->id)->where('month', '2026-11-01')->sole();
+
+    CostMonthMember::factory()->for($latest, 'month')->for($kim)->create(['calculated_minor' => 250000]);
+    CostMonthMember::factory()->for($latest, 'month')->for($robin)->create(['kind' => ContributionKind::Fixed, 'fixed_minor' => 150000, 'calculated_minor' => 150000]);
+    $kim->forceFill(['deactivated_at' => now()])->save();
+
+    $page = visit('/statistics')->resize($width, 900)->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['overview']));
+
+    // A column per person, the deactivated one too; the table scrolls inside its box and the page does not.
+    $page->assertScript("document.querySelectorAll('[data-testid=\"overview-table\"] thead th[data-member]').length === 4")
+        ->assertScript("document.querySelector('[data-month=\"2026-11\"]').innerText.includes('SEK\u00a02,500.00')")
+        ->assertScript("document.querySelector('[data-month=\"2026-10\"] td[data-member=\"{$kim->id}\"]').innerText.includes('–')")
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+})->with([375, 1280]);
 
 it('tells an increase and a decrease by arrows and signs as well as colour', function (): void {
     $page = visit('/statistics?tab=changes&since=2026-05')->on()->mobile()->assertNoSmoke();
