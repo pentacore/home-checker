@@ -8,14 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ListMyLedgerEntriesRequest;
 use App\Http\Resources\OwnBalanceResource;
 use App\Http\Resources\OwnLedgerEntryResource;
-use App\Ledger\Balance;
-use App\Ledger\BalanceCalculator;
-use App\Ledger\EntryQuery;
 use App\Ledger\LedgerEntry;
-use App\Ledger\Party;
-use App\Ledger\PartyNames;
-use App\Ledger\PartyType;
-use App\Money\Money;
+use App\Ledger\OwnLedger;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
 use Illuminate\Http\Request;
@@ -34,12 +28,11 @@ final class MyLedgerController extends Controller
     #[ResponseDoc(422, 'The cursor is not one this list handed out.', type: 'array{message: string, errors: array<string, list<string>>}')]
     public function entries(ListMyLedgerEntriesRequest $request): AnonymousResourceCollection
     {
-        $user = $request->user();
-        $caller = Party::of(PartyType::Member, $user->id);
-        $page = EntryQuery::page($user->householdOrFail(), ['party' => $caller]);
+        $ledger = OwnLedger::of($request->user());
+        $page = $ledger->entries();
 
         return OwnLedgerEntryResource::collection(
-            $page->entries->through(fn (LedgerEntry $entry): OwnLedgerEntryResource => new OwnLedgerEntryResource($entry, $page->names, $caller)),
+            $page->entries->through(fn (LedgerEntry $entry): OwnLedgerEntryResource => new OwnLedgerEntryResource($entry, $page->names, $ledger->caller)),
         );
     }
 
@@ -52,19 +45,6 @@ final class MyLedgerController extends Controller
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
     public function balances(Request $request): AnonymousResourceCollection
     {
-        $user = $request->user();
-        $household = $user->householdOrFail();
-        $caller = Party::of(PartyType::Member, $user->id);
-        $names = PartyNames::for($household);
-
-        $own = array_filter(
-            BalanceCalculator::for($household)->pairs(),
-            fn (Balance $balance): bool => $balance->creditor->equals($caller) || $balance->debtor->equals($caller),
-        );
-
-        return OwnBalanceResource::collection(array_map(fn (Balance $balance): array => $balance->creditor->equals($caller)
-            ? ['name' => $names->name($balance->debtor), 'amount' => $balance->amount]
-            : ['name' => $names->name($balance->creditor), 'amount' => Money::of(-$balance->amount->minor, $balance->amount->currency)],
-            array_values($own)));
+        return OwnBalanceResource::collection(OwnLedger::of($request->user())->balances());
     }
 }

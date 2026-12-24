@@ -8,8 +8,11 @@ use App\Costs\CostMonth;
 use App\Costs\MonthKey;
 use App\Costs\MonthLookup;
 use App\Costs\StoredMonthView;
+use App\Households\OwnTransfers;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MonthResource;
+use App\Http\Resources\OwnTransferResource;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,6 +22,8 @@ use Pentacore\Typefinder\Attributes\TypefinderPage;
 /**
  * The home page: the current month with its transfers, planned when it is not opened yet, and the month before it. It
  * only reads; every change on it is a call to the API from the browser. The props are the API's own resources.
+ *
+ * Anyone but a manager gets a home page of their own instead, with what they transfer themselves.
  */
 final class DashboardController extends Controller
 {
@@ -34,9 +39,23 @@ final class DashboardController extends Controller
             'problem' => '?string',
         ],
     )]
+    #[TypefinderPage(
+        component: 'own/Home',
+        props: [
+            'transfers' => 'list<'.OwnTransferResource::class.'>',
+            'currentMonth' => 'string',
+        ],
+    )]
     public function show(Request $request): Response
     {
-        $household = $request->user()?->household;
+        $user = $request->user();
+
+        // Before anything of the household is read.
+        if (! $user->isManager()) {
+            return $this->own($request, $user);
+        }
+
+        $household = $user->household;
         $current = CarbonImmutable::now()->startOfMonth();
 
         [$months, $problem] = $household === null
@@ -57,6 +76,19 @@ final class DashboardController extends Controller
             'currentMonth' => MonthKey::format($current),
             'members' => $this->membersOf($household),
             'problem' => $problem,
+        ]);
+    }
+
+    /**
+     * The caller's own transfers as `GET /api/v1/me/transfers` returns them; none for someone outside a household.
+     */
+    private function own(Request $request, User $user): Response
+    {
+        $transfers = $user->household_id === null ? [] : OwnTransfers::of($user);
+
+        return Inertia::render('own/Home', [
+            'transfers' => OwnTransferResource::collection($transfers)->response($request)->getData(true)['data'],
+            'currentMonth' => MonthKey::format(CarbonImmutable::now()),
         ]);
     }
 }

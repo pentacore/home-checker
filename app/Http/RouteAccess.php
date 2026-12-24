@@ -9,7 +9,7 @@ namespace App\Http;
  * every route that is not in it, so a forgotten route is closed. `MANAGER` says that a route is closed on purpose, and a
  * test fails for a route that is in neither list.
  *
- * A route belongs in `CONTRIBUTOR` only when everything it answers with is about the caller: no income, cost, mortgage,
+ * A route belongs in `CONTRIBUTOR` only when everything it answers a contributor with is about the caller: no income, cost, mortgage,
  * total or figure of anyone else, and no change to anything but the caller's own settings.
  */
 final class RouteAccess
@@ -27,6 +27,10 @@ final class RouteAccess
         'my-transfers.index',
         'my-ledger-entries.index',
         'my-ledger-balances.index',
+
+        // The home page and the ledger, which are pages of their own for a contributor: the controllers branch on the role.
+        'dashboard',
+        'ledger-pages.index',
 
         // The way in, and the settings of one's own.
         'home',
@@ -85,10 +89,8 @@ final class RouteAccess
      */
     public const array MANAGER = [
         // The pages.
-        'dashboard',
         'month-pages.index',
         'month-pages.show',
-        'ledger-pages.index',
         'cost-pages.index',
         'utility-pages.index',
         'invoice-pages.index',

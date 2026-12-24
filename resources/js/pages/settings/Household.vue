@@ -19,7 +19,6 @@ import { useTranslate } from '@/composables/useTranslate';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { update as updateHousehold } from '@/routes/household';
 import { edit } from '@/routes/household-settings';
-import { update as updateMe } from '@/routes/me';
 import {
     destroy as destroyIncome,
     store as storeIncome,
@@ -86,29 +85,6 @@ async function send(
     } catch {
         failed.value = true;
     }
-}
-
-// Language of the signed-in member
-
-const languages = computed(() => [
-    { value: 'sv', label: t('Swedish') },
-    { value: 'en', label: t('English') },
-]);
-
-const localeForm = useHttp({ locale: me.value.locale });
-
-function changeLocale(value: unknown): void {
-    if (typeof value !== 'string' || value === me.value.locale) {
-        return;
-    }
-
-    localeForm.locale = value;
-
-    // The new language applies to the page props, so reload them (and the translations that come with them).
-    void send(
-        () => localeForm.submit(updateMe()),
-        () => router.reload(),
-    );
 }
 
 // Who pays and how the transfers to them are rounded
@@ -231,41 +207,6 @@ function addIncome(): void {
         >
             {{ t('Something went wrong. Reload the page and try again.') }}
         </p>
-
-        <section class="space-y-4">
-            <Heading
-                variant="small"
-                :title="t('Language')"
-                :description="
-                    t(
-                        'The language of the app for you. Each member chooses their own.',
-                    )
-                "
-            />
-
-            <div class="grid gap-2">
-                <Label for="locale">{{ t('Language') }}</Label>
-                <Select
-                    :model-value="me.locale"
-                    :disabled="localeForm.processing"
-                    @update:model-value="changeLocale"
-                >
-                    <SelectTrigger id="locale" class="w-full sm:w-64">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="language in languages"
-                            :key="language.value"
-                            :value="language.value"
-                        >
-                            {{ language.label }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <InputError :message="localeForm.errors.locale" />
-            </div>
-        </section>
 
         <section class="space-y-4" data-testid="invoice-ai-notice">
             <Heading

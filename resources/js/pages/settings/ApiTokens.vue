@@ -23,6 +23,7 @@ import { destroy, index, store } from '@/routes/api-tokens';
 import type { TokenAbility, TokenLifetime } from '@/typefinder/enums';
 
 const { t } = useTranslate();
+const page = usePage();
 
 type Token = {
     id: number;
@@ -60,12 +61,24 @@ const abilityLabels: Record<TokenAbility, () => string> = {
     delete: () => t('Delete'),
 };
 
-const abilityHelp: Record<TokenAbility, () => string> = {
-    read: () => t('See your profile, the household and its incomes.'),
-    create: () => t('Add new entries, such as an income.'),
-    update: () => t('Change settings, such as your language or the payer.'),
-    delete: () => t('Remove entries.'),
-};
+/** A token can do no more than its owner, so a contributor is not promised what only managers may do. */
+const abilityHelp = computed((): Record<TokenAbility, string> =>
+    page.props.auth.user.role === 'manager'
+        ? {
+              read: t('See your profile, the household and its incomes.'),
+              create: t('Add new entries, such as an income.'),
+              update: t('Change settings, such as your language or the payer.'),
+              delete: t('Remove entries.'),
+          }
+        : {
+              read: t(
+                  'See your profile, what you pay and your own ledger entries.',
+              ),
+              create: t('There is nothing you can add yet.'),
+              update: t('Change your language.'),
+              delete: t('There is nothing you can remove yet.'),
+          },
+);
 
 const abilityLabel = (ability: string): string =>
     abilityLabels[ability as TokenAbility]?.() ?? ability;
@@ -115,7 +128,6 @@ function toggleAbility(
 
 // The plain token comes with the one response that follows its creation and is kept here, in memory, until it is
 // dismissed or the page is left. The server cannot show it again, and it is never put in the page props.
-const page = usePage();
 const shownToken = ref<NewToken | null>(null);
 const copied = ref<'yes' | 'no' | null>(null);
 const shown = ref<HTMLElement | null>(null);
@@ -272,7 +284,7 @@ function revoke(token: Token): void {
                                 {{ abilityLabels[ability]() }}
                             </span>
                             <span class="text-muted-foreground">
-                                {{ abilityHelp[ability]() }}
+                                {{ abilityHelp[ability] }}
                             </span>
                         </Label>
                     </div>

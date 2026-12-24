@@ -6,15 +6,20 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ListLedgerEntriesRequest;
+use App\Http\Requests\Api\ListMyLedgerEntriesRequest;
 use App\Http\Resources\LedgerBalanceResource;
 use App\Http\Resources\LedgerEntryResource;
+use App\Http\Resources\OwnBalanceResource;
+use App\Http\Resources\OwnLedgerEntryResource;
 use App\Http\Resources\PartyResource;
 use App\Ledger\Balance;
 use App\Ledger\BalanceCalculator;
 use App\Ledger\BalanceView;
 use App\Ledger\EntryQuery;
 use App\Ledger\LedgerEntry;
+use App\Ledger\OwnLedger;
 use App\Ledger\PartyNames;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -26,6 +31,8 @@ use Pentacore\Typefinder\Attributes\TypefinderPage;
 /**
  * The ledger page: who owes whom, and the entries behind it. It only reads; every change on it is a call to the API
  * from the browser. The props are the API's own resources, read through the same lookups the API uses.
+ *
+ * Anyone but a manager gets a page of their own instead, with the entries and balances they are part of.
  */
 final class LedgerController extends Controller
 {
@@ -49,9 +56,23 @@ final class LedgerController extends Controller
             'today' => 'string',
         ],
     )]
+    #[TypefinderPage(
+        component: 'own/Ledger',
+        props: [
+            'balances' => 'list<'.OwnBalanceResource::class.'>',
+            'entries' => 'CursorPaginatedResourceCollection<'.OwnLedgerEntryResource::class.'>',
+        ],
+    )]
     public function index(Request $request): Response
     {
-        $household = $request->user()->householdOrFail();
+        $user = $request->user();
+
+        // Before anything of the household is read.
+        if (! $user->isManager()) {
+            return $this->own($request, $user);
+        }
+
+        $household = $user->householdOrFail();
         $query = $this->validatedQuery($request, $this->queryRules($request), 'ledger-pages.index');
 
         $page = EntryQuery::page($household, ListLedgerEntriesRequest::filtersOf($query));
@@ -80,6 +101,26 @@ final class LedgerController extends Controller
             ],
             'baseCurrency' => $household->base_currency,
             'today' => CarbonImmutable::now()->toDateString(),
+        ]);
+    }
+
+    /**
+     * What `GET /api/v1/me/ledger/balances` and `GET /api/v1/me/ledger/entries` return. There are no filters: only the
+     * `cursor` of the query is read.
+     */
+    private function own(Request $request, User $user): Response
+    {
+        $this->validatedQuery($request, new ListMyLedgerEntriesRequest()->rules(), 'ledger-pages.index');
+
+        $ledger = OwnLedger::of($user);
+        $page = $ledger->entries();
+        $entries = OwnLedgerEntryResource::collection(
+            $page->entries->through(fn (LedgerEntry $entry): OwnLedgerEntryResource => new OwnLedgerEntryResource($entry, $page->names, $ledger->caller)),
+        );
+
+        return Inertia::render('own/Ledger', [
+            'balances' => OwnBalanceResource::collection($ledger->balances())->response($request)->getData(true)['data'],
+            'entries' => $entries->response($request)->getData(true),
         ]);
     }
 

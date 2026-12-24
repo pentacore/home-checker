@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Api\RateLimits;
 use App\Audit\AuditContext;
 use App\Auth\ActiveUserProvider;
+use App\Auth\IntendedPage;
 use App\Auth\SignInStamp;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
@@ -269,6 +270,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureEventListeners(): void
     {
         Event::listen([Login::class, TwoFactorAuthenticationChallenged::class], SignInStamp::class);
+        Event::listen(Login::class, IntendedPage::class);
         Event::listen(CostRulesChanged::class, RefreshOpenMonths::class);
         Event::listen(UtilityReadingSaved::class, ApplyUtilityReading::class);
         Event::listen(MortgageActualSaved::class, ApplyMortgageActual::class);

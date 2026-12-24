@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { Form, Head, usePage } from '@inertiajs/vue3';
-import { Link } from '@inertiajs/vue3';
+import { Form, Head, Link, router, useHttp, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
+import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
+import { update as updateMe } from '@/routes/me';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 
@@ -27,6 +36,28 @@ defineOptions({
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
+
+const languages = computed(() => [
+    { value: 'sv', label: t('Swedish') },
+    { value: 'en', label: t('English') },
+]);
+
+const { message, run } = useApiAction();
+const localeForm = useHttp({ locale: user.value.locale });
+
+function changeLocale(value: unknown): void {
+    if (typeof value !== 'string' || value === user.value.locale) {
+        return;
+    }
+
+    localeForm.locale = value;
+
+    // The new language applies to the page props, so reload them (and the translations that come with them).
+    void run(() => localeForm.submit(updateMe()), {
+        fields: ['locale'],
+        onSuccess: () => router.reload(),
+    });
+}
 </script>
 
 <template>
@@ -108,4 +139,41 @@ const user = computed(() => page.props.auth.user);
             </div>
         </Form>
     </div>
+
+    <section class="space-y-4">
+        <Heading
+            variant="small"
+            :title="t('Language')"
+            :description="
+                t(
+                    'The language of the app for you. Each member chooses their own.',
+                )
+            "
+        />
+
+        <ApiActionAlert :message="message" />
+
+        <div class="grid gap-2">
+            <Label for="locale">{{ t('Language') }}</Label>
+            <Select
+                :model-value="user.locale"
+                :disabled="localeForm.processing"
+                @update:model-value="changeLocale"
+            >
+                <SelectTrigger id="locale" class="w-full sm:w-64">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem
+                        v-for="language in languages"
+                        :key="language.value"
+                        :value="language.value"
+                    >
+                        {{ language.label }}
+                    </SelectItem>
+                </SelectContent>
+            </Select>
+            <InputError :message="localeForm.errors.locale" />
+        </div>
+    </section>
 </template>

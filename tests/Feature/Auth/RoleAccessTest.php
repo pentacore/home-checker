@@ -175,7 +175,7 @@ it('answers 403 and not 404 for a contributor asking for an id', function (): vo
 it('refuses in the language of the person, on a page that says nothing else', function (): void {
     $this->kim->update(['locale' => 'sv']);
 
-    $this->actingAs($this->kim)->get('/dashboard')
+    $this->actingAs($this->kim)->get('/costs')
         ->assertForbidden()
         ->assertSee('Den här delen av appen är bara för förvaltare.')
         ->assertDontSee('Sam')

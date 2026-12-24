@@ -118,10 +118,10 @@ it('changes the language of a member through the api and the next page carries t
     expect($this->sam->fresh()->locale)->toBe('en');
 
     $this->actingAs($this->sam->fresh())
-        ->get('/settings/household')
+        ->get('/settings/profile')
         ->assertInertia(fn (Assert $page): Assert => $page
             ->where('locale', 'en')
-            ->where('me.data.locale', 'en')
+            ->where('auth.user.locale', 'en')
             ->where('translations.Settings', 'Settings'));
 });
 

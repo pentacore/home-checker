@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Auth\IntendedPage;
 use App\Http\RouteAccess;
 use App\Models\User;
 use Closure;
@@ -34,6 +35,11 @@ final class EnforceRole
             403,
             __('This part of the app is only for managers.'),
         );
+
+        // So that the confirmation of the password never leads to a page that is closed to them.
+        if ($user instanceof User && $request->hasSession()) {
+            IntendedPage::forgetIfClosed($request->session(), $user);
+        }
 
         return $next($request);
     }

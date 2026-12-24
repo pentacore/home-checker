@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     CalendarDays,
     ChartColumn,
@@ -13,6 +13,7 @@ import {
     TrendingUp,
     Zap,
 } from '@lucide/vue';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -36,19 +37,25 @@ import { index as mortgagePages } from '@/routes/mortgage-pages';
 import { edit as editProfile } from '@/routes/profile';
 import { index as statisticsPages } from '@/routes/statistics-pages';
 import { index as utilityPages } from '@/routes/utility-pages';
-import type { NavSection } from '@/types';
+import type { NavItem, NavSection } from '@/types';
 
-const mainSections: NavSection[] = [
-    {
-        title: null,
-        items: [
-            {
-                title: 'Home',
-                href: dashboard(),
-                icon: House,
-            },
-        ],
-    },
+const page = usePage();
+
+const home: NavItem = {
+    title: 'Home',
+    href: dashboard(),
+    icon: House,
+};
+
+const ledger: NavItem = {
+    title: 'Ledger',
+    href: ledgerPages(),
+    icon: HandCoins,
+    matchPrefix: '/ledger',
+};
+
+const managerSections: NavSection[] = [
+    { title: null, items: [home] },
     {
         title: 'Household',
         items: [
@@ -76,12 +83,7 @@ const mainSections: NavSection[] = [
                 icon: FileText,
                 matchPrefix: '/invoices',
             },
-            {
-                title: 'Ledger',
-                href: ledgerPages(),
-                icon: HandCoins,
-                matchPrefix: '/ledger',
-            },
+            ledger,
         ],
     },
     {
@@ -119,6 +121,17 @@ const mainSections: NavSection[] = [
         ],
     },
 ];
+
+/** The pages a contributor may open; the server refuses every other one. */
+const contributorSections: NavSection[] = [
+    { title: null, items: [home, ledger] },
+];
+
+const mainSections = computed(() =>
+    page.props.auth.user.role === 'manager'
+        ? managerSections
+        : contributorSections,
+);
 
 // Apart from the others: it sits at the bottom of the sidebar.
 const bottomSections: NavSection[] = [
