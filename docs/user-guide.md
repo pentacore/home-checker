@@ -155,7 +155,7 @@ A payment or an extra income is made every month, quarter, half-year or year, or
 - **Final month:** for a payment that ends. The page then shows when the last payment is.
 - **Delete:** for a payment added by mistake. Once it is in a closed month, or you have entered something on it, give it a final month instead.
 
-**Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. By amount, a credit card whose bill you have not entered yet comes last. Each browser remembers its own choice.
+**Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. By amount, a credit card without its bill comes last, until you enter the bill or what you actually paid, or close the month. Each browser remembers its own choice.
 
 ### Debts
 
@@ -250,7 +250,7 @@ Under **Sharing** on My payments you choose what each of the others may see:
 | **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest and forecasts. That includes your pay and your part of the household's costs |
 
 - With picked payments nothing tells that there are others. What you really paid, comments on a month and extra incomes are never included.
-- A debt that is picked is shown as a payment, without what you owe, the interest, the fee or when it is paid off. With straight amortisation the payment gets smaller as the interest does, so someone who follows it, and knows or guesses the interest, can work out roughly what you owe. A card can't be picked, because what is paid often tells what is owed.
+- A debt that is picked is shown as a payment: the next one planned, without the balance, the interest, the fee or when it is paid off. Usually that does not tell what you owe, but the last payment is whatever is left, and after it the debt is gone from the list. With straight amortisation the amounts get smaller as the interest does, so someone who follows them can work out roughly what you owe. A card can't be picked, because what is paid often tells what is owed.
 - **Show to others** is the same for everyone you share picked payments with.
 - Those you share with can look, but not change anything or try another payment.
 - Nobody gets a notice when you start or stop. You can stop at any time and it works at once, though a browser where that person is still signed in may show a page it has already loaded.

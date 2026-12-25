@@ -4107,7 +4107,7 @@
                         },
                         "shared": {
                             "type": "boolean",
-                            "description": "Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without what is owed. Default false, and never true for a card."
+                            "description": "Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without the balance. The last payment is what was left, and with straight amortisation the amounts tell roughly what is owed. Default false, and never true for a card."
                         },
                         "replaces_payment_id": {
                             "type": [
@@ -4385,7 +4385,7 @@
                         },
                         "shared": {
                             "type": "boolean",
-                            "description": "Whether those the caller shares picked payments with see the payment of this debt; refused as true for a card. Send it only to change it."
+                            "description": "Whether those the caller shares picked payments with see the payment of this debt, without the balance: the last payment is what was left, and with straight amortisation the amounts tell roughly what is owed. Refused as true for a card. Send it only to change it."
                         },
                         "ended_from": {
                             "type": [

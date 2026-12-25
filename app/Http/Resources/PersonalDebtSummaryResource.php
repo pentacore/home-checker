@@ -40,7 +40,7 @@ final class PersonalDebtSummaryResource extends JsonResource
             /** The currency of every amount of the debt. */
             'currency' => $debt->currency,
             'comment' => $debt->comment,
-            /** Whether those the person shares picked payments with see its payment, without what is owed. Only told to the owner. */
+            /** Whether those the person shares picked payments with see its payment, without the balance; the last one is what was left. Only told to the owner. */
             ...($view->isOwn ? ['shared' => $debt->shared] : []),
             /** The first month a card is no longer used, as `YYYY-MM`; null while it is, and for any other debt. */
             'ended_from' => $month($debt->ended_from),

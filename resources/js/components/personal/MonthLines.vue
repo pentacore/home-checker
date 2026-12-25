@@ -207,6 +207,7 @@ const linesOf = (direction: PersonalLine['direction']): Row[] =>
         props.month.lines.filter((line) => line.direction === direction),
         sorting.value,
         page.props.locale,
+        props.month.status === 'closed',
     ).map(rowOf);
 
 const sections = computed(() => [

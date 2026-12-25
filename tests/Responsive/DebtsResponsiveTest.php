@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Costs\LineConverter;
 use App\Models\User;
 use App\Money\Money;
 use App\Personal\Debts\DebtEditor;
@@ -208,7 +209,8 @@ it('adds a card, a student loan and another loan with what each needs', function
     chooseDebt($page, '#debt-plan-way', $sv ? 'Rak amortering' : 'Straight amortisation');
     $page->type('#debt-plan-amount', '1000');
     // What a straight one tells is said where it is shown to others.
-    expect(debtsText($page, '#debt-shared-help'))->toContain($sv ? 'ungefär vad du är skyldig' : 'roughly what you owe');
+    expect(debtsText($page, '#debt-shared-help'))->toContain($sv ? 'den sista betalningen visar vad som var kvar' : 'the last payment shows what was left')
+        ->toContain($sv ? 'Med rak amortering går det också att räkna ut ungefär vad du är skyldig' : 'With straight amortisation the amounts also tell them roughly what you owe');
     $page->click('#debt-paid');
     debtsShot($page, 'add-loan', $width, $locale);
     saveDebt($page, 'save-debt');
@@ -571,6 +573,22 @@ it('says that the last payment is made, with nothing empty beside it', function 
     expect($page->script("document.querySelector('#balance-month').value"))->toBe($isCard ? '2026-12' : '2027-01');
 })->with('debt screens')->with([DebtKind::Loan, DebtKind::Student, DebtKind::Instalment, DebtKind::Card]);
 
+it('does not say that the last payment is made on a debt too large to go on with', function (int $width): void {
+    // The greatest amount there is, with a month's interest on top and next to nothing paid.
+    $debt = PersonalHome::debt($this->sam, 'Störst', balance: LineConverter::MAX_BASE_MINOR);
+    $months = resolve(PersonalMonthEditor::class);
+    $months->setLine($months->open($this->sam, PersonalHome::month('2026-12'))->lines()->sole(), Money::of(1, 'SEK'), null);
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    debtsShot($page, 'too-large', $width);
+
+    expect(debtsText($page))->not->toContain('Den sista betalningen är gjord')
+        ->and(debtsText($page, '[data-testid="outcome"]'))->toContain('Blir aldrig betald')
+        // There is no month to count from, so nothing to try or draw.
+        ->and($page->script("document.querySelectorAll('[data-testid=\"try\"], [data-testid=\"debt-curve\"]').length"))->toBe(0)
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+})->with([375, 1280]);
+
 it('says that a curve ends before the debt does', function (int $width): void {
     // Paid off after some 79 years.
     $debt = PersonalHome::debt($this->sam, 'Huslån', balance: 60000000, plan: PersonalHome::plan(minor: 255000), percent: '5');
@@ -742,6 +760,30 @@ it('sorts the lines of debts among the others', function (int $width): void {
             $page->click('[data-line="Kreditkort"] [data-testid="new-bill"]');
             waitForDebtsText($page, '[role="dialog"]', 'Nytt saldo på Kreditkort');
         }
+    }
+})->with([375, 1280]);
+
+it('sorts a card by its amount once the month is closed', function (int $width): void {
+    PersonalHome::pay($this->sam, 3000000);
+    PersonalHome::payment($this->sam, 'Mobil', 30000);
+    PersonalHome::debt($this->sam);
+    PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 100000, '2026-11', PersonalHome::plan('2026-11', 50000), '18');
+    $months = resolve(PersonalMonthEditor::class);
+    $months->close($months->open($this->sam, PersonalHome::month('2026-12')), true);
+
+    resolve(PersonalShares::class)->set($this->sam, $this->kim, ShareLevel::All);
+    $order = fn (mixed $page): array => $page->script("[...document.querySelectorAll('[data-testid=\"lines-out\"] [data-kind=\"line\"]')].map((row) => row.dataset.line)");
+
+    foreach ([[$this->sam, '/personal/months/2026-12'], [$this->kim, "/personal/shared/{$this->sam->id}/months/2026-12"]] as [$user, $path]) {
+        debtsSignIn($this, $user);
+        $page = debtsPage(visit($path), $width);
+        $page->click('[data-testid="sort-by"]');
+        $page->click('[role="option"]:has-text("Belopp")');
+        waitForDebts($page, "!document.querySelector('[role=\"option\"]')");
+        expect($order($page))->toBe(['Privatlån', 'Kreditkort', 'Mobil']);
+
+        $page->click('[data-testid="sort-direction"]');
+        expect($order($page))->toBe(['Mobil', 'Kreditkort', 'Privatlån']);
     }
 })->with([375, 1280]);
 

@@ -97,21 +97,35 @@ export function sortPayments(
     }
 }
 
-/** What a line counts. That of a card without its bill is a guess, so it is not known until something is paid. */
-const counted = ({ base, actual, asks_for_bill }: PersonalLine): Value =>
-    asks_for_bill && actual === null ? null : (base?.minor ?? null);
+/**
+ * What a line counts. That of a card without its bill is a guess, so it is not known until something is paid or the month is
+ * closed.
+ */
+const counted = (
+    { base, actual, asks_for_bill }: PersonalLine,
+    isClosed: boolean,
+): Value =>
+    asks_for_bill && actual === null && !isClosed
+        ? null
+        : (base?.minor ?? null);
 
 /** The lines of a month in the order chosen, by the amount each counts in the household's currency. */
 export function sortLines(
     lines: PersonalLine[],
     { key, direction }: Sorting,
     locale: string,
+    isClosed: boolean,
 ): PersonalLine[] {
     switch (key) {
         case 'name':
             return sortBy(lines, ({ name }) => name, direction, locale);
         case 'amount':
-            return sortBy(lines, counted, direction, locale);
+            return sortBy(
+                lines,
+                (line) => counted(line, isClosed),
+                direction,
+                locale,
+            );
         default:
             // Every line is of the same month, so there is no other date to go by.
             return inOrderAdded(lines, direction);

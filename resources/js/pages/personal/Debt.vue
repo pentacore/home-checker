@@ -86,22 +86,28 @@ watchEffect(() =>
 
 const isCard = computed(() => debt.value.kind === 'card');
 const endedOwing = computed(() => owesAfterEnd(debt.value));
-/** Whether there are payments to come: without one there is nothing to try, draw or say of what is paid. */
-const isPaidOn = computed(
-    () => !debt.value.is_over && debt.value.counted_from !== null,
-);
 /** Whether anything is owed or paid from here on: a card that is not used right now has nothing to count. */
 const hasAmounts = computed(() =>
     debt.value.months.some(
         ({ owed, left }) => owed.minor > 0 || left.minor > 0,
     ),
 );
+/**
+ * Whether to say how it is paid and where that leads: not once the last payment is made, nor when an ended card owes with no
+ * payment left. A debt too large to go on with has no month to count from either, but is still being paid.
+ */
+const isPaidOn = computed(
+    () =>
+        !debt.value.is_over &&
+        (debt.value.counted_from !== null ||
+            (!endedOwing.value && debt.value.forecast.outcome !== 'paid_off')),
+);
 /** Whether the last payment is made, in a month that is not over yet, or before the month the card ends. */
 const isLastPaid = computed(
     () =>
         !debt.value.is_over &&
-        !isPaidOn.value &&
-        !endedOwing.value &&
+        debt.value.counted_from === null &&
+        debt.value.forecast.outcome === 'paid_off' &&
         hasAmounts.value,
 );
 /**
@@ -488,7 +494,7 @@ function resume(): void {
             v-model:trial="trial"
             :debt="debt"
             :current-month="currentMonth"
-            :can-try="!readOnly && hasAmounts"
+            :can-try="!readOnly && debt.counted_from !== null && hasAmounts"
             :read-only="readOnly"
         />
 

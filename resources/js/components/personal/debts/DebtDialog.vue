@@ -639,13 +639,13 @@ async function save(): Promise<void> {
                                 >
                                     {{
                                         t(
-                                            'Those you share picked payments with see the payment and the comment, but not what you owe.',
+                                            'Those you share picked payments with see the payment and the comment. What you owe is usually not shown, but the last payment shows what was left.',
                                         )
                                     }}
                                     <template v-if="isStraight">
                                         {{
                                             t(
-                                                'The payment gets smaller as the interest does, so they can work out roughly what you owe.',
+                                                'With straight amortisation the amounts also tell them roughly what you owe.',
                                             )
                                         }}
                                     </template>

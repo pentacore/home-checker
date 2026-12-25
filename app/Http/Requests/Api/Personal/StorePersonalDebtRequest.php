@@ -81,7 +81,7 @@ final class StorePersonalDebtRequest extends FormRequest
             'purchases_minor' => ['required_if:kind,card', ...PersonalRules::amount()],
             /** A comment, shown wherever the debt is. */
             'comment' => ['sometimes', ...PersonalRules::comment()],
-            /** Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without what is owed. Default false, and never true for a card. */
+            /** Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without the balance. The last payment is what was left, and with straight amortisation the amounts tell roughly what is owed. Default false, and never true for a card. */
             'shared' => ['sometimes', 'required', 'boolean'],
             /** The id of one of the caller's own payments that this debt takes the place of, so that nothing is counted twice. It ends before `due_from`, or is deleted when nothing of it is left. It must be money out in the same currency. */
             'replaces_payment_id' => ['sometimes', 'nullable', 'uuid'],

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
+use Tests\Support\PersonalHome;
 
 /*
  * The pages of a contributor on a phone and on a wide screen: what they say in Swedish, that they fit, and that no link
@@ -139,13 +140,18 @@ it('shows a contributor their own pages after home and the ledger', function ():
     $page->script(waitUntilScript("document.querySelector('[data-mobile=\"true\"] a')"));
 
     expect($page->script("[...document.querySelectorAll('[data-sidebar=\"content\"] a')].map((link) => link.innerText.trim())"))
-        ->toBe(['Hem', 'Skuldboken', 'Min månad', 'Mina betalningar', 'Inställningar'])
+        ->toBe(['Hem', 'Skuldboken', 'Min månad', 'Mina betalningar', 'Mina skulder', 'Inställningar'])
         ->and($page->script("[...document.querySelectorAll('[data-sidebar=\"group-label\"]')].map((label) => label.innerText.trim())"))->toBe(['Personligt']);
 });
 
 it('has no link that leads to a refusal on any page a contributor can open', function (string $path): void {
     if ($path === '/dashboard') {
         contributorMonths($this);
+    }
+
+    if (str_starts_with($path, '/personal/')) {
+        $debt = PersonalHome::debt($this->kim);
+        $path = str_replace('{debt}', $debt->id, $path);
     }
 
     $page = visit($path)->on()->desktop()->assertNoSmoke();
@@ -167,7 +173,7 @@ it('has no link that leads to a refusal on any page a contributor can open', fun
 
     expect(count($answers))->toBeGreaterThanOrEqual(3)
         ->and(array_values(array_filter($answers, fn (string $answer): bool => ! str_ends_with($answer, ': 200'))))->toBe([]);
-})->with(['/dashboard', '/ledger', '/personal/months', '/personal/payments', '/personal/shared', '/settings/profile', '/settings/security', '/settings/appearance', '/settings/api-tokens']);
+})->with(['/dashboard', '/ledger', '/personal/months', '/personal/payments', '/personal/debts', '/personal/debts/{debt}', '/personal/shared', '/settings/profile', '/settings/security', '/settings/appearance', '/settings/api-tokens']);
 
 it('promises a contributor nothing on the token page that only managers may do', function (): void {
     $page = visit('/settings/api-tokens')->on()->mobile()->assertNoSmoke();

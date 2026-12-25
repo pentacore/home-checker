@@ -154,15 +154,29 @@ describe('sortLines', () => {
         const rows = [line('Unknown', null), line('Gym', 300), line('Tv', 900)];
 
         expect(
-            names(sortLines(rows, { key: 'amount', direction: 'desc' }, 'sv')),
+            names(
+                sortLines(
+                    rows,
+                    { key: 'amount', direction: 'desc' },
+                    'sv',
+                    false,
+                ),
+            ),
         ).toEqual(['Tv', 'Gym', 'Unknown']);
         expect(
-            names(sortLines(rows, { key: 'amount', direction: 'asc' }, 'sv')),
+            names(
+                sortLines(
+                    rows,
+                    { key: 'amount', direction: 'asc' },
+                    'sv',
+                    false,
+                ),
+            ),
         ).toEqual(['Gym', 'Tv', 'Unknown']);
     });
 
-    const sorted = (rows: PersonalLine[], sorting: Sorting) =>
-        names(sortLines(rows, sorting, 'sv'));
+    const sorted = (rows: PersonalLine[], sorting: Sorting, isClosed = false) =>
+        names(sortLines(rows, sorting, 'sv', isClosed));
 
     it('sorts a debt among the other lines', () => {
         const rows = [
@@ -220,6 +234,21 @@ describe('sortLines', () => {
             'Tv',
             'Card',
         ]);
+    });
+
+    it('goes by what a card came to once the month is closed', () => {
+        const rows = [
+            debtLine('Card', 500, { asks_for_bill: true }),
+            line('Gym', 300),
+            line('Tv', 900),
+        ];
+        const down: Sorting = { key: 'amount', direction: 'desc' };
+        const up: Sorting = { key: 'amount', direction: 'asc' };
+
+        expect(sorted(rows, down, true)).toEqual(['Tv', 'Card', 'Gym']);
+        expect(sorted(rows, up, true)).toEqual(['Gym', 'Card', 'Tv']);
+        expect(sorted(rows, down, false)).toEqual(['Tv', 'Gym', 'Card']);
+        expect(sorted(rows, up, false)).toEqual(['Gym', 'Tv', 'Card']);
     });
 });
 
