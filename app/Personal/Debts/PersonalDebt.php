@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Personal\Debts;
+
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Database\Factories\PersonalDebtFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use SensitiveParameter;
+
+/**
+ * A debt of one person, with what is entered about it: balances, rates and how it is paid, all in `currency`. `shared` shows
+ * its payment to those the person shares picked payments with, and is never set for a card. `ended_from` is the first day of
+ * the first month a card is no longer used.
+ *
+ * It is private, so it is not `Audited`: the trail is the household's. Only `DebtEditor` writes it.
+ *
+ * @property string $id
+ * @property int $user_id
+ * @property string $name
+ * @property DebtKind $kind
+ * @property string $currency
+ * @property string|null $comment
+ * @property bool $shared
+ * @property CarbonImmutable|null $ended_from
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ * @property-read Collection<int, PersonalDebtBalance> $balances
+ * @property-read Collection<int, PersonalDebtRate> $rates
+ * @property-read Collection<int, PersonalDebtPlan> $plans
+ */
+#[Fillable(['name', 'kind', 'currency', 'comment', 'shared', 'ended_from'])]
+#[UseFactory(PersonalDebtFactory::class)]
+class PersonalDebt extends Model
+{
+    /** @use HasFactory<PersonalDebtFactory> */
+    use HasFactory;
+
+    use HasUuids;
+
+    /**
+     * What the debt is projected from.
+     *
+     * @param  array<string, int>  $paid  by month (`Y-m`): what was paid, 0 when nothing was; a month left out goes by the plan
+     */
+    public function terms(#[SensitiveParameter] array $paid = []): DebtTerms
+    {
+        return new DebtTerms(
+            $this->kind,
+            $this->currency,
+            $this->balances->mapWithKeys(fn (PersonalDebtBalance $balance): array => [$balance->month->format('Y-m') => $balance->balance_minor])->all(),
+            array_values($this->rates->map(fn (PersonalDebtRate $rate): DebtRate => $rate->toDebtRate())->all()),
+            array_values($this->plans->map(fn (PersonalDebtPlan $plan): DebtPlan => $plan->toDebtPlan())->all()),
+            $paid,
+            $this->ended_from,
+        );
+    }
+
+    /**
+     * The first month there is a balance for, where the projection starts.
+     */
+    public function firstMonth(): CarbonImmutable
+    {
+        return $this->balances->firstOrFail()->month;
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<PersonalDebtBalance, $this>
+     */
+    public function balances(): HasMany
+    {
+        return $this->hasMany(PersonalDebtBalance::class)->orderBy('month');
+    }
+
+    /**
+     * @return HasMany<PersonalDebtRate, $this>
+     */
+    public function rates(): HasMany
+    {
+        return $this->hasMany(PersonalDebtRate::class)->orderBy('valid_from');
+    }
+
+    /**
+     * @return HasMany<PersonalDebtPlan, $this>
+     */
+    public function plans(): HasMany
+    {
+        return $this->hasMany(PersonalDebtPlan::class)->orderBy('valid_from');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'kind' => DebtKind::class,
+            'shared' => 'boolean',
+            'ended_from' => 'immutable_date',
+        ];
+    }
+}

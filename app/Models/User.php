@@ -11,6 +11,7 @@ use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Households\MemberLinks;
 use App\Households\MemberRole;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalPay;
 use App\Personal\PersonalPayment;
@@ -149,6 +150,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function personalPayments(): HasMany
     {
         return $this->hasMany(PersonalPayment::class);
+    }
+
+    /**
+     * The person's own debts: nobody else sees them unless they are shared.
+     *
+     * @return HasMany<PersonalDebt, $this>
+     */
+    public function personalDebts(): HasMany
+    {
+        return $this->hasMany(PersonalDebt::class);
     }
 
     /**

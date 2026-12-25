@@ -13,7 +13,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
@@ -186,7 +185,7 @@ final readonly class PaymentEditor
     {
         $from = $from->startOfMonth();
         PersonalLimits::assertAmount($amount);
-        $this->assertMonth($from);
+        PersonalLimits::assertMonth($from);
 
         return DB::transaction(function () use ($owner, $amount, $from): PersonalPay {
             $current = OwnerLock::acquire(User::query()->whereKey($owner->id));
@@ -260,18 +259,13 @@ final readonly class PaymentEditor
     private function assertPrice(#[SensitiveParameter] PaymentPrice $price): void
     {
         PersonalLimits::assertAmount($price->amount);
-        $this->assertMonth($price->from);
+        PersonalLimits::assertMonth($price->from);
     }
 
     private function assertLastMonth(?CarbonImmutable $lastMonth): void
     {
         if ($lastMonth instanceof CarbonImmutable) {
-            $this->assertMonth($lastMonth);
+            PersonalLimits::assertMonth($lastMonth);
         }
-    }
-
-    private function assertMonth(CarbonImmutable $month): void
-    {
-        throw_if($month->year < 1900 || $month->year > 2100, InvalidArgumentException::class, 'A month is from 1900 to 2100.');
     }
 }

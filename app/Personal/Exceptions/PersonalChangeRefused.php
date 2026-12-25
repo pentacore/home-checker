@@ -8,7 +8,7 @@ use RuntimeException;
 
 /**
  * Something personal cannot be changed as asked. Nothing was changed. The message is in the language of the caller, and the
- * API answers with it as a 422. It never tells a payment's name, comment or amount.
+ * API answers with it as a 422. It never tells the name, comment or amount of a payment or a debt.
  */
 final class PersonalChangeRefused extends RuntimeException
 {
@@ -130,5 +130,69 @@ final class PersonalChangeRefused extends RuntimeException
     public static function recipientDeactivated(): self
     {
         return new self(__('The member is deactivated, so nothing can be shared with them.'));
+    }
+
+    /**
+     * Enough for a person, and few enough to project them all for one page.
+     */
+    public static function tooManyDebts(): self
+    {
+        return new self(__('You can have at most 50 debts. Delete one you no longer need first.'));
+    }
+
+    /**
+     * The kind of a debt decides how it can be paid, how often, and whether purchases are added to it.
+     */
+    public static function wayDoesNotFit(): self
+    {
+        return new self(__('This way of paying is not for this kind of debt.'));
+    }
+
+    /**
+     * What was due earlier belongs to the plan before.
+     */
+    public static function dueBeforeStart(): self
+    {
+        return new self(__('The first payment cannot be due before the month the change applies from.'));
+    }
+
+    /**
+     * Whoever sees a card paid in full sees what was owed on it.
+     */
+    public static function cardIsNotShared(): self
+    {
+        return new self(__('A card cannot be shown to others: what is paid often tells what is owed.'));
+    }
+
+    /**
+     * A debt is projected from its first month, and a card up to the month it is ended.
+     */
+    public static function outsideDebt(): self
+    {
+        return new self(__('The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.'));
+    }
+
+    /**
+     * A debt is projected from a balance, a rate and a plan, so it always has one of each from its start.
+     */
+    public static function onlyEntry(): self
+    {
+        return new self(__('The debt needs this one, so it cannot be removed. Change it, or delete the debt.'));
+    }
+
+    /**
+     * A card that is ended has no more payments, so what is owed would never be paid.
+     */
+    public static function cardHasDebt(): self
+    {
+        return new self(__('The card can only be ended from a month when nothing is owed on it.'));
+    }
+
+    /**
+     * A debt that is not a card ends by itself.
+     */
+    public static function onlyCardsEnd(): self
+    {
+        return new self(__('Only a card can be ended. Other debts are done when they are paid off.'));
     }
 }

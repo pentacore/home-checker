@@ -26,6 +26,10 @@ export type { MortgageActual, MortgageActualCreate, MortgageActualUpdate } from 
 export type { MortgagePart, MortgagePartCreate, MortgagePartUpdate } from './MortgagePart';
 export type { MortgagePartTerm, MortgagePartTermCreate, MortgagePartTermUpdate } from './MortgagePartTerm';
 export type { MortgageScenario, MortgageScenarioCreate, MortgageScenarioUpdate } from './MortgageScenario';
+export type { PersonalDebt, PersonalDebtCreate, PersonalDebtUpdate } from './PersonalDebt';
+export type { PersonalDebtBalance, PersonalDebtBalanceCreate, PersonalDebtBalanceUpdate } from './PersonalDebtBalance';
+export type { PersonalDebtPlan, PersonalDebtPlanCreate, PersonalDebtPlanUpdate } from './PersonalDebtPlan';
+export type { PersonalDebtRate, PersonalDebtRateCreate, PersonalDebtRateUpdate } from './PersonalDebtRate';
 export type { PersonalMonth, PersonalMonthCreate, PersonalMonthUpdate } from './PersonalMonth';
 export type { PersonalMonthLine, PersonalMonthLineCreate, PersonalMonthLineUpdate } from './PersonalMonthLine';
 export type { PersonalPay, PersonalPayCreate, PersonalPayUpdate } from './PersonalPay';
