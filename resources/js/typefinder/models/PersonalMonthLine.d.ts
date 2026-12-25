@@ -44,6 +44,8 @@ export type PersonalMonthLineCreate = {
   rate?: string | null;
   rate_date?: string | null;
   sort_order: number;
+  planned: { minor: number; currency: string };
+  actual: { minor: number; currency: string };
 };
 
 export type PersonalMonthLineUpdate = {
@@ -58,4 +60,6 @@ export type PersonalMonthLineUpdate = {
   rate?: string | null;
   rate_date?: string | null;
   sort_order?: number;
+  planned?: { minor: number; currency: string };
+  actual?: { minor: number; currency: string };
 };

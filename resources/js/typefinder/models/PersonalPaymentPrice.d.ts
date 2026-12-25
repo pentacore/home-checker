@@ -22,9 +22,11 @@ export type PersonalPaymentPrice = {
 export type PersonalPaymentPriceCreate = {
   interval: PaymentInterval;
   valid_from: string;
+  amount: { minor: number; currency: string };
 };
 
 export type PersonalPaymentPriceUpdate = {
   interval?: PaymentInterval;
   valid_from?: string;
+  amount?: { minor: number; currency: string };
 };

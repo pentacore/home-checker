@@ -20,9 +20,11 @@ export type MemberIncome = {
 export type MemberIncomeCreate = {
   user_id: number;
   valid_from: string;
+  amount: { minor: number; currency: string };
 };
 
 export type MemberIncomeUpdate = {
   user_id?: number;
   valid_from?: string;
+  amount?: { minor: number; currency: string };
 };

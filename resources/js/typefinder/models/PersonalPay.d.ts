@@ -19,8 +19,10 @@ export type PersonalPay = {
 
 export type PersonalPayCreate = {
   valid_from: string;
+  amount: { minor: number; currency: string };
 };
 
 export type PersonalPayUpdate = {
   valid_from?: string;
+  amount?: { minor: number; currency: string };
 };

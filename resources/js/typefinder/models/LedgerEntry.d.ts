@@ -40,6 +40,7 @@ export type LedgerEntryCreate = {
   rate_overridden?: boolean;
   base_total_minor: number;
   created_by?: number | null;
+  total: { minor: number; currency: string };
 };
 
 export type LedgerEntryUpdate = {
@@ -53,4 +54,5 @@ export type LedgerEntryUpdate = {
   rate_overridden?: boolean;
   base_total_minor?: number;
   created_by?: number | null;
+  total?: { minor: number; currency: string };
 };

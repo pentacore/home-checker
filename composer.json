@@ -23,7 +23,7 @@
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
         "openspout/openspout": "^5.16",
-        "pentacore/laravel-typefinder": "^8.7.6"
+        "pentacore/laravel-typefinder": "^8.9.3"
     },
     "require-dev": {
         "driftingly/rector-laravel": "^2.7.3",

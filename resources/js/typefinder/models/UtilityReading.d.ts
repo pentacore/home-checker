@@ -21,9 +21,11 @@ export type UtilityReading = {
 export type UtilityReadingCreate = {
   month: string;
   inputs: Record<string, unknown>;
+  total: { minor: number; currency: string };
 };
 
 export type UtilityReadingUpdate = {
   month?: string;
   inputs?: Record<string, unknown>;
+  total?: { minor: number; currency: string };
 };

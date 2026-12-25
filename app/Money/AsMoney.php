@@ -7,6 +7,7 @@ namespace App\Money;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use Pentacore\Typefinder\Attributes\TypefinderCast;
 
 /**
  * Casts a pair of columns (a bigint of minor units and a char(3) currency) to a Money.
@@ -16,6 +17,7 @@ use InvalidArgumentException;
  *
  * @implements CastsAttributes<Money, mixed>
  */
+#[TypefinderCast('{ minor: number; currency: string }')]
 final readonly class AsMoney implements CastsAttributes
 {
     public function __construct(
