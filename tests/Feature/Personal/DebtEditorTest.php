@@ -138,6 +138,7 @@ const OUTSIDE_DEBT = 'The month is outside the debt. Nothing can be entered befo
 const WAY_DOES_NOT_FIT = 'This way of paying is not for this kind of debt.';
 const ONLY_ENTRY = 'The debt needs this one, so it cannot be removed. Change it, or delete the debt.';
 const CARD_HAS_DEBT = 'The card can only be ended from a month when nothing is owed on it.';
+const CARD_WOULD_OWE = 'The card is ended, and something would still be owed on it. Take the card up again first.';
 
 it('stores a debt with its first balance, rate and payment', function (): void {
     $debt = $this->editor->create($this->sam, new DebtDraft(
@@ -341,7 +342,7 @@ it('refuses a change that leaves an ended card owing', function (Closure $change
     $entries = fn (): array => [storedBalances($card), storedRates($card), storedPlans($card)];
     $before = $entries();
 
-    expect(fn () => $change($this->editor, $card))->toThrow(PersonalChangeRefused::class, CARD_HAS_DEBT)
+    expect(fn () => $change($this->editor, $card))->toThrow(PersonalChangeRefused::class, CARD_WOULD_OWE)
         ->and($entries())->toBe($before);
 
     // What starts when it is no longer used changes nothing until it is taken up again.
@@ -727,6 +728,7 @@ it('tells a refusal in the language of the caller, without a name or an amount',
     ['cardHasEnded', 'Kortet är avslutat då. Välj en tidigare månad, eller ta upp kortet igen först.'],
     ['onlyEntry', 'Skulden behöver den här uppgiften, så den kan inte tas bort. Ändra den eller ta bort skulden.'],
     ['cardHasDebt', 'Kortet kan bara avslutas från en månad när du inte är skyldig något på det.'],
+    ['endedCardWouldOwe', 'Kortet är avslutat, och något skulle bli kvar att betala på det. Ta upp kortet igen först.'],
     ['onlyCardsEnd', 'Bara ett kort kan avslutas. Andra skulder är klara när de är slutbetalda.'],
 ]);
 

@@ -22,7 +22,13 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { capitalised, kindLabel, planText, rateInForce } from '@/lib/debts';
+import {
+    capitalised,
+    kindLabel,
+    owesAfterEnd,
+    planText,
+    rateInForce,
+} from '@/lib/debts';
 import type { DebtTrial } from '@/lib/debts';
 import { shiftMonth } from '@/lib/months';
 import { destroy as destroyBalance } from '@/routes/personal-debt-balances';
@@ -79,13 +85,7 @@ watchEffect(() =>
 );
 
 const isCard = computed(() => debt.value.kind === 'card');
-/** A card that is ended though something is owed on it: less was paid than planned. It is not done. */
-const endedOwing = computed(
-    () =>
-        debt.value.ended_from !== null &&
-        !debt.value.is_over &&
-        debt.value.forecast.outcome !== 'paid_off',
-);
+const endedOwing = computed(() => owesAfterEnd(debt.value));
 /** Whether there is anything to say of the payments to come: an ended card that owes may have none left. */
 const isPaidOn = computed(
     () =>

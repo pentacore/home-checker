@@ -149,6 +149,41 @@ export function outcomeOf(
     }
 }
 
+/** Whether it is a card that is ended though something is owed on it, or will be by then: less was paid than planned. */
+export const owesAfterEnd = (
+    debt: Pick<DebtSummary, 'ended_from' | 'is_over' | 'forecast'>,
+): boolean =>
+    debt.ended_from !== null &&
+    !debt.is_over &&
+    debt.forecast.outcome !== 'paid_off';
+
+/**
+ * What to warn of on such a card, in place of where its payments lead; null for any other debt. What is left counts the
+ * payments made, so it is the amount only when no more of them come.
+ */
+export function endedOwingText(
+    t: Translate,
+    debt: Pick<
+        DebtSummary,
+        'ended_from' | 'is_over' | 'forecast' | 'counted_from' | 'left'
+    >,
+): string | null {
+    if (debt.ended_from === null || !owesAfterEnd(debt)) {
+        return null;
+    }
+
+    const month = formatMonth(debt.ended_from);
+
+    return debt.counted_from === null
+        ? t('Ended from :month, but :amount is still owed', {
+              month,
+              amount: formatMoney(debt.left),
+          })
+        : t('Ended from :month, but something will still be owed then', {
+              month,
+          });
+}
+
 /** What the interest comes to until the last payment; null when there is none, or it says nothing. */
 export const interestText = (
     t: Translate,

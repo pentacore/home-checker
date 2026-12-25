@@ -7,6 +7,7 @@ import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Button } from '@/components/ui/button';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { owesAfterEnd } from '@/lib/debts';
 import type { DebtSummary } from '@/lib/debts';
 import { UNKNOWN } from '@/lib/personal';
 import {
@@ -43,6 +44,30 @@ const hrefOf = (debt: DebtSummary) =>
         ? ownDebt({ debt: debt.id })
         : sharedDebt({ owner: props.owner.id, sharedDebt: debt.id });
 
+/** Why there is no month when all is paid. An ended card has no payments, so it is named apart from those that never do it. */
+const neverReason = computed(() => {
+    const ended = all.value.debts.filter(owesAfterEnd).map(({ name }) => name);
+    const paidOn = all.value.debts
+        .filter(
+            (debt) => debt.forecast.outcome === 'never' && !owesAfterEnd(debt),
+        )
+        .map(({ name }) => name);
+    const reasons = [
+        paidOn.length > 0
+            ? t('Never paid off with the present payment: :names', {
+                  names: paidOn.join(', '),
+              })
+            : null,
+        ended.length > 0
+            ? t('Ended card with something still owed: :names', {
+                  names: ended.join(', '),
+              })
+            : null,
+    ].filter((reason) => reason !== null);
+
+    return reasons.length > 0 ? reasons.join('. ') : null;
+});
+
 const figures = computed(() => [
     {
         key: 'left',
@@ -70,12 +95,7 @@ const figures = computed(() => [
         text: all.value.debt_free_month
             ? formatMonth(all.value.debt_free_month)
             : UNKNOWN,
-        reason:
-            all.value.never.length > 0
-                ? t('Never paid off with the present payment: :names', {
-                      names: all.value.never.join(', '),
-                  })
-                : null,
+        reason: neverReason.value,
     },
 ]);
 

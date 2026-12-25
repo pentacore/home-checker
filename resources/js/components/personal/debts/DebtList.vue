@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { amountText, kindLabel, outcomeOf } from '@/lib/debts';
+import { amountText, endedOwingText, kindLabel, outcomeOf } from '@/lib/debts';
 import type { DebtSummary } from '@/lib/debts';
 import type { RouteDefinition } from '@/wayfinder';
 
@@ -17,6 +17,15 @@ defineProps<{
 }>();
 
 const { t } = useTranslate();
+
+/** Where a debt goes; an ended card that owes something has its own warning. */
+function goesTo(debt: DebtSummary): { text: string; warning: boolean } {
+    const owing = endedOwingText(t, debt);
+
+    return owing === null
+        ? outcomeOf(t, debt.forecast, debt.in_use)
+        : { text: owing, warning: true };
+}
 
 /** The end of a debt that is over: when the card was ended, or the last payment made. */
 function endOf(debt: DebtSummary): string {
@@ -87,21 +96,19 @@ function endOf(debt: DebtSummary): string {
                             }}</template
                         ></template
                     >
-                    <template
-                        v-if="!outcomeOf(t, debt.forecast, debt.in_use).warning"
-                    >
+                    <template v-if="!goesTo(debt).warning">
                         ·
                         <span data-testid="debt-outcome">{{
-                            outcomeOf(t, debt.forecast, debt.in_use).text
+                            goesTo(debt).text
                         }}</span>
                     </template>
                 </p>
                 <p
-                    v-if="outcomeOf(t, debt.forecast, debt.in_use).warning"
+                    v-if="goesTo(debt).warning"
                     class="break-words text-amber-700 dark:text-amber-300"
                     data-testid="debt-warning"
                 >
-                    {{ outcomeOf(t, debt.forecast, debt.in_use).text
+                    {{ goesTo(debt).text
                     }}<template v-if="debt.lowest_payment"
                         >.
                         {{

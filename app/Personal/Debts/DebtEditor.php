@@ -126,7 +126,7 @@ final readonly class DebtEditor
             ]);
 
             if ($ends) {
-                $this->refuseIfEndedOwing($current);
+                $this->refuseIfEndedOwing($current, PersonalChangeRefused::cardHasDebt());
             }
 
             $this->sync->debt($current);
@@ -261,7 +261,7 @@ final readonly class DebtEditor
         $forecasts = DebtForecasts::for($debt->user);
         $now = $forecasts->of($debt);
         $tried = $forecasts->tried($debt, $plan);
-        $this->refuseIfLeftOwing($debt, $tried);
+        $this->refuseIfLeftOwing($debt, $tried, PersonalChangeRefused::endedCardWouldOwe());
         $last = $debt->plans()->reorder('valid_from', 'desc')->first();
 
         return new DebtTrial(
@@ -434,28 +434,32 @@ final readonly class DebtEditor
      */
     private function follow(PersonalDebt $debt): void
     {
-        $this->refuseIfEndedOwing($debt);
+        $this->refuseIfEndedOwing($debt, PersonalChangeRefused::endedCardWouldOwe());
         $this->sync->debt($debt);
     }
 
     /**
      * By what was paid as well as what is planned, as it is stored now.
      *
+     * @param  PersonalChangeRefused  $refusal  what to say of it
+     *
      * @throws PersonalChangeRefused
      */
-    private function refuseIfEndedOwing(PersonalDebt $debt): void
+    private function refuseIfEndedOwing(PersonalDebt $debt, PersonalChangeRefused $refusal): void
     {
         if ($debt->ended_from instanceof CarbonImmutable) {
-            $this->refuseIfLeftOwing($debt, DebtForecasts::for($debt->user)->of($debt));
+            $this->refuseIfLeftOwing($debt, DebtForecasts::for($debt->user)->of($debt), $refusal);
         }
     }
 
     /**
+     * @param  PersonalChangeRefused  $refusal  what to say of it
+     *
      * @throws PersonalChangeRefused when the debt is an ended card, and the forecast leaves something owed on it
      */
-    private function refuseIfLeftOwing(PersonalDebt $debt, #[SensitiveParameter] DebtForecast $forecast): void
+    private function refuseIfLeftOwing(PersonalDebt $debt, #[SensitiveParameter] DebtForecast $forecast, PersonalChangeRefused $refusal): void
     {
-        throw_if($debt->ended_from instanceof CarbonImmutable && $forecast->outcome !== DebtOutcome::PaidOff, PersonalChangeRefused::cardHasDebt());
+        throw_if($debt->ended_from instanceof CarbonImmutable && $forecast->outcome !== DebtOutcome::PaidOff, $refusal);
     }
 
     /**

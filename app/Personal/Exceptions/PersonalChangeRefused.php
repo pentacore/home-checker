@@ -216,6 +216,14 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * The same of a card that is ended already, when its balance, rate or plan would change.
+     */
+    public static function endedCardWouldOwe(): self
+    {
+        return new self(__('The card is ended, and something would still be owed on it. Take the card up again first.'));
+    }
+
+    /**
      * A debt that is not a card ends by itself.
      */
     public static function onlyCardsEnd(): self

@@ -3,6 +3,7 @@ import {
     balanceFromPayments,
     curve,
     dueSuggestion,
+    endedOwingText,
     endSuggestion,
     outcomeOf,
     planInForce,
@@ -131,6 +132,34 @@ describe('outcomeOf', () => {
             text: 'the bill grows with this payment',
             warning: true,
         });
+    });
+});
+
+describe('endedOwingText', () => {
+    const card = {
+        ended_from: '2027-01',
+        is_over: false,
+        counted_from: null,
+        left: sek(400000),
+        forecast: never,
+    };
+
+    it('says what is owed on a card that has no payments left', () => {
+        expect(plain(endedOwingText(t, card) ?? '')).toBe(
+            'Ended from January 2027, but SEK 4,000.00 is still owed',
+        );
+    });
+
+    it('gives no amount while there are payments left, as they change it', () => {
+        expect(endedOwingText(t, { ...card, counted_from: '2026-12' })).toBe(
+            'Ended from January 2027, but something will still be owed then',
+        );
+    });
+
+    it('says nothing of a debt that is not ended, or that is paid by its end', () => {
+        expect(endedOwingText(t, { ...card, ended_from: null })).toBeNull();
+        expect(endedOwingText(t, { ...card, is_over: true })).toBeNull();
+        expect(endedOwingText(t, { ...card, forecast: forecast() })).toBeNull();
     });
 });
 

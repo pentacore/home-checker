@@ -385,7 +385,17 @@ it('warns of an ended card that still owes, and says what to do', function (int 
     $months->setLine($line, Money::of(600000, 'SEK'), null);
     $this->travelTo('2027-02-17 10:00:00');
     debtsSignIn($this, $this->sam, $locale);
-    $page = debtsPage(visit("/personal/debts/{$card->id}"), $width);
+    $page = debtsPage(visit('/personal/debts'), $width);
+    debtsShot($page, 'card-owes-list', $width, $locale);
+
+    expect(debtsText($page, '[data-testid="debt-warning"]'))->toBe($sv ? 'Avslutat från januari 2027, men 4 000,00 kr är kvar att betala' : 'Ended from January 2027, but SEK 4,000.00 is still owed')
+        ->and(debtsText($page, '[data-figure="debt-free"]'))->toContain('–', $sv ? 'Avslutat kort med något kvar att betala: Kreditkort' : 'Ended card with something still owed: Kreditkort')
+        // It has no payments left, so nothing is said of them.
+        ->and(debtsText($page))->not->toContain($sv ? 'Blir aldrig betald' : 'Never paid off')
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+    $page->click('[data-debt="Kreditkort"] a');
+    waitForDebts($page, "document.querySelector('[data-testid=\"owes\"]')");
     debtsShot($page, 'card-owes', $width, $locale);
 
     expect(debtsText($page, '[data-testid="left"]'))->toBe($sv ? '4 000,00 kr' : 'SEK 4,000.00')

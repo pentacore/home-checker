@@ -543,7 +543,7 @@ it('ends a card by what was really paid, and refuses what leaves it owing', func
     expect(debtLines(debtMonthView('2026-12')))->toBe([[500000, 1000000, true, 0]])
         ->and(storedDebtMonth('2027-01')->lines()->count())->toBe(0);
 
-    expect(fn () => $this->debts->setBalance($card, PersonalHome::month('2026-12'), Money::of(1100000, 'SEK')))->toThrow(PersonalChangeRefused::class, $refused)
+    expect(fn () => $this->debts->setBalance($card, PersonalHome::month('2026-12'), Money::of(1100000, 'SEK')))->toThrow(PersonalChangeRefused::class, 'The card is ended, and something would still be owed on it. Take the card up again first.')
         ->and($card->balances()->sole()->balance_minor)->toBe(1000000);
     // The name can change, and so can what applies once it is taken up again.
     $this->debts->change($card, ['name' => 'Kort']);
