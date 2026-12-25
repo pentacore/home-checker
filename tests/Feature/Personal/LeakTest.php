@@ -22,6 +22,15 @@ use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgageScenario;
 use App\Mortgage\Property;
 use App\Mortgage\PropertyValuation;
+use App\Personal\Debts\DebtDraft;
+use App\Personal\Debts\DebtEditor;
+use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\DebtPlan;
+use App\Personal\Debts\DebtRate;
+use App\Personal\Debts\PaymentWay;
+use App\Personal\Debts\PersonalDebtBalance;
+use App\Personal\Debts\PersonalDebtPlan;
+use App\Personal\Debts\PersonalDebtRate;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentEditor;
 use App\Personal\PaymentInterval;
@@ -52,16 +61,37 @@ use Tests\Support\SoftwarePasskey;
  *                                out 10 958,30 + 1 234,57 + 2 187,43 (really paid)                  left 22 515,94
  *   December, open               in 32 718,43 + 3 876,53
  *                                out 10 958,30 + 1 301,39 (really paid) + 1 046,83 + 2 143,69
- *                                    + 2 170,41 (197,31 euro) + 5 432,19 + 913,27                   left 12 628,88
+ *                                    + 2 170,41 (197,31 euro) + 5 432,19 + 913,27
+ *                                    + 1 713,13 (really paid) + 3 252,32 + 4 625,87 on the debts    left 3 037,56
  *   January, to come             in 32 718,43 + 3 876,53
- *                                out 10 958,30 + 1 287,61 + 1 046,83 + 2 143,69 + 2 170,41          left 18 988,12
- *   March, with Segelklubben     18 988,12 - 7 391,47                                               left 11 596,65
+ *                                out 10 958,30 + 1 287,61 + 1 046,83 + 2 143,69 + 2 170,41
+ *                                    + 1 639,27 + 4 152,39 on the debts                             left 13 196,46
+ *   March, with Segelklubben     in 32 718,43 + 3 876,53
+ *                                out 10 958,30 + 1 287,61 + 1 046,83 + 2 143,69 + 2 170,41 + 7 391,47
+ *                                    + 1 639,27 + 4 001,25 + 3 422,36 on the debts                  left 2 533,77
  *
- * With the yearly payments spread out, 7 391,47 / 12 = 615,96 a month from March 2026 and 5 432,19 / 12 = 452,68 from December:
+ * With what is not paid every month spread out, 7 391,47 / 12 = 615,96 a month from March 2026, 5 432,19 / 12 = 452,68 from
+ * December and 3 252,32 / 3 = 1 084,11 from December to February:
  *
  *   November   22 515,94 - 615,96 = 21 899,98
- *   December   12 628,88 + 5 432,19 - 452,68 - 615,96 = 16 992,43
- *   January    18 988,12 - 452,68 - 615,96 = 17 919,48
+ *   December   3 037,56 + 5 432,19 + 3 252,32 - 452,68 - 615,96 - 1 084,11 = 9 569,32
+ *   January    13 196,46 - 452,68 - 615,96 - 1 084,11 = 11 043,71
+ *
+ * The debts, all from December:
+ *
+ *   Orgellånet, shown to others: 43 176,29 at 7,3519 % with a fee of 119,27, paid with 1 639,27 a month.
+ *     December   interest 264,52; 1 713,13 is really paid, so 43 176,29 + 264,52 + 119,27 - 1 713,13 = 41 846,95 is left.
+ *     After it   31 payments with 4 125,20 in interest.
+ *   Smygbåten: 89 123,47 at 5,2837 % with a fee of 141,53, paid off by 2 718,37 a quarter.
+ *     December   interest 392,42 for one month, so 2 718,37 + 392,42 + 141,53 = 3 252,32 is paid and 86 405,10 left.
+ *     March      interest 3 x 380,45 = 1 141,35, so 4 001,25 is paid.
+ *     In all     33 payments with 19 105,31 in interest.
+ *   Skuggkortet: a bill of 26 539,71 at 18,7391 % with a fee of 137,67 and new purchases of 1 429,53 a month. 17,43 % of the
+ *   bill is paid, at least 611,93.
+ *     December   4 625,87 is paid, 21 913,84 left. With 342,20 in interest, the fee and the purchases the next bill is 23 823,24.
+ *     January    17,43 % of it is 4 152,39, and in March 17,43 % of 19 634,91 is 3 422,36. In the end the bill stays at 9 709,72.
+ *
+ *   Left of them all 41 846,95 + 89 123,47 + 26 539,71 = 157 510,13, and paid in December 1 713,13 + 3 252,32 + 4 625,87 = 9 591,32.
  */
 
 /** What is seen with picked payments, and nothing else of it. */
@@ -69,10 +99,22 @@ const PICKED = [
     'Kvartsfiolen', 'Stråkar till fiolen', 128761,
     'Segelklubben', 'Båtplats i viken', 739147,
     'Körsångarna', 'Noter och körresa', 104683,
+    // Of the debt nothing but its payment, which is no other figure.
+    'Orgellånet', 'Piporna är redan stämda', 163927,
 ];
 
-/** What falls due in December of the picked payments, 1 287,61 + 1 046,83: only shown to those they are picked for. */
-const PICKED_SUM = 233444;
+/** What falls due in December of the picked payments, 1 287,61 + 1 046,83 + 1 639,27: only shown to those they are picked for. */
+const PICKED_SUM = 397371;
+
+/** What the debts tell besides the picked payment: all that is entered, and what is counted from it. */
+const DEBTS = [
+    // Orgellånet, of which only the payment is picked.
+    4317629, '7.3519', 11927, 26452, 171313, 'Orgeln fick lite extra', 4184695, 412520,
+    'Smygbåten', 'Göms i vassen', 8912347, '5.2837', 14153, 271837, 39242, 325232, 8640510, 114135, 400125, 1910531,
+    'Skuggkortet', 'Används bara nattetid', 2653971, '18.7391', 13767, '17.43', 61193, 142953, 462587, 2191384, 34220, 2382324, 415239, 342236, 970972,
+    // All of them together.
+    15751013, 959132,
+];
 
 /** The rest of what is seen with the whole page. */
 const UNPICKED = [
@@ -87,14 +129,15 @@ const UNPICKED = [
     'Överraskningen', 'Gömd i garderoben', 91327,
     // The pay, and what is left.
     3271843, 3301971,
-    2251594, 2189998, 1262888, 1699243, 1898812, 1791948, 1159665,
+    2251594, 2189998, 303756, 956932, 1319646, 1104371, 253377,
+    ...DEBTS,
 ];
 
 /** What not even the whole page shows: the pay before the first month. */
 const OWN_ONLY = [3141759];
 
-/** What a month takes of each yearly payment is counted and never shown, to Sam either. */
-const NEVER_SHOWN = [61596, 45268];
+/** What a month takes of each payment that is not monthly is counted and never shown, to Sam either. */
+const NEVER_SHOWN = [61596, 45268, 108411];
 
 /** Sam's part of the household. The managers see it on the household's own pages, the contributors only on Sam's. */
 const PART = 1095830;
@@ -193,6 +236,17 @@ function sharePicked(User $sam): void
     foreach ([$fiddle, $club, $choir] as $payment) {
         $editor->change($payment, ['shared' => true]);
     }
+
+    leakDebt($sam, 'Orgellånet', DebtKind::Loan, 4317629, '7.3519', 11927, PersonalHome::plan(minor: 163927), 'Piporna är redan stämda', shared: true);
+}
+
+/**
+ * A debt from December, with all that can be entered about it.
+ */
+function leakDebt(User $sam, string $name, DebtKind $kind, int $balance, string $percent, int $fee, DebtPlan $plan, string $comment, bool $shared = false): void
+{
+    $from = PersonalHome::month('2026-12');
+    resolve(DebtEditor::class)->create($sam, new DebtDraft($name, $kind, Money::of($balance, 'SEK'), $from, new DebtRate($from, $percent, $fee), $plan, $comment, $shared));
 }
 
 /**
@@ -207,6 +261,8 @@ function keepToOneself(User $sam): array
     PersonalHome::payment($sam, 'Nattfjärilen', 19731, '2026-12', currency: 'EUR', comment: 'Lampor mot skymningen');
     PersonalHome::payment($sam, 'Dolda försäkringen', 543219, '2026-12', PaymentInterval::Year, comment: 'Tecknad utan att fråga');
     PersonalHome::payment($sam, 'Hemliga hyresgästen', 387653, direction: PaymentDirection::In, comment: 'Betalar kontant');
+    leakDebt($sam, 'Smygbåten', DebtKind::Student, 8912347, '5.2837', 14153, PersonalHome::plan(minor: 271837, interval: PaymentInterval::Quarter, way: PaymentWay::Straight), 'Göms i vassen');
+    leakDebt($sam, 'Skuggkortet', DebtKind::Card, 2653971, '18.7391', 13767, new DebtPlan(PersonalHome::month('2026-12'), PaymentWay::Lowest, 61193, '17.43', PaymentInterval::Month, PersonalHome::month('2026-12'), 142953), 'Används bara nattetid');
     PersonalHome::pay($sam, 3141759, '2026-01');
     PersonalHome::pay($sam, 3271843, '2026-11');
 
@@ -219,11 +275,19 @@ function keepToOneself(User $sam): array
 
     $december = $months->open($sam, PersonalHome::month('2026-12'));
     $months->setLine($december->lines()->where('name', 'Kvartsfiolen')->sole(), Money::of(130139, 'SEK'), 'Fiolen lagades igen');
+    $months->setLine($december->lines()->where('name', 'Orgellånet')->sole(), Money::of(171313, 'SEK'), 'Orgeln fick lite extra');
+
     $gift = $months->addLine($december, 'Överraskningen', PaymentDirection::Out, Money::of(91327, 'SEK'), 'Gömd i garderoben');
 
     $fiddle = $sam->personalPayments()->where('name', 'Kvartsfiolen')->sole();
+    $debts = $sam->personalDebts()->pluck('id')->all();
 
     return [
+        'debt' => $debts,
+        'sharedDebt' => $debts,
+        'debtBalance' => [PersonalDebtBalance::query()->whereIn('personal_debt_id', $debts)->firstOrFail()->id],
+        'debtRate' => [PersonalDebtRate::query()->whereIn('personal_debt_id', $debts)->firstOrFail()->id],
+        'debtPlan' => [PersonalDebtPlan::query()->whereIn('personal_debt_id', $debts)->firstOrFail()->id],
         'payment' => [$fiddle->id],
         'price' => [$fiddle->prices()->firstOrFail()->id],
         'pay' => [$sam->personalPays()->firstOrFail()->id],
@@ -232,16 +296,21 @@ function keepToOneself(User $sam): array
 }
 
 /**
- * The ids the whole page has of its payments, prices and lines: with picked payments not even they are given.
+ * The ids the whole page has of its payments, prices, debts, what is entered about them, and lines: with picked payments not even they are given.
  *
  * @return list<string>
  */
 function personalIds(User $sam): array
 {
     $payments = $sam->personalPayments()->pluck('id')->all();
+    $debts = $sam->personalDebts()->pluck('id')->all();
 
     return [
         ...$payments,
+        ...$debts,
+        ...PersonalDebtBalance::query()->whereIn('personal_debt_id', $debts)->pluck('id')->all(),
+        ...PersonalDebtRate::query()->whereIn('personal_debt_id', $debts)->pluck('id')->all(),
+        ...PersonalDebtPlan::query()->whereIn('personal_debt_id', $debts)->pluck('id')->all(),
         ...PersonalPaymentPrice::query()->whereIn('personal_payment_id', $payments)->pluck('id')->all(),
         ...PersonalMonthLine::query()->whereIn('personal_month_id', $sam->personalMonths()->select('id'))->pluck('id')->all(),
     ];
@@ -266,7 +335,8 @@ function readable(string $answer): string
 
 /**
  * Which of the texts and amounts are in an answer. An amount is given in minor units, and found as 1234567, 12345.67,
- * 12 345,67 and 12,345.67, whichever space is in it.
+ * 12 345,67 and 12,345.67, whichever space is in it. A percent is given as the decimal string it is, and found with a point or
+ * a comma, and with zeros after it.
  *
  * @param  list<int|string>  $secrets
  * @return list<int|string>
@@ -279,13 +349,15 @@ function findIn(string $answer, array $secrets): array
     preg_match_all('/(?<![0-9a-z])(?:'.implode('|', $amounts === [] ? ['(?!)'] : $amounts).')(?![0-9a-z])/', $answer, $matches);
     $found = array_map(fn (string $amount): int => (int) str_replace([' ', '.', ','], '', $amount), $matches[0]);
 
-    return array_values(array_filter($secrets, fn (int|string $secret): bool => is_int($secret)
-        ? in_array($secret, $found, true)
-        : str_contains($answer, mb_strtolower($secret))));
+    return array_values(array_filter($secrets, fn (int|string $secret): bool => match (true) {
+        is_int($secret) => in_array($secret, $found, true),
+        is_numeric($secret) => preg_match('/(?<![0-9a-z.,])'.str_replace('.', '[.,]', $secret).'0*(?![0-9a-z])/', $answer) === 1,
+        default => str_contains($answer, mb_strtolower($secret)),
+    }));
 }
 
 /**
- * What of the secrets the answers hold, as "where: what".
+ * What of the secrets the answers hold, as "where: what", but for the id that was asked for.
  *
  * @param  list<array{route: string, by: string, label: string, status: int, text: string, body: string}>  $answers
  * @param  list<int|string>  $secrets
@@ -299,7 +371,10 @@ function leaks(array $answers, array $secrets, array $shared = [], string $only 
     foreach ($answers as $answer) {
         $allowed = isAboutOwner($answer['route']) && Str::is($only, $answer['route']) ? $shared : [];
 
-        foreach (array_diff(findIn($answer['text'], $secrets), $allowed) as $secret) {
+        // An id in the address is what the caller asked with, and is kept in their own session as the page before.
+        $asked = array_filter(findIn($answer['label'], $secrets), fn (int|string $secret): bool => Str::isUuid($secret));
+
+        foreach (array_diff(findIn($answer['text'], $secrets), $allowed, $asked) as $secret) {
             $leaks[] = $answer['label'].' ('.$answer['status'].'): '.$secret;
         }
     }
@@ -377,6 +452,15 @@ it('finds a text and an amount however they are written', function (string $answ
     'a part of a token' => ['a1262888 1262888f', []],
 ]);
 
+it('finds a percent however it is written', function (string $answer, bool $found): void {
+    expect(findIn($answer, ['7.3519']))->toBe($found ? ['7.3519'] : []);
+})->with([
+    'a string' => ['{"percent":"7.3519"}', true],
+    'Swedish' => ['7,3519 %', true],
+    'with all its decimals' => ['"7.351900"', true],
+    'a longer number' => ['17.3519 7.35191 1.7.3519', false],
+]);
+
 it('asks for every route, and gets an answer worth searching', function (): void {
     // The walk goes by the router, so all it can miss is what it leaves out itself: that must not be a route of RouteAccess.
     $names = array_map(fn (RoutingRoute $route): string => (string) $route->getName(), AnswerWalk::routes());
@@ -384,7 +468,7 @@ it('asks for every route, and gets an answer worth searching', function (): void
 
     sharePicked($this->sam);
     // One's own debt is read by its id, and that of someone else by theirs.
-    $walk = $this->walk->with([...keepToOneself($this->sam), 'debt' => [PersonalHome::debt($this->alex)->id], 'sharedDebt' => [PersonalHome::debt($this->sam)->id]]);
+    $walk = $this->walk->with([...keepToOneself($this->sam), 'debt' => [PersonalHome::debt($this->alex)->id]]);
     PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
     $answers = $walk->reads($this->alex);
     $asked = array_unique(array_column($answers, 'route'));
@@ -456,9 +540,56 @@ it('gives someone else only what is shared with them', function (string $viewer)
     expect(leaks($answers, $secrets, $whole))->toBe([], 'with the whole page')
         ->and(foundBy($answers, $whole))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $whole));
 
+    // Lowered to picked payments: the next answers have no more than those.
+    PersonalShares::set($this->sam, $viewer, ShareLevel::Picked);
+    $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
+    expect(leaks($answers, $secrets, $picked, only: '*payments'))->toBe([], 'after the sharing was lowered')
+        ->and(foundBy($answers, $picked))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $picked));
+
     PersonalShares::set($this->sam, $viewer, null);
     expect(leaks($walk->reads($viewer), $secrets))->toBe([], 'after the sharing ended');
 })->with(['another manager' => 'alex', 'a contributor' => 'kim']);
+
+it('tells of a picked debt what it tells of a payment, and not that it is a debt', function (): void {
+    sharePicked($this->sam);
+    keepToOneself($this->sam);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
+    $token = $this->kim->createToken('t', ['read', 'personal'])->plainTextToken;
+    $payments = $this->getJson("/api/v1/me/personal/shared/{$this->sam->id}/payments", ['Authorization' => 'Bearer '.$token])->assertOk()->json('data.payments');
+    $payments = array_column($payments, null, 'name');
+
+    expect(array_keys($payments))->toBe(['Kvartsfiolen', 'Segelklubben', 'Körsångarna', 'Orgellånet'])
+        // Though more was really paid.
+        ->and($payments['Orgellånet'])->toEqual([
+            'name' => 'Orgellånet',
+            'amount' => ['minor' => 163927, 'currency' => 'SEK'],
+            'interval' => 'month',
+            'next_month' => '2026-12',
+            'last_payment' => null,
+            'comment' => 'Piporna är redan stämda',
+        ])
+        ->and(array_keys($payments['Orgellånet']))->toBe(array_keys($payments['Körsångarna']));
+});
+
+it('gives nothing personal to a token without the ability for it', function (array $abilities): void {
+    sharePicked($this->sam);
+    $walk = $this->walk->with(keepToOneself($this->sam))->withAbilities($abilities);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+
+    // Neither of one's own page, nor of one that is shared. The pages go by the session, and not by the token.
+    foreach ([$this->sam, $this->alex] as $caller) {
+        $answers = array_filter([...$walk->reads($caller), ...$walk->writes($caller)], fn (array $answer): bool => in_array($answer['by'], ['api', 'mcp'], true));
+        $personal = array_filter($answers, fn (array $answer): bool => str_starts_with($answer['route'], 'personal-'));
+
+        expect(leaks($answers, $secrets))->toBe([])
+            ->and(count($personal))->toBeGreaterThan(30)
+            ->and(array_filter($personal, fn (array $answer): bool => $answer['by'] === 'api' && $answer['status'] !== 403))->toBe([]);
+    }
+})->with([
+    'all the others' => [['read', 'create', 'update', 'delete']],
+    'the wildcard' => [['*']],
+]);
 
 it('gives nothing to someone who was deactivated, or is of another household', function (): void {
     sharePicked($this->sam);

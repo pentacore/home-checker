@@ -28,7 +28,7 @@ use Tests\TestCase;
  * here is an error: give it one.
  *
  * - A page is asked for as HTML and as the JSON Inertia asks for, with the props that are loaded later.
- * - An API route is asked for with a token that has every ability. The pages call the same routes with the session.
+ * - An API route is asked for with a token that has every ability, unless told otherwise. The pages call the same routes with the session.
  * - A tool of the MCP server is called when it reads.
  * - What changes something is sent without a body, and undone. That gives the refusals: 403, 404, 409 and 422.
  *
@@ -56,8 +56,9 @@ final class AnswerWalk
     /**
      * @param  array<string, list<int|string>>  $parameters  The values of each parameter, or of `route name:parameter`.
      * @param  array<string, list<array<string, mixed>>>  $queries  The queries a route is asked with, by its name, when one without a query does not show everything or is refused.
+     * @param  list<string>  $abilities  Those of the tokens it asks the API and the MCP server with.
      */
-    public function __construct(private readonly TestCase $test, private readonly array $parameters, private readonly array $queries) {}
+    public function __construct(private readonly TestCase $test, private readonly array $parameters, private readonly array $queries, private readonly array $abilities = ['read', 'create', 'update', 'delete', 'personal']) {}
 
     /**
      * The same walk with other values of these parameters.
@@ -66,7 +67,17 @@ final class AnswerWalk
      */
     public function with(array $parameters): self
     {
-        return new self($this->test, [...$this->parameters, ...$parameters], $this->queries);
+        return new self($this->test, [...$this->parameters, ...$parameters], $this->queries, $this->abilities);
+    }
+
+    /**
+     * The same walk with tokens that have these abilities and no others.
+     *
+     * @param  list<string>  $abilities
+     */
+    public function withAbilities(array $abilities): self
+    {
+        return new self($this->test, $this->parameters, $this->queries, $abilities);
     }
 
     /**
@@ -211,7 +222,7 @@ final class AnswerWalk
     private function call(User $viewer, string $method, string $address, array $body = []): TestResponse
     {
         $this->startOver();
-        $this->tokens[$viewer->id] ??= $viewer->createToken('t', ['read', 'create', 'update', 'delete', 'personal'])->plainTextToken;
+        $this->tokens[$viewer->id] ??= $viewer->createToken('t', $this->abilities)->plainTextToken;
 
         return $this->test->json($method, $address, $body, ['Authorization' => 'Bearer '.$this->tokens[$viewer->id]]);
     }
