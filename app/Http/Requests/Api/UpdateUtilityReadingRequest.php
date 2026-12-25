@@ -33,8 +33,7 @@ final class UpdateUtilityReadingRequest extends FormRequest
      */
     public function rules(): array
     {
-        $item = $this->route('item');
-        $kind = $item instanceof CostItem ? $item->utility_kind : null;
+        $kind = $this->utilityKind();
         $electricity = $kind === UtilityKind::Electricity;
         $metered = $kind === UtilityKind::Metered;
 
@@ -84,5 +83,16 @@ final class UpdateUtilityReadingRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * What the item of the route is, null when it is no utility. What `inputs` needs depends on it, so all of it is typed as
+     * optional, which is right: here and not in `rules()`, Typefinder does not warn of it.
+     */
+    private function utilityKind(): ?UtilityKind
+    {
+        $item = $this->route('item');
+
+        return $item instanceof CostItem ? $item->utility_kind : null;
     }
 }

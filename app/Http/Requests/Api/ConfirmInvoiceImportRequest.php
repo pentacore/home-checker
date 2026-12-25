@@ -19,7 +19,11 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Pentacore\Typefinder\Attributes\TypefinderOverrides;
 
+// What `target` needs depends on its type, so its other fields are typed as optional, which is right. Typefinder warns of the
+// branches until a field is declared; `month` is declared as it is typed anyway.
+#[TypefinderOverrides(['month' => 'string'])]
 final class ConfirmInvoiceImportRequest extends FormRequest
 {
     /** The kinds of target an invoice can be put on. */

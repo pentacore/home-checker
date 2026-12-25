@@ -51,7 +51,7 @@ export type PersonalMonthLineCreate = {
   personal_debt_id?: string | null;
   debt_left_minor?: number | null;
   planned: { minor: number; currency: string };
-  actual: { minor: number; currency: string };
+  actual?: { minor: number; currency: string } | null;
 };
 
 export type PersonalMonthLineUpdate = {
@@ -69,5 +69,5 @@ export type PersonalMonthLineUpdate = {
   personal_debt_id?: string | null;
   debt_left_minor?: number | null;
   planned?: { minor: number; currency: string };
-  actual?: { minor: number; currency: string };
+  actual?: { minor: number; currency: string } | null;
 };

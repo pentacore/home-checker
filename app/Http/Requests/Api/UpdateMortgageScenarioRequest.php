@@ -19,8 +19,7 @@ final class UpdateMortgageScenarioRequest extends FormRequest
      */
     public function rules(): array
     {
-        $scenario = $this->route('scenario');
-        $scenario = $scenario instanceof MortgageScenario ? $scenario : null;
+        $scenario = $this->scenario();
 
         return [
             /** The name of the scenario, unique in the mortgage. */
@@ -39,5 +38,16 @@ final class UpdateMortgageScenarioRequest extends FormRequest
     public function after(): array
     {
         return [fn (Validator $validator) => AssumptionRules::check($validator, $this->input('assumptions'))];
+    }
+
+    /**
+     * The scenario of the route, null when there is none.
+     * Not in `rules()`, where Typefinder warns of the branch (https://github.com/pentacore/Laravel-Typefinder/issues/426).
+     */
+    private function scenario(): ?MortgageScenario
+    {
+        $scenario = $this->route('scenario');
+
+        return $scenario instanceof MortgageScenario ? $scenario : null;
     }
 }
