@@ -1,3 +1,42 @@
+# [2.0.0](https://github.com/pentacore/home-checker/compare/v1.2.0...v2.0.0) (2026-12-25)
+
+### Bug Fixes
+
+* end every sign-in and reset link left from before ([82966f4](https://github.com/pentacore/home-checker/commit/82966f4c75d544f33a00d4fae2d98e781f0a63f9))
+* keep a chosen password and its link from being undone ([c794ad7](https://github.com/pentacore/home-checker/commit/c794ad75e649fdcc48d06c8e96dba3c00e91b0a2))
+* keep received transfers from changing with someone else's contribution ([8e36f9e](https://github.com/pentacore/home-checker/commit/8e36f9e5fb6395376ff4cd25b162a5008872ef99))
+* keep refusing months from before the first income ([54e6341](https://github.com/pentacore/home-checker/commit/54e6341c84a3d1161e656d64631e386aaf8bfb32))
+* polish the pages for several people ([7bc8e40](https://github.com/pentacore/home-checker/commit/7bc8e408df831251357b9170dedcad67e08e8a23))
+* refuse a payer change that leaves no income to share by ([b6bba9f](https://github.com/pentacore/home-checker/commit/b6bba9fd10b433c310a8a5304c320bed6444d97c))
+* refuse a second account for the same address in capitals ([bab5e46](https://github.com/pentacore/home-checker/commit/bab5e4633efef9300c3a1970f8f063b5b2ecbec7))
+* say what was refused and copy the link without https ([5bf12fe](https://github.com/pentacore/home-checker/commit/5bf12fe3a2f1caae3ea468467683b799eed30bfe))
+* show a contributor their own amount when the month is not ready ([1710bc1](https://github.com/pentacore/home-checker/commit/1710bc10f71c484e1ac0cdd416bdf0a4737f7ba7))
+* sign out other browsers when the password is changed ([25dcbb4](https://github.com/pentacore/home-checker/commit/25dcbb4fc3248700ba48da0417f9d4864b6111d2))
+* start an old payer's share from the start and cap the last month of a deactivated member ([78b51c0](https://github.com/pentacore/home-checker/commit/78b51c09960c14a35608141c011d6af2b34e1aa1))
+* stay signed in after changing the password ([4245d6d](https://github.com/pentacore/home-checker/commit/4245d6de763b345417535718f71ec26c9d3ddb20))
+* store times with the app's time zone ([796b897](https://github.com/pentacore/home-checker/commit/796b8972fbe5efed5e78e585754a49e03fc27446))
+* update pki-framework to 1.6.5 for a security advisory ([6b86c72](https://github.com/pentacore/home-checker/commit/6b86c727188623860f181bcf7e8a1aec6e54fe1b))
+* word equal shares for any number of people ([7ab93cf](https://github.com/pentacore/home-checker/commit/7ab93cf9e8148360c71248d90763bee1e3ee05e8))
+
+### Features
+
+* add, change and deactivate members ([dcd015e](https://github.com/pentacore/home-checker/commit/dcd015e19ecb957387def42f1b81bc2e8a0b8a85))
+* calculate a month for any number of people ([0928de7](https://github.com/pentacore/home-checker/commit/0928de722707942cd9b74738c4066e0b5269ca1b))
+* divide the sidebar into sections ([bfe35cb](https://github.com/pentacore/home-checker/commit/bfe35cba8465ecc508a7c3efe7ce1c8efe712b15))
+* give contributors access to their own part only ([f4ee3d8](https://github.com/pentacore/home-checker/commit/f4ee3d8bcd4b2d34963c036c6b7dd392110bbcd9))
+* give contributors their own home page and ledger ([f1bedb3](https://github.com/pentacore/home-checker/commit/f1bedb3f5049aa4ebfb75644b00379cd4a53cb91))
+* let members choose their password with a one-time link ([939e9e2](https://github.com/pentacore/home-checker/commit/939e9e214573d9ea97b44ae4993815d72fbffce6))
+* manage the members of the household in the app ([659c51a](https://github.com/pentacore/home-checker/commit/659c51a646d2051251fb47656fe1d19e1809e718))
+* refuse a month whose parts and people disagree ([548789d](https://github.com/pentacore/home-checker/commit/548789d6aee872089f63ae7beb9bda068dffcb0d))
+* set what each member contributes ([2931f4c](https://github.com/pentacore/home-checker/commit/2931f4c2434219d2293467df449399c52120f915))
+* show and change each person's transfer of a month ([c0da787](https://github.com/pentacore/home-checker/commit/c0da787bf2954a1c393988491fd8c08f4c50790b))
+* show statistics for each person ([55e09ef](https://github.com/pentacore/home-checker/commit/55e09efbd1ca84a5c9c0f41bf9861767281bc47f))
+* store contributions, roles and the people of a month ([d6be3c0](https://github.com/pentacore/home-checker/commit/d6be3c0896238afd6f209be82b6225973e4c855a))
+
+### BREAKING CHANGES
+
+* a month returns "transfers" and its lines "shares" instead of the partner's figures, PATCH months/{month} is replaced by PATCH months/{month}/transfers/{member}, and partner_rounding is renamed transfer_rounding.
+
 # [1.2.0](https://github.com/pentacore/home-checker/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 ### Features
