@@ -182,6 +182,17 @@ Database changes are applied before the new version starts. The running version 
 
 To go back a version, set the older tag **and** restore the backup from before the upgrade. An older version doesn't undo database changes.
 
+### Going back from the version with personal debts
+
+This is an exception: going back to 2.3.0 or 2.4.0 needs neither the backup nor a database change. Set the older tag and run `docker compose up -d`. Never run `migrate:rollback`, which deletes the debts. Back up before the upgrade all the same.
+
+On the older version:
+
+- The debts are kept, but not shown. Their lines in the months that are already stored stay, and count like lines added by hand. Leave them as they are: there they can be removed, or given an amount in another currency than the debt's.
+- Months opened then, and the coming ones, are counted without the debts, so what is left is too high. A payment that a debt has replaced doesn't come back.
+
+When you upgrade again the debts are as you left them. A month that is open but lacks their lines gets them when the next month opens, or when the debt is changed. A month you closed meanwhile stays as it was closed, and the forecast takes it that the planned payment was made.
+
 ### From 1.x to 2.0.0
 
 2.0.0 lets a household have any number of members, and stores what each of them pays in a new way.

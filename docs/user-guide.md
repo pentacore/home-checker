@@ -117,6 +117,7 @@ You find it in the menu under **Personal**:
 
 - **My month:** what comes in, what goes out and what is left.
 - **My payments:** your payments, extra incomes and pay, and who may see them.
+- **My debts:** your loans, credit cards and instalments, and when they are paid off.
 - **Shared with me:** what others share with you. It is only there while someone does.
 
 Choose **Get started** on My month to open your first month. Until then nothing is stored.
@@ -135,7 +136,7 @@ Say that Sam's pay is 30 000 kr, and that Sam's part of the household is 10 958.
 | **With yearly payments spread out** | **18 242.70 kr** |
 
 - **Left** counts what falls due that month. In March it is 2 400 kr less.
-- **With yearly payments spread out** counts a part of each payment every month instead: 2 400 / 12 = 200 kr for the insurance. Payments every quarter and half-year are spread the same way.
+- **With yearly payments spread out** counts a part of each payment every month instead: 2 400 / 12 = 200 kr for the insurance. Payments every quarter and half-year are spread the same way, and so are debts paid every quarter. When a debt changes between monthly and quarterly payments, this figure can be a little off in the months around the change. **Left** is right all the time.
 
 Both are before food and other daily spending. If more goes out than comes in, the page shows a shortfall.
 
@@ -156,11 +157,83 @@ A payment or an extra income is made every month, quarter, half-year or year, or
 
 **Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. Each browser remembers its own choice.
 
+### Debts
+
+**My debts** is for your own loans, credit cards, student loans and things paid by instalments. It shows what is left, when each is paid off, and what happens if you pay another amount. The mortgage has [its own page](#mortgage), and what you owe each other is in the [ledger](#ledger).
+
+Say that in December 2026, before that month's payments, Sam has these:
+
+| | Left | Pays | Paid off |
+|---|---|---|---|
+| Personal loan, 12 % | 20 000 kr | 1 000 kr a month | October 2028 |
+| Credit card, 18 % | 10 000 kr | 500 kr a month | November 2028 |
+| Sofa, no interest, 5 kr fee | 3 000 kr | 505 kr a month | May 2027 |
+| **Together** | **33 000 kr** | **2 005 kr this month** | **Debt-free November 2028** |
+
+A card that is used on and on has no last payment, so **Debt-free** leaves it out and names it. If a debt is never paid off with the present payment there is no month at all, only a warning. On a loan of 20 000 kr at 12 %, 200 kr a month only covers the interest. The page then says what the lowest payment is that does pay it off within 100 years.
+
+Debts in other currencies are added up at today's rate.
+
+#### Add a debt
+
+Choose **Add a debt** and what kind it is. The kind decides what the form asks for, and can't be changed later, nor can the currency.
+
+- **What you owe now** is what the lender shows as the debt, *without interest you have not paid yet*. For a card it is the whole bill, with interest and fees. If you have already made this month's payment, say so, and the balance counts from next month.
+- For an instalment plan without interest you can enter how many payments are left instead.
+- **Already among My payments:** choose the payment if it is there, and the debt takes its place, so that nothing is counted twice. If you later delete the debt, the payment doesn't come back; add it again.
+
+You choose how it is paid:
+
+| | For | You pay |
+|---|---|---|
+| **The same sum** | All | A fixed amount, with interest and fee in it |
+| **Straight amortisation** | All but cards | A fixed amortisation, with interest and fee on top |
+| **The whole bill** | Cards | All that is owed |
+| **The lowest amount** | Cards | A percent of the bill, but never less than an amount |
+
+A card is paid every month, anything else every month or every quarter. The last payment is never more than what is owed.
+
+#### How it is calculated
+
+The forecast uses the interest and fee you have entered. It isn't a promise, and the lender may calculate in another way. A new balance puts it right.
+
+- **Loans, student loans and instalments:** each month's interest is what is left × the yearly interest / 12. A payment covers the fee first, then the interest, and the rest goes to the debt.
+- **Every quarter:** interest is owed for each month since the last payment. Of a loan of 20 000 kr at 12 % with 3 000 kr a quarter, 17 200 kr is left after the first payment if it is due in the month of the balance, and 17 600 kr if it is due two months later.
+- **Cards:** the bill already has its interest in it, so the payment comes first. What is left gets a month's interest, the fee and the new purchases you expect, and that is the next bill. If you pay 3 000 kr of a bill of 10 000 kr at 18 %, the next one is 7 105 kr. A bill paid in full has no interest.
+
+What the debts of the example come to:
+
+| | A month | Payments | Interest in all |
+|---|---|---|---|
+| Loan, 20 000 kr at 12 % | 1 000 kr | 23 | 2 426.96 kr |
+| | 1 500 kr | 15 | 1 574.03 kr |
+| Card, 10 000 kr at 18 % | 500 kr | 24 | 1 767.02 kr |
+| | 750 kr | 15 | 1 055.95 kr |
+| Sofa, 3 000 kr with a fee of 5 kr | 505 kr | 6 | 0 kr, and 30 kr in fees |
+
+#### Try another payment
+
+On the page of a debt, enter another amount under **Try it**. Nothing is changed yet. For the loan above, 1 500 kr instead of 1 000 kr from December 2026 means that it is paid off in February 2028, 8 months sooner, with 852.93 kr less in interest. **Use** makes it your payment from the month you chose. Payments you had entered for later months are replaced, and the page says so first.
+
+For a card used on and on, the page compares the bill in 12 months and the interest until then.
+
+#### Keep it up to date
+
+- **New balance:** when the lender's figure differs, or a new bill comes. The forecast goes on from the latest one.
+- **New interest** and **New payment** apply from a month you choose. Neither changes the other, and earlier months stay.
+- **What was really paid** is entered on the debt's line in My month, in the currency of the debt. What is left follows. 0 means that nothing was paid.
+- **Extra payment** in My month is for a month when no payment is due. All of it goes to the debt. In a month with a payment due, enter a higher actual amount instead.
+- **Credit cards:** say what you expect to buy each month. With 0 the forecast and the coming months are *counted without new purchases*, so what is left each month looks better than it is if you use the card. When a new bill comes, enter it from the card's line in My month.
+- **End the card** when you no longer use it, from a month when nothing is owed. If something is still owed after all, because you paid less than planned, the page warns you. Enter a new balance, or take the card up again.
+- Other debts move to **Paid off** by themselves. You can delete a debt added by mistake, as long as it isn't in a closed month and you haven't entered an amount or a comment on a line of it.
+
 ### From month to month
 
 A new month opens by itself during the night, once you have started. If one was missed you can open it by hand.
 
-**In an open month** you can enter what you really paid or were paid, write a comment, and add a line for something in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement.
+**In an open month** you can enter what you really paid or were paid, write a comment, and add a line for something in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt.
+
+A [debt](#debts) has a line in each month a payment is due, with what is left after it. The line follows the debt until you enter an actual amount or close the month. A card that isn't ended has a line in every month you open, also when nothing is owed.
 
 If you change a payment so that it is no longer due that month, its line goes away. If you have written a comment on the line it stays, but it doesn't count unless you have also entered an actual amount.
 
@@ -173,13 +246,15 @@ Under **Sharing** on My payments you choose what each of the others may see:
 | | They see |
 |---|---|
 | **Nothing** | Nothing. This is how it starts |
-| **Picked payments** | The payments with **Show to others** turned on: name, planned amount, how often, next and last payment and comment, and what they add up to this month |
-| **The whole page** | My month, with earlier and coming months, and all your payments and comments. That includes your pay and your part of the household's costs |
+| **Picked payments** | The payments with **Show to others** turned on: name, planned amount, how often, next and last payment and comment, and what they add up to this month. A debt can be one of them |
+| **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest and forecasts. That includes your pay and your part of the household's costs |
 
 - With picked payments nothing tells that there are others. What you really paid, comments on a month and extra incomes are never included.
+- A debt that is picked is shown as a payment, without what you owe, the interest, the fee or when it is paid off. With straight amortisation the payment gets smaller as the interest does, so someone who follows it, and knows or guesses the interest, can work out roughly what you owe. A card can't be picked, because what is paid often tells what is owed.
 - **Show to others** is the same for everyone you share picked payments with.
-- Those you share with can look, but not change anything.
+- Those you share with can look, but not change anything or try another payment.
 - Nobody gets a notice when you start or stop. You can stop at any time and it works at once, though a browser where that person is still signed in may show a page it has already loaded.
+- An API token that covers your personal page also reaches your debts; see [Create a token](api-and-mcp.md#create-a-token).
 - On a shared computer, sign out when you are done: after that the browser asks for a new sign-in instead of showing your pages when someone goes back.
 - If either of you is deactivated the sharing ends, and it doesn't come back when the person is reactivated.
 

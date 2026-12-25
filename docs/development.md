@@ -29,6 +29,7 @@ vendor/bin/sail pnpm run dev
 - **Contributors are refused by default.** Every named route is listed in `App\Http\RouteAccess`, as open to contributors or as for managers; a test fails for one that isn't.
 - **Every change is audited.** Write household data through models that use `Audited`, never with bulk queries. What is on a personal page is the exception: it is in no history.
 - **What is personal starts from the caller.** Look it up through the signed-in person, never through the household. `App\Personal\PersonalAccess` is the only way to someone else's, and it asks what is shared now. Personal texts and amounts are marked `#[SensitiveParameter]` and never logged.
+- **A debt is projected in one place,** `App\Personal\Debts\DebtProjector`, for the pages, the months and the API alike. The frontend never works out interest or a month to come. Debts are changed only through `DebtEditor`, which keeps the lines of the open months in step.
 - **Every text is translated.** Add it to both `lang/sv.json` and `lang/en.json`.
 - **Every page works from 375 px wide**, without scrolling sideways.
 
@@ -57,7 +58,7 @@ vendor/bin/sail pnpm exec playwright install chromium
 vendor/bin/sail composer test:responsive
 ```
 
-`tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails.
+`tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails. The page it searches for has payments, a debt that is shown to others, one that isn't and a card. If you add a figure or a text to a personal page, add it there, with a value that occurs nowhere else.
 
 To run one file:
 

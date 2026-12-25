@@ -17,9 +17,10 @@ Go to **Settings → API tokens**, choose what the token may do and how long it 
 | `create` | Adding new records |
 | `update` | Changing existing records |
 | `delete` | Removing records |
-| `personal` | Your personal page, and what others share with you of theirs, together with the abilities above |
+| `personal` | Your personal page, with your debts, and what others share with you of theirs, together with the abilities above |
 
 - No ability includes another. A token with only `update` can't create anything.
+- A token with `personal` also reaches your debts: what you owe, the interest and the forecasts. That goes for tokens made before debts existed too.
 - `personal` does nothing by itself: reading your personal page needs `personal` and `read`, and changing it `personal` and the ability for the change. It is off unless you choose it when you create the token, and tokens made before it existed don't have it. Create a new token to get it.
 - Confirming an invoice needs both `create` and `update`, because it can also add a cost.
 - A token lasts 30 days, 90 days (the default), a year, or until you revoke it.
@@ -51,7 +52,7 @@ In requests, the same amount is sent as separate fields, such as `amount_minor` 
 
 ### Errors
 
-Errors are JSON with a `message`. Validation errors also have `errors`, listed per field.
+Errors are JSON with a `message`. Validation errors also have `errors`, listed per field. So does a change of a debt that is refused because the month is before the debt, or after a card has ended: the same sentence is then in `message` and under the field, such as `month` or `from`.
 
 | Status | Meaning |
 |---|---|
@@ -87,17 +88,38 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/coming` | `GET` | The 12 coming months |
 | `/payments`, `/payments/{payment}` | `GET`, `POST`; `PATCH`, `DELETE` | Payments and extra incomes |
 | `/payments/{payment}/prices`, `/prices/{price}` | `POST`; `DELETE` | Prices from a given month |
+| `/debts` | `GET`, `POST` | Your debts and what they come to; add one |
+| `/debts/{debt}` | `GET`, `PATCH`, `DELETE` | One debt month by month; change its name, comment or sharing, or end a card |
+| `/debts/{debt}/try` | `POST` | Try another payment. It stores nothing, so the token needs only `read` |
+| `/debts/{debt}/balances`, `/balances/{balance}` | `POST`; `DELETE` | What was owed before the payment of a month |
+| `/debts/{debt}/rates`, `/rates/{rate}` | `POST`; `DELETE` | Interest and fee from a given month |
+| `/debts/{debt}/plans`, `/plans/{plan}` | `POST`; `DELETE` | How it is paid from a given month |
+| `/months/{month}/debt-payments` | `POST` | An extra payment, in a month without a line of the debt |
 | `/pay`, `/pay/{pay}` | `GET`, `POST`; `DELETE` | Pay after tax |
 | `/shares`, `/shares/{member}` | `GET`; `PUT` | Who may see what: `none`, `picked` or `all` |
 | `/shared` | `GET` | Who shares with you |
 | `/shared/{owner}/payments` | `GET` | Their payments: the picked ones, or all of them |
 | `/shared/{owner}/months`, `/months/{month}`, `/coming` | `GET` | Their months, when they share the whole page |
+| `/shared/{owner}/debts`, `/debts/{debt}` | `GET` | Their debts, when they share the whole page |
 
 - A figure that isn't known is `null`, never zero.
 - `left` is what is left in the month, and `spread` the same with yearly payments spread out.
 - A line with `counts: false` is no longer due that month and is in neither figure.
 - Closing a month answers 422 when your part of the household can still change. Send `confirmed: true` to close it anyway.
 - What isn't shared with you answers 404, as if it didn't exist, whatever your role.
+
+#### Debts
+
+[Debts](user-guide.md#debts) in the user guide explains how they are calculated.
+
+- A balance (`balance_minor`) is what is owed before that month's payment, without interest not yet paid. For a card it is the bill.
+- `way` is `same`, `straight`, `full` or `lowest`, and `interval` is `month` or `quarter`. `percent` and `lowest_percent` are strings.
+- `forecast.outcome` is `paid_off`, `never`, `settles` or `grows`. Only `paid_off` has a `payoff_month`, `payments` and `interest`. With `never`, `lowest_payment` is the lowest payment that does pay the debt off within 100 years.
+- `is_over` tells whether nothing more is to be paid. It is `false` for an ended card that still owes something, though `ended_from` is set.
+- `in_use` is a card that is used on and on, so that it has no last payment: go by `after_12_months`. `without_purchases` is a card counted without new purchases, whose figures are too low if it is used.
+- To use a payment you have tried, store the same one under `plans` with `replace_later: true`. `replaces` in the answer to the try lists the later ones that go then.
+- One debt lists at most 600 months. When there are more, ask again with `from` set to `next_from`.
+- A line of a month that comes from a debt has its `debt_id`, and `debt_left` is what is owed after the payment. `asks_for_bill` is `true` when a card has no balance for that month. `cards_without_purchases` in a coming month names the cards that make `left` and `spread` too high if they are used.
 
 ### Changes in 2.0.0
 
@@ -158,7 +180,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
-| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_pay`, `personal_shares`, `personal_shared` |
+| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_pay`, `personal_shares`, `personal_shared` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Ledger | `ledger_entries`, `ledger_balances`, `ledger_parties` |
