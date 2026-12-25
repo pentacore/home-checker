@@ -1,3 +1,22 @@
+# [2.5.0](https://github.com/pentacore/home-checker/compare/v2.4.0...v2.5.0) (2026-12-25)
+
+### Bug Fixes
+
+* be truthful about what a shared debt tells, and about a debt too large to go on with ([1854e21](https://github.com/pentacore/home-checker/commit/1854e21432ee6246a6d47e067b45f41d300b4570))
+* compare a card in use without a last payment ([1e8cb55](https://github.com/pentacore/home-checker/commit/1e8cb559bdc81baeffed40fe588064e91f6ccd32))
+* follow the server on when a debt is over, and mend its forms ([73e61a4](https://github.com/pentacore/home-checker/commit/73e61a413abe376090e328dcad236b7e5f9e271f))
+* need no exchange rate for a line of nothing ([47cd261](https://github.com/pentacore/home-checker/commit/47cd2618ba3081aa1a4bdab5882bccb7ed09515c))
+* say when the last payment of a debt is made, and sort the lines of debts ([ce1b268](https://github.com/pentacore/home-checker/commit/ce1b2682bc495d6d267af0d69ddf5724cb701e26))
+* word what an ended card still owes ([7b8a388](https://github.com/pentacore/home-checker/commit/7b8a388925b54497139c1f16b14c1fedbbfc9c9c))
+
+### Features
+
+* add personal debts to the API and MCP ([abf5a17](https://github.com/pentacore/home-checker/commit/abf5a1703f17faeef470cf4a2c3c92abbcc3fd32))
+* add the pages for personal debts ([beb3a4f](https://github.com/pentacore/home-checker/commit/beb3a4ff3b8c83a9c8921839188249f586b1be36))
+* count personal debts in the months ([cd61a98](https://github.com/pentacore/home-checker/commit/cd61a98a329d0c5a11ed9924aa5be4b7f9d710fc))
+* project a personal debt ([3b28383](https://github.com/pentacore/home-checker/commit/3b28383e7955246874100ef6f53eec0c77d88696))
+* store personal debts ([80d1c4a](https://github.com/pentacore/home-checker/commit/80d1c4aadd803e25fd18807f3ace56777544f43e))
+
 # [2.4.0](https://github.com/pentacore/home-checker/compare/v2.3.0...v2.4.0) (2026-12-25)
 
 ### Features
