@@ -265,6 +265,30 @@ it('keeps unpaid interest over a change of plan', function (): void {
         ->and($forecast->month(debtMonth('2027-03'))?->interestMinor)->toBe(80000);
 });
 
+it('goes from monthly to quarterly and back between two due months', function (): void {
+    $forecast = projectDebt(loanTerms([debtPlan(100000), quarterlyPlan('2027-03', from: '2027-01'), debtPlan(100000, from: '2027-05')]));
+    $rows = array_map(fn (DebtMonth $row): array => [$row->month->format('Y-m'), $row->due, $row->interestMinor, $row->paidMinor, $row->leftMinor], array_slice($forecast->rows(), 0, 7));
+
+    // 1 % a month. January and February wait for March: 3 x 192,00. April waits for May: 2 x 167,76. June: 161,1152.
+    expect($rows)->toBe([
+        ['2026-12', true, 20000, 100000, 1920000],
+        ['2027-01', false, 0, 0, 1920000],
+        ['2027-02', false, 0, 0, 1920000],
+        ['2027-03', true, 57600, 300000, 1677600],
+        ['2027-04', false, 0, 0, 1677600],
+        ['2027-05', true, 33552, 100000, 1611152],
+        ['2027-06', true, 16112, 100000, 1527264],
+    ]);
+});
+
+it('adds what a payment below the interest of a quarter does not cover', function (): void {
+    $forecast = projectDebt(loanTerms([quarterlyPlan('2027-02')], [debtRate('12', 2500)], paid: ['2027-02' => 10000]));
+
+    // 3 x 200,00 and 25,00 less 100,00 is 525,00 more. The next quarter is 3 x 205,25 on 20 525,00, and 25,00.
+    expect($forecast->month(debtMonth('2027-02')))->toEqual(new DebtMonth(debtMonth('2027-02'), 2000000, 60000, 2500, true, 300000, 10000, 2052500))
+        ->and($forecast->month(debtMonth('2027-05')))->toEqual(new DebtMonth(debtMonth('2027-05'), 2052500, 61575, 2500, true, 300000, 300000, 1816575));
+});
+
 it('works out unpaid interest again on a new balance', function (): void {
     expect(projectDebt(loanTerms([quarterlyPlan('2027-02')], balances: ['2027-01' => 1800000]))->month(debtMonth('2027-02'))?->interestMinor)->toBe(54000);
 });
@@ -304,6 +328,24 @@ it('ends a card from its month', function (): void {
         ->and($forecast->month(debtMonth('2027-02')))->toBeNull()
         ->and($forecast->outcome)->toBe(DebtOutcome::PaidOff)
         ->and($forecast->after12()['owed'])->toBe(0);
+});
+
+it('never pays off a card that ended with something owed', function (string $endedFrom, int $rows, int $owed): void {
+    $forecast = projectDebt(cardTerms(debtPlan(50000), endedFrom: $endedFrom));
+
+    expect($forecast->outcome)->toBe(DebtOutcome::Never)
+        ->and($forecast->rows())->toHaveCount($rows)
+        ->and($forecast->payoffMonth())->toBeNull()
+        ->and($forecast->interest())->toBeNull()
+        ->and($forecast->after12()['owed'])->toBe($owed);
+})->with([
+    'before its first bill' => ['2026-11', 0, 1000000],
+    'in the month of its first bill' => ['2026-12', 0, 1000000],
+    'a month later' => ['2027-01', 1, 950000],
+]);
+
+it('is paid off when a card ended before a first bill of nothing', function (): void {
+    expect(projectDebt(cardTerms(debtPlan(50000), endedFrom: '2026-12', bill: 0))->outcome)->toBe(DebtOutcome::PaidOff);
 });
 
 it('has a month of nothing for a card that is paid off', function (): void {
@@ -364,4 +406,29 @@ it('keeps the due months when it looks for the lowest payment of a debt already 
 
 it('refuses a debt without a balance', function (): void {
     projectDebt(new DebtTerms(DebtKind::Loan, 'SEK', [], [debtRate('12')], [debtPlan(100000)], [], null));
+})->throws(InvalidArgumentException::class);
+
+it('refuses a balance without a rate or a plan in force', function (DebtTerms $terms): void {
+    projectDebt($terms);
+})->with([
+    'no rate' => fn (): DebtTerms => loanTerms([debtPlan(100000)], []),
+    'a rate from the next month' => fn (): DebtTerms => loanTerms([debtPlan(100000)], [debtRate('12', from: '2027-01')]),
+    'no plan' => fn (): DebtTerms => loanTerms([]),
+    'a plan from the next month' => fn (): DebtTerms => loanTerms([debtPlan(100000, from: '2027-01')]),
+])->throws(InvalidArgumentException::class);
+
+it('refuses a malformed percent without repeating it', function (string $percent): void {
+    $refused = fn (DebtTerms $terms): Closure => fn (): DebtForecast => projectDebt($terms);
+    $silent = function (InvalidArgumentException $exception): void {
+        expect($exception->getMessage())->toBe('A percent is a decimal number with at most four decimals.');
+    };
+
+    expect($refused(loanTerms([debtPlan(100000)], [debtRate($percent)])))->toThrow($silent)
+        // Also one that starts after the debt is paid off.
+        ->and($refused(loanTerms([debtPlan(9000000)], [debtRate('12'), debtRate($percent, from: '2030-01')])))->toThrow($silent)
+        ->and($refused(cardTerms(debtPlan(20000, PaymentWay::Lowest, $percent))))->toThrow($silent);
+})->with(['', 'abc', '1e1', '-1', '+1', ' 1', "1\n", '1,5', '.5', '1.', '1.23456']);
+
+it('refuses the lowest amount of a bill without a percent', function (): void {
+    projectDebt(cardTerms(debtPlan(20000, PaymentWay::Lowest)));
 })->throws(InvalidArgumentException::class);
