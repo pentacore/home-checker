@@ -37,10 +37,14 @@ final class StoreMonthLineRequest extends FormRequest
      */
     public function line(): array
     {
-        /** @var array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: string, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null, category_id?: int|null} $validated */
+        /** @var array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: string, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null, category_id?: int|string|null} $validated */
         $validated = $this->validated();
 
-        return [...$validated, 'split_rule' => SplitRule::from($validated['split_rule'])];
+        return [
+            ...$validated,
+            'split_rule' => SplitRule::from($validated['split_rule']),
+            'category_id' => isset($validated['category_id']) ? (int) $validated['category_id'] : null,
+        ];
     }
 
     /**

@@ -119,3 +119,13 @@ it('has the same balances with and without categories', function (): void {
 
     expect($balances())->toBe($before);
 });
+
+it('takes a category id sent as text', function (): void {
+    $url = '/api/v1/ledger/entries';
+    $url .= '/'.$this->postJson($url, entryCategoryBody(['category_id' => (string) $this->food->id]), entryCategoryBearer())
+        ->assertCreated()
+        ->assertJsonPath('data.category_id', $this->food->id)
+        ->json('data.id');
+
+    $this->putJson($url, entryCategoryBody(['category_id' => (string) $this->fun->id]), entryCategoryBearer())->assertOk()->assertJsonPath('data.category_id', $this->fun->id);
+});

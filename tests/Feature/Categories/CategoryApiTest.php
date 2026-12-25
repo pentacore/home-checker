@@ -241,3 +241,12 @@ it('keeps a removed category as long as something may have it: nothing deletes t
 
     expect(DB::table('categories')->where('id', $category->id)->exists())->toBeTrue();
 });
+
+it('takes a position sent as text', function (): void {
+    DefaultCategories::seed($this->household);
+    $id = categoryNamed('Mat')->id;
+
+    $this->patchJson('/api/v1/categories/'.$id, ['position' => '1'], categoryBearer($this->sam, 'update'))->assertOk();
+
+    expect(listedCategories()[0])->toBe('Mat');
+});

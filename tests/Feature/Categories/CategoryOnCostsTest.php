@@ -209,3 +209,36 @@ it('changes a category without asking for a rate the line still waits for', func
 
     Http::assertNothingSent();
 });
+
+it('takes a category id sent as text, alone, on a one-off line', function (bool $closed): void {
+    $month = costCategoryMonth('2026-11');
+    $line = CostMonthLine::factory()->for($month, 'month')->create(['item_name' => 'Present', 'actual_minor' => 30000]);
+
+    if ($closed) {
+        resolve(MonthCloser::class)->close($month->fresh(), $this->sam);
+    }
+
+    $this->patchJson('/api/v1/months/2026-11/lines/'.$line->id, ['category_id' => (string) $this->food->id], costCategoryBearer())
+        ->assertOk()
+        ->assertJsonPath('data.category_id', $this->food->id);
+
+    expect($line->fresh()?->category_id)->toBe($this->food->id);
+})->with(['an open month' => false, 'a closed month' => true]);
+
+it('takes a category id sent as text on a new line, with other fields and on a cost', function (): void {
+    costCategoryMonth('2026-12');
+    $food = (string) $this->food->id;
+    $line = ['name' => 'Present', 'currency' => 'SEK', 'amount_minor' => 30000, 'split_rule' => 'equal', 'category_id' => $food];
+    $cost = ['name' => 'Hyra', 'cost_group_id' => $this->group->id, 'currency' => 'SEK', 'amount_minor' => 1000000, 'valid_from' => '2026-08-01', 'category_id' => $food];
+
+    $url = '/api/v1/months/2026-12/lines/'.$this->postJson('/api/v1/months/2026-12/lines', $line, costCategoryBearer())
+        ->assertCreated()
+        ->assertJsonPath('data.category_id', $this->food->id)
+        ->json('data.id');
+    $this->patchJson($url, ['category_id' => (string) $this->housing->id, 'split_rule' => 'income_share'], costCategoryBearer())
+        ->assertOk()
+        ->assertJsonPath('data.category_id', $this->housing->id);
+
+    $this->postJson('/api/v1/cost-items', $cost, costCategoryBearer())->assertCreated()->assertJsonPath('data.category_id', $this->food->id);
+    $this->patchJson('/api/v1/cost-items/'.$this->rent->id, ['category_id' => $food], costCategoryBearer())->assertOk()->assertJsonPath('data.category_id', $this->food->id);
+});

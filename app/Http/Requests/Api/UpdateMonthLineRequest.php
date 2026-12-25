@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
@@ -37,14 +38,21 @@ final class UpdateMonthLineRequest extends FormRequest
      */
     public function changes(): array
     {
-        /** @var array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: string, category_id?: int|null} $validated */
+        /** @var array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: string, category_id?: int|string|null} $validated */
         $validated = $this->validated();
 
+        $changes = Arr::except($validated, ['split_rule', 'category_id']);
+
         if (isset($validated['split_rule'])) {
-            return [...$validated, 'split_rule' => SplitRule::from($validated['split_rule'])];
+            $changes['split_rule'] = SplitRule::from($validated['split_rule']);
         }
 
-        return $validated;
+        if (array_key_exists('category_id', $validated)) {
+            // The `integer` rule takes "5" too, and leaves it as text.
+            $changes['category_id'] = $validated['category_id'] === null ? null : (int) $validated['category_id'];
+        }
+
+        return $changes;
     }
 
     /**
