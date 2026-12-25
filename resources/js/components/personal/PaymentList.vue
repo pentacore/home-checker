@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
+import SortControl from '@/components/personal/SortControl.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
+import { useSorting } from '@/composables/useSorting';
 import { useTranslate } from '@/composables/useTranslate';
 import {
     intervalLabel,
@@ -12,12 +15,17 @@ import {
     paymentFacts,
 } from '@/lib/personal';
 import type { Payment, PaymentPrice } from '@/lib/personal';
+import { sortPayments } from '@/lib/sorting';
 
 /**
  * Payments and extra incomes, each with when it is due and its prices. A price that starts after the last month is said to
  * be never used, with the way to remove it, or it would be a riddle why the last month or a price is refused.
  */
-const props = defineProps<{ payments: Payment[]; readOnly: boolean }>();
+const props = defineProps<{
+    payments: Payment[];
+    baseCurrency: string;
+    readOnly: boolean;
+}>();
 
 const emit = defineEmits<{
     edit: [payment: Payment];
@@ -27,6 +35,24 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useTranslate();
+const page = usePage();
+
+const sorting = useSorting('payments', ['added', 'date', 'amount', 'name']);
+const choices = computed(() => [
+    { value: 'added' as const, label: t('Order added') },
+    { value: 'date' as const, label: t('Next payment') },
+    { value: 'amount' as const, label: t('Amount per month') },
+    { value: 'name' as const, label: t('Name') },
+]);
+
+const sorted = computed(() =>
+    sortPayments(
+        props.payments,
+        sorting.value,
+        props.baseCurrency,
+        page.props.locale,
+    ),
+);
 
 const sections = computed(() =>
     [
@@ -35,7 +61,7 @@ const sections = computed(() =>
     ]
         .map((section) => ({
             ...section,
-            rows: props.payments
+            rows: sorted.value
                 .filter(({ direction }) => direction === section.key)
                 .map((payment) => ({
                     payment,
@@ -58,6 +84,11 @@ const isUnused = (payment: Payment, price: PaymentPrice): boolean =>
     >
         {{ t('There are no payments yet.') }}
     </p>
+    <SortControl
+        v-if="payments.length > 1"
+        v-model="sorting"
+        :choices="choices"
+    />
     <section
         v-for="section in sections"
         :key="section.key"

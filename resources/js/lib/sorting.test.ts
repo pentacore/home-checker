@@ -1,0 +1,167 @@
+import { describe, expect, it, vi } from 'vite-plus/test';
+import type { Payment, PersonalLine } from '@/lib/personal';
+import {
+    DEFAULT_SORTING,
+    parseSorting,
+    sortLines,
+    sortPayments,
+    writeSorting,
+} from '@/lib/sorting';
+import type { Sorting } from '@/lib/sorting';
+
+vi.mock('@inertiajs/vue3', () => ({
+    usePage: () => ({ props: { locale: 'sv', translations: {} } }),
+}));
+
+const payment = (
+    name: string,
+    minor: number,
+    changes: Partial<Payment> = {},
+): Payment => ({
+    id: name,
+    name,
+    direction: 'out',
+    comment: null,
+    amount: { minor, currency: 'SEK' },
+    interval: 'month',
+    next_month: '2027-01',
+    last_month: null,
+    last_payment: null,
+    prices: [],
+    ...changes,
+});
+
+const line = (name: string, minor: number | null): PersonalLine => ({
+    id: name,
+    payment_id: name,
+    name,
+    comment: null,
+    note: null,
+    direction: 'out',
+    interval: 'month',
+    planned: { minor: 100, currency: 'SEK' },
+    actual: null,
+    due: true,
+    counts: true,
+    base: minor === null ? null : { minor, currency: 'SEK' },
+    rate: null,
+    rate_date: null,
+    last_payment: null,
+});
+
+const names = (rows: { name: string }[]) => rows.map(({ name }) => name);
+
+const payments = (rows: Payment[], sorting: Sorting) =>
+    names(sortPayments(rows, sorting, 'SEK', 'sv'));
+
+describe('sortPayments', () => {
+    it('keeps or turns round the order things were added in, and leaves the list itself alone', () => {
+        const rows = [payment('Gym', 1), payment('Bil', 2)];
+
+        expect(payments(rows, DEFAULT_SORTING)).toEqual(['Gym', 'Bil']);
+        expect(payments(rows, { key: 'added', direction: 'desc' })).toEqual([
+            'Bil',
+            'Gym',
+        ]);
+        expect(names(rows)).toEqual(['Gym', 'Bil']);
+    });
+
+    it('sorts names as the language does', () => {
+        const rows = [
+            payment('Öl', 1),
+            payment('Zoo', 1),
+            payment('ål', 1),
+            payment('bil', 1),
+        ];
+
+        expect(payments(rows, { key: 'name', direction: 'asc' })).toEqual([
+            'bil',
+            'Zoo',
+            'ål',
+            'Öl',
+        ]);
+    });
+
+    it('sorts by the next month, with what is never due again last either way', () => {
+        const rows = [
+            payment('Ended', 1, { next_month: null }),
+            payment('March', 1, { next_month: '2027-03' }),
+            payment('January', 1),
+        ];
+
+        expect(payments(rows, { key: 'date', direction: 'asc' })).toEqual([
+            'January',
+            'March',
+            'Ended',
+        ]);
+        expect(payments(rows, { key: 'date', direction: 'desc' })).toEqual([
+            'March',
+            'January',
+            'Ended',
+        ]);
+    });
+
+    it('compares amounts by the month', () => {
+        const rows = [
+            payment('Insurance', 240000, { interval: 'year' }),
+            payment('Phone', 29900),
+            payment('Magazine', 30000, { interval: 'quarter' }),
+        ];
+
+        expect(payments(rows, { key: 'amount', direction: 'desc' })).toEqual([
+            'Phone',
+            'Insurance',
+            'Magazine',
+        ]);
+    });
+
+    it('keeps currencies apart by amount, the one of the household first', () => {
+        const eur = (name: string, minor: number) =>
+            payment(name, minor, { amount: { minor, currency: 'EUR' } });
+        const rows = [
+            eur('Small', 500),
+            payment('Gym', 300),
+            eur('Large', 900),
+            payment('Phone', 400),
+        ];
+
+        expect(payments(rows, { key: 'amount', direction: 'desc' })).toEqual([
+            'Phone',
+            'Gym',
+            'Large',
+            'Small',
+        ]);
+    });
+});
+
+describe('sortLines', () => {
+    it('sorts by the amount a line counts, with an unknown one last either way', () => {
+        const rows = [line('Unknown', null), line('Gym', 300), line('Tv', 900)];
+
+        expect(
+            names(sortLines(rows, { key: 'amount', direction: 'desc' }, 'sv')),
+        ).toEqual(['Tv', 'Gym', 'Unknown']);
+        expect(
+            names(sortLines(rows, { key: 'amount', direction: 'asc' }, 'sv')),
+        ).toEqual(['Gym', 'Tv', 'Unknown']);
+    });
+});
+
+describe('parseSorting', () => {
+    it('reads back what was written', () => {
+        const sorting: Sorting = { key: 'amount', direction: 'desc' };
+
+        expect(parseSorting(writeSorting(sorting), ['amount'])).toEqual(
+            sorting,
+        );
+    });
+
+    it.each(['', 'nonsense', 'name:up', 'date:asc'])(
+        'takes %j as no choice',
+        (text) => {
+            expect(parseSorting(text, ['added', 'name'])).toEqual(
+                DEFAULT_SORTING,
+            );
+        },
+    );
+});
