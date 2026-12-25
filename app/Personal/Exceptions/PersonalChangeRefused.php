@@ -8,10 +8,16 @@ use RuntimeException;
 
 /**
  * Something personal cannot be changed as asked. Nothing was changed. The message is in the language of the caller, and the
- * API answers with it as a 422. It never tells the name, comment or amount of a payment or a debt.
+ * API answers with it as a 422. It never tells the name, comment or amount of a payment or a debt. `$field` is the field of the
+ * request it is about, when it is one.
  */
 final class PersonalChangeRefused extends RuntimeException
 {
+    private function __construct(string $message, public readonly ?string $field = null)
+    {
+        parent::__construct($message);
+    }
+
     /**
      * A payment starts with its first price, so that one stays whether or not others follow.
      */
@@ -165,6 +171,24 @@ final class PersonalChangeRefused extends RuntimeException
     public static function cardIsNotShared(): self
     {
         return new self(__('A card cannot be shown to others: what is paid often tells what is owed.'));
+    }
+
+    /**
+     * A debt is projected from its first balance, so nothing applies before it.
+     */
+    public static function beforeDebt(bool $isCard, string $field): self
+    {
+        return new self($isCard
+            ? __('The card is entered from a later month. Choose its first month or a later one.')
+            : __('The debt is entered from a later month. Choose its first month or a later one.'), $field);
+    }
+
+    /**
+     * A card gets no bill from the month it is ended.
+     */
+    public static function cardHasEnded(): self
+    {
+        return new self(__('The card is ended by then. Choose an earlier month, or take the card up again first.'), 'month');
     }
 
     /**

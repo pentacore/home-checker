@@ -130,6 +130,10 @@ function rowsOutsideDebts(): array
     ));
 }
 
+const BEFORE_DEBT = 'The debt is entered from a later month. Choose its first month or a later one.';
+
+const CARD_ENDED_BY_THEN = 'The card is ended by then. Choose an earlier month, or take the card up again first.';
+
 const OUTSIDE_DEBT = 'The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.';
 const WAY_DOES_NOT_FIT = 'This way of paying is not for this kind of debt.';
 const ONLY_ENTRY = 'The debt needs this one, so it cannot be removed. Change it, or delete the debt.';
@@ -371,8 +375,8 @@ it('keeps the balances of a card before its end', function (): void {
 
     $this->editor->end($card, owedMonth('2027-02'));
 
-    expect(fn () => $this->editor->setBalance($card, owedMonth('2027-02'), Money::of(100, 'SEK')))->toThrow(PersonalChangeRefused::class, OUTSIDE_DEBT)
-        ->and(fn () => $this->editor->setBalance($card, owedMonth('2027-05'), Money::zero('SEK')))->toThrow(PersonalChangeRefused::class, OUTSIDE_DEBT)
+    expect(fn () => $this->editor->setBalance($card, owedMonth('2027-02'), Money::of(100, 'SEK')))->toThrow(PersonalChangeRefused::class, CARD_ENDED_BY_THEN)
+        ->and(fn () => $this->editor->setBalance($card, owedMonth('2027-05'), Money::zero('SEK')))->toThrow(PersonalChangeRefused::class, CARD_ENDED_BY_THEN)
         ->and(storedBalances($card))->toBe([['2026-12', 0]]);
 
     $this->editor->setBalance($card, owedMonth('2027-01'), Money::zero('SEK'));
@@ -385,9 +389,9 @@ it('keeps the balances of a card before its end', function (): void {
 it('refuses entries before the first month', function (): void {
     $debt = storedDebt();
 
-    expect(fn () => $this->editor->setBalance($debt, owedMonth('2026-11'), Money::of(1, 'SEK')))->toThrow(PersonalChangeRefused::class, OUTSIDE_DEBT)
-        ->and(fn () => $this->editor->setRate($debt, owedRate('2026-11')))->toThrow(PersonalChangeRefused::class, OUTSIDE_DEBT)
-        ->and(fn () => $this->editor->setPlan($debt, owedPlan('2026-11'), replaceLater: true))->toThrow(PersonalChangeRefused::class, OUTSIDE_DEBT)
+    expect(fn () => $this->editor->setBalance($debt, owedMonth('2026-11'), Money::of(1, 'SEK')))->toThrow(PersonalChangeRefused::class, BEFORE_DEBT)
+        ->and(fn () => $this->editor->setRate($debt, owedRate('2026-11')))->toThrow(PersonalChangeRefused::class, BEFORE_DEBT)
+        ->and(fn () => $this->editor->setPlan($debt, owedPlan('2026-11'), replaceLater: true))->toThrow(PersonalChangeRefused::class, BEFORE_DEBT)
         ->and([storedBalances($debt), storedRates($debt), storedPlans($debt)])->toBe([[['2026-12', 2000000]], [['2026-12', '12.0000', 0]], [['2026-12', 100000]]]);
 });
 
@@ -720,6 +724,7 @@ it('tells a refusal in the language of the caller, without a name or an amount',
     ['dueBeforeStart', 'Den första betalningen kan inte vara före den månad som ändringen gäller från.'],
     ['cardIsNotShared', 'Ett kort kan inte visas för andra: det som betalas säger ofta vad du är skyldig.'],
     ['outsideDebt', 'Månaden ligger utanför skulden. Inget kan läggas in före skuldens första månad, och ett kort avslutas efter sitt sista saldo.'],
+    ['cardHasEnded', 'Kortet är avslutat då. Välj en tidigare månad, eller ta upp kortet igen först.'],
     ['onlyEntry', 'Skulden behöver den här uppgiften, så den kan inte tas bort. Ändra den eller ta bort skulden.'],
     ['cardHasDebt', 'Kortet kan bara avslutas från en månad när du inte är skyldig något på det.'],
     ['onlyCardsEnd', 'Bara ett kort kan avslutas. Andra skulder är klara när de är slutbetalda.'],

@@ -74,6 +74,8 @@ const balance = ref('');
 const paymentsLeft = ref('');
 const isPaid = ref(false);
 const percent = ref('');
+/** Whether the interest is the 0 that was suggested for an instalment, and nobody has touched it. */
+const percentIsSuggested = ref(false);
 const fee = ref('');
 const plan = ref<PlanInput>(emptyPlan());
 const asksInterval = ref(false);
@@ -158,6 +160,7 @@ watch(open, (isOpen) => {
     paymentsLeft.value = '';
     isPaid.value = false;
     percent.value = '';
+    percentIsSuggested.value = false;
     fee.value = '';
     plan.value = emptyPlan();
     replaces.value = NONE;
@@ -182,8 +185,15 @@ function choose(chosen: DebtKind): void {
         dueFrom: month.value,
     };
 
+    // Another kind has interest: without this a loan would be counted without any.
+    if (percentIsSuggested.value) {
+        percent.value = '';
+        percentIsSuggested.value = false;
+    }
+
     if (chosen === 'instalment' && percent.value.trim() === '') {
         percent.value = '0';
+        percentIsSuggested.value = true;
     }
 
     localErrors.value = {};
@@ -529,6 +539,7 @@ async function save(): Promise<void> {
                                 inputmode="decimal"
                                 :hint="t('0 if there is none.')"
                                 :error="errorOf('percent')"
+                                @update:model-value="percentIsSuggested = false"
                             />
                             <TextField
                                 id="debt-fee"

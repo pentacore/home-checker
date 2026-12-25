@@ -126,6 +126,7 @@ it('runs a debt from start to paid off through the API', function (): void {
             'counted_from' => '2026-12',
             'next_payment' => ['month' => '2026-12', 'amount' => kronor(100000), 'interval' => 'month'],
             'next_due' => '2026-12',
+            'is_over' => false,
             'in_use' => false,
             'without_purchases' => false,
             'lowest_payment' => null,
@@ -228,6 +229,7 @@ it('names the debts that are never paid off and the cards in use', function (): 
     // The old card is used until it ends.
     expect($names($list()['debts']))->toBe(['Privatlån', 'Soffan', 'Matkort', 'Bensinkort', 'Gammalt kort'])
         ->and($list()['paid_off'])->toBe([])
+        ->and(array_column($list()['debts'], 'is_over'))->toBe([false, false, false, false, false])
         ->and([$list()['never'], $list()['in_use'], $list()['debt_free_month']])->toBe([['Privatlån'], ['Matkort', 'Bensinkort'], null])
         ->and(array_column($list()['debts'], 'lowest_payment'))->toBe([kronor(20100), null, null, null, null])
         ->and($list()['debts'][0]['forecast'])->toMatchArray(['outcome' => 'never', 'payoff_month' => null, 'payments' => null, 'interest' => null])
@@ -238,7 +240,8 @@ it('names the debts that are never paid off and the cards in use', function (): 
     $this->debts->setPlan($this->sam->personalDebts()->where('name', 'Privatlån')->sole(), PersonalHome::plan(), replaceLater: false);
     $this->travelTo('2027-01-17 10:00:00');
     expect([$list()['never'], $list()['debt_free_month']])->toBe([[], '2028-10'])
-        ->and($names($list()['paid_off']))->toBe(['Gammalt kort']);
+        ->and($names($list()['paid_off']))->toBe(['Gammalt kort'])
+        ->and(array_column($list()['paid_off'], 'is_over'))->toBe([true]);
 
     // The sofa is paid off in May.
     $this->travelTo('2027-05-17 10:00:00');
@@ -259,7 +262,7 @@ it('keeps an ended card that owes something among the debts', function (): void 
 
     expect($list['paid_off'])->toBe([])
         ->and([$list['never'], $list['in_use'], $list['total_left']])->toBe([['Kreditkort'], [], kronor(400000)])
-        ->and($list['debts'][0])->toMatchArray(['left' => kronor(400000), 'counted_from' => null, 'next_payment' => null, 'next_due' => null, 'ended_from' => '2027-01', 'lowest_payment' => null]);
+        ->and($list['debts'][0])->toMatchArray(['left' => kronor(400000), 'counted_from' => null, 'next_payment' => null, 'next_due' => null, 'ended_from' => '2027-01', 'is_over' => false, 'lowest_payment' => null]);
 });
 
 it('adds up debts in other currencies at the rate of today, or not at all', function (): void {
@@ -376,7 +379,8 @@ it('refuses to try what cannot be used, with the same words', function (Closure 
     $tried = debtCall($this->sam, 'POST', '/debts/'.$debt->id.'/try', $body)->assertUnprocessable();
     $used = debtCall($this->sam, 'POST', '/debts/'.$debt->id.'/plans', [...$body, 'replace_later' => true])->assertUnprocessable();
 
-    expect(array_keys($tried->json()))->toBe(['message'])
+    // A month before the debt is said beside its field too.
+    expect(array_diff(array_keys($tried->json()), ['message', 'errors']))->toBe([])
         ->and($tried->getContent())->toBe($used->getContent());
 })->with([
     'before the debt' => [fn (): null => null, ['from' => '2026-11']],
@@ -758,6 +762,22 @@ it('refuses what is not valid with a text, and never repeats it', function (stri
     yield 'debt of an extra payment' => ['POST', '/months/2026-12/debt-payments', ['debt_id' => 'Hemlig', 'amount_minor' => 1], 'debt_id'];
     yield 'note of an extra payment' => ['POST', '/months/2026-12/debt-payments', ['debt_id' => '01942f1e-7c1b-7000-8000-000000000000', 'amount_minor' => 1, 'note' => $long], 'note'];
 });
+
+it('says beside the month why something cannot be entered in it, in words that fit the debt', function (string $debt, string $path, array $body, string $field, string $message): void {
+    $debts = [
+        'loan' => PersonalHome::debt($this->sam),
+        'card' => PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 0),
+    ];
+    $this->debts->end($debts['card'], PersonalHome::month('2027-02'));
+
+    debtCall($this->sam, 'POST', '/debts/'.$debts[$debt]->id.$path, $body)->assertUnprocessable()->assertExactJson(['message' => $message, 'errors' => [$field => [$message]]]);
+})->with([
+    'a balance before a loan' => ['loan', '/balances', ['month' => '2026-11', 'balance_minor' => 100], 'month', 'The debt is entered from a later month. Choose its first month or a later one.'],
+    'a balance before a card' => ['card', '/balances', ['month' => '2026-11', 'balance_minor' => 100], 'month', 'The card is entered from a later month. Choose its first month or a later one.'],
+    'a balance once a card has ended' => ['card', '/balances', ['month' => '2027-02', 'balance_minor' => 100], 'month', 'The card is ended by then. Choose an earlier month, or take the card up again first.'],
+    'interest before a loan' => ['loan', '/rates', ['from' => '2026-11', 'percent' => '1', 'fee_minor' => 0], 'from', 'The debt is entered from a later month. Choose its first month or a later one.'],
+    'a payment before a loan' => ['loan', '/plans', fn (): array => planBody(from: '2026-11'), 'from', 'The debt is entered from a later month. Choose its first month or a later one.'],
+]);
 
 it('replaces later plans only when asked', function (): void {
     $debt = PersonalHome::debt($this->sam);

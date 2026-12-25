@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Money\Money;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentInterval;
@@ -240,7 +242,7 @@ it('tries a payment, says what it replaces and uses it', function (int $width, s
     debtsShot($page, 'try', $width, $locale);
 
     expect(debtsText($page, '[data-testid="replaces"]'))->toContain($sv ? 'juni 2027' : 'June 2027')
-        ->and($page->script("document.querySelector('[data-testid=\"announcement\"]').textContent.replace(/\\s+/g, ' ')"))->toContain($sv ? 'klart februari 2028' : 'paid off in February 2028')
+        ->and($page->script("document.querySelector('[data-testid=\"announcement\"]').textContent.replace(/\\s+/g, ' ')"))->toContain($sv ? 'klart februari 2028' : 'paid off in February 2028', $sv ? '. Om du använder den ersätter den betalningarna som du har lagt in från: juni 2027.' : '. If you use it, it takes the place of the payments you have entered from: June 2027.')
         // Nothing is changed by a try.
         ->and($debt->plans()->count())->toBe(2)
         ->and($page->script(DEBTS_FIT))->toBeTrue();
@@ -269,8 +271,10 @@ it("keeps the server's words and drops a try that is not finished", function (in
     $page->type('#balance-amount', '19000');
     $page->fill('#balance-month', '2026-10');
     $page->click('[data-testid="save-balance"]');
-    waitForDebts($page, "document.querySelector('[role=\"dialog\"] [data-testid=\"api-action-alert\"]')");
+    // Beside the month, in words about a loan.
+    waitForDebtsText($page, 'div:has(> #balance-month) [data-slot="input-error"]', 'Skulden är inlagd från en senare månad.');
     debtsShot($page, 'balance-refused', $width);
+    expect($page->script("document.querySelectorAll('[role=\"dialog\"] [data-testid=\"api-action-alert\"]').length"))->toBe(0);
     expect($page->script(DEBT_DIALOG_FITS))->toBeTrue();
 
     $page->fill('#balance-month', '2026-12');
@@ -324,7 +328,7 @@ it('shows a card in use, one that grows, and what is paid off', function (int $w
     waitForDebts($page, "document.querySelector('[data-testid=\"difference\"]')");
     debtsShot($page, 'card-try', $width, $locale);
 
-    expect(debtsText($page, '[data-testid="difference"]'))->toContain($sv ? 'Om 12 månader:' : 'In 12 months:')
+    expect(debtsText($page, '[data-testid="difference"]'))->toContain($sv ? 'Om 12 månader: en faktura på' : 'In 12 months: a bill of')
         ->and(debtsText($page, '[data-testid="tried-outcome"]'))->toBe($sv ? 'Fakturan stannar på 2 000,00 kr' : 'The bill settles at SEK 2,000.00')
         ->and($page->script(DEBTS_FIT))->toBeTrue();
 
@@ -347,9 +351,18 @@ it('ends a card, takes it up again, and deletes a debt added by mistake', functi
     expect($page->script("document.querySelector('#end-from').value"))->toBe('2027-01');
     debtsShot($page, 'end-card', $width);
     saveDebt($page, 'save-end');
-    waitForDebts($page, "document.querySelector('[data-testid=\"over\"]') && document.activeElement.tagName === 'H1'");
+    // It is used until then.
+    waitForDebts($page, "document.querySelector('[data-testid=\"ends\"]') && document.activeElement.tagName === 'H1'");
+    debtsShot($page, 'card-ends', $width);
+    expect(debtsText($page, '[data-testid="ends"]'))->toBe('Kortet är avslutat från januari 2027. Fram till dess räknas det som vanligt.')
+        ->and($page->script("document.querySelectorAll('[data-testid=\"over\"], [data-testid=\"owes\"]').length"))->toBe(0)
+        ->and($page->script("document.querySelectorAll('[data-testid=\"new-balance\"], [data-testid=\"paying\"]').length"))->toBe(2);
+
+    $this->travelTo('2027-01-17 10:00:00');
+    $page = debtsPage(visit("/personal/debts/{$card->id}"), $width);
     debtsShot($page, 'card-ended', $width);
-    expect(debtsText($page, '[data-testid="over"]'))->toContain('Kortet är avslutat från januari 2027');
+    expect(debtsText($page, '[data-testid="over"]'))->toContain('Kortet är avslutat från januari 2027')
+        ->and($page->script("document.querySelectorAll('[data-testid=\"new-balance\"], [data-testid=\"paying\"], [data-testid=\"new-plans\"]').length"))->toBe(0);
 
     $page->click('[data-testid="resume-card"]');
     waitForDebts($page, "document.querySelector('[data-testid=\"end-card\"]') && document.activeElement.tagName === 'H1'");
@@ -362,6 +375,180 @@ it('ends a card, takes it up again, and deletes a debt added by mistake', functi
     waitForDebts($page, "document.querySelector('[data-testid=\"no-debts\"]') && document.activeElement.tagName === 'H1'");
     expect(PersonalDebt::query()->count())->toBe(0);
 })->with([375, 1280]);
+
+it('warns of an ended card that still owes, and says what to do', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $card = PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 1000000, plan: PersonalHome::plan(minor: 0, way: PaymentWay::Full));
+    $months = resolve(PersonalMonthEditor::class);
+    $line = $months->open($this->sam, PersonalHome::month('2026-12'))->lines()->sole();
+    resolve(DebtEditor::class)->end($card, PersonalHome::month('2027-01'));
+    $months->setLine($line, Money::of(600000, 'SEK'), null);
+    $this->travelTo('2027-02-17 10:00:00');
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit("/personal/debts/{$card->id}"), $width);
+    debtsShot($page, 'card-owes', $width, $locale);
+
+    expect(debtsText($page, '[data-testid="left"]'))->toBe($sv ? '4 000,00 kr' : 'SEK 4,000.00')
+        ->and(debtsText($page, '[data-testid="owes"]'))->toBe($sv
+            ? 'Kortet är avslutat från januari 2027, men något är kvar att betala. Skriv in ett nytt saldo om det inte stämmer, eller ta upp kortet igen så att resten räknas med.'
+            : 'The card is ended from January 2027, but something is still owed. Enter a new balance if that is wrong, or take the card up again to count the rest.')
+        // Not finished, and nothing that says it is being paid.
+        ->and($page->script("document.querySelectorAll('[data-testid=\"over\"], [data-testid=\"paying\"]').length"))->toBe(0)
+        ->and($page->script("document.querySelectorAll('[data-testid=\"new-balance\"], [data-testid=\"resume-card\"]').length"))->toBe(2)
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+    // The bill was 6 000 after all: the month suggested is the last the card has.
+    $page->click('[data-testid="new-balance"]');
+    waitForDebts($page, "document.querySelector('#balance-month')");
+    expect($page->script("document.querySelector('#balance-month').value"))->toBe('2026-12');
+    $page->type('#balance-amount', '6000');
+    saveDebt($page, 'save-balance');
+    waitForDebts($page, "document.querySelector('[data-testid=\"over\"]') && !document.querySelector('[data-testid=\"owes\"]')");
+})->with('debt screens');
+
+it('takes the suggested interest away with the kind that had it', function (): void {
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit('/personal/debts'));
+    $percent = "document.querySelector('#debt-percent')?.value";
+    $page->click('[data-testid="add-debt"]');
+    $page->click('[data-testid="kind-card"]');
+    waitForDebts($page, "{$percent} === ''");
+
+    // Through the kinds with the arrow keys: student, instalment, other.
+    $page->keys('[data-testid="kind-card"]', 'ArrowDown');
+    $page->keys('[data-testid="kind-student"]', 'ArrowDown');
+    waitForDebts($page, "{$percent} === '0'");
+    $page->keys('[data-testid="kind-instalment"]', 'ArrowDown');
+    waitForDebts($page, "document.querySelector('[data-testid=\"kind-loan\"]').checked && document.querySelector('#debt-plan-interval')");
+    expect($page->script($percent))->toBe('');
+
+    // What someone typed stays, also when it is the same.
+    $page->click('[data-testid="kind-instalment"]');
+    waitForDebts($page, "{$percent} === '0'");
+    $page->fill('#debt-percent', '');
+    $page->type('#debt-percent', '0');
+    $page->click('[data-testid="kind-loan"]');
+    waitForDebts($page, "document.querySelector('#debt-plan-interval')");
+    expect($page->script($percent))->toBe('0');
+});
+
+it('forgets a try when the debt is changed', function (int $width): void {
+    $debt = PersonalHome::debt($this->sam, from: '2026-11');
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    $paths = "document.querySelectorAll('[data-testid=\"debt-curve\"] svg path').length";
+    waitForDebts($page, "{$paths} > 0");
+    $page->type('#try-amount', '1500');
+    waitForDebtsText($page, '[data-testid="debt-curve"]', 'Det du provar');
+
+    $page->click('[data-testid="new-balance"]');
+    waitForDebts($page, "document.querySelector('#balance-amount')");
+    $page->type('#balance-amount', '0');
+    saveDebt($page, 'save-balance');
+    waitForDebts($page, "document.querySelector('[data-testid=\"over\"]')");
+
+    $page->click('[data-testid="debt-balances"] li:first-child button');
+    waitForDebts($page, "document.querySelector('[data-testid=\"confirm-delete\"]')");
+    $page->click('[data-testid="confirm-delete"]');
+    waitForDebts($page, "document.querySelector('#try-amount') && {$paths} > 0");
+    debtsShot($page, 'try-forgotten', $width);
+
+    expect(debtsText($page, '[data-testid="debt-curve"]'))->not->toContain('Det du provar')
+        ->and($page->script("document.querySelector('[data-testid=\"debt-curve\"]').textContent"))->not->toContain('Det du provar')
+        ->and($page->script("document.querySelector('#try-amount').value"))->toBe('');
+})->with([375, 1280]);
+
+it('says of a straight amortisation what comes on top', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $debt = PersonalHome::debt($this->sam, plan: PersonalHome::plan(way: PaymentWay::Straight));
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    $page->type('#try-amount', '1500');
+    waitForDebts($page, "document.querySelector('[data-testid=\"use\"]')");
+    debtsShot($page, 'try-straight', $width, $locale);
+
+    expect(debtsText($page, '[data-testid="use"]'))->toBe($sv ? 'Använd 1 500,00 kr/mån plus ränta och avgift' : 'Use SEK 1,500.00 a month plus interest and fee')
+        ->and($page->script("document.querySelector('[data-testid=\"announcement\"]').textContent.replace(/\\s+/g, ' ')"))->toContain($sv ? '1 500,00 kr/mån plus ränta och avgift' : 'SEK 1,500.00 a month plus interest and fee')
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+})->with('debt screens');
+
+it('tries a payment on what is in force in the chosen month', function (Closure $make, string $from, string $due, int $purchases): void {
+    $debt = $make($this->sam);
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"));
+    $page->fill('#try-from', $from);
+    $page->type('#try-amount', '3000');
+    waitForDebts($page, "document.querySelector('[data-testid=\"use\"]') && !document.querySelector('[data-testid=\"use\"]').disabled");
+    $page->click('[data-testid="use"]');
+    waitForDebts($page, "document.querySelector('#try-amount')?.value === '' && !document.querySelector('[data-testid=\"tried\"]')");
+
+    $used = $debt->plans()->where('amount_minor', 300000)->sole();
+    expect([$used->due_from->format('Y-m'), $used->purchases_minor])->toBe([$due, $purchases]);
+})->with([
+    'a loan with other months from June' => [function (User $sam): PersonalDebt {
+        $loan = PersonalHome::debt($sam, 'Studielån', DebtKind::Student, 10000000, plan: PersonalHome::plan(minor: 250000, interval: PaymentInterval::Quarter, dueFrom: '2027-02'), percent: '1.981');
+        resolve(DebtEditor::class)->setPlan($loan, PersonalHome::plan('2027-06', 250000, PaymentInterval::Quarter, '2027-06'), replaceLater: false);
+
+        return $loan;
+    }, '2027-07', '2027-09', 0],
+    'a card with new purchases from March' => [function (User $sam): PersonalDebt {
+        $card = PersonalHome::debt($sam, 'Kreditkort', DebtKind::Card, 1000000, plan: PersonalHome::plan(minor: 50000), percent: '18');
+        resolve(DebtEditor::class)->setPlan($card, PersonalHome::plan('2027-03', 50000, purchases: 200000), replaceLater: false);
+
+        return $card;
+    }, '2027-04', '2027-04', 200000],
+]);
+
+it('suggests the interest in force in the chosen month, and says that later ones remain', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $debt = PersonalHome::debt($this->sam);
+    resolve(DebtEditor::class)->setRate($debt, new DebtRate(PersonalHome::month('2027-06'), '9.5', 2500));
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    $page->click('[data-testid="new-rates"]');
+    waitForDebts($page, "document.querySelector('#rate-percent')");
+    $values = "['percent', 'fee'].map((field) => document.querySelector('#rate-' + field).value)";
+    debtsShot($page, 'rate-later', $width, $locale);
+
+    expect($page->script($values))->toBe(['12', '0.00'])
+        ->and(debtsText($page, '[data-testid="later-rates"]'))->toBe($sv ? 'Du har också lagt in ränta från: juni 2027. Den ligger kvar och tar över då.' : 'You have also entered interest from: June 2027. It stays, and takes over then.')
+        ->and($page->script(DEBT_DIALOG_FITS))->toBeTrue();
+
+    $page->fill('#rate-from', '2027-07');
+    waitForDebts($page, "!document.querySelector('[data-testid=\"later-rates\"]')");
+    expect($page->script($values))->toBe([$sv ? '9,5' : '9.5', '25.00']);
+
+    // What is typed stays.
+    $page->fill('#rate-percent', '8');
+    $page->fill('#rate-from', '2027-01');
+    waitForDebts($page, "document.querySelector('[data-testid=\"later-rates\"]')");
+    expect($page->script($values))->toBe(['8', '0.00']);
+})->with('debt screens');
+
+it('says that a curve ends before the debt does', function (int $width): void {
+    // Paid off after some 79 years.
+    $debt = PersonalHome::debt($this->sam, 'Huslån', balance: 60000000, plan: PersonalHome::plan(minor: 255000), percent: '5');
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    waitForDebts($page, "document.querySelector('[data-testid=\"debt-curve\"] svg path')");
+    debtsShot($page, 'long-curve', $width);
+
+    expect(debtsText($page, '[data-testid="outcome"]'))->toContain('Klart')
+        ->and(debtsText($page, '[data-testid="debt-curve"]'))->toContain('En skuld som tar väldigt lång tid att betala visas till november 2076 och fortsätter efter det.');
+})->with([375, 1280]);
+
+it('has the new name in the path at the top', function (): void {
+    $debt = PersonalHome::debt($this->sam);
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), 1280);
+    $page->click('[data-testid="edit-debt"]');
+    waitForDebts($page, "document.querySelector('#debt-name')");
+    $page->fill('#debt-name', 'Köket');
+    saveDebt($page, 'save-debt');
+    waitForDebtsText($page, 'h1', 'Köket');
+
+    expect(debtsText($page, '[data-slot="breadcrumb-page"]'))->toBe('Köket');
+});
 
 it('changes the interest and the payment of a quarterly loan, and keeps its months', function (int $width): void {
     $debt = PersonalHome::debt($this->sam, 'Studielån', DebtKind::Student, 10000000, plan: PersonalHome::plan(minor: 250000, interval: PaymentInterval::Quarter, dueFrom: '2027-02'), percent: '1.981');

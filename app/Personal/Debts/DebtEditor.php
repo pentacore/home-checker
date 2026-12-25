@@ -149,8 +149,8 @@ final readonly class DebtEditor
         return DB::transaction(function () use ($debt, $month, $balance): PersonalDebtBalance {
             $current = $this->lockDebt($debt->id);
             throw_if($balance->currency !== $current->currency, CurrencyMismatch::between($current->currency, $balance->currency));
-            $this->refuseBeforeStart($current, $month);
-            throw_if($current->ended_from instanceof CarbonImmutable && $month >= $current->ended_from, PersonalChangeRefused::outsideDebt());
+            $this->refuseBeforeStart($current, $month, isBalance: true);
+            throw_if($current->ended_from instanceof CarbonImmutable && $month >= $current->ended_from, PersonalChangeRefused::cardHasEnded());
 
             $this->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
 
@@ -379,11 +379,13 @@ final readonly class DebtEditor
     }
 
     /**
+     * @param  bool  $isBalance  whether it is the `month` of a balance, not what a rate or a plan applies `from`
+     *
      * @throws PersonalChangeRefused
      */
-    private function refuseBeforeStart(PersonalDebt $debt, CarbonImmutable $month): void
+    private function refuseBeforeStart(PersonalDebt $debt, CarbonImmutable $month, bool $isBalance = false): void
     {
-        throw_if($month < $debt->startsFrom(), PersonalChangeRefused::outsideDebt());
+        throw_if($month < $debt->startsFrom(), PersonalChangeRefused::beforeDebt($debt->kind->isCard(), $isBalance ? 'month' : 'from'));
     }
 
     /**

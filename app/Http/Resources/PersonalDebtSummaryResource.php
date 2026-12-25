@@ -22,7 +22,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtSummaryResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource}
+     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource}
      */
     public function toArray(Request $request): array
     {
@@ -57,6 +57,8 @@ final class PersonalDebtSummaryResource extends JsonResource
             ] : null,
             /** The next month already due as `YYYY-MM`, whatever is to be paid then: give it as `due_from` of a new plan to keep the months it is paid in. Null when none is. */
             'next_due' => $month($view->nextDue()?->month),
+            /** Whether nothing more is to be paid: a card once it has ended, any other debt once its last payment has passed. False for an ended card that still owes something. */
+            'is_over' => $view->isOver(),
             /** Whether it is a card that is used on and on, paid in full or with new purchases, so that it has no last payment. */
             'in_use' => $view->isInUse(),
             /** Whether it is a card counted without new purchases: say so with every figure to come, which is then too low if it is used. */

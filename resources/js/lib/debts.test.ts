@@ -8,6 +8,8 @@ import {
     planInForce,
     planText,
     readPlan,
+    paidText,
+    rateInForce,
     trialDifferences,
     waysFor,
 } from '@/lib/debts';
@@ -65,11 +67,8 @@ const trial = (changes: Partial<DebtTrial> = {}): DebtTrial => ({
     ...changes,
 });
 
-const debt = (
-    changes: Partial<Pick<Debt, 'plans' | 'next_due' | 'balances'>> = {},
-) => ({
+const debt = (changes: Partial<Pick<Debt, 'plans' | 'balances'>> = {}) => ({
     plans: [plan()],
-    next_due: '2026-12' as string | null,
     balances: [{ id: 'balance', month: '2026-12', amount: sek(2000000) }],
     ...changes,
 });
@@ -136,8 +135,8 @@ describe('outcomeOf', () => {
 });
 
 describe('trialDifferences', () => {
-    const texts = (changes: Partial<DebtTrial>): string[] =>
-        trialDifferences(t, trial(changes)).map(plain);
+    const texts = (changes: Partial<DebtTrial>, isCard = false): string[] =>
+        trialDifferences(t, trial(changes), isCard).map(plain);
 
     it('compares the last month and the interest', () => {
         expect(texts({})).toEqual([
@@ -155,19 +154,23 @@ describe('trialDifferences', () => {
 
     it('compares a card in use after a year', () => {
         expect(
-            texts({
-                tried: forecast({
-                    in_use: true,
-                    after_12_months: {
-                        owed: sek(263170),
-                        interest: sek(103170),
-                    },
-                }),
-                months_earlier: null,
-                interest_less: null,
-            }),
+            texts(
+                {
+                    tried: forecast({
+                        in_use: true,
+                        after_12_months: {
+                            owed: sek(263170),
+                            interest: sek(103170),
+                        },
+                    }),
+                    months_earlier: null,
+                    interest_less: null,
+                },
+                true,
+            ),
         ).toEqual([
-            'In 12 months: SEK 2,631.70 left instead of SEK 9,853.99',
+            // The bill before the payment, where the curve has what is left after it.
+            'In 12 months: a bill of SEK 2,631.70 instead of SEK 9,853.99',
             'interest until then SEK 1,031.70 instead of SEK 1,853.99',
         ]);
     });
@@ -177,7 +180,17 @@ describe('trialDifferences', () => {
 
         expect(texts({ ...unknown, now: never })).toEqual([]);
         expect(texts({ ...unknown, tried: never })).toEqual([]);
-        expect(texts({ ...unknown, now: never, tried: never })).toHaveLength(2);
+    });
+
+    it('says what is left of a loan that is never paid off', () => {
+        expect(
+            texts({
+                months_earlier: null,
+                interest_less: null,
+                now: never,
+                tried: never,
+            })[0],
+        ).toBe('In 12 months: SEK 9,853.99 left instead of SEK 9,853.99');
     });
 });
 
@@ -197,6 +210,15 @@ describe('planText', () => {
         );
     });
 
+    it('says of a straight amortisation that interest and fee come on top', () => {
+        expect(plain(paidText(t, 'straight', sek(150000), 'month'))).toBe(
+            'SEK 1,500.00 a month plus interest and fee',
+        );
+        expect(plain(paidText(t, 'same', sek(150000), 'quarter'))).toBe(
+            'SEK 1,500.00 a quarter',
+        );
+    });
+
     it('names the new purchases that are counted', () => {
         expect(text({ way: 'full', purchases: sek(200000) })).toBe(
             'all of the bill, with new purchases of SEK 2,000.00 a month',
@@ -207,7 +229,6 @@ describe('planText', () => {
 describe('the months suggested', () => {
     const quarterly = debt({
         plans: [plan({ interval: 'quarter', due_from: '2026-11' })],
-        next_due: '2027-02',
     });
 
     it('keeps the months of a quarterly payment', () => {
@@ -221,14 +242,36 @@ describe('the months suggested', () => {
         expect(dueSuggestion(quarterly, '2026-12', 'month')).toBe('2026-12');
         expect(dueSuggestion(debt(), '2027-03', 'month')).toBe('2027-03');
         expect(dueSuggestion(debt(), '2027-03', 'quarter')).toBe('2027-03');
-        expect(
-            dueSuggestion(debt({ next_due: null }), '2027-03', 'month'),
-        ).toBe('2027-03');
+    });
+
+    it('keeps the months of the payment in force in the chosen month', () => {
+        // Every quarter from February now, and from June in March, June, September and December.
+        const changed = debt({
+            plans: [
+                plan({ interval: 'quarter', due_from: '2027-02' }),
+                plan({
+                    from: '2027-06',
+                    interval: 'quarter',
+                    due_from: '2027-06',
+                }),
+            ],
+        });
+
+        expect(dueSuggestion(changed, '2027-03', 'quarter')).toBe('2027-05');
+        expect(dueSuggestion(changed, '2027-07', 'quarter')).toBe('2027-09');
+    });
+
+    it('leaves what is no month as it is typed', () => {
+        expect(dueSuggestion(quarterly, 'mars', 'quarter')).toBe('mars');
     });
 
     it('waits for a first payment that is later', () => {
         expect(
-            dueSuggestion(debt({ next_due: '2027-02' }), '2026-12', 'month'),
+            dueSuggestion(
+                debt({ plans: [plan({ due_from: '2027-02' })] }),
+                '2026-12',
+                'month',
+            ),
         ).toBe('2027-02');
     });
 
@@ -249,6 +292,20 @@ describe('the months suggested', () => {
         expect(planInForce([first, second], '2027-02')).toBe(first);
         expect(planInForce([first, second], '2027-03')).toBe(second);
         expect(planInForce([first, second], '2026-01')).toBe(first);
+    });
+
+    it('goes by the interest that is in force', () => {
+        const rate = (from: string, percent: string) => ({
+            id: from,
+            from,
+            percent,
+            fee: sek(0),
+        });
+        const [first, second] = [rate('2026-12', '5'), rate('2027-06', '7')];
+
+        expect(rateInForce([first, second], '2027-05')).toBe(first);
+        expect(rateInForce([first, second], '2027-06')).toBe(second);
+        expect(rateInForce([first, second], '2026-01')).toBe(first);
     });
 });
 
@@ -333,17 +390,24 @@ describe('curve', () => {
             left: sek(index),
         }));
 
+    /** The same, but with nothing left after the last. */
+    const paidOff = (count: number) =>
+        left(count).map(({ month }, index) => ({
+            month,
+            left: sek(count - 1 - index),
+        }));
+
     it('starts with what is owed before the first payment', () => {
-        const { lines, cutAt } = curve(
-            [{ name: 'now', open: false, months: left(2) }],
+        const { lines, openTo, longTo } = curve(
+            [{ name: 'now', open: false, months: paidOff(2) }],
             sek(2000000),
         );
 
-        expect(cutAt).toBeNull();
+        expect([openTo, longTo]).toEqual([null, null]);
         expect(lines[0]?.points).toEqual([
             { x: '2026-12', y: 2000000 },
-            { x: '2027-01', y: 0 },
-            { x: '2027-02', y: 1 },
+            { x: '2027-01', y: 1 },
+            { x: '2027-02', y: 0 },
         ]);
     });
 
@@ -351,7 +415,7 @@ describe('curve', () => {
         const long = curve(
             [
                 { name: 'now', open: true, months: left(600) },
-                { name: 'tried', open: false, months: left(90) },
+                { name: 'tried', open: false, months: paidOff(90) },
             ],
             sek(1),
         );
@@ -361,8 +425,19 @@ describe('curve', () => {
         );
 
         expect(long.lines.map(({ points }) => points.length)).toEqual([61, 91]);
-        expect(long.cutAt).toBe('2031-12');
+        expect(long.openTo).toBe('2031-12');
         expect(alone.lines[0]?.points).toHaveLength(61);
+    });
+
+    it('says so when a debt that is paid off later has more months than there are', () => {
+        // The server gives at most 600 months; something is still left after the last.
+        const { lines, openTo, longTo } = curve(
+            [{ name: 'now', open: false, months: left(600) }],
+            sek(1),
+        );
+
+        expect(lines[0]?.points).toHaveLength(601);
+        expect([openTo, longTo]).toEqual([null, '2076-12']);
     });
 
     it('has no line without months', () => {

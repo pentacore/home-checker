@@ -17,6 +17,7 @@ import {
     dueSuggestion,
     interestText,
     outcomeOf,
+    paidText,
     planInForce,
     planText,
     readPlan,
@@ -141,7 +142,9 @@ watch([amount, percent, way, from], () => {
         return;
     }
 
-    const interval = current.interval as DebtInterval;
+    // What is in force in the chosen month, where another payment may have taken over.
+    const inForce = planInForce(props.debt.plans, from.value) ?? current;
+    const interval = inForce.interval as DebtInterval;
     const read = readPlan(t, props.debt.kind, props.debt.currency, {
         way: way.value,
         amount: amount.value,
@@ -150,7 +153,7 @@ watch([amount, percent, way, from], () => {
         dueFrom: dueSuggestion(props.debt, from.value, interval),
         // The purchases go on as they are.
         purchases: moneyInputValue(
-            current.purchases.minor,
+            inForce.purchases.minor,
             props.debt.currency,
         ),
     });
@@ -192,13 +195,23 @@ const triedInterest = computed(() =>
         : interestText(t, tried.value, tried.value.in_use ?? false),
 );
 const differences = computed(() =>
-    answer.value === null ? [] : trialDifferences(t, answer.value.trial),
+    answer.value === null
+        ? []
+        : trialDifferences(t, answer.value.trial, props.debt.kind === 'card'),
 );
-const replaced = computed(() =>
-    (answer.value?.trial.replaces ?? [])
+/** What goes away with it; null when nothing does. */
+const replaced = computed(() => {
+    const months = (answer.value?.trial.replaces ?? [])
         .map((month) => formatMonth(month))
-        .join(', '),
-);
+        .join(', ');
+
+    return months === ''
+        ? null
+        : t(
+              'If you use it, it takes the place of the payments you have entered from: :months.',
+              { months },
+          );
+});
 
 /** What is tried, for the button and the announcement; null for a way that has no one amount. */
 const triedAmount = computed(() => {
@@ -206,8 +219,9 @@ const triedAmount = computed(() => {
 
     return body?.amount_minor === undefined || body.way === 'lowest'
         ? null
-        : amountText(
+        : paidText(
               t,
+              body.way,
               { minor: body.amount_minor, currency: props.debt.currency },
               body.interval,
           );
@@ -220,7 +234,7 @@ watch([answer, isAsking], () => {
         return;
     }
 
-    announcement.value = [
+    const result = [
         triedAmount.value ?? wayLabel(t, way.value),
         triedOutcome.value.text,
         triedInterest.value,
@@ -228,6 +242,9 @@ watch([answer, isAsking], () => {
     ]
         .filter((text) => text !== null)
         .join(', ');
+
+    announcement.value =
+        replaced.value === null ? result : `${result}. ${replaced.value}`;
 });
 
 let used: Record<string, unknown> = {};
@@ -463,16 +480,12 @@ watch(
                     class="text-sm break-words text-amber-700 dark:text-amber-300"
                     data-testid="replaces"
                 >
-                    {{
-                        t(
-                            'If you use it, it takes the place of the payments you have entered from: :months.',
-                            { months: replaced },
-                        )
-                    }}
+                    {{ replaced }}
                 </p>
                 <ApiActionAlert :message="useMessage" />
                 <Button
                     type="submit"
+                    class="h-auto min-h-9 max-w-full whitespace-normal"
                     :disabled="isAsking || applyForm.processing"
                     data-testid="use"
                 >

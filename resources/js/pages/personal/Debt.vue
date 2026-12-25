@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, router, setLayoutProps, useHttp } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';
-import { computed, nextTick, ref, shallowRef } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, watchEffect } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import DeleteDialog from '@/components/costs/DeleteDialog.vue';
 import BalanceDialog from '@/components/personal/debts/BalanceDialog.vue';
@@ -22,8 +22,9 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { capitalised, kindLabel, planText } from '@/lib/debts';
+import { capitalised, kindLabel, planText, rateInForce } from '@/lib/debts';
 import type { DebtTrial } from '@/lib/debts';
+import { shiftMonth } from '@/lib/months';
 import { destroy as destroyBalance } from '@/routes/personal-debt-balances';
 import { destroy as destroyPlan } from '@/routes/personal-debt-plans';
 import { destroy as destroyRate } from '@/routes/personal-debt-rates';
@@ -48,38 +49,56 @@ const { t } = useTranslate();
 
 const debt = computed(() => props.debt.data);
 
-setLayoutProps({
-    breadcrumbs:
-        props.owner === null
-            ? [
-                  { title: 'My debts', href: ownDebts() },
-                  {
-                      title: debt.value.name,
-                      href: ownDebt({ debt: debt.value.id }),
-                  },
-              ]
-            : [
-                  { title: 'Shared with me', href: shared() },
-                  {
-                      title: props.owner.name,
-                      href: sharedDebts({ owner: props.owner.id }),
-                  },
-                  {
-                      title: debt.value.name,
-                      href: sharedDebt({
-                          owner: props.owner.id,
-                          sharedDebt: debt.value.id,
-                      }),
-                  },
-              ],
-});
+// The name can be changed here.
+watchEffect(() =>
+    setLayoutProps({
+        breadcrumbs:
+            props.owner === null
+                ? [
+                      { title: 'My debts', href: ownDebts() },
+                      {
+                          title: debt.value.name,
+                          href: ownDebt({ debt: debt.value.id }),
+                      },
+                  ]
+                : [
+                      { title: 'Shared with me', href: shared() },
+                      {
+                          title: props.owner.name,
+                          href: sharedDebts({ owner: props.owner.id }),
+                      },
+                      {
+                          title: debt.value.name,
+                          href: sharedDebt({
+                              owner: props.owner.id,
+                              sharedDebt: debt.value.id,
+                          }),
+                      },
+                  ],
+    }),
+);
 
 const isCard = computed(() => debt.value.kind === 'card');
-/** Paid off, or a card that is ended: there is no payment to come. */
-const isOver = computed(
+/** A card that is ended though something is owed on it: less was paid than planned. It is not done. */
+const endedOwing = computed(
     () =>
-        debt.value.ended_from !== null ||
-        (!isCard.value && debt.value.left.minor === 0),
+        debt.value.ended_from !== null &&
+        !debt.value.is_over &&
+        debt.value.forecast.outcome !== 'paid_off',
+);
+/** Whether there is anything to say of the payments to come: an ended card that owes may have none left. */
+const isPaidOn = computed(
+    () =>
+        !debt.value.is_over &&
+        !(endedOwing.value && debt.value.counted_from === null),
+);
+/** An ended card takes a balance up to the month before its end. */
+const balanceMonth = computed(
+    () =>
+        debt.value.counted_from ??
+        (debt.value.ended_from === null
+            ? props.currentMonth
+            : shiftMonth(debt.value.ended_from, -1)),
 );
 /** Whether anything is owed or paid from here on: a card that is not used right now has nothing to count. */
 const hasAmounts = computed(() =>
@@ -87,16 +106,19 @@ const hasAmounts = computed(() =>
         ({ owed, left }) => owed.minor > 0 || left.minor > 0,
     ),
 );
-const rateNow = computed(() => {
-    const month = debt.value.counted_from ?? props.currentMonth;
-
-    return (
-        debt.value.rates.findLast(({ from }) => from <= month) ??
-        debt.value.rates[0]
-    );
-});
+const rateNow = computed(() =>
+    rateInForce(
+        debt.value.rates,
+        debt.value.counted_from ?? props.currentMonth,
+    ),
+);
 
 const trial = shallowRef<DebtTrial | null>(null);
+
+/** What was tried is about the debt as it was, also when the panel for it is not there to say so. */
+watch(debt, () => {
+    trial.value = null;
+});
 
 const heading = ref<HTMLElement | null>(null);
 const editOpen = ref(false);
@@ -324,7 +346,7 @@ function resume(): void {
                         {{ t('Edit') }}
                     </Button>
                     <Button
-                        v-if="debt.ended_from === null"
+                        v-if="!(isCard && debt.is_over)"
                         data-testid="new-balance"
                         @click="balanceOpen = true"
                     >
@@ -370,7 +392,7 @@ function resume(): void {
         </div>
 
         <section
-            v-if="isOver"
+            v-if="debt.is_over"
             class="space-y-1 rounded-xl border p-4 text-sm sm:p-6"
             data-testid="over"
         >
@@ -397,8 +419,38 @@ function resume(): void {
                 }}
             </p>
         </section>
+        <section
+            v-else-if="endedOwing && debt.ended_from"
+            class="space-y-1 rounded-xl border border-amber-500/50 p-4 text-sm sm:p-6"
+            data-testid="owes"
+        >
+            <p class="text-base font-medium text-amber-700 dark:text-amber-300">
+                {{
+                    t(
+                        'The card is ended from :month, but something is still owed.',
+                        { month: formatMonth(debt.ended_from) },
+                    )
+                }}
+            </p>
+            <p v-if="!readOnly" class="text-muted-foreground">
+                {{
+                    t(
+                        'Enter a new balance if that is wrong, or take the card up again to count the rest.',
+                    )
+                }}
+            </p>
+        </section>
+        <p v-else-if="debt.ended_from" class="text-sm" data-testid="ends">
+            {{
+                t(
+                    'The card is ended from :month. Until then it counts as usual.',
+                    { month: formatMonth(debt.ended_from) },
+                )
+            }}
+        </p>
+
         <TryPanel
-            v-else
+            v-if="isPaidOn"
             v-model:trial="trial"
             :debt="debt"
             :current-month="currentMonth"
@@ -407,7 +459,7 @@ function resume(): void {
         />
 
         <p
-            v-if="!isOver && !hasAmounts"
+            v-if="isCard && isPaidOn && !hasAmounts"
             class="text-sm text-muted-foreground"
             data-testid="nothing-owed"
         >
@@ -420,7 +472,7 @@ function resume(): void {
             }}
         </p>
 
-        <DebtCurve v-if="!isOver && hasAmounts" :debt="debt" :trial="trial" />
+        <DebtCurve v-if="isPaidOn && hasAmounts" :debt="debt" :trial="trial" />
 
         <DebtMonths
             v-if="hasAmounts"
@@ -443,7 +495,7 @@ function resume(): void {
                     {{ list.title }}
                 </h2>
                 <Button
-                    v-if="list.button && !readOnly && !isOver"
+                    v-if="list.button && !readOnly && isPaidOn"
                     variant="outline"
                     size="sm"
                     :data-testid="`new-${list.key}`"
@@ -527,7 +579,7 @@ function resume(): void {
                     currency: debt.currency,
                     isCard,
                 }"
-                :suggested="debt.counted_from ?? currentMonth"
+                :suggested="balanceMonth"
             />
             <RateDialog
                 v-model:open="rateOpen"

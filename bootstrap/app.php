@@ -128,13 +128,14 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // A month that cannot be planned says what the household lacks, a ledger entry that is not valid and a personal change
         // that is refused say why, an amount too large to count says so, and an exchange rate that cannot be had is a service
-        // that is not there: all answer in the caller's language, as `{"message": ...}`. The rate source's own reason stays in
+        // that is not there: all answer in the caller's language, as `{"message": ...}`, with `errors` when a field is wrong. The rate source's own reason stays in
         // the exception, for the logs.
         $exceptions->render(function (MonthCannotBePlanned|InvalidLedgerEntry|AmountTooLarge|PersonalChangeRefused $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json([
                     'message' => $e->getMessage(),
                     ...($e instanceof MonthCannotBePlanned && $e->errors !== [] ? ['errors' => $e->errors] : []),
+                    ...($e instanceof PersonalChangeRefused && $e->field !== null ? ['errors' => [$e->field => [$e->getMessage()]]] : []),
                 ], 422);
             }
         });

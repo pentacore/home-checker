@@ -93,11 +93,19 @@ const writeAxis = (minor: number): string =>
             :format-x="formatMonthShort"
             :x-heading="t('Month')"
         />
-        <p v-if="drawn.cutAt" class="text-sm text-muted-foreground">
+        <p v-if="drawn.openTo" class="text-sm text-muted-foreground">
             {{
                 t(
                     'A debt that is never fully paid is shown to :month, and goes on after it.',
-                    { month: formatMonth(drawn.cutAt) },
+                    { month: formatMonth(drawn.openTo) },
+                )
+            }}
+        </p>
+        <p v-if="drawn.longTo" class="text-sm text-muted-foreground">
+            {{
+                t(
+                    'A debt that takes very long to pay off is shown to :month, and goes on after it.',
+                    { month: formatMonth(drawn.longTo) },
                 )
             }}
         </p>

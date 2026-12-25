@@ -20,6 +20,7 @@ export type PersonalDebtSummaryResource = {
   counted_from: string | null;
   next_payment: { month: string; amount: MoneyResource; interval: PaymentInterval } | null;
   next_due: string | null;
+  is_over: boolean;
   in_use: boolean;
   without_purchases: boolean;
   lowest_payment: MoneyResource | null;

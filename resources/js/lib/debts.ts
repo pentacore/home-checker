@@ -29,6 +29,7 @@ export type DebtSummary = PersonalDebtSummaryResource;
 export type DebtForecast = PersonalDebtForecastResource;
 export type DebtTrial = PersonalDebtTrialResource;
 export type DebtPlan = Debt['plans'][number];
+export type DebtRate = Debt['rates'][number];
 
 /** How often a debt can be paid. */
 export type DebtInterval = 'month' | 'quarter';
@@ -69,14 +70,25 @@ export const amountText = (
         ? t(':amount a quarter', { amount: formatMoney(amount) })
         : t(':amount a month', { amount: formatMoney(amount) });
 
+/** The same for a way with one amount: with straight amortisation the interest and the fee come on top of it. */
+export const paidText = (
+    t: Translate,
+    way: PaymentWay,
+    amount: MoneyAmount,
+    interval: string,
+): string =>
+    way === 'straight'
+        ? t(':payment plus interest and fee', {
+              payment: amountText(t, amount, interval),
+          })
+        : amountText(t, amount, interval);
+
 /** How a debt is paid, on one line. */
 export function planText(t: Translate, plan: DebtPlan): string {
+    const { way, amount, interval } = plan;
     const paid = {
-        same: () => amountText(t, plan.amount, plan.interval),
-        straight: () =>
-            t(':payment plus interest and fee', {
-                payment: amountText(t, plan.amount, plan.interval),
-            }),
+        same: () => paidText(t, way, amount, interval),
+        straight: () => paidText(t, way, amount, interval),
         full: () => t('all of the bill'),
         lowest: () =>
             t(':percent % of the bill, at least :amount', {
@@ -150,9 +162,14 @@ export const interestText = (
 /**
  * How a payment that is tried differs from the present one, by what the server compared: the last month and the interest, or
  * what is owed after a year where there is no last month to compare. Nothing when only one of them is ever paid off, which
- * the outcomes say.
+ * the outcomes say. After a year it is the bill of a card that is compared, before it is paid: the curve has what is left
+ * after the payment.
  */
-export function trialDifferences(t: Translate, trial: DebtTrial): string[] {
+export function trialDifferences(
+    t: Translate,
+    trial: DebtTrial,
+    isCard: boolean,
+): string[] {
     const { now, tried, months_earlier: earlier, interest_less: less } = trial;
 
     if (earlier !== null && less !== null) {
@@ -179,11 +196,15 @@ export function trialDifferences(t: Translate, trial: DebtTrial): string[] {
         return [];
     }
 
+    const owed = {
+        tried: formatMoney(tried.after_12_months.owed),
+        now: formatMoney(now.after_12_months.owed),
+    };
+
     return [
-        t('In 12 months: :tried left instead of :now', {
-            tried: formatMoney(tried.after_12_months.owed),
-            now: formatMoney(now.after_12_months.owed),
-        }),
+        isCard
+            ? t('In 12 months: a bill of :tried instead of :now', owed)
+            : t('In 12 months: :tried left instead of :now', owed),
         t('interest until then :tried instead of :now', {
             tried: formatMoney(tried.after_12_months.interest),
             now: formatMoney(now.after_12_months.interest),
@@ -216,30 +237,39 @@ export function balanceFromPayments(
     return Number.isSafeInteger(balance) ? balance : null;
 }
 
-/** The payment that is in force in a month: the latest that has started by then, else the first. */
+/** What is in force in a month: the latest that has started by then, else the first. */
+const inForce = <T extends { from: string }>(
+    all: T[],
+    month: string,
+): T | undefined => all.findLast(({ from }) => from <= month) ?? all[0];
+
 export const planInForce = (
     plans: DebtPlan[],
     month: string,
-): DebtPlan | undefined =>
-    plans.findLast(({ from }) => from <= month) ?? plans[0];
+): DebtPlan | undefined => inForce(plans, month);
+
+export const rateInForce = (
+    rates: DebtRate[],
+    month: string,
+): DebtRate | undefined => inForce(rates, month);
 
 /**
- * The due month to suggest for a payment that starts in a month: the one already due next, so that a quarterly payment keeps
- * its months. One that changes how often it is paid is due at once.
+ * The due month to suggest for a payment that starts in a month: the next one of the payment in force then, so that a
+ * quarterly payment keeps its months. One that changes how often it is paid is due at once.
  */
 export function dueSuggestion(
-    debt: Pick<Debt, 'plans' | 'next_due'>,
+    debt: Pick<Debt, 'plans'>,
     from: string,
     interval: DebtInterval,
 ): string {
-    const next = debt.next_due;
+    const plan = planInForce(debt.plans, from);
 
-    if (next === null || planInForce(debt.plans, from)?.interval !== interval) {
+    if (!isMonthKey(from) || plan?.interval !== interval) {
         return from;
     }
 
     const step = interval === 'quarter' ? 3 : 1;
-    let due = next;
+    let due = plan.due_from;
 
     while (due < from) {
         due = shiftMonth(due, step);
@@ -351,17 +381,19 @@ type CurveInput = {
 
 /**
  * The lines of the curve: what is owed before the first payment, then what is left after each. A line without an end is cut
- * after five years: what has grown for longer would press the other one flat. `cutAt` is the last month it shows, or null
- * when nothing is cut.
+ * after five years: what has grown for longer would press the other one flat. `openTo` is the last month it shows. `longTo`
+ * is that of a line that does have an end, but later than the months the server gives. Both are null when nothing is cut.
  */
 export function curve(
     ways: CurveInput[],
     owed: MoneyAmount,
 ): {
     lines: { name: string; color?: string; points: ChartPoint[] }[];
-    cutAt: string | null;
+    openTo: string | null;
+    longTo: string | null;
 } {
-    let cutAt: string | null = null;
+    let openTo: string | null = null;
+    let longTo: string | null = null;
 
     const lines = ways.flatMap(({ name, color, open, months }) => {
         const [first] = months;
@@ -371,8 +403,12 @@ export function curve(
             return [];
         }
 
+        const last = shown.at(-1) ?? first;
+
         if (shown.length < months.length) {
-            cutAt = shown.at(-1)?.month ?? null;
+            openTo = last.month;
+        } else if (!open && last.left.minor > 0) {
+            longTo = last.month;
         }
 
         return [
@@ -390,5 +426,5 @@ export function curve(
         ];
     });
 
-    return { lines, cutAt };
+    return { lines, openTo, longTo };
 }

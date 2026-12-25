@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import TextField from '@/components/mortgage/TextField.vue';
@@ -14,17 +14,20 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatDecimal } from '@/composables/useFormat';
+import { formatDecimal, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
-import { RATE_LIMITS, amountError, rateError } from '@/lib/debts';
+import { RATE_LIMITS, amountError, rateError, rateInForce } from '@/lib/debts';
 import type { Debt } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-rates';
 
-/** A new rate and fee of a debt from a month on. The payment stays as it is. */
+/**
+ * A new rate and fee of a debt from a month on, starting from those in force then. The payment stays as it is, and so do the
+ * rates entered for later months.
+ */
 const props = defineProps<{ debt: Debt; currentMonth: string }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -46,20 +49,51 @@ const errorOf = (field: string): string | undefined =>
 const percent = ref('');
 const fee = ref('');
 const from = ref('');
+/** What was suggested last: anything else is typed by the person, and stays. */
+const suggested = ref({ percent: '', fee: '' });
+
+const later = computed(() =>
+    props.debt.rates
+        .filter((rate) => rate.from > from.value)
+        .map((rate) => formatMonth(rate.from))
+        .join(', '),
+);
+
+function suggestionFor(month: string): { percent: string; fee: string } {
+    const rate = rateInForce(props.debt.rates, month);
+
+    return {
+        percent: formatDecimal(rate?.percent ?? ''),
+        fee: moneyInputValue(rate?.fee.minor ?? 0, props.debt.currency),
+    };
+}
 
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
     }
 
-    const latest = props.debt.rates.at(-1);
-
-    percent.value = formatDecimal(latest?.percent ?? '');
-    fee.value = moneyInputValue(latest?.fee.minor ?? 0, props.debt.currency);
     from.value = props.debt.counted_from ?? props.currentMonth;
+    suggested.value = suggestionFor(from.value);
+    percent.value = suggested.value.percent;
+    fee.value = suggested.value.fee;
     localErrors.value = {};
     form.clearErrors();
     clear();
+});
+
+watch(from, (month) => {
+    if (!isMonthKey(month)) {
+        return;
+    }
+
+    const before = suggested.value;
+    const next = suggestionFor(month);
+
+    percent.value =
+        percent.value === before.percent ? next.percent : percent.value;
+    fee.value = fee.value === before.fee ? next.fee : fee.value;
+    suggested.value = next;
 });
 
 async function save(): Promise<void> {
@@ -151,6 +185,18 @@ async function save(): Promise<void> {
                     :label="t('Counts from')"
                     :error="errorOf('from')"
                 />
+                <p
+                    v-if="later"
+                    class="text-sm break-words text-amber-700 dark:text-amber-300"
+                    data-testid="later-rates"
+                >
+                    {{
+                        t(
+                            'You have also entered interest from: :months. It stays, and takes over then.',
+                            { months: later },
+                        )
+                    }}
+                </p>
 
                 <DialogFooter>
                     <Button
