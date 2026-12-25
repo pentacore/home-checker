@@ -399,6 +399,35 @@ it('removes what was entered by mistake, but never what the debt needs', functio
     expect(storedBalances($debt))->toBe([['2026-12', 1600000], ['2027-02', 1500000]]);
 });
 
+it('goes on from the next balance with the rate and the payment that started before it', function (): void {
+    $debt = storedDebt();
+    $first = $debt->balances()->sole();
+    $this->editor->setRate($debt, owedRate('2027-01', '6', 1000));
+    $this->editor->setPlan($debt, owedPlan('2027-01', 150000), replaceLater: false);
+    $this->editor->setBalance($debt, owedMonth('2027-03'), Money::of(1500000, 'SEK'));
+
+    $this->editor->removeBalance($first);
+
+    $debt = $debt->fresh() ?? throw new LogicException('The debt is gone.');
+    expect($debt->firstMonth()->toDateString())->toBe('2027-03-01')
+        ->and($debt->startsFrom()->toDateString())->toBe('2026-12-01');
+
+    // 6 % of 15 000 is 75 a month: 15 000 + 75 + 10 - 1 500 = 13 585.
+    expect(DebtProjector::project($debt->terms(), owedMonth('2026-12'))->rows()[0])
+        ->toEqual(new DebtMonth(owedMonth('2027-03'), 1500000, 7500, 1000, true, 150000, 150000, 1358500));
+
+    // The months before can still be filled in.
+    $this->editor->setBalance($debt, owedMonth('2026-12'), Money::of(1600000, 'SEK'));
+    expect(storedBalances($debt))->toBe([['2026-12', 1600000], ['2027-03', 1500000]]);
+});
+
+it('keeps no amount with the whole bill', function (): void {
+    $debt = storedDebt(DebtKind::Card, plan: owedPlan(amount: 77700, way: PaymentWay::Full));
+    $this->editor->setPlan($debt, owedPlan('2027-01', 77700, PaymentWay::Full), replaceLater: false);
+
+    expect(storedPlans($debt))->toBe([['2026-12', 0], ['2027-01', 0]]);
+});
+
 it('takes a balance only in the currency of the debt', function (): void {
     $debt = storedDebt();
 

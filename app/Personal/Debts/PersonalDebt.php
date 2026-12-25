@@ -74,6 +74,15 @@ class PersonalDebt extends Model
     }
 
     /**
+     * The first month anything can be entered for: where the first rate starts, which is never removed. Later than this is
+     * `firstMonth()` only when the first balance was removed, and that can be entered again.
+     */
+    public function startsFrom(): CarbonImmutable
+    {
+        return $this->rates->firstOrFail()->valid_from;
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

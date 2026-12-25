@@ -155,6 +155,8 @@ final readonly class DebtEditor
     /**
      * Sets the interest and the fee from a month on, in place of a rate that starts in the same month. It moves no payment.
      *
+     * A card that is ended takes one from its end month on too: it counts when the card is taken up again.
+     *
      * @throws PersonalChangeRefused when the month is before the debt
      * @throws ModelNotFoundException when the debt is gone by now
      */
@@ -190,6 +192,8 @@ final readonly class DebtEditor
     /**
      * Sets how the debt is paid from a month on, in place of a plan that starts in the same month, and with `$replaceLater`
      * of every later one too.
+     *
+     * A card that is ended takes one from its end month on too: it counts when the card is taken up again.
      *
      * @throws PersonalChangeRefused when the month is before the debt, or the plan does not fit it
      * @throws ModelNotFoundException when the debt is gone by now
@@ -301,7 +305,8 @@ final readonly class DebtEditor
     {
         return $debt->plans()->updateOrCreate(['valid_from' => $plan->from->toDateString()], [
             'way' => $plan->way,
-            'amount_minor' => $plan->amountMinor,
+            // The whole bill needs no amount, and one that is not used is not kept.
+            'amount_minor' => $plan->way === PaymentWay::Full ? 0 : $plan->amountMinor,
             'percent' => $plan->percent,
             'interval' => $plan->interval,
             'due_from' => $plan->dueFrom->toDateString(),
@@ -310,13 +315,11 @@ final readonly class DebtEditor
     }
 
     /**
-     * The debt starts where its first rate does, which is never removed: a first balance that was can be entered again.
-     *
      * @throws PersonalChangeRefused
      */
     private function refuseBeforeStart(PersonalDebt $debt, CarbonImmutable $month): void
     {
-        throw_if($month < $debt->rates()->firstOrFail()->valid_from, PersonalChangeRefused::outsideDebt());
+        throw_if($month < $debt->startsFrom(), PersonalChangeRefused::outsideDebt());
     }
 
     /**
