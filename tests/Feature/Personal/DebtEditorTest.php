@@ -20,6 +20,7 @@ use App\Money\Money;
 use App\Personal\Debts\DebtDraft;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtForecast;
+use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\DebtOutcome;
@@ -34,7 +35,6 @@ use App\Personal\Debts\PersonalDebtPlan;
 use App\Personal\Debts\PersonalDebtRate;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use App\Personal\PaymentInterval;
-use App\Personal\PersonalPayment;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
@@ -321,15 +321,36 @@ it('changes the end of a card together with the rest, or nothing', function (): 
     expect($card->fresh()?->name)->toBe('Gammalt kort')
         ->and($card->fresh()?->ended_from?->toDateString())->toBe('2027-03-01');
 
-    // Owed again by an earlier bill, yet the name can change while the end stays what it was.
-    $this->editor->setBalance($card, owedMonth('2027-02'), Money::of(900000, 'SEK'));
     $this->editor->change($card, ['name' => 'Kort', 'ended_from' => owedMonth('2027-03')]);
-
     expect($card->fresh()?->name)->toBe('Kort');
 
     $this->editor->change($card, ['ended_from' => null]);
     expect($card->fresh()?->ended_from)->toBeNull();
 });
+
+it('refuses a change that leaves an ended card owing', function (Closure $change): void {
+    // Two payments of 5 000 and what is left of the interest: nothing is owed from March.
+    $card = storedDebt(DebtKind::Card, 1000000, owedPlan(amount: 500000));
+    $this->editor->setBalance($card, owedMonth('2027-01'), Money::of(500000, 'SEK'));
+    $this->editor->end($card, owedMonth('2027-02'));
+
+    $entries = fn (): array => [storedBalances($card), storedRates($card), storedPlans($card)];
+    $before = $entries();
+
+    expect(fn () => $change($this->editor, $card))->toThrow(PersonalChangeRefused::class, CARD_HAS_DEBT)
+        ->and($entries())->toBe($before);
+
+    // What starts when it is no longer used changes nothing until it is taken up again.
+    $this->editor->setPlan($card, owedPlan('2027-02', 100), replaceLater: false);
+    $this->editor->resume($card);
+    $change($this->editor, $card);
+    expect($entries())->not->toBe($before);
+})->with([
+    'a higher balance' => [fn (DebtEditor $editor, PersonalDebt $card): PersonalDebtBalance => $editor->setBalance($card, owedMonth('2027-01'), Money::of(500001, 'SEK'))],
+    // Without the balance of January, 50 in interest is owed after it.
+    'a removed balance' => [fn (DebtEditor $editor, PersonalDebt $card) => $editor->removeBalance($card->balances()->get()->last())],
+    'a lower payment' => [fn (DebtEditor $editor, PersonalDebt $card): PersonalDebtPlan => $editor->setPlan($card, owedPlan(amount: 499999), replaceLater: false)],
+]);
 
 it('ends nothing but a card', function (): void {
     $debt = storedDebt(balance: 0);
@@ -485,13 +506,6 @@ it('deletes a debt with all that is entered about it, and no other', function ()
         ->and(PersonalDebtPlan::query()->pluck('personal_debt_id')->all())->toBe([$kept->id]);
 });
 
-it('does not replace a payment yet', function (): void {
-    $payment = PersonalPayment::factory()->for($this->sam)->create();
-
-    expect(fn (): PersonalDebt => $this->editor->create($this->sam, owedDraft(), $payment))->toThrow(LogicException::class)
-        ->and(PersonalDebt::query()->count())->toBe(0);
-});
-
 it('refuses rows the database checks do not allow', function (string $table, array $values, string $constraint): void {
     $debt = storedDebt(DebtKind::Card);
     $row = [
@@ -614,11 +628,15 @@ it('locks the row of the owner before anything else, and no household table', fu
 
     foreach ($inside as $sql) {
         if (! str_starts_with($sql, 'select')) {
-            expect($sql)->toMatch('/^(insert into|update|delete from) "personal_debt(s|_balances|_rates|_plans)"/');
+            expect($sql)->toMatch('/^(insert into|update|delete from) "personal_(debts|debt_balances|debt_rates|debt_plans|month_lines)"/');
         }
     }
 
-    expect(array_filter(array_column($statements, 0), fn (string $sql): bool => preg_match('/ for (update|no key update|share|key share)$/', $sql) === 1))->toHaveCount(1);
+    // Then only the open months, in their order, whose lines follow.
+    $locks = array_slice(array_values(array_filter(array_column($statements, 0), fn (string $sql): bool => preg_match('/ for (update|no key update|share|key share)$/', $sql) === 1)), 1);
+
+    expect($locks)->toHaveCount(1)
+        ->and($locks[0])->toStartWith('select * from "personal_months" where')->toEndWith('order by "month" asc for update');
 })->with([
     'create' => [fn (DebtEditor $editor, User $sam): PersonalDebt => $editor->create($sam, owedDraft())],
     'change' => [fn (DebtEditor $editor, User $sam, PersonalDebt $debt) => $editor->change($debt, ['name' => 'Kort'])],
@@ -766,6 +784,6 @@ it('marks every text and amount in the signatures as sensitive', function (strin
 
     expect($open)->toBe([]);
 })->with([
-    DebtEditor::class, DebtDraft::class, DebtRate::class, DebtPlan::class, DebtTerms::class, DebtMonth::class, DebtForecast::class, DebtProjector::class,
+    DebtEditor::class, DebtDraft::class, DebtRate::class, DebtPlan::class, DebtTerms::class, DebtMonth::class, DebtForecast::class, DebtForecasts::class, DebtProjector::class,
     PersonalDebt::class, PersonalDebtBalance::class, PersonalDebtRate::class, PersonalDebtPlan::class,
 ]);

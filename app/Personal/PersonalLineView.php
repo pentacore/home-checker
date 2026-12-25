@@ -9,17 +9,22 @@ use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
 /**
- * One line of a personal month as it is shown. `id` is null in a month that is not stored, and `paymentId` for a line added
- * to the month by itself. `comment` is the payment's own and `note` is about this month only.
+ * One line of a personal month as it is shown. `id` is null in a month that is not stored. A line has a `paymentId` or a
+ * `debtId`, and neither when it was added to the month by itself. `comment` is that of the payment or debt and `note` is
+ * about this month only.
  *
- * `due` is false for a line that is kept for what was typed on it, though its payment is not due that month any more. It is
- * in neither figure of the month unless it has an actual amount (`counts()`).
+ * `due` is false for a line that is kept for what was typed on it, though its payment or debt is not due that month any more,
+ * and for an extra payment of a debt. It is in neither figure of the month unless it has an actual amount (`counts()`).
  *
  * `base` is what the line counts in the household's currency: its actual amount, else the planned one. It is null when no
  * exchange rate can be had, and for a line that does not count. `rate` and `rateDate` are only set for an amount that had to
  * be converted.
  *
  * `lastPayment` is the last month the payment falls due, when it has an end. A closed month does not tell it: it was not frozen.
+ * A debt's line does not either: that is a forecast.
+ *
+ * `debtLeft` is what is owed on the debt after the payment, in its currency; null when that is not known. `asksForBill` says
+ * that a card has no balance for the month, so what the line counts may be too little.
  */
 final readonly class PersonalLineView
 {
@@ -38,12 +43,15 @@ final readonly class PersonalLineView
         #[SensitiveParameter] public ?string $rate,
         public ?CarbonImmutable $rateDate,
         public ?CarbonImmutable $lastPayment,
+        #[SensitiveParameter] public ?string $debtId,
+        #[SensitiveParameter] public ?Money $debtLeft,
+        public bool $asksForBill,
     ) {}
 
     /**
      * A line with what it counts in the household's currency, which the line itself only keeps once its month is closed.
      */
-    public static function of(PersonalMonthLine $line, #[SensitiveParameter] ?Money $base, #[SensitiveParameter] ?string $rate, ?CarbonImmutable $rateDate, ?CarbonImmutable $lastPayment = null): self
+    public static function of(PersonalMonthLine $line, #[SensitiveParameter] ?Money $base, #[SensitiveParameter] ?string $rate, ?CarbonImmutable $rateDate, ?CarbonImmutable $lastPayment = null, #[SensitiveParameter] ?Money $debtLeft = null, bool $asksForBill = false): self
     {
         return new self(
             id: $line->exists ? $line->id : null,
@@ -60,6 +68,9 @@ final readonly class PersonalLineView
             rate: $rate,
             rateDate: $rateDate,
             lastPayment: $lastPayment,
+            debtId: $line->personal_debt_id,
+            debtLeft: $debtLeft,
+            asksForBill: $asksForBill,
         );
     }
 

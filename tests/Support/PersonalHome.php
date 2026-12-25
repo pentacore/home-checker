@@ -13,6 +13,13 @@ use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\Debts\DebtDraft;
+use App\Personal\Debts\DebtEditor;
+use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\DebtPlan;
+use App\Personal\Debts\DebtRate;
+use App\Personal\Debts\PaymentWay;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentEditor;
 use App\Personal\PaymentInterval;
@@ -77,6 +84,28 @@ final readonly class PersonalHome
             false,
             $lastMonth === null ? null : self::month($lastMonth),
         );
+    }
+
+    /**
+     * A debt of the owner, made through the editor: 20 000 at 12 % from December 2026, paid with 1 000 a month, unless said.
+     */
+    public static function debt(User $owner, string $name = 'Privatlån', DebtKind $kind = DebtKind::Loan, int $balance = 2000000, string $from = '2026-12', ?DebtPlan $plan = null, string $percent = '12', string $currency = 'SEK', ?string $comment = null, ?PersonalPayment $replaces = null): PersonalDebt
+    {
+        return resolve(DebtEditor::class)->create($owner, new DebtDraft(
+            $name,
+            $kind,
+            Money::of($balance, $currency),
+            self::month($from),
+            new DebtRate(self::month($from), $percent, 0),
+            $plan ?? self::plan($from),
+            $comment,
+            false,
+        ), $replaces);
+    }
+
+    public static function plan(string $from = '2026-12', int $minor = 100000, PaymentInterval $interval = PaymentInterval::Month, ?string $dueFrom = null, PaymentWay $way = PaymentWay::Same, int $purchases = 0): DebtPlan
+    {
+        return new DebtPlan(self::month($from), $way, $minor, null, $interval, self::month($dueFrom ?? $from), $purchases);
     }
 
     public static function pay(User $owner, int $minor, string $from = '2026-01'): void

@@ -10,13 +10,18 @@ use App\Households\HouseholdPartState;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\Debts\DebtForecasts;
+use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\PersonalDebt;
+use App\Personal\Debts\PersonalDebtBalance;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use SensitiveParameter;
 
 /**
- * Calculates one person's months that are not closed, and stores nothing. `for()` reads the payments and the pay, the same
- * few queries however many months follow; the household's part is given.
+ * Calculates one person's months that are not closed, and stores nothing. `for()` reads the payments, the debts and the pay,
+ * the same few queries however many months follow; the household's part is given. A debt is projected once, and not before a
+ * month is calculated.
  *
  * A stored month is converted at the rate of its first day, as is one that could be opened, and a month to come at today's.
  * An amount is converted before it is divided into its monthly part.
@@ -34,6 +39,7 @@ final readonly class MonthCalculator
         #[SensitiveParameter] private array $schedules,
         private Collection $pays,
         private Collection $incomes,
+        private DebtForecasts $forecasts,
         private PersonalRates $rates,
     ) {}
 
@@ -46,12 +52,14 @@ final readonly class MonthCalculator
             $payments->mapWithKeys(fn (PersonalPayment $payment): array => [$payment->id => $payment->schedule()])->all(),
             $owner->personalPays()->get()->toBase(),
             $owner->incomes()->get()->toBase(),
+            DebtForecasts::for($owner),
             $rates,
         );
     }
 
     /**
-     * A month that is not stored, with a line for each payment due.
+     * A month that is not stored, with a line for each payment and debt due. A card's line of 0 says that nothing is known to be
+     * owed on it, and is left out of a month to come.
      */
     public function planned(CarbonImmutable $first, #[SensitiveParameter] string $baseCurrency, HouseholdPart $household): PersonalMonthView
     {
@@ -63,6 +71,14 @@ final readonly class MonthCalculator
 
             if ($price instanceof PaymentPrice) {
                 $lines[] = PersonalMonthLine::forPayment($payment, $price, count($lines));
+            }
+        }
+
+        foreach ($this->forecasts->debts() as $debt) {
+            $due = $this->forecasts->lineIn($debt, $first);
+
+            if ($due instanceof DebtMonth && ($due->plannedMinor > 0 || ! $first->isFuture())) {
+                $lines[] = PersonalMonthLine::forDebt($debt, $due, count($lines));
             }
         }
 
@@ -78,13 +94,40 @@ final readonly class MonthCalculator
     }
 
     /**
+     * Asks for every rate that `open()` needs for the month, without projecting the debts, so that none has to be fetched once
+     * something is locked.
+     */
+    public function fetchRates(PersonalMonth $month): void
+    {
+        $counted = $month->lines->filter(fn (PersonalMonthLine $line): bool => $line->counts());
+        $currencies = $counted->map(fn (PersonalMonthLine $line): string => $line->effective()->currency)->all();
+        $withLine = $counted->pluck('personal_payment_id')->all();
+
+        foreach ($this->payments as $payment) {
+            $price = in_array($payment->id, $withLine, true) ? null : $this->schedules[$payment->id]->coveringIn($month->month);
+            $currencies[] = $price?->amount->currency;
+        }
+
+        // Only a quarterly payment counts in a month without a line of it.
+        foreach ($this->forecasts->debts() as $debt) {
+            $currencies[] = $debt->plans->contains('interval', PaymentInterval::Quarter) ? $debt->currency : null;
+        }
+
+        foreach (array_unique(array_filter($currencies)) as $currency) {
+            if ($currency !== $month->base_currency) {
+                $this->rates->convert(Money::zero($currency), $month->base_currency, $this->rateDay($month->month));
+            }
+        }
+    }
+
+    /**
      * @param  list<PersonalMonthLine>  $lines
      */
     private function calculate(PersonalMonth $month, #[SensitiveParameter] array $lines, HouseholdPart $household): PersonalMonthView
     {
         $first = $month->month;
         $base = $month->base_currency;
-        $day = $first->isFuture() ? CarbonImmutable::today() : $first;
+        $day = $this->rateDay($first);
         $pay = $this->payIn($month);
 
         $views = [];
@@ -96,7 +139,7 @@ final readonly class MonthCalculator
         foreach ($lines as $line) {
             if (! $line->counts()) {
                 // Shown for its note alone: the figures are what they would be without it.
-                $views[] = PersonalLineView::of($line, null, null, null, $this->lastPaymentOf($line));
+                $views[] = PersonalLineView::of($line, null, null, null, $this->lastPaymentOf($line), ...$this->debtOf($line, $first));
 
                 continue;
             }
@@ -106,11 +149,15 @@ final readonly class MonthCalculator
             $conversion = $amount->currency === $base ? null : $this->rates->convert($amount, $base, $day);
             $counted = $amount->currency === $base ? $amount : $conversion?->converted;
 
-            $views[] = PersonalLineView::of($line, $counted, $conversion?->rate, $conversion?->rateDate, $this->lastPaymentOf($line));
+            $views[] = PersonalLineView::of($line, $counted, $conversion?->rate, $conversion?->rateDate, $this->lastPaymentOf($line), ...$this->debtOf($line, $first));
             $left[] = $this->signed($counted, $line->direction);
             $spread[] = $this->signed($this->monthlyPart($counted, $line->interval), $line->direction);
             $hasMoney = $hasMoney || ($line->direction === PaymentDirection::In && ! $amount->isZero());
-            $withLine[$line->personal_payment_id ?? ''] = true;
+
+            // An extra payment of a debt counts beside the monthly part of the ordinary one.
+            if ($line->personal_debt_id === null || $line->due) {
+                $withLine[$line->personal_payment_id ?? $line->personal_debt_id ?? ''] = true;
+            }
         }
 
         // What covers the month without being due in it is only in the spread figure.
@@ -123,13 +170,27 @@ final readonly class MonthCalculator
             }
         }
 
+        foreach ($this->forecasts->debts() as $debt) {
+            if ($this->forecasts->isUnknownIn($debt, $first)) {
+                $left[] = $spread[] = null;
+            }
+
+            [$amount, $plan] = isset($withLine[$debt->id]) ? [null, null] : $this->forecasts->coveringIn($debt, $first) ?? [null, null];
+
+            // Nothing needs no rate.
+            if ($amount !== null && ! $amount->isZero()) {
+                $counted = $amount->currency === $base ? $amount : $this->rates->convert($amount, $base, $day)?->converted;
+                $spread[] = $this->monthlyPart($counted, $plan->interval)?->negate();
+            }
+        }
+
         // Without a pay, a month with other money in still has a figure. `unknownReasons` in `resources/js/lib/personal.ts` has
         // the same rule.
         if ($hasMoney && ! $pay->effective() instanceof Money) {
             $left[0] = $spread[0] = Money::zero($base);
         }
 
-        return new PersonalMonthView($first, $month->status, $base, $pay, $household, $views, $this->sum($left), $this->sum($spread), householdChanged: false);
+        return new PersonalMonthView($first, $month->status, $base, $pay, $household, $views, $this->sum($left), $this->sum($spread), householdChanged: false, cardsWithoutPurchases: $this->cardsWithoutPurchases($first));
     }
 
     /**
@@ -151,6 +212,55 @@ final readonly class MonthCalculator
                 default => PaySource::None,
             },
         );
+    }
+
+    /**
+     * The day a month is converted at.
+     */
+    private function rateDay(CarbonImmutable $first): CarbonImmutable
+    {
+        return $first->isFuture() ? CarbonImmutable::today() : $first;
+    }
+
+    /**
+     * What a line tells of its debt: what is left after the payment, and whether the bill of a card is missing.
+     *
+     * @return array{debtLeft?: Money|null, asksForBill?: bool}
+     */
+    private function debtOf(PersonalMonthLine $line, CarbonImmutable $first): array
+    {
+        $debt = $line->personal_debt_id === null ? null : array_find($this->forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->id === $line->personal_debt_id);
+
+        if ($debt === null) {
+            return [];
+        }
+
+        $row = $this->forecasts->of($debt)->month($first);
+        $hasBill = $debt->balances->contains(fn (PersonalDebtBalance $balance): bool => $balance->month->equalTo($first));
+
+        return [
+            'debtLeft' => $row instanceof DebtMonth ? Money::of($row->leftMinor, $debt->currency) : null,
+            // Nobody has the bill of a month to come, and an ended card has no month.
+            'asksForBill' => $row instanceof DebtMonth && $debt->kind->isCard() && ! $hasBill && ! $first->isFuture(),
+        ];
+    }
+
+    /**
+     * The names of the cards in use in a month to come whose new purchases are not counted.
+     *
+     * @return list<string>
+     */
+    private function cardsWithoutPurchases(CarbonImmutable $first): array
+    {
+        if (! $first->isFuture()) {
+            return [];
+        }
+
+        $cards = array_filter($this->forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->kind->isCard()
+            && $this->forecasts->lineIn($debt, $first) instanceof DebtMonth
+            && $debt->planIn($first)->purchases_minor === 0);
+
+        return array_values(array_map(fn (PersonalDebt $debt): string => $debt->name, $cards));
     }
 
     private function lastPaymentOf(PersonalMonthLine $line): ?CarbonImmutable

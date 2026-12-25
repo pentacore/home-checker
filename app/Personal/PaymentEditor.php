@@ -8,6 +8,7 @@ use App\Costs\MonthStatus;
 use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -172,6 +173,36 @@ final readonly class PaymentEditor
             $current = $this->lockPayment($payment->id);
             $this->sync->remove($current);
             $current->delete();
+        });
+    }
+
+    /**
+     * Ends a payment the month before a debt of the same person takes over from it, or deletes it when it starts no earlier
+     * than that. What was typed on its lines from then on goes on as the debt's (`OpenMonthSync::handOver()`). Call it when the
+     * debt is made, in the same transaction.
+     *
+     * What was paid before is still spread over the months its interval covers, as with any payment that ends.
+     *
+     * @throws PersonalChangeRefused when it is money in or in another currency, or a line of it from then on is in a closed month or was paid in another currency
+     * @throws ModelNotFoundException when the payment is gone by now, or is that of someone else
+     */
+    public function replace(PersonalPayment $payment, PersonalDebt $debt, CarbonImmutable $from): void
+    {
+        DB::transaction(function () use ($payment, $debt, $from): void {
+            $owner = OwnerLock::acquire(User::query()->whereKey($debt->user_id));
+            $current = $owner->personalPayments()->with('prices')->findOrFail($payment->id);
+            $before = $current->prices->last(fn (PersonalPaymentPrice $price): bool => $price->valid_from <= $from);
+            $applies = $current->prices->filter(fn (PersonalPaymentPrice $price): bool => $price->valid_from > $from || $price === $before);
+
+            throw_if($current->direction !== PaymentDirection::Out || $applies->contains(fn (PersonalPaymentPrice $price): bool => $price->currency !== $debt->currency), PersonalChangeRefused::paymentCannotBeReplaced());
+
+            $this->sync->handOver($current, $debt, $from);
+
+            if ($current->prices->firstOrFail()->valid_from >= $from) {
+                $current->delete();
+            } elseif (! $current->last_month instanceof CarbonImmutable || $current->last_month >= $from) {
+                $current->update(['last_month' => $from->subMonth()->toDateString()]);
+            }
         });
     }
 

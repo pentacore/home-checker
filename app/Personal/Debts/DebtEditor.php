@@ -4,27 +4,33 @@ declare(strict_types=1);
 
 namespace App\Personal\Debts;
 
+use App\Costs\MonthStatus;
 use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use App\Personal\Exceptions\PersonalChangeRefused;
+use App\Personal\OpenMonthSync;
 use App\Personal\OwnerLock;
+use App\Personal\PaymentEditor;
 use App\Personal\PaymentInterval;
 use App\Personal\PersonalLimits;
+use App\Personal\PersonalMonthLine;
 use App\Personal\PersonalPayment;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use LogicException;
 use SensitiveParameter;
 
 /**
  * The only way to change a person's debts and what is entered about them: balances, rates and how they are paid.
  *
  * Each change is one transaction that first locks the owner's row in `users`, and then goes by the rows as they are stored,
- * never by the model it was given. It writes and locks nothing of the household. Whatever is refused leaves nothing behind.
+ * never by the model it was given. The lines of the open months follow in the same transaction (`OpenMonthSync`). It writes
+ * and locks nothing of the household. Nothing is changed from a month that is settled, and no change leaves an ended card
+ * owing: only what was really paid can do that. Whatever is refused leaves nothing behind.
  *
  * A text, amount, percent or month the tables are not for is the caller's mistake, stopped here and not by the database,
  * whose errors repeat the row in the logs. Every text and amount in a signature is a `SensitiveParameter`, so that the stack
@@ -35,16 +41,17 @@ final readonly class DebtEditor
     /** The most debts a person may have. The text of `PersonalChangeRefused::tooManyDebts()` has the same number. */
     public const int MAX_DEBTS = 50;
 
+    public function __construct(private OpenMonthSync $sync, private PaymentEditor $payments) {}
+
     /**
-     * Adds a debt with its first balance, rate and plan. Its kind and currency never change.
+     * Adds a debt with its first balance, rate and plan. Its kind and currency never change. A payment it replaces ends before
+     * the first payment of the debt, so that nothing is counted twice.
      *
-     * @throws PersonalChangeRefused when the person has too many debts, a card would be shared, or the plan does not fit
-     * @throws ModelNotFoundException when the person is gone by now
+     * @throws PersonalChangeRefused when the person has too many debts, a card would be shared, the plan does not fit, or the payment cannot be replaced
+     * @throws ModelNotFoundException when the person or the payment is gone by now
      */
     public function create(User $owner, #[SensitiveParameter] DebtDraft $draft, ?PersonalPayment $replaces = null): PersonalDebt
     {
-        throw_if($replaces instanceof PersonalPayment, LogicException::class, 'A debt cannot replace a payment yet.');
-
         PersonalLimits::assertTexts($draft->name, $draft->comment);
         PersonalLimits::assertAmount($draft->balance);
         PersonalLimits::assertMonth($draft->month);
@@ -52,7 +59,7 @@ final readonly class DebtEditor
         $this->assertPlan($draft->plan);
         throw_unless($draft->rate->from->equalTo($draft->month) && $draft->plan->from->equalTo($draft->month), InvalidArgumentException::class, 'The first rate and plan start in the month of the balance.');
 
-        return DB::transaction(function () use ($owner, $draft): PersonalDebt {
+        return DB::transaction(function () use ($owner, $draft, $replaces): PersonalDebt {
             $current = OwnerLock::acquire(User::query()->whereKey($owner->id));
             throw_if($current->personalDebts()->count() >= self::MAX_DEBTS, PersonalChangeRefused::tooManyDebts());
             throw_if($draft->shared && $draft->kind->isCard(), PersonalChangeRefused::cardIsNotShared());
@@ -68,6 +75,12 @@ final readonly class DebtEditor
             $this->putBalance($debt, $draft->month, $draft->balance);
             $this->putRate($debt, $draft->rate);
             $this->putPlan($debt, $draft->plan);
+
+            if ($replaces instanceof PersonalPayment) {
+                $this->payments->replace($replaces, $debt, $draft->plan->dueFrom);
+            }
+
+            $this->sync->debt($debt);
 
             return $debt;
         });
@@ -99,8 +112,10 @@ final readonly class DebtEditor
             throw_if($shared && $current->kind->isCard(), PersonalChangeRefused::cardIsNotShared());
 
             // An end that stays what it was is not judged again.
-            if ($endedFrom instanceof CarbonImmutable && $current->ended_from?->equalTo($endedFrom) !== true) {
-                $this->refuseUnlessEnds($current, $endedFrom);
+            $ends = $endedFrom instanceof CarbonImmutable && $current->ended_from?->equalTo($endedFrom) !== true;
+
+            if ($ends) {
+                $this->refuseUnlessCanEnd($current, $endedFrom);
             }
 
             $current->update([
@@ -109,6 +124,12 @@ final readonly class DebtEditor
                 'shared' => $shared,
                 'ended_from' => array_key_exists('ended_from', $changes) ? $endedFrom?->toDateString() : $current->ended_from,
             ]);
+
+            if ($ends) {
+                $this->refuseIfEndedOwing($current);
+            }
+
+            $this->sync->debt($current);
         });
     }
 
@@ -116,7 +137,7 @@ final readonly class DebtEditor
      * Sets what is owed before the payment of a month, in place of a balance of the same month.
      *
      * @throws CurrencyMismatch when the amount is not in the currency of the debt
-     * @throws PersonalChangeRefused when the month is before the debt, or a card has ended by then
+     * @throws PersonalChangeRefused when the month is before the debt or its line is closed, a card has ended by then, or an ended one would owe
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function setBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance): PersonalDebtBalance
@@ -131,14 +152,19 @@ final readonly class DebtEditor
             $this->refuseBeforeStart($current, $month);
             throw_if($current->ended_from instanceof CarbonImmutable && $month >= $current->ended_from, PersonalChangeRefused::outsideDebt());
 
-            return $this->putBalance($current, $month, $balance);
+            $this->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
+
+            $stored = $this->putBalance($current, $month, $balance);
+            $this->follow($current);
+
+            return $stored;
         });
     }
 
     /**
      * Deletes a balance, so that the debt goes on from the one before it.
      *
-     * @throws PersonalChangeRefused when it is the only one
+     * @throws PersonalChangeRefused when it is the only one, the line of its month is closed, or an ended card would owe
      * @throws ModelNotFoundException when the balance is gone by now
      */
     public function removeBalance(PersonalDebtBalance $balance): void
@@ -147,8 +173,10 @@ final readonly class DebtEditor
             $current = $this->lockDebtOf('balances', $balance->id);
             $stored = $current->balances()->findOrFail($balance->id);
             throw_if($current->balances()->count() === 1, PersonalChangeRefused::onlyEntry());
+            $this->refuseIfSettled($current, [$stored->month->toDateString()], whenPaid: false);
 
             $stored->delete();
+            $this->follow($current);
         });
     }
 
@@ -157,7 +185,7 @@ final readonly class DebtEditor
      *
      * A card that is ended takes one from its end month on too: it counts when the card is taken up again.
      *
-     * @throws PersonalChangeRefused when the month is before the debt
+     * @throws PersonalChangeRefused when the month is before the debt or settled, or an ended card would owe
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function setRate(PersonalDebt $debt, #[SensitiveParameter] DebtRate $rate): PersonalDebtRate
@@ -167,8 +195,12 @@ final readonly class DebtEditor
         return DB::transaction(function () use ($debt, $rate): PersonalDebtRate {
             $current = $this->lockDebt($debt->id);
             $this->refuseBeforeStart($current, $rate->from);
+            $this->refuseIfSettled($current, [$rate->from->toDateString()], whenPaid: true);
 
-            return $this->putRate($current, $rate);
+            $stored = $this->putRate($current, $rate);
+            $this->follow($current);
+
+            return $stored;
         });
     }
 
@@ -184,8 +216,10 @@ final readonly class DebtEditor
             $current = $this->lockDebtOf('rates', $rate->id);
             $stored = $current->rates()->findOrFail($rate->id);
             throw_if($current->rates()->firstOrFail()->is($stored), PersonalChangeRefused::onlyEntry());
+            $this->refuseIfSettled($current, [$stored->valid_from->toDateString()], whenPaid: true);
 
             $stored->delete();
+            $this->follow($current);
         });
     }
 
@@ -195,7 +229,7 @@ final readonly class DebtEditor
      *
      * A card that is ended takes one from its end month on too: it counts when the card is taken up again.
      *
-     * @throws PersonalChangeRefused when the month is before the debt, or the plan does not fit it
+     * @throws PersonalChangeRefused when the month is before the debt, it or that of a replaced plan is settled, the plan does not fit, or an ended card would owe
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function setPlan(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan, bool $replaceLater): PersonalDebtPlan
@@ -206,12 +240,15 @@ final readonly class DebtEditor
             $current = $this->lockDebt($debt->id);
             $this->refuseBeforeStart($current, $plan->from);
             $this->refuseUnlessFits($current->kind, $plan);
+            $from = $plan->from->toDateString();
+            $later = $replaceLater ? $current->plans()->where('valid_from', '>', $from)->get() : new Collection;
+            $this->refuseIfSettled($current, [$from, ...array_values($later->map(fn (PersonalDebtPlan $plan): string => $plan->valid_from->toDateString())->all())], whenPaid: true);
 
-            if ($replaceLater) {
-                $current->plans()->where('valid_from', '>', $plan->from->toDateString())->delete();
-            }
+            $current->plans()->whereKey($later->modelKeys())->delete();
+            $stored = $this->putPlan($current, $plan);
+            $this->follow($current);
 
-            return $this->putPlan($current, $plan);
+            return $stored;
         });
     }
 
@@ -227,8 +264,10 @@ final readonly class DebtEditor
             $current = $this->lockDebtOf('plans', $plan->id);
             $stored = $current->plans()->findOrFail($plan->id);
             throw_if($current->plans()->firstOrFail()->is($stored), PersonalChangeRefused::onlyEntry());
+            $this->refuseIfSettled($current, [$stored->valid_from->toDateString()], whenPaid: true);
 
             $stored->delete();
+            $this->follow($current);
         });
     }
 
@@ -254,14 +293,17 @@ final readonly class DebtEditor
     }
 
     /**
-     * Deletes a debt entered by mistake, with all that is entered about it.
+     * Deletes a debt entered by mistake, with all that is entered about it and its lines in the open months.
      *
+     * @throws PersonalChangeRefused when a line of it is in a closed month, or has an actual amount or a note
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function delete(PersonalDebt $debt): void
     {
         DB::transaction(function () use ($debt): void {
-            $this->lockDebt($debt->id)->delete();
+            $current = $this->lockDebt($debt->id);
+            $this->sync->removeDebt($current);
+            $current->delete();
         });
     }
 
@@ -337,14 +379,51 @@ final readonly class DebtEditor
     /**
      * @throws PersonalChangeRefused
      */
-    private function refuseUnlessEnds(PersonalDebt $debt, CarbonImmutable $from): void
+    private function refuseUnlessCanEnd(PersonalDebt $debt, CarbonImmutable $from): void
     {
         throw_unless($debt->kind->isCard(), PersonalChangeRefused::onlyCardsEnd());
         throw_if($debt->balances()->where('month', '>=', $from->toDateString())->exists(), PersonalChangeRefused::outsideDebt());
+    }
 
-        $debt->ended_from = $from;
-        $forecast = DebtProjector::project($debt->terms(), CarbonImmutable::now());
-        throw_if($forecast->outcome !== DebtOutcome::PaidOff, PersonalChangeRefused::cardHasDebt());
+    /**
+     * After a change of a balance, a rate or a plan: the lines follow, unless it leaves an ended card owing.
+     *
+     * @throws PersonalChangeRefused
+     */
+    private function follow(PersonalDebt $debt): void
+    {
+        $this->refuseIfEndedOwing($debt);
+        $this->sync->debt($debt);
+    }
+
+    /**
+     * By what was paid as well as what is planned, as it is stored now.
+     *
+     * @throws PersonalChangeRefused
+     */
+    private function refuseIfEndedOwing(PersonalDebt $debt): void
+    {
+        throw_if($debt->ended_from instanceof CarbonImmutable && DebtForecasts::for($debt->user)->of($debt)->outcome !== DebtOutcome::PaidOff, PersonalChangeRefused::cardHasDebt());
+    }
+
+    /**
+     * What a closed month has frozen does not change, and what was paid was paid by the plan and rate of its month.
+     *
+     * @param  list<string>  $months  first days of the months something starts or stops applying from
+     * @param  bool  $whenPaid  whether an actual amount settles the month too
+     *
+     * @throws PersonalChangeRefused
+     */
+    private function refuseIfSettled(PersonalDebt $debt, #[SensitiveParameter] array $months, bool $whenPaid): void
+    {
+        $settled = PersonalMonthLine::query()->where('personal_debt_id', $debt->id)
+            ->whereHas('month', fn (Builder $query): Builder => $query->whereIn('month', $months))
+            ->where(fn (Builder $line): Builder => $line
+                ->whereRelation('month', 'status', MonthStatus::Closed)
+                ->when($whenPaid, fn (Builder $line): Builder => $line->orWhereNotNull('actual_minor')))
+            ->exists();
+
+        throw_if($settled, PersonalChangeRefused::monthIsSettled());
     }
 
     private function assertRate(#[SensitiveParameter] DebtRate $rate): void

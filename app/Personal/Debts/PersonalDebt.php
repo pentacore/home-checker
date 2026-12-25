@@ -83,6 +83,14 @@ class PersonalDebt extends Model
     }
 
     /**
+     * How the debt is paid in a month: the plan in force then, or the first one before it has started.
+     */
+    public function planIn(CarbonImmutable $month): PersonalDebtPlan
+    {
+        return $this->plans->last(fn (PersonalDebtPlan $plan): bool => $plan->valid_from <= $month) ?? $this->plans->firstOrFail();
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

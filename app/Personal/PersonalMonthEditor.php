@@ -14,9 +14,13 @@ use App\Households\HouseholdPartState;
 use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
+use App\Personal\Debts\DebtForecasts;
+use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -25,7 +29,8 @@ use SensitiveParameter;
 /**
  * The only way to open a person's month, correct it and close it.
  *
- * Each change is one transaction that first locks the owner's row in `users` and then the month, and goes by the rows as
+ * Each change is one transaction that first locks the owner's row in `users` and then the month and the open ones, in month
+ * order, as the lines of a debt in later months follow what is paid in an earlier one. It goes by the rows as
  * they are stored, never by the model it was given. It writes and locks nothing of the household. Whatever is refused leaves
  * nothing behind: a closed month refuses every change with `MonthIsClosed`, and something that is gone is a
  * `ModelNotFoundException`. Texts and amounts are kept out of messages and traces as in `PaymentEditor`.
@@ -35,7 +40,7 @@ final readonly class PersonalMonthEditor
     public function __construct(private OpenMonthSync $sync, private CurrencyConverter $converter) {}
 
     /**
-     * Opens the month a date is in, with a line for every payment due. A month that is stored already, perhaps by another
+     * Opens the month a date is in, with a line for every payment and debt due. A month that is stored already, perhaps by another
      * request a moment ago, is given back as it is.
      *
      * @throws PersonalChangeRefused when the month has not begun, or is before the first one the person opened
@@ -47,7 +52,7 @@ final readonly class PersonalMonthEditor
 
         return DB::transaction(function () use ($owner, $first): PersonalMonth {
             $current = OwnerLock::acquire(User::query()->whereKey($owner->id));
-            $stored = $current->personalMonths()->where('month', $first->toDateString())->lockForUpdate()->first();
+            $stored = $this->lockMonths($current, 'month', $first->toDateString())->first(fn (PersonalMonth $month): bool => $month->month->equalTo($first));
 
             if ($stored instanceof PersonalMonth) {
                 return $stored;
@@ -85,8 +90,7 @@ final readonly class PersonalMonthEditor
 
         $household = HouseholdParts::of($before->user, [$before->month])[$before->month->format('Y-m')];
         $rates = new PersonalRates($this->converter);
-        // Only for the rates it asks for, which are kept.
-        MonthCalculator::for($before->user, $rates)->open($before, $household);
+        MonthCalculator::for($before->user, $rates)->fetchRates($before);
         $rates->seal();
 
         DB::transaction(function () use ($month, $confirmed, $household, $rates): void {
@@ -97,7 +101,7 @@ final readonly class PersonalMonthEditor
             throw_if(! $confirmed && $household->state === HouseholdPartState::Amount && ! $household->closed, $this->canStillChange($household));
 
             foreach ($view->lines as $position => $line) {
-                $current->lines[$position]->update(['base_minor' => $line->base?->minor, 'rate' => $line->rate, 'rate_date' => $line->rateDate]);
+                $current->lines[$position]->update(['base_minor' => $line->base?->minor, 'rate' => $line->rate, 'rate_date' => $line->rateDate, 'debt_left_minor' => $line->debtLeft?->minor]);
             }
 
             $current->update([
@@ -115,7 +119,8 @@ final readonly class PersonalMonthEditor
     }
 
     /**
-     * Opens a closed month again: what it froze is dropped, and its lines catch up with the payments.
+     * Opens a closed month again: what it froze is dropped, and its lines catch up with the payments and
+     * debts.
      *
      * @throws MonthIsOpen when the month is open already
      */
@@ -129,7 +134,7 @@ final readonly class PersonalMonthEditor
                 'status' => MonthStatus::Open,
                 ...array_fill_keys(['closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor', 'household_incomplete', 'left_minor', 'spread_minor'], null),
             ]);
-            $current->lines()->update(['base_minor' => null, 'rate' => null, 'rate_date' => null]);
+            $current->lines()->update(array_fill_keys(['base_minor', 'rate', 'rate_date', 'debt_left_minor'], null));
             $this->sync->month($current);
         });
     }
@@ -153,9 +158,10 @@ final readonly class PersonalMonthEditor
 
     /**
      * Sets what was really paid and the note of a line, null for none. A line left without an actual amount follows its
-     * payment again, and goes if the payment is not due that month any more and there is no note.
+     * payment or debt again, and goes if that is not due that month any more and there is no note. What is paid on a debt changes
+     * its lines in the other open months too.
      *
-     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's
+     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or not in that of the debt
      */
     public function setLine(PersonalMonthLine $line, #[SensitiveParameter] ?Money $actual, #[SensitiveParameter] ?string $note): void
     {
@@ -165,12 +171,16 @@ final readonly class PersonalMonthEditor
         DB::transaction(function () use ($line, $actual, $note): void {
             $month = $this->lockMonthOf($line);
             $current = $month->lines()->findOrFail($line->id);
-            throw_if($actual instanceof Money && ! in_array($actual->currency, [$current->currency, $month->base_currency], true), PersonalChangeRefused::wrongCurrency());
+            $debt = $current->debt;
+            $currencies = $debt instanceof PersonalDebt ? [$debt->currency] : [$current->currency, $month->base_currency];
+            throw_if($actual instanceof Money && ! in_array($actual->currency, $currencies, true), PersonalChangeRefused::wrongCurrency(ofDebt: $debt instanceof PersonalDebt));
 
             $current->update(['actual' => $actual, 'note' => $note]);
 
-            if ($current->personal_payment_id !== null) {
-                $this->sync->month($month);
+            if ($debt instanceof PersonalDebt) {
+                $this->sync->debt($debt);
+            } elseif ($current->personal_payment_id !== null) {
+                $this->sync->payments($month);
             }
         });
     }
@@ -219,18 +229,51 @@ final readonly class PersonalMonthEditor
     }
 
     /**
-     * Removes a line that was added to the month by itself, or one that does not count: its payment is not due that month any
-     * more, and nothing was paid.
+     * Adds an extra payment of a debt in a month it has no line in. It counts in full in both figures, and the forecast goes on
+     * from it.
      *
-     * @throws PersonalChangeRefused when the line is that of a payment and counts
+     * @throws PersonalChangeRefused when the debt has a line in the month, is not owed then, or is in another currency
+     * @throws ModelNotFoundException when the debt is gone by now, or is not that of the month's owner
+     */
+    public function addDebtPayment(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] Money $amount, #[SensitiveParameter] ?string $note): PersonalMonthLine
+    {
+        $note = $this->note($note);
+        $this->assertAmount($amount);
+
+        return DB::transaction(function () use ($month, $debt, $amount, $note): PersonalMonthLine {
+            $current = $this->lockOpenMonth($month->id);
+            $stored = $current->user->personalDebts()->findOrFail($debt->id);
+            throw_if($amount->currency !== $stored->currency, PersonalChangeRefused::wrongCurrency(ofDebt: true));
+            throw_if($current->lines()->where('personal_debt_id', $stored->id)->exists(), PersonalChangeRefused::debtHasLine());
+            throw_unless(DebtForecasts::for($current->user)->of($stored)->month($current->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt());
+
+            $line = new PersonalMonthLine(['actual' => $amount, 'note' => $note, 'sort_order' => $current->nextSortOrder()])->asExtraPayment($stored);
+            $current->lines()->save($line);
+            $this->sync->debt($stored);
+
+            return $line;
+        });
+    }
+
+    /**
+     * Removes a line that was added to the month by itself, or one that does not count: its payment is not due that month any
+     * more, and nothing was paid. An extra payment of a debt goes too, and the forecast with it.
+     *
+     * @throws PersonalChangeRefused when the line is that of a payment and counts, or that of a debt that is due
      */
     public function removeLine(PersonalMonthLine $line): void
     {
         DB::transaction(function () use ($line): void {
             $current = $this->lockMonthOf($line)->lines()->findOrFail($line->id);
             throw_if($current->personal_payment_id !== null && $current->counts(), PersonalChangeRefused::lineOfPayment());
+            $debt = $current->debt;
+            throw_if($debt instanceof PersonalDebt && $current->due, PersonalChangeRefused::lineOfDebt());
 
             $current->delete();
+
+            if ($debt instanceof PersonalDebt) {
+                $this->sync->debt($debt);
+            }
         });
     }
 
@@ -241,7 +284,22 @@ final readonly class PersonalMonthEditor
     {
         $owner = OwnerLock::acquire(User::query()->whereHas('personalMonths', fn (Builder $months): Builder => $months->whereKey($id)));
 
-        return $owner->personalMonths()->lockForUpdate()->findOrFail($id);
+        return $this->lockMonths($owner, 'id', $id)->findOrFail($id);
+    }
+
+    /**
+     * The person's open months and the one asked for, if it is stored, locked in month order.
+     *
+     * @param  'id'|'month'  $column
+     * @return Collection<int, PersonalMonth>
+     */
+    private function lockMonths(User $owner, #[SensitiveParameter] string $column, #[SensitiveParameter] int|string $value): Collection
+    {
+        return $owner->personalMonths()
+            ->where(fn (Builder $months): Builder => $months->where('status', MonthStatus::Open)->orWhere($column, $value))
+            ->orderBy('month')
+            ->lockForUpdate()
+            ->get();
     }
 
     /**

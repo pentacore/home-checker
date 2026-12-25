@@ -101,11 +101,14 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
-     * What was really paid is given as it was agreed or as the bank statement has it.
+     * What was really paid is given as it was agreed or as the bank statement has it. On a debt it also changes what is left,
+     * so there it is only in the currency of the debt.
      */
-    public static function wrongCurrency(): self
+    public static function wrongCurrency(bool $ofDebt = false): self
     {
-        return new self(__('Enter the amount in the currency of the line or of the household.'));
+        return new self($ofDebt
+            ? __('Enter the amount in the currency of the debt.')
+            : __('Enter the amount in the currency of the line or of the household.'));
     }
 
     /**
@@ -194,5 +197,45 @@ final class PersonalChangeRefused extends RuntimeException
     public static function onlyCardsEnd(): self
     {
         return new self(__('Only a card can be ended. Other debts are done when they are paid off.'));
+    }
+
+    /**
+     * A closed month keeps its figures, and what was paid went by the rate and plan of its month.
+     */
+    public static function monthIsSettled(): self
+    {
+        return new self(__('The debt has a line that month which is closed or already paid. Choose a later month, or reopen the month.'));
+    }
+
+    /**
+     * The payment would be counted beside the debt, or a closed month would change.
+     */
+    public static function paymentCannotBeReplaced(): self
+    {
+        return new self(__('The payment cannot be replaced by this debt. It must be money out in the same currency, and from the first payment of the debt it must not be in a closed month or have an amount in another currency.'));
+    }
+
+    /**
+     * What is paid beside the plan is a higher actual amount in a month that has a line.
+     */
+    public static function debtHasLine(): self
+    {
+        return new self(__('The debt already has a line that month. Enter what was really paid on it.'));
+    }
+
+    /**
+     * A line in a closed month, or one with something typed on it, is what the person keeps.
+     */
+    public static function debtInUse(): self
+    {
+        return new self(__('The debt has been used in a month, so it cannot be deleted.'));
+    }
+
+    /**
+     * It would come back as soon as the debt changes.
+     */
+    public static function lineOfDebt(): self
+    {
+        return new self(__('The line belongs to a debt and cannot be removed. Enter what was really paid, or change the debt.'));
     }
 }

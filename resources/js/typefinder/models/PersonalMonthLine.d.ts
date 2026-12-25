@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { PaymentDirection, PaymentInterval } from '../enums';
+import type { PersonalDebt } from './PersonalDebt';
 import type { PersonalMonth } from './PersonalMonth';
 import type { PersonalPayment } from './PersonalPayment';
 
@@ -28,8 +29,11 @@ export type PersonalMonthLine = {
   sort_order: number;
   created_at: string | null;
   updated_at: string | null;
+  personal_debt_id: string | null;
+  debt_left_minor: number | null;
   month?: PersonalMonth | null;
   payment?: PersonalPayment | null;
+  debt?: PersonalDebt | null;
 };
 
 export type PersonalMonthLineCreate = {
@@ -44,6 +48,8 @@ export type PersonalMonthLineCreate = {
   rate?: string | null;
   rate_date?: string | null;
   sort_order: number;
+  personal_debt_id?: string | null;
+  debt_left_minor?: number | null;
   planned: { minor: number; currency: string };
   actual: { minor: number; currency: string };
 };
@@ -60,6 +66,8 @@ export type PersonalMonthLineUpdate = {
   rate?: string | null;
   rate_date?: string | null;
   sort_order?: number;
+  personal_debt_id?: string | null;
+  debt_left_minor?: number | null;
   planned?: { minor: number; currency: string };
   actual?: { minor: number; currency: string };
 };

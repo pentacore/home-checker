@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Money\Money;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentInterval;
 use App\Personal\PersonalMonth;
@@ -33,5 +34,18 @@ class PersonalMonthLineFactory extends Factory
             'planned' => Money::of(50000, 'SEK'),
             'sort_order' => 0,
         ];
+    }
+
+    /**
+     * The ordinary payment of a debt, in its currency.
+     */
+    public function ofDebt(PersonalDebt $debt): static
+    {
+        return $this->state([
+            'personal_debt_id' => $debt->id,
+            'name' => $debt->name,
+            'interval' => PaymentInterval::Month,
+            'planned' => Money::of(100000, $debt->currency),
+        ]);
     }
 }
