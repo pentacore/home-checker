@@ -1,3 +1,9 @@
+# [2.1.0](https://github.com/pentacore/home-checker/compare/v2.0.0...v2.1.0) (2026-12-25)
+
+### Features
+
+* show a utility's use in the month it was used ([466ade8](https://github.com/pentacore/home-checker/commit/466ade88eb878dff4a70470197d9557aa0b486b5))
+
 # [2.0.0](https://github.com/pentacore/home-checker/compare/v1.2.0...v2.0.0) (2026-12-25)
 
 ### Bug Fixes
