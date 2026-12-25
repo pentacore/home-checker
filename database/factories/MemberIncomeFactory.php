@@ -25,7 +25,7 @@ class MemberIncomeFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
-            'amount' => Money::of(3800000, 'SEK'),
+            'amount' => Money::of(3640000, 'SEK'),
             'valid_from' => '2026-08-01',
         ];
     }

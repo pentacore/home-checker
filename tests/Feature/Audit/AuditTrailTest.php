@@ -71,7 +71,7 @@ it('records an mcp tool call with its tool name and call id', function (): void 
         'method' => 'tools/call',
         'params' => [
             'name' => 'homechecker_member_incomes_create',
-            'arguments' => ['member' => (string) $this->sam->id, 'body' => ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
+            'arguments' => ['member' => (string) $this->sam->id, 'body' => ['amount_minor' => 3640000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
         ],
     ])->assertOk()->assertJsonPath('result.isError', false);
 

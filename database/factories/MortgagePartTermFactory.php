@@ -16,7 +16,7 @@ class MortgagePartTermFactory extends Factory
     /**
      * Define the model's default state.
      *
-     * A rate of 3.05 % and 4 000 kr a month from August 2026. Give the part with `for($part, 'part')`.
+     * A rate of 2.95 % and 4 750 kr a month from August 2026. Give the part with `for($part, 'part')`.
      *
      * @return array<string, mixed>
      */
@@ -25,8 +25,8 @@ class MortgagePartTermFactory extends Factory
         return [
             'mortgage_part_id' => MortgagePart::factory(),
             'valid_from' => '2026-08-01',
-            'rate' => '3.0500',
-            'monthly_amortisation_minor' => 400000,
+            'rate' => '2.9500',
+            'monthly_amortisation_minor' => 475000,
         ];
     }
 }

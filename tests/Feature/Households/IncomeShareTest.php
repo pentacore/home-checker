@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Date;
 /**
  * @return array{household: Household, payer: User, partner: User}
  */
-function householdWithIncomes(int $payerMinor = 3800000, int $partnerMinor = 2100000, string $from = '2026-08-01'): array
+function householdWithIncomes(int $payerMinor = 3640000, int $partnerMinor = 2480000, string $from = '2026-08-01'): array
 {
     $household = Household::factory()->create();
     $payer = User::factory()->create(['household_id' => $household->id]);
@@ -29,34 +29,34 @@ function householdWithIncomes(int $payerMinor = 3800000, int $partnerMinor = 210
     return ['household' => $household, 'payer' => $payer, 'partner' => $partner];
 }
 
-it('splits 38000 kr and 21000 kr into 64.4 and 35.6 percent', function (): void {
+it('splits 36400 kr and 24800 kr into 59.5 and 40.5 percent', function (): void {
     ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
 
     $share = IncomeShare::forMonth($household, Date::parse('2026-10-01'));
 
     expect($share)->toBe([
-        $payer->id => '0.6440677966',
-        $partner->id => '0.3559322034',
+        $payer->id => '0.5947712418',
+        $partner->id => '0.4052287582',
     ]);
 });
 
 it('uses the income in force on the first day of the month', function (): void {
     ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
-    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(4200000, 'SEK'), 'valid_from' => '2026-11-01']);
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(4360000, 'SEK'), 'valid_from' => '2026-11-01']);
 
     $beforeRaise = IncomeShare::forMonth($household, Date::parse('2026-10-31'));
     $afterRaise = IncomeShare::forMonth($household, Date::parse('2026-11-01'));
 
-    expect($beforeRaise)->toBe([$payer->id => '0.6440677966', $partner->id => '0.3559322034'])
-        ->and($afterRaise)->toBe([$payer->id => '0.4750000000', $partner->id => '0.5250000000']);
+    expect($beforeRaise)->toBe([$payer->id => '0.5947712418', $partner->id => '0.4052287582'])
+        ->and($afterRaise)->toBe([$payer->id => '0.4550000000', $partner->id => '0.5450000000']);
 });
 
 it('treats any day of a month as that month', function (): void {
     ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
-    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(4200000, 'SEK'), 'valid_from' => '2026-11-01']);
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(4360000, 'SEK'), 'valid_from' => '2026-11-01']);
 
     expect(IncomeShare::forMonth($household, Date::parse('2026-11-30')))
-        ->toBe([$payer->id => '0.4750000000', $partner->id => '0.5250000000']);
+        ->toBe([$payer->id => '0.4550000000', $partner->id => '0.5450000000']);
 });
 
 it('gives the last member the remainder so the ratios sum to exactly one', function (): void {
@@ -98,14 +98,14 @@ it('refuses a month where every income is zero', function (): void {
 
 it('picks the latest income per member, not per household', function (): void {
     ['household' => $household, 'payer' => $payer, 'partner' => $partner] = householdWithIncomes();
-    MemberIncome::factory()->for($payer)->create(['amount' => Money::of(5700000, 'SEK'), 'valid_from' => '2026-09-01']);
+    MemberIncome::factory()->for($payer)->create(['amount' => Money::of(5300000, 'SEK'), 'valid_from' => '2026-09-01']);
 
     $effective = MemberIncome::query()->effectiveOn(Date::parse('2026-10-01'))->orderBy('user_id')->get();
 
     expect($effective)->toHaveCount(2)
-        ->and($effective->pluck('amount.minor', 'user_id')->all())->toBe([$payer->id => 5700000, $partner->id => 2100000])
+        ->and($effective->pluck('amount.minor', 'user_id')->all())->toBe([$payer->id => 5300000, $partner->id => 2480000])
         ->and(IncomeShare::forMonth($household, Date::parse('2026-10-01')))
-        ->toBe([$payer->id => '0.7307692308', $partner->id => '0.2692307692']);
+        ->toBe([$payer->id => '0.6812339332', $partner->id => '0.3187660668']);
 });
 
 it('never gives ratios above one together, whoever has next to no income', function (array $incomes, array $expected): void {
@@ -133,5 +133,5 @@ it('never gives ratios above one together, whoever has next to no income', funct
     'a last member without income' => [[1, 2047, 0], ['0.0004882813', '0.9995117187', '0.0000000000']],
     'three who round up before the last' => [[4, 1, 1, 0], ['0.6666666666', '0.1666666667', '0.1666666667', '0.0000000000']],
     'a first member without income' => [[0, 1, 2047], ['0.0000000000', '0.0004882813', '0.9995117187']],
-    'two people, one without income' => [[3800000, 0], ['1.0000000000', '0.0000000000']],
+    'two people, one without income' => [[3640000, 0], ['1.0000000000', '0.0000000000']],
 ]);

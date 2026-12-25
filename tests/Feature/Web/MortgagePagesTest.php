@@ -34,8 +34,8 @@ beforeEach(function (): void {
 });
 
 /**
- * The household's home and mortgage: a villa valued at 4 500 000 kr and two loan parts, a bound one of 2 300 000 kr at
- * 3.05 % and a variable one of 500 000 kr at 4 %, with a what-if next to the baseline.
+ * The household's home and mortgage: a villa valued at 4 500 000 kr and two loan parts, a bound one of 2 470 000 kr at
+ * 2.95 % and a variable one of 500 000 kr at 4 %, with a what-if next to the baseline.
  */
 function mortgagePageSetup(Household $household): Mortgage
 {
@@ -46,8 +46,8 @@ function mortgagePageSetup(Household $household): Mortgage
     $mortgage = Mortgage::factory()->for($household)->create(['name' => 'Bolånet']);
     $mortgage->ensureBaseline();
 
-    $bound = MortgagePart::factory()->for($mortgage, 'mortgage')->fixed('2027-03-15')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000, 'sort_order' => 1]);
-    MortgagePartTerm::factory()->for($bound, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $bound = MortgagePart::factory()->for($mortgage, 'mortgage')->fixed('2027-03-15')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000, 'sort_order' => 1]);
+    MortgagePartTerm::factory()->for($bound, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
     $variable = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Rörligt', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 50000000, 'sort_order' => 2]);
     MortgagePartTerm::factory()->for($variable, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 100000]);
 
@@ -81,7 +81,7 @@ it('renders the mortgage with parts, scenarios and the amortisation status', fun
             ->has('mortgage.data.parts', 2)
             ->where('mortgage.data.parts.0.name', 'Bunden')
             ->where('mortgage.data.parts.0.rate_binding_ends_on', '2027-03-15')
-            ->where('mortgage.data.parts.0.current_term.rate', '3.0500')
+            ->where('mortgage.data.parts.0.current_term.rate', '2.9500')
             ->has('mortgage.data.parts.0.terms', 1)
             ->where('mortgage.data.parts.1.name', 'Rörligt')
             ->has('scenarios', 2)
@@ -90,7 +90,7 @@ it('renders the mortgage with parts, scenarios and the amortisation status', fun
             ->where('scenarios.1.name', 'Rates up')
             ->where('scenarios.1.assumptions.0.type', 'rate_change')
             ->where('scenarios.1.assumptions.0.delta', '1.0000')
-            // The loan to value now: 2 800 000 kr of credit at the start of the month over the revaluation, not the estimate.
+            // The loan to value now: 2 970 000 kr of credit at the start of the month over the revaluation, not the estimate.
             ->where('amortisation.data.valuation', ['minor' => 450000000, 'currency' => 'SEK'])
             ->where('amortisation.data.valuation_date', '2024-03-01')
             ->where('amortisation.data.exempt', false)
@@ -111,13 +111,13 @@ it('lists the years of the baseline, never the months', function (): void {
                 ->where('projection.currency', 'SEK')
                 ->where('projection.years.0.year', 2026)
                 ->where('projection.years.0.months', 5)
-                // 5 months of 4 000 + 1 000 kr.
-                ->where('projection.years.0.amortisation', ['minor' => 2500000, 'currency' => 'SEK'])
-                ->where('projection.years.0.balance_end', ['minor' => 280000000 - 2500000, 'currency' => 'SEK'])
+                // 5 months of 4 750 + 1 000 kr.
+                ->where('projection.years.0.amortisation', ['minor' => 2875000, 'currency' => 'SEK'])
+                ->where('projection.years.0.balance_end', ['minor' => 297000000 - 2875000, 'currency' => 'SEK'])
                 ->where('projection.years.1.year', 2027)
                 ->where('projection.years.1.months', 12)
-                ->where('projection.years.1.amortisation', ['minor' => 6000000, 'currency' => 'SEK'])
-                ->where('projection.years.1.balance_end', ['minor' => 280000000 - 2500000 - 6000000, 'currency' => 'SEK'])
+                ->where('projection.years.1.amortisation', ['minor' => 6900000, 'currency' => 'SEK'])
+                ->where('projection.years.1.balance_end', ['minor' => 297000000 - 2875000 - 6900000, 'currency' => 'SEK'])
                 ->where('projection.payoff_month', fn ($month): bool => preg_match('/^\d{4}-\d{2}$/', (string) $month) === 1);
 
             $props = $page->toArray()['props'];
@@ -143,14 +143,14 @@ it('reconciles every year of a baseline with a lump sum, line by line', function
             $years = $page->toArray()['props']['projection']['years'];
             $minor = fn (array $year, string $field): int => $year[$field]['minor'];
 
-            // 2026: the parts open with 2 800 000 kr and nothing is paid off in a lump.
-            expect($minor($years[0], 'balance_start'))->toBe(280000000)
+            // 2026: the parts open with 2 970 000 kr and nothing is paid off in a lump.
+            expect($minor($years[0], 'balance_start'))->toBe(297000000)
                 ->and($minor($years[0], 'lump_sum'))->toBe(0)
                 // 2027: 250 000 kr is paid off in June; it is a column of its own and part of what was paid.
                 ->and($minor($years[1], 'lump_sum'))->toBe(25000000)
-                ->and($minor($years[1], 'amortisation'))->toBe(6000000)
+                ->and($minor($years[1], 'amortisation'))->toBe(6900000)
                 ->and($minor($years[1], 'balance_start'))->toBe($minor($years[0], 'balance_end'))
-                ->and($minor($years[1], 'paid'))->toBe($minor($years[1], 'interest') + 6000000 + 25000000);
+                ->and($minor($years[1], 'paid'))->toBe($minor($years[1], 'interest') + 6900000 + 25000000);
 
             // Every year: the balance it starts with, less the amortisation and the lump sums, is the balance it ends with,
             // and each year starts where the one before ended.

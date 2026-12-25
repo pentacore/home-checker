@@ -28,8 +28,8 @@ function readyHousehold(string $name): Household
     $payer = User::factory()->inHousehold($household)->create(['name' => $name.' payer']);
     $partner = User::factory()->inHousehold($household)->create(['name' => $name.' partner']);
     $household->update(['payer_id' => $payer->id]);
-    MemberIncome::factory()->for($payer)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($payer)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
     $group = CostGroup::factory()->for($household)->create(['name' => 'Boende']);
     $item = CostItem::factory()->for($household)->for($group, 'group')->create(['name' => 'Avgift']);
     CostItemVersion::factory()->for($item, 'item')->create(['amount_minor' => 784550, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);

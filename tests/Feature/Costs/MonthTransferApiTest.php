@@ -24,8 +24,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Avgift']);
@@ -48,14 +48,14 @@ function transferBearer(User $user, string ...$abilities): array
 }
 
 /**
- * An open November of four: Sam pays, Alex and Kim are on a share (Kim earns 25 000) and Robin pays 1 500 a month.
+ * An open November of four: Sam pays, Alex and Kim are on a share (Kim earns 31 000) and Robin pays 1 500 a month.
  *
  * @return array{0: User, 1: User} Kim and Robin.
  */
 function openNovemberOfFour(Household $household): array
 {
     $kim = User::factory()->inHousehold($household)->create(['name' => 'Kim', 'locale' => 'en']);
-    MemberIncome::factory()->for($kim)->create(['amount' => Money::of(2500000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($kim)->create(['amount' => Money::of(3100000, 'SEK'), 'valid_from' => '2026-08-01']);
     $robin = User::factory()->inHousehold($household)->create(['name' => 'Robin', 'locale' => 'en']);
     $robin->contributions()->sole()->update(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
     resolve(MonthOpener::class)->open($household, CarbonImmutable::parse('2026-11-01'));
@@ -65,23 +65,23 @@ function openNovemberOfFour(Household $household): array
 
 it('stores an override with a required reason and shows it in the month', function (): void {
     $this->withHeaders(transferBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 263000, 'reason' => 'The sheet used 36 %']])
+        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 322000, 'reason' => 'The sheet used 39 %']])
         ->assertOk()
         ->assertJsonPath('data.status', 'open')
-        ->assertJsonPath('data.transfers.0.override', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfers.0.override_reason', 'The sheet used 36 %')
-        ->assertJsonPath('data.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.totals.payer_remainder', ['minor' => 824450 - 263000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.override', ['minor' => 322000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.override_reason', 'The sheet used 39 %')
+        ->assertJsonPath('data.transfers.0.effective', ['minor' => 322000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.payer_remainder', ['minor' => 824450 - 322000, 'currency' => 'SEK'])
         ->assertJsonCount(2, 'data.lines');
 
-    expect($this->month->participants()->sole()->override_minor)->toBe(263000)
-        ->and($this->month->participants()->sole()->override_reason)->toBe('The sheet used 36 %');
+    expect($this->month->participants()->sole()->override_minor)->toBe(322000)
+        ->and($this->month->participants()->sole()->override_reason)->toBe('The sheet used 39 %');
 
     // The calculated transfer stays beside it, and the month shows both.
     $this->withHeaders(transferBearer($this->sam, 'read'))
         ->getJson('/api/v1/months/2026-12')
-        ->assertJsonPath('data.transfers.0.override', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 300000, 'currency' => 'SEK']);
+        ->assertJsonPath('data.transfers.0.override', ['minor' => 322000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 340000, 'currency' => 'SEK']);
 
     // Null takes the override, and its reason, away.
     $this->withHeaders(transferBearer($this->sam, 'update'))
@@ -89,7 +89,7 @@ it('stores an override with a required reason and shows it in the month', functi
         ->assertOk()
         ->assertJsonPath('data.transfers.0.override', null)
         ->assertJsonPath('data.transfers.0.override_reason', null)
-        ->assertJsonPath('data.transfers.0.effective', ['minor' => 300000, 'currency' => 'SEK']);
+        ->assertJsonPath('data.transfers.0.effective', ['minor' => 340000, 'currency' => 'SEK']);
 
     expect($this->month->participants()->sole()->override_minor)->toBeNull()
         ->and($this->month->participants()->sole()->override_reason)->toBeNull();
@@ -103,9 +103,9 @@ it('refuses an override without a reason or without an amount', function (array 
 
     expect($this->month->participants()->sole()->override_minor)->toBeNull();
 })->with([
-    'no reason' => [['amount_minor' => 263000], 'override.reason'],
-    'blank reason' => [['amount_minor' => 263000, 'reason' => '   '], 'override.reason'],
-    'empty reason' => [['amount_minor' => 263000, 'reason' => ''], 'override.reason'],
+    'no reason' => [['amount_minor' => 322000], 'override.reason'],
+    'blank reason' => [['amount_minor' => 322000, 'reason' => '   '], 'override.reason'],
+    'empty reason' => [['amount_minor' => 322000, 'reason' => ''], 'override.reason'],
     'no amount' => [['reason' => 'Because'], 'override.amount_minor'],
 ]);
 
@@ -142,14 +142,14 @@ it('refuses an override below zero or above the shared amount', function (): voi
 
 it('counts funding from savings out of the shared amount an override may reach', function (): void {
     $rent = CostMonthLine::query()->where('cost_month_id', $this->month->id)->where('item_name', 'Avgift')->sole();
-    $this->withHeaders(transferBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-12/lines/'.$rent->id, ['from_savings_minor' => 400000])->assertOk();
+    $this->withHeaders(transferBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-12/lines/'.$rent->id, ['from_savings_minor' => 290000])->assertOk();
 
     $this->withHeaders(transferBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 424451, 'reason' => 'Too much']])
+        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 534451, 'reason' => 'Too much']])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('override.amount_minor');
     $this->withHeaders(transferBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 424450, 'reason' => 'All of it']])
+        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 534450, 'reason' => 'All of it']])
         ->assertOk();
 });
 
@@ -173,7 +173,7 @@ it('refuses an override on a closed month but accepts received', function (): vo
     $this->withHeaders(transferBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/close')->assertOk();
 
     $this->withHeaders(transferBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 263000, 'reason' => 'Late']])
+        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 322000, 'reason' => 'Late']])
         ->assertConflict()
         ->assertExactJson(['message' => 'The month 2026-12 is closed. Reopen it before changing it.']);
 
@@ -223,13 +223,13 @@ it('marks and clears received', function (): void {
 
 it('keeps the override when a month is reopened and closed again', function (): void {
     $this->withHeaders(transferBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 263000, 'reason' => 'Agreed']])
+        ->patchJson('/api/v1/months/2026-12/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 322000, 'reason' => 'Agreed']])
         ->assertOk();
     $this->withHeaders(transferBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/close')->assertOk()
-        ->assertJsonPath('data.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 300000, 'currency' => 'SEK']);
+        ->assertJsonPath('data.transfers.0.effective', ['minor' => 322000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 340000, 'currency' => 'SEK']);
     $this->withHeaders(transferBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-12/reopen')->assertOk()
-        ->assertJsonPath('data.transfers.0.override', ['minor' => 263000, 'currency' => 'SEK']);
+        ->assertJsonPath('data.transfers.0.override', ['minor' => 322000, 'currency' => 'SEK']);
 });
 
 it('is scoped to the household and needs the update ability', function (): void {
@@ -254,10 +254,10 @@ it('sets an override for one person without moving the others', function (): voi
         ->assertJsonPath('data.month', '2026-11')
         ->assertJsonCount(2, 'data.lines')
         ->assertJsonPath('data.transfers.*.member_id', [$this->alex->id, $kim->id, $robin->id])
-        ->assertJsonPath('data.transfers.*.calculated.minor', [180000, 210000, 150000])
-        ->assertJsonPath('data.transfers.*.effective.minor', [180000, 100000, 150000])
+        ->assertJsonPath('data.transfers.*.calculated.minor', [190000, 230000, 150000])
+        ->assertJsonPath('data.transfers.*.effective.minor', [190000, 100000, 150000])
         ->assertJsonPath('data.transfers.*.override_reason', [null, 'Kim was away', null])
-        ->assertJsonPath('data.totals.payer_remainder.minor', 824450 - 430000);
+        ->assertJsonPath('data.totals.payer_remainder.minor', 824450 - 440000);
 
     expect($response->json('data.transfers.0.override'))->toBeNull()
         ->and($response->json('data.transfers.2.override'))->toBeNull();
@@ -266,16 +266,16 @@ it('sets an override for one person without moving the others', function (): voi
     $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-11/transfers/'.$robin->id, ['override' => ['amount_minor' => 0, 'reason' => 'Between jobs']])
         ->assertOk()
-        ->assertJsonPath('data.transfers.*.calculated.minor', [180000, 210000, 150000])
-        ->assertJsonPath('data.transfers.*.effective.minor', [180000, 100000, 0])
-        ->assertJsonPath('data.totals.payer_remainder.minor', 824450 - 280000);
+        ->assertJsonPath('data.transfers.*.calculated.minor', [190000, 230000, 150000])
+        ->assertJsonPath('data.transfers.*.effective.minor', [190000, 100000, 0])
+        ->assertJsonPath('data.totals.payer_remainder.minor', 824450 - 290000);
 });
 
 it('marks one persons transfer as received on a closed month', function (): void {
     [$kim] = openNovemberOfFour($this->household);
     $this->withHeaders(transferBearer($this->sam, 'update'))->postJson('/api/v1/months/2026-11/close')
         ->assertOk()
-        ->assertJsonPath('data.transfers.*.effective.minor', [180000, 210000, 150000]);
+        ->assertJsonPath('data.transfers.*.effective.minor', [190000, 230000, 150000]);
 
     $response = $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-11/transfers/'.$kim->id, ['received' => true])
@@ -327,7 +327,7 @@ it('refuses an override above the shared total', function (): void {
     $this->withHeaders(transferBearer($this->sam, 'update'))
         ->patchJson('/api/v1/months/2026-11/transfers/'.$kim->id, ['override' => ['amount_minor' => 824450, 'reason' => 'All of it']])
         ->assertOk()
-        ->assertJsonPath('data.totals.payer_remainder.minor', -330000);
+        ->assertJsonPath('data.totals.payer_remainder.minor', -340000);
 });
 
 it('changes one transfer through the tool', function (): void {

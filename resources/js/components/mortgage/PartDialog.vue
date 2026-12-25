@@ -91,10 +91,10 @@ const errorOf = (field: string): string | undefined =>
 function save(): void {
     const found: Record<string, string> = {};
     const moneyError = t(
-        'Enter an amount like 38 000 or 38000,50, with at most the decimals the currency has.',
+        'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
     );
     const rateError = t(
-        'Enter a rate like 3,05, from 0 to 100 with at most 4 decimals.',
+        'Enter a rate like 2,95, from 0 to 100 with at most 4 decimals.',
     );
     const fixed = rateType.value === 'fixed';
 

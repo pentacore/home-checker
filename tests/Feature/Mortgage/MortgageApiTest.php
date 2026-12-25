@@ -101,7 +101,7 @@ it('shows the parts with their current term and the term history', function (): 
     $second = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Rörligt', 'sort_order' => 2, 'opening_month' => '2020-06-01', 'opening_balance_minor' => 80000000]);
     $first = MortgagePart::factory()->for($mortgage, 'mortgage')->fixed('2027-06-30')->create(['name' => 'Bunden', 'sort_order' => 1, 'opening_month' => '2020-06-01', 'opening_balance_minor' => 150000000]);
     MortgagePartTerm::factory()->for($first, 'part')->create(['valid_from' => '2020-06-01', 'rate' => '1.5000', 'monthly_amortisation_minor' => 200000]);
-    MortgagePartTerm::factory()->for($first, 'part')->create(['valid_from' => '2024-06-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 250000]);
+    MortgagePartTerm::factory()->for($first, 'part')->create(['valid_from' => '2024-06-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 250000]);
     MortgagePartTerm::factory()->for($first, 'part')->create(['valid_from' => '2027-01-01', 'rate' => '2.0000', 'monthly_amortisation_minor' => 250000]);
     MortgagePartTerm::factory()->for($second, 'part')->create(['valid_from' => '2028-01-01', 'rate' => '2.0000', 'monthly_amortisation_minor' => 0]);
 
@@ -117,7 +117,7 @@ it('shows the parts with their current term and the term history', function (): 
         ->assertJsonPath('data.parts.0.opening_balance.currency', 'SEK')
         // The term in force this month (December 2026) is the one from 2024-06, not the one from 2027-01.
         ->assertJsonPath('data.parts.0.current_term.valid_from', '2024-06-01')
-        ->assertJsonPath('data.parts.0.current_term.rate', '3.0500')
+        ->assertJsonPath('data.parts.0.current_term.rate', '2.9500')
         ->assertJsonPath('data.parts.0.current_term.monthly_amortisation.minor', 250000)
         ->assertJsonPath('data.parts.0.terms.0.valid_from', '2027-01-01')
         ->assertJsonPath('data.parts.0.terms.2.valid_from', '2020-06-01')

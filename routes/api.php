@@ -32,6 +32,12 @@ use App\Http\Controllers\Api\MortgageScenarioController;
 use App\Http\Controllers\Api\MyContributionController;
 use App\Http\Controllers\Api\MyLedgerController;
 use App\Http\Controllers\Api\MyTransferController;
+use App\Http\Controllers\Api\Personal;
+use App\Http\Controllers\Api\Personal\PayController;
+use App\Http\Controllers\Api\Personal\PaymentController;
+use App\Http\Controllers\Api\Personal\PaymentPriceController;
+use App\Http\Controllers\Api\Personal\ShareController;
+use App\Http\Controllers\Api\Personal\SharedController;
 use App\Http\Controllers\Api\PropertyController;
 use App\Http\Controllers\Api\PropertyValuationController;
 use App\Http\Controllers\Api\StatisticsController;
@@ -53,6 +59,88 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
     Route::get('me/transfers', [MyTransferController::class, 'index'])->middleware('ability:read')->name('my-transfers.index');
     Route::get('me/ledger/entries', [MyLedgerController::class, 'entries'])->middleware('ability:read')->name('my-ledger-entries.index');
     Route::get('me/ledger/balances', [MyLedgerController::class, 'balances'])->middleware('ability:read')->name('my-ledger-balances.index');
+
+    // The caller's own page, for contributors too, and what others share with them of theirs. `personal` is asked for first,
+    // besides the usual ability of each. The ids of payments, prices, pay and lines are UUIDs, which their bindings check.
+    Route::prefix('me/personal')->middleware('ability:personal')->group(function (): void {
+        Route::get('months', [Personal\MonthController::class, 'index'])->middleware('ability:read')->name('personal-months.index');
+        Route::post('months', [Personal\MonthController::class, 'store'])->middleware('ability:create')->name('personal-months.store');
+        Route::get('months/{month}', [Personal\MonthController::class, 'show'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:read')
+            ->name('personal-months.show');
+        Route::patch('months/{month}', [Personal\MonthController::class, 'update'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:update')
+            ->name('personal-months.update');
+        Route::post('months/{month}/close', [Personal\MonthController::class, 'close'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:update')
+            ->name('personal-months.close');
+        Route::post('months/{month}/reopen', [Personal\MonthController::class, 'reopen'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:update')
+            ->name('personal-months.reopen');
+        Route::post('months/{month}/lines', [Personal\MonthLineController::class, 'store'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:create')
+            ->name('personal-month-lines.store');
+        Route::patch('months/{month}/lines/{personalLine}', [Personal\MonthLineController::class, 'update'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:update')
+            ->name('personal-month-lines.update');
+        Route::delete('months/{month}/lines/{personalLine}', [Personal\MonthLineController::class, 'destroy'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:delete')
+            ->name('personal-month-lines.destroy');
+        Route::get('coming', [Personal\MonthController::class, 'coming'])->middleware('ability:read')->name('personal-coming.index');
+
+        Route::get('payments', [PaymentController::class, 'index'])->middleware('ability:read')->name('personal-payments.index');
+        Route::post('payments', [PaymentController::class, 'store'])->middleware('ability:create')->name('personal-payments.store');
+        Route::patch('payments/{payment}', [PaymentController::class, 'update'])
+            ->middleware('ability:update')
+            ->name('personal-payments.update');
+        Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-payments.destroy');
+        Route::post('payments/{payment}/prices', [PaymentPriceController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-payment-prices.store');
+        Route::delete('payments/{payment}/prices/{price}', [PaymentPriceController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-payment-prices.destroy');
+
+        Route::get('pay', [PayController::class, 'index'])->middleware('ability:read')->name('personal-pay.index');
+        Route::post('pay', [PayController::class, 'store'])->middleware('ability:create')->name('personal-pay.store');
+        Route::delete('pay/{pay}', [PayController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-pay.destroy');
+
+        Route::get('shares', [ShareController::class, 'index'])->middleware('ability:read')->name('personal-shares.index');
+        Route::put('shares/{member}', [ShareController::class, 'update'])
+            ->where('member', '[0-9]{1,18}')
+            ->middleware('ability:update')
+            ->name('personal-shares.update');
+
+        // What others share with the caller: reads only. Every one with an owner asks `PersonalAccess`.
+        Route::get('shared', [SharedController::class, 'index'])->middleware('ability:read')->name('personal-shared.index');
+        Route::get('shared/{owner}/payments', [SharedController::class, 'payments'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.payments');
+        Route::get('shared/{owner}/months', [SharedController::class, 'months'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.months');
+        Route::get('shared/{owner}/months/{month}', [SharedController::class, 'month'])
+            ->where(['owner' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
+            ->middleware('ability:read')
+            ->name('personal-shared.month');
+        Route::get('shared/{owner}/coming', [SharedController::class, 'coming'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.coming');
+    });
 
     Route::get('household', [HouseholdController::class, 'show'])->middleware('ability:read')->name('household.show');
     Route::patch('household', [HouseholdController::class, 'update'])->middleware('ability:update')->name('household.update');

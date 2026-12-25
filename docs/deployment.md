@@ -24,7 +24,7 @@ It runs these services:
 | `migrate` | Updates the database, then exits. The next three wait for it |
 | `web` | Serves the app on port 8080, reachable only from the server itself |
 | `queue` | Reads uploaded invoices |
-| `scheduler` | Opens the current month each night at 02:30 |
+| `scheduler` | Opens the current month each night at 02:30, and the personal months at 02:35 |
 | `pgsql` | PostgreSQL 18 |
 | `valkey` | Sessions, cache and queue |
 

@@ -31,7 +31,8 @@ it('answers initialize with the server info and the instructions', function (): 
         ->assertJsonPath('result.serverInfo.name', 'HomeChecker');
 
     expect($response->json('result.instructions'))->toContain('homechecker_<group>_<verb>')->toContain('403')
-        ->toContain('one household of one or more people');
+        ->toContain('one household of one or more people')
+        ->toContain('`personal`')->toContain('homechecker_personal_*')->toContain('private');
 });
 
 it('lists the tools without ever loading the api document generator', function (): void {
@@ -88,4 +89,31 @@ it('refuses a contributors token through mcp', function (): void {
     foreach (['homechecker_me_show', 'homechecker_my_contributions_list', 'homechecker_my_transfers_list', 'homechecker_my_ledger_entries_list', 'homechecker_my_ledger_balances_list'] as $tool) {
         $call($tool)->assertJsonPath('result.isError', false);
     }
+});
+
+it('opens the personal tools only to a token with the personal ability, contributors included', function (): void {
+    $contributor = User::factory()->inHousehold($this->user->householdOrFail())->contributor()->create(['locale' => 'en']);
+    $call = function (array $abilities, string $tool, array $arguments = []) use ($contributor): TestResponse {
+        resolve('auth')->forgetGuards();
+
+        return $this->postJson('/mcp', rpc('tools/call', ['name' => $tool, 'arguments' => $arguments === [] ? new stdClass : $arguments]), [
+            'Authorization' => 'Bearer '.$contributor->createToken('t', $abilities)->plainTextToken,
+        ])->assertOk();
+    };
+    $gym = ['body' => ['name' => 'Gym', 'direction' => 'out', 'amount_minor' => 30000, 'currency' => 'SEK', 'interval' => 'month', 'first_month' => '2026-01']];
+
+    $refused = $call(['read', 'create', 'update', 'delete'], 'homechecker_personal_payments_create', $gym)->assertJsonPath('result.isError', true);
+    expect(json_decode((string) $refused->json('result.content.0.text'), true))->toBe(['status' => 403, 'message' => 'This token does not have the "personal" ability.']);
+
+    $call(['create', 'personal'], 'homechecker_personal_payments_create', $gym)->assertJsonPath('result.isError', false);
+    $listed = $call(['read', 'personal'], 'homechecker_personal_payments_list')->assertJsonPath('result.isError', false);
+    expect(json_decode((string) $listed->json('result.content.0.text'), true)['data'][0]['name'])->toBe('Gym');
+});
+
+it('says in every personal tool that it is private and needs the personal ability', function (): void {
+    $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))
+        ->filter(fn (array $tool): bool => str_starts_with((string) $tool['name'], 'homechecker_personal_'));
+
+    expect($tools)->toHaveCount(26)
+        ->and($tools->reject(fn (array $tool): bool => str_contains((string) $tool['description'], '`personal` abilities') && str_contains(mb_strtolower((string) $tool['description']), 'private'))->pluck('name')->all())->toBe([]);
 });

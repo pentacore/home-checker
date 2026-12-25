@@ -10,13 +10,14 @@ It was built to replace a shared spreadsheet, and it assumes a Swedish household
 
 - **Months.** Each month gets a line for every recurring cost. Enter what was actually paid, add one-off costs, and close the month to freeze it. HomeChecker works out what each person transfers to the one who pays the bills.
 - **Members.** Managers add and deactivate people in the app. Each person who contributes pays a share of the costs or a fixed amount, and someone who only contributes, such as an older child, sees only their own part.
+- **Personal page.** Everyone has a private page with their own payments and what is left each month. Nobody else sees it unless they share it.
 - **Costs.** A cost is split equally or by income. A new amount or split applies from a month you choose, so history never changes.
 - **Utilities.** Electricity is calculated from prices and usage, and other metered supplies from a unit price and quantity.
 - **Ledger.** Shared expenses, debts and payments, between members or with other people, netted to one balance per pair.
 - **Invoices.** Upload PDFs and let an AI read them. Nothing is booked until a person has confirmed it.
 - **Mortgage.** Loan parts, rates, valuations, a projection to the last payment, what-if scenarios and the amortisation requirement.
 - **Forecast, statistics and history.** What the coming months will cost, how costs have changed, and an audit trail of every change.
-- **API and MCP server.** Everything the household data pages can do is also available to scripts and AI agents; managing accounts works only in the browser.
+- **API and MCP server.** Everything the household data pages and the personal page can do is also available to scripts and AI agents; managing accounts works only in the browser.
 
 The [user guide](docs/user-guide.md) explains each part.
 

@@ -38,8 +38,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->other = CostGroup::factory()->for($this->household)->create(['name' => 'Övrigt']);
@@ -123,15 +123,15 @@ it('gives a utility line the reading total as its actual', function (): void {
     CostItemVersion::factory()->for($electricity, 'item')->create(['split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
     $water = CostItem::factory()->for($this->household)->for($this->housing, 'group')->metered()->create(['name' => 'Vatten']);
     CostItemVersion::factory()->for($water, 'item')->create(['split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
-    UtilityReading::factory()->for($electricity, 'item')->totalling(81400)->create(['month' => '2026-12-01']);
+    UtilityReading::factory()->for($electricity, 'item')->totalling(59700)->create(['month' => '2026-12-01']);
     UtilityReading::factory()->for($water, 'item')->totalling(30000)->create(['month' => '2026-11-01']);
 
     $lines = openMonth()->lines->keyBy('item_name');
 
     // El has a reading for December: that is its actual. Vatten has only an earlier one: an estimate and no actual.
-    expect($lines['El']->actual_minor)->toBe(81400)
-        ->and($lines['El']->planned_minor)->toBe(81400)
-        ->and($lines['El']->base_minor)->toBe(81400)
+    expect($lines['El']->actual_minor)->toBe(59700)
+        ->and($lines['El']->planned_minor)->toBe(59700)
+        ->and($lines['El']->base_minor)->toBe(59700)
         ->and($lines['Vatten']->actual_minor)->toBeNull()
         ->and($lines['Vatten']->planned_minor)->toBe(30000);
 });
@@ -277,17 +277,17 @@ it('opens and closes a month for four people, one on a fixed amount', function (
     $closed = resolve(MonthCloser::class)->close($month, $this->sam);
     $shares = CostMonthLineShare::query()->orderBy('cost_month_line_id')->orderBy('user_id')->get();
 
-    // Of 38 000, 21 000 and 6 000 kronor, Alex has 32,31 % and Kim 9,23 %. Robin's 1 800 kronor lower Alex's parts of
-    // 2 667,70 by 582,43 and Kim's of 857,20 by 187,15, and each is then rounded up to a hundred.
+    // Of 36 400, 24 800 and 6 000 kronor, Alex has 36,90 % and Kim 8,93 %. Robin's 1 800 kronor lower Alex's parts of
+    // 3 028,36 by 661,17 and Kim's of 833,49 by 181,97, and each is then rounded up to a hundred.
     expect($shares->map(fn (CostMonthLineShare $share): array => [$share->user_id, $share->ratio, $share->part_minor])->all())->toBe([
-        [$this->alex->id, '0.3230769231', 253470],
-        [$kim->id, '0.0923076923', 72420],
+        [$this->alex->id, '0.3690476190', 289536],
+        [$kim->id, '0.0892857143', 70049],
         [$this->alex->id, '0.3333333333', 13300],
         [$kim->id, '0.3333333333', 13300],
     ])
-        ->and($closed->participants->pluck('calculated_minor')->all())->toBe([210000, 70000, 180000])
+        ->and($closed->participants->pluck('calculated_minor')->all())->toBe([240000, 70000, 180000])
         ->and($closed->shared_total_minor)->toBe(824450)
-        ->and($open->split->payerRemainder->minor)->toBe(364450);
+        ->and($open->split->payerRemainder->minor)->toBe(334450);
 
     // Closed, the month stays as it was whatever changes afterwards.
     MemberIncome::factory()->for($kim)->create(['amount' => Money::of(9900000, 'SEK'), 'valid_from' => '2026-12-01']);

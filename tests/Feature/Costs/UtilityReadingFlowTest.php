@@ -21,13 +21,13 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->utilities = CostGroup::factory()->for($this->household)->create(['name' => 'El & vatten']);
     $this->electricity = CostItem::factory()->for($this->household)->for($this->utilities, 'group')->electricity()->create(['name' => 'El']);
     CostItemVersion::factory()->for($this->electricity, 'item')->create(['valid_from' => '2026-08-01']);
-    $this->inputs = ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000];
+    $this->inputs = ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '212.345', 'grid_fee_minor' => 21000];
 });
 
 /**
@@ -72,25 +72,25 @@ it('puts a saved utility reading into the open months line', function (): void {
     $this->withHeaders(flowBearer($this->sam, 'update'))
         ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2026-12', ['inputs' => $this->inputs])
         ->assertCreated()
-        ->assertJsonPath('data.total', ['minor' => 44400, 'currency' => 'SEK']);
+        ->assertJsonPath('data.total', ['minor' => 36900, 'currency' => 'SEK']);
 
-    expect($line->fresh()?->actual_minor)->toBe(44400)
-        ->and($line->fresh()?->base_minor)->toBe(44400);
+    expect($line->fresh()?->actual_minor)->toBe(36900)
+        ->and($line->fresh()?->base_minor)->toBe(36900);
 
     $this->withHeaders(flowBearer($this->sam, 'read'))
         ->getJson('/api/v1/months/2026-12')
         ->assertOk()
-        ->assertJsonPath('data.lines.0.actual', ['minor' => 44400, 'currency' => 'SEK'])
-        ->assertJsonPath('data.lines.0.base', ['minor' => 44400, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.0.actual', ['minor' => 36900, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.0.base', ['minor' => 36900, 'currency' => 'SEK'])
         ->assertJsonPath('data.lines.0.basis', 'rule')
-        ->assertJsonPath('data.totals.total', ['minor' => 44400, 'currency' => 'SEK']);
+        ->assertJsonPath('data.totals.total', ['minor' => 36900, 'currency' => 'SEK']);
 
     // A replaced reading replaces the actual.
     $this->withHeaders(flowBearer($this->alex, 'update'))
         ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2026-12', ['inputs' => [...$this->inputs, 'grid_fee_minor' => 30000]])
         ->assertOk();
 
-    expect($line->fresh()?->actual_minor)->toBe(49400);
+    expect($line->fresh()?->actual_minor)->toBe(45900);
 });
 
 it('leaves a closed month and other months alone', function (): void {
@@ -126,15 +126,15 @@ it('refreshes the estimate of the later open months when a reading is saved', fu
         ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2026-11', ['inputs' => $this->inputs])
         ->assertCreated();
 
-    expect($line->fresh()?->planned_minor)->toBe(44400)
-        ->and($line->fresh()?->base_minor)->toBe(44400)
+    expect($line->fresh()?->planned_minor)->toBe(36900)
+        ->and($line->fresh()?->base_minor)->toBe(36900)
         ->and($line->fresh()?->actual_minor)->toBeNull();
 
     $this->withHeaders(flowBearer($this->sam, 'read'))
         ->getJson('/api/v1/months/2026-12')
         ->assertOk()
         ->assertJsonPath('data.lines.0.basis', 'estimate')
-        ->assertJsonPath('data.lines.0.planned', ['minor' => 44400, 'currency' => 'SEK']);
+        ->assertJsonPath('data.lines.0.planned', ['minor' => 36900, 'currency' => 'SEK']);
 
     // A month before the reading cannot depend on it.
     expect($beforeLine->fresh()?->planned_minor)->toBe(0);
@@ -155,5 +155,5 @@ it('leaves closed months and lines with an actual alone when it refreshes the la
         ->and($closed->fresh()?->actual_minor)->toBeNull()
         ->and($settled->fresh()?->planned_minor)->toBe(30000)
         ->and($settled->fresh()?->actual_minor)->toBe(55000)
-        ->and(CostMonthLine::query()->where('cost_month_id', $december->id)->sole()->planned_minor)->toBe(44400);
+        ->and(CostMonthLine::query()->where('cost_month_id', $december->id)->sole()->planned_minor)->toBe(36900);
 });

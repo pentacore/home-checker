@@ -24,8 +24,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Avgift']);
@@ -53,20 +53,20 @@ function monthBearer(User $user, string ...$abilities): array
 }
 
 /**
- * A closed month of the household with two lines at frozen figures: rent 784 550 at 35,5932 % to the partner and
+ * A closed month of the household with two lines at frozen figures: rent 784 550 at 40,5229 % to the partner and
  * broadband 399 split half each, and a transfer set by hand.
  */
 function closedNovember(): CostMonth
 {
     $household = Household::query()->where('name', 'Home')->firstOrFail();
     $month = CostMonth::factory()->for($household)->closed()->participant([
-        'calculated_minor' => 300000,
-        'override_minor' => 263000,
-        'override_reason' => 'The sheet used 36 %',
+        'calculated_minor' => 340000,
+        'override_minor' => 322000,
+        'override_reason' => 'The sheet used 39 %',
         'received_at' => '2026-11-05 09:00:00',
     ])->create(['month' => '2026-11-01', 'shared_total_minor' => 824450]);
     $rent = CostItem::query()->where('name', 'Avgift')->firstOrFail();
-    CostMonthLine::factory()->for($month, 'month')->forItem($rent)->frozen('0.3559322034', 279248)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
+    CostMonthLine::factory()->for($month, 'month')->forItem($rent)->frozen('0.4052287582', 317923)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
     CostMonthLine::factory()->for($month, 'month')->frozen('0.5000000000', 19950)->create(['item_name' => 'Present', 'source' => LineSource::Manual, 'planned_minor' => 39900, 'actual_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal, 'sort_order' => 2, 'note' => 'Birthday']);
 
     return $month;
@@ -93,10 +93,10 @@ it('lists months', function (): void {
         ->assertJsonPath('data.1.payer_id', $this->sam->id)
         ->assertJsonPath('data.1.transfers.0.member_id', $this->alex->id)
         ->assertJsonPath('data.1.totals.total', ['minor' => 824450, 'currency' => 'SEK'])
-        ->assertJsonPath('data.1.transfers.0.calculated', ['minor' => 300000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.1.transfers.0.override', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.1.transfers.0.override_reason', 'The sheet used 36 %')
-        ->assertJsonPath('data.1.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.transfers.0.calculated', ['minor' => 340000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.transfers.0.override', ['minor' => 322000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.1.transfers.0.override_reason', 'The sheet used 39 %')
+        ->assertJsonPath('data.1.transfers.0.effective', ['minor' => 322000, 'currency' => 'SEK'])
         ->assertJsonPath('data.2.month', '2026-10');
 
     // A summary: no lines. And never the other household's month.
@@ -180,17 +180,17 @@ it('shows a closed month at its frozen figures', function (): void {
         ->getJson('/api/v1/months/2026-11')
         ->assertOk()
         ->assertJsonPath('data.status', 'closed')
-        ->assertJsonPath('data.lines.0.shares.1.part', ['minor' => 279248, 'currency' => 'SEK'])
-        ->assertJsonPath('data.lines.0.shares.0.part', ['minor' => 784550 - 279248, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.0.shares.1.part', ['minor' => 317923, 'currency' => 'SEK'])
+        ->assertJsonPath('data.lines.0.shares.0.part', ['minor' => 784550 - 317923, 'currency' => 'SEK'])
         ->assertJsonPath('data.lines.1.shares.1.part', ['minor' => 19950, 'currency' => 'SEK'])
         ->assertJsonPath('data.lines.1.source', 'manual')
         ->assertJsonPath('data.lines.1.id', CostMonthLine::query()->where('item_name', 'Present')->firstOrFail()->id)
         ->assertJsonPath('data.lines.1.item_id', null)
-        ->assertJsonPath('data.transfers.0.parts', ['minor' => 279248 + 19950, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.parts', ['minor' => 317923 + 19950, 'currency' => 'SEK'])
         ->assertJsonPath('data.totals.shared', ['minor' => 824450, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 300000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.totals.payer_remainder', ['minor' => 824450 - 263000, 'currency' => 'SEK']);
+        ->assertJsonPath('data.transfers.0.calculated', ['minor' => 340000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.transfers.0.effective', ['minor' => 322000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.payer_remainder', ['minor' => 824450 - 322000, 'currency' => 'SEK']);
 
     expect($response->json('data.transfers.0.received_at'))->toStartWith('2026-11-05T09:00:00');
 });
@@ -429,7 +429,7 @@ it('opens and lists months through the tools', function (): void {
 
 it('returns a transfer per participant and a share per sharer', function (): void {
     $kim = User::factory()->inHousehold($this->household)->create(['name' => 'Kim']);
-    MemberIncome::factory()->for($kim)->create(['amount' => Money::of(2500000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($kim)->create(['amount' => Money::of(3100000, 'SEK'), 'valid_from' => '2026-08-01']);
     $robin = User::factory()->inHousehold($this->household)->create(['name' => 'Robin']);
     $robin->contributions()->sole()->update(['kind' => ContributionKind::Fixed, 'amount_minor' => 150000]);
     // The payer comes first in the shares, whatever their id.
@@ -454,17 +454,17 @@ it('returns a transfer per participant and a share per sharer', function (): voi
             'from_savings' => $sek(0),
             'shared' => $sek(824450),
             'fixed_contributions' => $sek(150000),
-            'payer_remainder' => $sek(824450 - 310000 - 210000 - 150000),
+            'payer_remainder' => $sek(824450 - 270000 - 230000 - 150000),
             'pending_conversions' => 0,
         ],
         'transfers' => [
-            $transfer($this->sam, 'share', 354915 + 13300, 66993, 310000),
-            $transfer($kim, 'share', 233497 + 13300, 44902, 210000),
+            $transfer($this->sam, 'share', 309736 + 13300, 58773, 270000),
+            $transfer($kim, 'share', 263786 + 13300, 50413, 230000),
             $transfer($robin, 'fixed', 0, 0, 150000),
         ],
     ];
     $shares = [
-        [['member_id' => $this->alex->id, 'part' => $sek(196138)], ['member_id' => $this->sam->id, 'part' => $sek(354915)], ['member_id' => $kim->id, 'part' => $sek(233497)]],
+        [['member_id' => $this->alex->id, 'part' => $sek(211028)], ['member_id' => $this->sam->id, 'part' => $sek(309736)], ['member_id' => $kim->id, 'part' => $sek(263786)]],
         [['member_id' => $this->alex->id, 'part' => $sek(13300)], ['member_id' => $this->sam->id, 'part' => $sek(13300)], ['member_id' => $kim->id, 'part' => $sek(13300)]],
     ];
 

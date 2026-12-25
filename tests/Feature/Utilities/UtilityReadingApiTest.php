@@ -31,7 +31,7 @@ beforeEach(function (): void {
     $foreignGroup = CostGroup::factory()->for($this->otherHousehold)->create(['name' => 'Foreign']);
     $this->foreignItem = CostItem::factory()->for($this->otherHousehold)->for($foreignGroup, 'group')->electricity()->create(['name' => 'Secret']);
 
-    $this->electricityInputs = ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000];
+    $this->electricityInputs = ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '212.345', 'grid_fee_minor' => 21000];
     $this->waterInputs = ['unit_price_minor' => 10960, 'quantity' => '12.5'];
 });
 
@@ -58,26 +58,26 @@ it('stores a reading with its computed total and replaces it', function (): void
         ->assertJsonPath('data.cost_item_id', $this->electricity->id)
         ->assertJsonPath('data.month', '2026-08-01')
         ->assertJsonPath('data.inputs', $this->electricityInputs)
-        ->assertJsonPath('data.total', ['minor' => 44400, 'currency' => 'SEK']);
+        ->assertJsonPath('data.total', ['minor' => 36900, 'currency' => 'SEK']);
 
     $reading = UtilityReading::query()->firstOrFail();
 
     expect($reading->month->toDateString())->toBe('2026-08-01')
-        ->and($reading->total_minor)->toBe(44400)
+        ->and($reading->total_minor)->toBe(36900)
         ->and($reading->currency)->toBe('SEK')
         ->and($reading->inputs)->toBe($this->electricityInputs);
 
-    $replacement = ['spot_ore' => '87.25', 'variable_ore' => '8.58', 'markup_ore' => '6.9', 'kwh' => '323.63', 'grid_fee_minor' => 39800];
+    $replacement = ['spot_ore' => '71.5', 'variable_ore' => '5', 'markup_ore' => '3.5', 'kwh' => '287.65', 'grid_fee_minor' => 30900];
 
     $this->withHeaders(readingBearer($this->alex, 'update'))
         ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => $replacement])
         ->assertOk()
         ->assertJsonPath('data.id', $reading->id)
-        ->assertJsonPath('data.total.minor', 81400)
-        ->assertJsonPath('data.inputs.spot_ore', '87.25');
+        ->assertJsonPath('data.total.minor', 59700)
+        ->assertJsonPath('data.inputs.spot_ore', '71.5');
 
     expect(UtilityReading::query()->count())->toBe(1)
-        ->and($reading->fresh()?->total_minor)->toBe(81400);
+        ->and($reading->fresh()?->total_minor)->toBe(59700);
 
     // A metered item multiplies price by quantity, in its own currency.
     $euro = CostItem::factory()->for($this->household)->for($this->utilities, 'group')->metered()->create(['name' => 'Gas', 'currency' => 'EUR']);
@@ -109,7 +109,7 @@ it('lists the readings of an item with the latest month first', function (): voi
         ->assertOk();
 
     expect(collect($response->json('data'))->pluck('month')->all())->toBe(['2026-08-01', '2026-07-01', '2026-06-01'])
-        ->and($response->json('data.0.total'))->toBe(['minor' => 44400, 'currency' => 'SEK'])
+        ->and($response->json('data.0.total'))->toBe(['minor' => 36900, 'currency' => 'SEK'])
         ->and($response->json('data.0.inputs'))->toBe($this->electricityInputs);
 });
 
@@ -118,14 +118,14 @@ it('says what the electricity cost before the grid fee and what was paid per kWh
     UtilityReading::factory()->for($this->electricity, 'item')->create([
         'month' => '2026-07-01',
         'inputs' => [...$this->electricityInputs, 'kwh' => '0'],
-        'total' => Money::of(25000, 'SEK'),
+        'total' => Money::of(21000, 'SEK'),
     ]);
 
     $this->withHeaders(readingBearer($this->sam, 'read'))
         ->getJson('/api/v1/cost-items/'.$this->electricity->id.'/readings')
         ->assertOk()
-        ->assertJsonPath('data.0.electricity_total', ['minor' => 19400, 'currency' => 'SEK'])
-        ->assertJsonPath('data.0.paid_ore_per_kwh', '230.76')
+        ->assertJsonPath('data.0.electricity_total', ['minor' => 15900, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.paid_ore_per_kwh', '173.77')
         // Nothing was used, so there is a grid fee but no price per kWh.
         ->assertJsonPath('data.1.electricity_total', ['minor' => 0, 'currency' => 'SEK'])
         ->assertJsonPath('data.1.paid_ore_per_kwh', null);
@@ -178,7 +178,7 @@ it('answers 422, not 500, to a decimal with a trailing newline', function (): vo
     $this->withoutMiddleware(TrimStrings::class);
 
     $this->withHeaders(readingBearer($this->sam, 'update'))
-        ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => [...$this->electricityInputs, 'kwh' => "192.404\n"]])
+        ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => [...$this->electricityInputs, 'kwh' => "212.345\n"]])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['inputs.kwh']);
 
@@ -189,8 +189,8 @@ it('validates the decimals and amounts of the inputs', function (): void {
     $put = fn (array $inputs) => $this->withHeaders(readingBearer($this->sam, 'update'))
         ->putJson(readingUrl($this->electricity, '2026-08'), ['inputs' => $inputs]);
 
-    $put([...$this->electricityInputs, 'kwh' => 192.404])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
-    $put([...$this->electricityInputs, 'kwh' => '192.4041'])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
+    $put([...$this->electricityInputs, 'kwh' => 212.345])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
+    $put([...$this->electricityInputs, 'kwh' => '212.3451'])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
     $put([...$this->electricityInputs, 'kwh' => '1234567890'])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
     $put([...$this->electricityInputs, 'kwh' => '-1'])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
     $put([...$this->electricityInputs, 'kwh' => '1,5'])->assertUnprocessable()->assertJsonValidationErrors(['inputs.kwh']);
@@ -210,7 +210,7 @@ it('validates the decimals and amounts of the inputs', function (): void {
     expect(UtilityReading::query()->count())->toBe(0);
 
     // The edges are fine: zero usage, the longest kWh, three decimals.
-    $put([...$this->electricityInputs, 'kwh' => '0'])->assertCreated()->assertJsonPath('data.total.minor', 25000);
+    $put([...$this->electricityInputs, 'kwh' => '0'])->assertCreated()->assertJsonPath('data.total.minor', 21000);
     $put([...$this->electricityInputs, 'kwh' => '999999999.999'])->assertOk();
     $putWater([...$this->waterInputs, 'quantity' => '0.001'])->assertCreated()->assertJsonPath('data.total.minor', 11);
 });
@@ -312,7 +312,7 @@ it('is audited', function (): void {
         ->and($created->new_values)->toMatchArray([
             'cost_item_id' => $this->electricity->id,
             'month' => '2026-08-01',
-            'total_minor' => 44400,
+            'total_minor' => 36900,
             'currency' => 'SEK',
         ]);
 
@@ -324,9 +324,9 @@ it('is audited', function (): void {
 
     expect($updated->event)->toBe('updated')
         ->and($updated->user_id)->toBe($this->alex->id)
-        ->and($updated->old_values)->toHaveKey('total_minor', 44400)
+        ->and($updated->old_values)->toHaveKey('total_minor', 36900)
         ->and($updated->new_values)->toHaveKey('total_minor')
-        ->and($updated->new_values['total_minor'])->not->toBe(44400)
+        ->and($updated->new_values['total_minor'])->not->toBe(36900)
         // The month did not change, so it is not in the trail of the update.
         ->and($updated->new_values)->not->toHaveKey('month');
 

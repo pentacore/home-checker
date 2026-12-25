@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\Personal;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Personal\UpdatePersonalShareRequest;
+use App\Http\Resources\PersonalShareResource;
+use App\Models\User;
+use App\Personal\PersonalShares;
+use Dedoc\Scramble\Attributes\Group;
+use Dedoc\Scramble\Attributes\PathParameter;
+use Dedoc\Scramble\Attributes\Response as ResponseDoc;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+#[Group('Personal Shares', "Who in the household may see the caller's own page, and how much of it. Private to the caller.")]
+final class ShareController extends Controller
+{
+    /**
+     * List Personal Shares
+     *
+     * Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.
+     */
+    #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        return PersonalShareResource::collection(PersonalShares::levels($request->user()));
+    }
+
+    /**
+     * Update Personal Share
+     *
+     * Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.
+     */
+    #[PathParameter('member', "The id of another member of the caller's household.", example: 1)]
+    #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, "The user is not a member of the caller's household.", type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The level is not valid, or the member is deactivated or the caller.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    public function update(UpdatePersonalShareRequest $request, User $member): PersonalShareResource
+    {
+        PersonalShares::set($request->user(), $member, $request->level());
+
+        return PersonalShareResource::make(['member' => $member, 'level' => $request->level()]);
+    }
+}

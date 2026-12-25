@@ -34,11 +34,11 @@ beforeEach(function (): void {
     $this->validPart = [
         'name' => 'Bunden',
         'opening_month' => '2026-08-01',
-        'opening_balance_minor' => 230000000,
+        'opening_balance_minor' => 247000000,
         'rate_type' => 'fixed',
         'rate_binding_ends_on' => '2029-08-31',
-        'rate' => '3.0500',
-        'monthly_amortisation_minor' => 400000,
+        'rate' => '2.9500',
+        'monthly_amortisation_minor' => 475000,
     ];
 });
 
@@ -61,24 +61,24 @@ it('creates the mortgage and a part with its first term', function (): void {
         ->assertCreated()
         ->assertJsonPath('data.name', 'Bunden')
         ->assertJsonPath('data.opening_month', '2026-08-01')
-        ->assertJsonPath('data.opening_balance.minor', 230000000)
+        ->assertJsonPath('data.opening_balance.minor', 247000000)
         ->assertJsonPath('data.opening_balance.currency', 'SEK')
         ->assertJsonPath('data.rate_type', 'fixed')
         ->assertJsonPath('data.rate_binding_ends_on', '2029-08-31')
         ->assertJsonPath('data.sort_order', 1)
         ->assertJsonPath('data.terms.0.valid_from', '2026-08-01')
-        ->assertJsonPath('data.terms.0.rate', '3.0500')
-        ->assertJsonPath('data.terms.0.monthly_amortisation.minor', 400000);
+        ->assertJsonPath('data.terms.0.rate', '2.9500')
+        ->assertJsonPath('data.terms.0.monthly_amortisation.minor', 475000);
 
     $part = MortgagePart::query()->findOrFail($response->json('data.id'));
     $term = $part->terms()->firstOrFail();
 
     expect($part->mortgage_id)->toBe($this->mortgage->id)
-        ->and($part->opening_balance_minor)->toBe(230000000)
+        ->and($part->opening_balance_minor)->toBe(247000000)
         ->and($part->rate_type)->toBe(RateType::Fixed)
         ->and($term->valid_from->toDateString())->toBe('2026-08-01')
-        ->and($term->rate)->toBe('3.0500')
-        ->and($term->monthly_amortisation_minor)->toBe(400000)
+        ->and($term->rate)->toBe('2.9500')
+        ->and($term->monthly_amortisation_minor)->toBe(475000)
         ->and($part->hasActuals())->toBeFalse();
 
     Event::assertDispatchedTimes(CostRulesChanged::class, 1);
@@ -110,11 +110,11 @@ it('refuses a part when the household has no mortgage yet', function (): void {
 
 it('casts numeric strings to integers', function (): void {
     $response = $this->withHeaders(partBearer($this->sam, 'create'))
-        ->postJson('/api/v1/mortgage/parts', [...$this->validPart, 'opening_balance_minor' => '230000000', 'monthly_amortisation_minor' => '400000', 'sort_order' => '3'])
+        ->postJson('/api/v1/mortgage/parts', [...$this->validPart, 'opening_balance_minor' => '247000000', 'monthly_amortisation_minor' => '475000', 'sort_order' => '3'])
         ->assertCreated()
-        ->assertJsonPath('data.opening_balance.minor', 230000000)
+        ->assertJsonPath('data.opening_balance.minor', 247000000)
         ->assertJsonPath('data.sort_order', 3)
-        ->assertJsonPath('data.terms.0.monthly_amortisation.minor', 400000);
+        ->assertJsonPath('data.terms.0.monthly_amortisation.minor', 475000);
 
     expect($response->json('data.opening_balance.minor'))->toBeInt()
         ->and($response->json('data.terms.0.monthly_amortisation.minor'))->toBeInt();
@@ -160,18 +160,18 @@ it('rejects a binding end on a variable part and a rate below zero or above 100'
 
     $post([...$valid, 'rate_type' => 'variable'])->assertUnprocessable()->assertJsonValidationErrors(['rate_binding_ends_on']);
 
-    foreach (['-0.0001', '-1', '100.0001', '101', '3.05555', '3,05', 'abc', '', ' ', '1e2', '.5', '3.', '+3'] as $rate) {
+    foreach (['-0.0001', '-1', '100.0001', '101', '2.95555', '2,95', 'abc', '', ' ', '1e2', '.5', '3.', '+3'] as $rate) {
         $post([...$valid, 'rate' => $rate])->assertUnprocessable()->assertJsonValidationErrors(['rate']);
     }
 
     // A rate is a string: a number could be a float, and floats are never money or rates.
-    $post([...$valid, 'rate' => 3.05])->assertUnprocessable()->assertJsonValidationErrors(['rate']);
+    $post([...$valid, 'rate' => 2.95])->assertUnprocessable()->assertJsonValidationErrors(['rate']);
     $post([...$valid, 'rate' => 3])->assertUnprocessable()->assertJsonValidationErrors(['rate']);
     $post([...$valid, 'rate' => null])->assertUnprocessable()->assertJsonValidationErrors(['rate']);
 
     expect(MortgagePart::query()->where('mortgage_id', $this->mortgage->id)->count())->toBe(0);
 
-    foreach (['0', '0.0000', '0.5', '100', '100.0000', '99.9999', '3.05'] as $index => $rate) {
+    foreach (['0', '0.0000', '0.5', '100', '100.0000', '99.9999', '2.95'] as $index => $rate) {
         $post([...$valid, 'name' => 'Del '.$index, 'rate' => $rate])->assertCreated();
     }
 });
@@ -230,7 +230,7 @@ it('creates no part when its first term cannot be saved', function (): void {
 });
 
 it('updates the name, the rate type, the binding end and the order of a part', function (): void {
-    $part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->fixed('2029-08-31')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000, 'sort_order' => 1]);
+    $part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->fixed('2029-08-31')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000, 'sort_order' => 1]);
     MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01']);
     $patch = fn (array $body) => $this->withHeaders(partBearer($this->sam, 'update'))->patchJson('/api/v1/mortgage/parts/'.$part->id, $body);
 
@@ -244,7 +244,7 @@ it('updates the name, the rate type, the binding end and the order of a part', f
     // The opening month and balance are fixed when the part is made: sending them changes nothing.
     $patch(['opening_balance_minor' => 1, 'opening_month' => '2020-01-01'])->assertOk();
 
-    expect($part->fresh()->opening_balance_minor)->toBe(230000000)
+    expect($part->fresh()->opening_balance_minor)->toBe(247000000)
         ->and($part->fresh()->opening_month->toDateString())->toBe('2026-08-01');
 
     // Variable with a binding end left is refused; the binding end must go in the same request.
@@ -266,7 +266,7 @@ it('updates the name, the rate type, the binding end and the order of a part', f
 
 it('adds a term and never edits an old one', function (): void {
     $part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['opening_month' => '2026-08-01']);
-    $first = MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $first = MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
     Event::fake([CostRulesChanged::class]);
 
     $this->withHeaders(partBearer($this->sam, 'create'))
@@ -284,8 +284,8 @@ it('adds a term and never edits an old one', function (): void {
     $terms = $part->terms()->reorder('valid_from')->get();
 
     expect($terms)->toHaveCount(2)
-        ->and($terms[0]->rate)->toBe('3.0500')
-        ->and($terms[0]->monthly_amortisation_minor)->toBe(400000)
+        ->and($terms[0]->rate)->toBe('2.9500')
+        ->and($terms[0]->monthly_amortisation_minor)->toBe(475000)
         ->and($terms[1]->rate)->toBe('2.7500');
 
     $this->withHeaders(partBearer($this->alex, 'read'))
@@ -293,7 +293,7 @@ it('adds a term and never edits an old one', function (): void {
         ->assertOk()
         ->assertExactJson(['data' => [
             ['id' => $terms[1]->id, 'mortgage_part_id' => $part->id, 'valid_from' => '2027-02-01', 'rate' => '2.7500', 'monthly_amortisation' => ['minor' => 450000, 'currency' => 'SEK']],
-            ['id' => $first->id, 'mortgage_part_id' => $part->id, 'valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation' => ['minor' => 400000, 'currency' => 'SEK']],
+            ['id' => $first->id, 'mortgage_part_id' => $part->id, 'valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation' => ['minor' => 475000, 'currency' => 'SEK']],
         ]]);
 
     // There is no way to change a term: only add and delete exist, and the model refuses an edit.
@@ -308,7 +308,7 @@ it('adds a term and never edits an old one', function (): void {
 
     expect(fn () => $first->update(['rate' => '1.0000']))->toThrow(LogicException::class, 'never edited')
         ->and(fn () => $first->update(['valid_from' => '2026-09-01']))->toThrow(LogicException::class)
-        ->and($first->fresh()->rate)->toBe('3.0500')
+        ->and($first->fresh()->rate)->toBe('2.9500')
         ->and(Audit::query()->where('auditable_type', 'mortgage_part_term')->count())->toBe($audits)
         // Saving a term that did not change is not an edit.
         ->and($first->fresh()->save())->toBeTrue();
@@ -484,10 +484,10 @@ it('is audited', function (): void {
         ->and($partAudit->household_id)->toBe($this->household->id)
         ->and($partAudit->user_id)->toBe($this->sam->id)
         ->and($partAudit->token_id)->not->toBeNull()
-        ->and($partAudit->new_values)->toMatchArray(['mortgage_id' => $this->mortgage->id, 'name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000, 'rate_type' => 'fixed', 'rate_binding_ends_on' => '2029-08-31'])
+        ->and($partAudit->new_values)->toMatchArray(['mortgage_id' => $this->mortgage->id, 'name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000, 'rate_type' => 'fixed', 'rate_binding_ends_on' => '2029-08-31'])
         ->and($termAudit->event)->toBe('created')
         ->and($termAudit->household_id)->toBe($this->household->id)
-        ->and($termAudit->new_values)->toMatchArray(['mortgage_part_id' => $part->id, 'valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+        ->and($termAudit->new_values)->toMatchArray(['mortgage_part_id' => $part->id, 'valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
 
     $this->withHeaders(partBearer($this->alex, 'update'))->patchJson('/api/v1/mortgage/parts/'.$part->id, ['name' => 'Bunden 3 år'])->assertOk();
 

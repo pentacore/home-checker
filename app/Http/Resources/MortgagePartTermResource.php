@@ -25,7 +25,7 @@ final class MortgagePartTermResource extends JsonResource
             'mortgage_part_id' => $this->resource->mortgage_part_id,
             /** The first day of the month the term starts in, `Y-m-d`. */
             'valid_from' => $this->resource->valid_from->toDateString(),
-            /** The interest rate as a percent string with four decimals, for example `"3.0500"`. */
+            /** The interest rate as a percent string with four decimals, for example `"2.9500"`. */
             'rate' => $this->resource->rate,
             /** The amortisation of each month, in the household's base currency. */
             'monthly_amortisation' => MoneyResource::make(Money::of($this->resource->monthly_amortisation_minor, $this->resource->part->currency())),

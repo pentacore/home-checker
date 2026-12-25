@@ -31,7 +31,7 @@ beforeEach(function (): void {
 
     // An item that ended in October.
     $this->cable = CostItem::factory()->for($this->household)->for($this->media, 'group')->create(['name' => 'Kabel-TV', 'last_month' => '2026-10-01']);
-    CostItemVersion::factory()->for($this->cable, 'item')->create(['amount_minor' => 29900, 'split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
+    CostItemVersion::factory()->for($this->cable, 'item')->create(['amount_minor' => 27900, 'split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
 
     $this->electricity = CostItem::factory()->for($this->household)->for($this->media, 'group')->electricity()->create(['name' => 'El']);
     CostItemVersion::factory()->for($this->electricity, 'item')->create(['split_rule' => SplitRule::Equal, 'valid_from' => '2026-08-01']);
@@ -107,8 +107,8 @@ it('renders utilities with readings', function (): void {
             ->where('readings.0.item_id', $this->electricity->id)
             ->has('readings.0.readings', 2)
             ->where('readings.0.readings.0.month', '2026-11-01')
-            ->where('readings.0.readings.0.inputs.kwh', '192.404')
-            ->where('readings.0.readings.0.inputs.grid_fee_minor', 25000)
+            ->where('readings.0.readings.0.inputs.kwh', '212.345')
+            ->where('readings.0.readings.0.inputs.grid_fee_minor', 21000)
             ->where('readings.0.readings.1.month', '2026-10-01')
             ->where('readings.1.item_id', $this->water->id)
             ->where('readings.1.readings.0.inputs.quantity', '12.5')

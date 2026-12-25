@@ -1,0 +1,146 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { formatMoney, formatMonthShort } from '@/composables/useFormat';
+import { useTranslate } from '@/composables/useTranslate';
+import { figure, inOtherMonths, unknownReasons } from '@/lib/personal';
+import type { PersonalMonth, UnknownReason } from '@/lib/personal';
+
+/**
+ * What is left of each month to come, with what does not come back every month named under its month. It scrolls sideways
+ * inside its own box, never the page.
+ */
+const props = defineProps<{ months: PersonalMonth[] }>();
+
+const { t } = useTranslate();
+
+const columns = computed(() =>
+    props.months.map((month) => ({
+        key: month.month,
+        title: formatMonthShort(month.month),
+        left: figure(month.left),
+        reasons: unknownReasons(month),
+        incomplete: month.household.incomplete && month.left !== null,
+        lines: inOtherMonths(month),
+    })),
+);
+const hasOthers = computed(() =>
+    columns.value.some(({ lines }) => lines.length > 0),
+);
+
+const reasonText = (reason: UnknownReason): string =>
+    ({
+        pay: t('No pay'),
+        household: t('Not ready'),
+        rate: t('No rate'),
+        'spread-rate': '',
+    })[reason];
+</script>
+
+<template>
+    <section class="space-y-2" data-testid="coming">
+        <h2 class="text-base font-medium">{{ t('Coming months') }}</h2>
+        <div
+            class="overflow-x-auto rounded-lg border"
+            tabindex="0"
+            role="region"
+            :aria-label="t('Coming months')"
+            data-testid="coming-box"
+        >
+            <table class="sticky-first-column w-full text-sm">
+                <thead class="bg-muted/50 text-muted-foreground">
+                    <tr>
+                        <th
+                            scope="col"
+                            class="min-w-26 px-3 py-2 text-left font-medium"
+                        >
+                            {{ t('Month') }}
+                        </th>
+                        <th
+                            v-for="column in columns"
+                            :key="column.key"
+                            scope="col"
+                            class="px-3 py-2 text-right font-medium whitespace-nowrap"
+                        >
+                            {{ column.title }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="border-t align-top">
+                        <th scope="row" class="px-3 py-2 text-left font-medium">
+                            {{ t('Left') }}
+                        </th>
+                        <td
+                            v-for="column in columns"
+                            :key="column.key"
+                            class="px-3 py-2 text-right tabular-nums"
+                            :data-month="column.key"
+                        >
+                            <p
+                                class="font-medium whitespace-nowrap"
+                                :class="{
+                                    'text-destructive': column.left.shortfall,
+                                }"
+                            >
+                                {{ column.left.text }}
+                            </p>
+                            <p
+                                v-if="column.left.shortfall"
+                                class="text-xs text-destructive"
+                            >
+                                {{ t('Shortfall') }}
+                            </p>
+                            <p
+                                v-for="reason in column.reasons"
+                                :key="reason"
+                                class="text-xs whitespace-nowrap text-amber-700 dark:text-amber-300"
+                            >
+                                {{ reasonText(reason) }}
+                            </p>
+                            <p
+                                v-if="column.incomplete"
+                                class="text-xs whitespace-nowrap text-amber-700 dark:text-amber-300"
+                            >
+                                {{ t('Incomplete') }}
+                            </p>
+                        </td>
+                    </tr>
+                    <tr v-if="hasOthers" class="border-t align-top">
+                        <th scope="row" class="px-3 py-2 text-left font-medium">
+                            {{ t('Not every month') }}
+                        </th>
+                        <td
+                            v-for="column in columns"
+                            :key="column.key"
+                            class="px-3 py-2 text-right"
+                            :data-others="column.key"
+                        >
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="(line, index) in column.lines"
+                                    :key="line.payment_id ?? index"
+                                    class="ml-auto w-max max-w-44"
+                                >
+                                    <p class="break-words">{{ line.name }}</p>
+                                    <p
+                                        class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+                                    >
+                                        {{ line.direction === 'in' ? '+' : ''
+                                        }}{{ formatMoney(line.planned) }}
+                                    </p>
+                                    <p
+                                        v-if="line.comment"
+                                        class="line-clamp-2 text-xs break-words text-muted-foreground"
+                                        :title="line.comment"
+                                    >
+                                        {{ line.comment }}
+                                    </p>
+                                </li>
+                            </ul>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</template>

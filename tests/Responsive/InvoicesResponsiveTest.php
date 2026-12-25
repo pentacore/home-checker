@@ -40,8 +40,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'El och vatten', 'sort_order' => 1]);
     $this->electricity = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Elbolaget Exempel']);

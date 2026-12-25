@@ -46,14 +46,14 @@ it('counts the actual amount over the planned one', function (): void {
 it('keeps a transfer override and its reason together', function (): void {
     $transfer = CostMonth::factory()->for($this->household)->create()->participants()->sole();
 
-    expect(refusedWrite(fn () => $transfer->update(['override_minor' => 263000])))->toThrow(QueryException::class);
+    expect(refusedWrite(fn () => $transfer->update(['override_minor' => 322000])))->toThrow(QueryException::class);
 
     $transfer->refresh();
 
     expect(refusedWrite(fn () => $transfer->update(['override_reason' => 'The sheet said so'])))->toThrow(QueryException::class);
 
-    $transfer->refresh()->update(['override_minor' => 263000, 'override_reason' => 'The sheet said so']);
-    expect($transfer->fresh()->override_minor)->toBe(263000);
+    $transfer->refresh()->update(['override_minor' => 322000, 'override_reason' => 'The sheet said so']);
+    expect($transfer->fresh()->override_minor)->toBe(322000);
 
     $transfer->update(['override_minor' => null, 'override_reason' => null]);
     expect($transfer->fresh()->override_reason)->toBeNull();

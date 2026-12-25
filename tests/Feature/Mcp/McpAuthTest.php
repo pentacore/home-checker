@@ -65,7 +65,7 @@ function tokenFor(User $user, string ...$abilities): string
  */
 function incomeBody(string $validFrom = '2026-08-01'): array
 {
-    return ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => $validFrom];
+    return ['amount_minor' => 3640000, 'currency' => 'SEK', 'valid_from' => $validFrom];
 }
 
 it('refuses tools/list without a token', function (): void {

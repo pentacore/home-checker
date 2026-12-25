@@ -9,8 +9,11 @@ import {
     House,
     Landmark,
     Receipt,
+    Repeat,
     Settings,
     TrendingUp,
+    Users,
+    Wallet,
     Zap,
 } from '@lucide/vue';
 import { computed } from 'vue';
@@ -35,6 +38,11 @@ import { index as invoicePages } from '@/routes/invoice-pages';
 import { index as ledgerPages } from '@/routes/ledger-pages';
 import { index as monthPages } from '@/routes/month-pages';
 import { index as mortgagePages } from '@/routes/mortgage-pages';
+import {
+    month as personalMonth,
+    payments as personalPayments,
+    shared as sharedPages,
+} from '@/routes/personal-pages';
 import { edit as editProfile } from '@/routes/profile';
 import { index as statisticsPages } from '@/routes/statistics-pages';
 import { index as utilityPages } from '@/routes/utility-pages';
@@ -55,7 +63,36 @@ const ledger: NavItem = {
     matchPrefix: '/ledger',
 };
 
-const managerSections: NavSection[] = [
+/** Everyone's own pages, and those of others only while someone shares with the person. */
+const personal = computed<NavSection>(() => ({
+    title: 'Personal',
+    items: [
+        {
+            title: 'My month',
+            href: personalMonth(),
+            icon: Wallet,
+            matchPrefix: '/personal/months',
+        },
+        {
+            title: 'My payments',
+            href: personalPayments(),
+            icon: Repeat,
+            matchPrefix: '/personal/payments',
+        },
+        ...(page.props.sharedWithMe
+            ? [
+                  {
+                      title: 'Shared with me',
+                      href: sharedPages(),
+                      icon: Users,
+                      matchPrefix: '/personal/shared',
+                  },
+              ]
+            : []),
+    ],
+}));
+
+const managerSections = computed<NavSection[]>(() => [
     { title: null, items: [home] },
     {
         title: 'Household',
@@ -87,6 +124,7 @@ const managerSections: NavSection[] = [
             ledger,
         ],
     },
+    personal.value,
     {
         title: 'Planning',
         items: [
@@ -121,17 +159,18 @@ const managerSections: NavSection[] = [
             },
         ],
     },
-];
+]);
 
 /** The pages a contributor may open; the server refuses every other one. */
-const contributorSections: NavSection[] = [
+const contributorSections = computed<NavSection[]>(() => [
     { title: null, items: [home, ledger] },
-];
+    personal.value,
+]);
 
 const mainSections = computed(() =>
     page.props.auth.user.role === 'manager'
-        ? managerSections
-        : contributorSections,
+        ? managerSections.value
+        : contributorSections.value,
 );
 
 // Apart from the others: it sits at the bottom of the sidebar.

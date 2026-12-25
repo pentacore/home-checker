@@ -55,8 +55,8 @@ const line = {
     note: null,
     shared: money(784550),
     shares: [
-        { member_id: 1, part: money(505302) },
-        { member_id: 2, part: money(279248) },
+        { member_id: 1, part: money(466627) },
+        { member_id: 2, part: money(317923) },
     ],
     basis: 'rule',
     actual_from_mortgage: false,
@@ -85,9 +85,9 @@ function monthPage(
     status: MonthResource['status'],
     lines: NonNullable<MonthResource['lines']> = [line],
     transfers: MemberTransferResource[] = [
-        transferOf(2, 279300, { parts: money(279248) }),
+        transferOf(2, 318000, { parts: money(317923) }),
     ],
-    payerRemainder = 505250,
+    payerRemainder = 466550,
 ) {
     const month: MonthResource = {
         month: '2026-11',

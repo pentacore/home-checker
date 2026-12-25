@@ -5,8 +5,8 @@ const kwh = { whole: 9, decimals: 3 };
 
 describe('parseDecimalInput', () => {
     it('reads a dot or a comma as the decimal mark', () => {
-        expect(parseDecimalInput('192.404', kwh)).toBe('192.404');
-        expect(parseDecimalInput('192,404', kwh)).toBe('192.404');
+        expect(parseDecimalInput('212.345', kwh)).toBe('212.345');
+        expect(parseDecimalInput('212,345', kwh)).toBe('212.345');
         expect(parseDecimalInput('66', kwh)).toBe('66');
     });
 

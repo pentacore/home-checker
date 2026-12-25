@@ -1,0 +1,42 @@
+<script setup lang="ts" generic="T extends string">
+import InputError from '@/components/InputError.vue';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+
+/** One of a few choices, each with its text. */
+defineProps<{
+    id: string;
+    label: string;
+    choices: { value: T; label: string }[];
+    error?: string;
+}>();
+
+const model = defineModel<T>({ required: true });
+</script>
+
+<template>
+    <div class="grid gap-2">
+        <Label :for="id">{{ label }}</Label>
+        <Select v-model="model">
+            <SelectTrigger :id="id" class="w-full">
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                <SelectItem
+                    v-for="choice in choices"
+                    :key="choice.value"
+                    :value="choice.value"
+                >
+                    {{ choice.label }}
+                </SelectItem>
+            </SelectContent>
+        </Select>
+        <InputError :message="error" />
+    </div>
+</template>

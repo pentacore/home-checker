@@ -164,7 +164,7 @@ function save(): void {
 
             if (minor === null) {
                 errors[field.key] = t(
-                    'Enter an amount like 38 000 or 38000,50, with at most the decimals the currency has.',
+                    'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
                 );
             } else {
                 inputs[field.key] = minor;
@@ -178,7 +178,7 @@ function save(): void {
 
         if (decimal === null) {
             errors[field.key] = t(
-                'Enter a number like 66.79, with at most :decimals decimals.',
+                'Enter a number like 50.25, with at most :decimals decimals.',
                 { decimals: limits.decimals },
             );
         } else {

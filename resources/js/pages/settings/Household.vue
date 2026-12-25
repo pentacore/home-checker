@@ -151,7 +151,7 @@ function addIncome(): void {
 
     if (minor === null) {
         incomeAmountError.value = t(
-            'Enter an amount like 38 000 or 38000,50, with at most the decimals the currency has.',
+            'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
         );
 
         return;
@@ -367,7 +367,7 @@ function addIncome(): void {
                                 v-model="incomeAmount"
                                 inputmode="decimal"
                                 autocomplete="off"
-                                placeholder="38000"
+                                placeholder="12500"
                             />
                             <InputError
                                 :message="

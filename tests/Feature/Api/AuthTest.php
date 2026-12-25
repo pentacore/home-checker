@@ -43,7 +43,7 @@ it('does not let update imply create', function (): void {
 
     $this->withToken($token)
         ->postJson('/api/v1/members/'.$this->user->id.'/incomes', [
-            'amount_minor' => 3800000,
+            'amount_minor' => 3640000,
             'currency' => 'SEK',
             'valid_from' => '2026-08-01',
         ])
@@ -100,7 +100,7 @@ it('keeps the api docs closed outside the local environment', function (): void 
     $this->get('/docs/api')->assertForbidden();
 });
 
-it('refuses a wildcard token on every route, since only the four named abilities count', function (string $method, string $uri, array $payload): void {
+it('refuses a wildcard token on every route, since only the named abilities count', function (string $method, string $uri, array $payload): void {
     $token = $this->user->createToken('t', ['*'])->plainTextToken;
 
     $response = $this->withToken($token)->json($method, str_replace('{member}', (string) $this->user->id, $uri), $payload)
@@ -113,7 +113,7 @@ it('refuses a wildcard token on every route, since only the four named abilities
 })->with([
     'read' => ['GET', '/api/v1/me', []],
     'update' => ['PATCH', '/api/v1/household', ['transfer_rounding_minor' => 5000]],
-    'create' => ['POST', '/api/v1/members/{member}/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
+    'create' => ['POST', '/api/v1/members/{member}/incomes', ['amount_minor' => 3640000, 'currency' => 'SEK', 'valid_from' => '2026-08-01']],
 ]);
 
 it('refuses a token that only carries an unknown ability', function (): void {

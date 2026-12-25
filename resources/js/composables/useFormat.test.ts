@@ -4,6 +4,7 @@ import {
     formatDateMinute,
     formatDateTime,
     formatMonth,
+    formatMonthShort,
     formatMoney,
     formatMoneyLoose,
     formatRate,
@@ -147,5 +148,12 @@ describe('formatMoneyLoose', () => {
         expect(formatMoneyLoose({ minor: -250, currency: 'E' }, 'en')).toBe(
             '-2.50 E',
         );
+    });
+});
+
+describe('formatMonthShort', () => {
+    it('shortens the month and keeps the year', () => {
+        expect(formatMonthShort('2027-01', 'sv')).toBe('jan. 2027');
+        expect(formatMonthShort('2027-01', 'en')).toBe('Jan 2027');
     });
 });

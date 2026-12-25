@@ -20,8 +20,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $rent = CostItem::factory()->for($this->household)->for($group, 'group')->create(['name' => 'Avgift']);
@@ -50,7 +50,7 @@ it('shows the same split as the month page for months closed for real, rounded a
 
     // November: the partner transfers less than calculated, set by hand. December: a part is paid from savings.
     $this->withHeaders(reconciliationBearer($this->sam, 'update'))
-        ->patchJson('/api/v1/months/2026-11/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 263000, 'reason' => 'The sheet used 36 %']])
+        ->patchJson('/api/v1/months/2026-11/transfers/'.$this->alex->id, ['override' => ['amount_minor' => 322000, 'reason' => 'The sheet used 39 %']])
         ->assertOk();
 
     $december = $this->household->costMonths()->where('month', '2026-12-01')->sole();
@@ -91,7 +91,7 @@ it('shows the same split as the month page for months closed for real, rounded a
     // The test covers the cases that make the figures differ: a transfer rounded up and a transfer set by hand.
     expect($rounded)->toBeTrue()
         ->and($overridden)->toBeTrue()
-        ->and($overview->json('data.months.1.members.1.amount.minor'))->toBe(263000)
+        ->and($overview->json('data.months.1.members.1.amount.minor'))->toBe(322000)
         ->and($overview->json('data.months.1.members.1.overridden'))->toBeTrue()
         ->and($overview->json('data.months.0.members.1.overridden'))->toBeFalse();
 

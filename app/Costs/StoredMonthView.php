@@ -22,6 +22,23 @@ final class StoredMonthView
     /** What showing a stored month reads, to load with it. */
     public const array RELATIONS = ['payer', 'participants.user', 'lines.item', 'lines.shares'];
 
+    /** The same for many months at once, so that none of them asks for the invoices of its own lines. */
+    public const array LIST_RELATIONS = [...self::RELATIONS, 'lines.invoiceImport:id,original_name'];
+
+    /**
+     * Every income version of whoever is in the months, also someone who has left the household since: read once, to
+     * give to `of()` for each of them.
+     *
+     * @param  Collection<array-key, CostMonth>  $months  With `participants` loaded.
+     * @return Collection<int, MemberIncome>
+     */
+    public static function incomesFor(Collection $months): Collection
+    {
+        $people = $months->flatMap(fn (CostMonth $month): array => [$month->payer_id, ...$month->participants->pluck('user_id')->all()])->unique();
+
+        return MemberIncome::query()->whereIn('user_id', $people)->get();
+    }
+
     /**
      * @param  Collection<int, MemberIncome>|null  $incomes  Every income version of the month's sharers, when the caller has them already; asked for when an open month needs them.
      *

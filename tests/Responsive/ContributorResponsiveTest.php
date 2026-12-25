@@ -132,15 +132,15 @@ it('shows the balances and the own part of each entry, with nothing to change', 
         ->and($page->script(CONTRIBUTOR_FITS))->toBeTrue();
 })->with([375, 1280]);
 
-it('shows a contributor three menu items and no headings', function (): void {
+it('shows a contributor their own pages after home and the ledger', function (): void {
     $page = visit('/dashboard')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());
     $page->click('[data-sidebar="trigger"]');
     $page->script(waitUntilScript("document.querySelector('[data-mobile=\"true\"] a')"));
 
     expect($page->script("[...document.querySelectorAll('[data-sidebar=\"content\"] a')].map((link) => link.innerText.trim())"))
-        ->toBe(['Hem', 'Skuldboken', 'Inställningar'])
-        ->and($page->script("document.querySelectorAll('[data-sidebar=\"group-label\"]').length"))->toBe(0);
+        ->toBe(['Hem', 'Skuldboken', 'Min månad', 'Mina betalningar', 'Inställningar'])
+        ->and($page->script("[...document.querySelectorAll('[data-sidebar=\"group-label\"]')].map((label) => label.innerText.trim())"))->toBe(['Personligt']);
 });
 
 it('has no link that leads to a refusal on any page a contributor can open', function (string $path): void {
@@ -167,7 +167,7 @@ it('has no link that leads to a refusal on any page a contributor can open', fun
 
     expect(count($answers))->toBeGreaterThanOrEqual(3)
         ->and(array_values(array_filter($answers, fn (string $answer): bool => ! str_ends_with($answer, ': 200'))))->toBe([]);
-})->with(['/dashboard', '/ledger', '/settings/profile', '/settings/security', '/settings/appearance', '/settings/api-tokens']);
+})->with(['/dashboard', '/ledger', '/personal/months', '/personal/payments', '/personal/shared', '/settings/profile', '/settings/security', '/settings/appearance', '/settings/api-tokens']);
 
 it('promises a contributor nothing on the token page that only managers may do', function (): void {
     $page = visit('/settings/api-tokens')->on()->mobile()->assertNoSmoke();

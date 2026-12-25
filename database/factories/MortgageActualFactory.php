@@ -16,7 +16,7 @@ class MortgageActualFactory extends Factory
     /**
      * Define the model's default state.
      *
-     * 5 900 kr of interest and 4 000 kr of amortisation in August 2026. Give the part with `for($part, 'part')`.
+     * 5 900 kr of interest and 4 750 kr of amortisation in August 2026. Give the part with `for($part, 'part')`.
      *
      * @return array<string, mixed>
      */
@@ -26,7 +26,7 @@ class MortgageActualFactory extends Factory
             'mortgage_part_id' => MortgagePart::factory(),
             'month' => '2026-08-01',
             'interest_minor' => 590000,
-            'amortisation_minor' => 400000,
+            'amortisation_minor' => 475000,
             'note' => null,
         ];
     }

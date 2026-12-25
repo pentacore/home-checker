@@ -47,19 +47,19 @@ function projectedScenario(Mortgage $mortgage, array $assumptions, string $name 
 }
 
 it('computes interest on the start of month balance', function (): void {
-    projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    projectedPart($this->mortgage, 247000000, '2.9500', 475000);
 
     $months = MortgageProjector::for($this->mortgage)->project()->months;
 
-    // 2 300 000 kr at 3.05 %: 5 845,83 kr in month one (5 846 kr in whole kronor), then on 2 296 000 kr 5 835,67 kr (5 836 kr).
-    expect($months[0]->balanceStart->minor)->toBe(230000000)
-        ->and($months[0]->interest->minor)->toBe(584583)
-        ->and($months[0]->amortisation->minor)->toBe(400000)
-        ->and($months[0]->balanceEnd->minor)->toBe(229600000)
-        ->and($months[0]->rate)->toBe('3.0500')
+    // 2 470 000 kr at 2.95 %: 6 072,08 kr in month one (6 072 kr in whole kronor), then on 2 465 250 kr 6 060,41 kr (6 060 kr).
+    expect($months[0]->balanceStart->minor)->toBe(247000000)
+        ->and($months[0]->interest->minor)->toBe(607208)
+        ->and($months[0]->amortisation->minor)->toBe(475000)
+        ->and($months[0]->balanceEnd->minor)->toBe(246525000)
+        ->and($months[0]->rate)->toBe('2.9500')
         ->and($months[0]->actual)->toBeFalse()
-        ->and($months[1]->balanceStart->minor)->toBe(229600000)
-        ->and($months[1]->interest->minor)->toBe(583567)
+        ->and($months[1]->balanceStart->minor)->toBe(246525000)
+        ->and($months[1]->interest->minor)->toBe(606041)
         ->and($months[1]->month->toDateString())->toBe('2026-09-01')
         ->and($months[0]->interest->currency)->toBe('SEK');
 });
@@ -74,13 +74,13 @@ it('rounds the interest half up once', function (): void {
 });
 
 it('amortises only what is left in the last month and ends at zero', function (): void {
-    projectedPart($this->mortgage, 1000000, '3.0500', 400000);
+    projectedPart($this->mortgage, 1000000, '2.9500', 475000);
 
     $projection = MortgageProjector::for($this->mortgage)->project();
 
     expect($projection->months)->toHaveCount(3)
-        ->and(array_map(fn (ProjectedMonth $row): int => $row->amortisation->minor, $projection->months))->toBe([400000, 400000, 200000])
-        ->and(array_map(fn (ProjectedMonth $row): int => $row->balanceEnd->minor, $projection->months))->toBe([600000, 200000, 0])
+        ->and(array_map(fn (ProjectedMonth $row): int => $row->amortisation->minor, $projection->months))->toBe([475000, 475000, 50000])
+        ->and(array_map(fn (ProjectedMonth $row): int => $row->balanceEnd->minor, $projection->months))->toBe([525000, 50000, 0])
         ->and($projection->payoffMonth()?->toDateString())->toBe('2026-10-01');
 
     foreach ($projection->months as $row) {
@@ -90,7 +90,7 @@ it('amortises only what is left in the last month and ends at zero', function ()
 });
 
 it('applies a rate change from its month only', function (): void {
-    projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    projectedPart($this->mortgage, 247000000, '2.9500', 475000);
     $projector = MortgageProjector::for($this->mortgage);
     $baseline = $projector->project()->months;
 
@@ -100,24 +100,24 @@ it('applies a rate change from its month only', function (): void {
 
     expect($changed[0]->interest->minor)->toBe($baseline[0]->interest->minor)
         ->and($changed[1]->interest->minor)->toBe($baseline[1]->interest->minor)
-        ->and($changed[1]->rate)->toBe('3.0500')
+        ->and($changed[1]->rate)->toBe('2.9500')
         ->and($changed[2]->rate)->toBe('5.0000')
-        // 2 292 000 kr at 5 %: 9 550 kr.
-        ->and($changed[2]->interest->minor)->toBe(955000);
+        // 2 460 500 kr at 5 %: 10 252,08 kr.
+        ->and($changed[2]->interest->minor)->toBe(1025208);
 
     $delta = $projector->project(projectedScenario($this->mortgage, [
         ['type' => 'rate_change', 'part_id' => null, 'from_month' => '2026-09-01', 'rate' => null, 'delta' => '0.5'],
         ['type' => 'rate_change', 'part_id' => null, 'from_month' => '2026-11-01', 'rate' => null, 'delta' => '0.25'],
     ], 'Delta'))->months;
 
-    expect($delta[0]->rate)->toBe('3.0500')
-        ->and($delta[1]->rate)->toBe('3.5500')
-        ->and($delta[2]->rate)->toBe('3.5500')
-        ->and($delta[3]->rate)->toBe('3.8000');
+    expect($delta[0]->rate)->toBe('2.9500')
+        ->and($delta[1]->rate)->toBe('3.4500')
+        ->and($delta[2]->rate)->toBe('3.4500')
+        ->and($delta[3]->rate)->toBe('3.7000');
 });
 
 it('holds a changed rate to 0 and 100 percent', function (): void {
-    projectedPart($this->mortgage, 1000000, '3.0500', 100000);
+    projectedPart($this->mortgage, 1000000, '2.9500', 100000);
     $projector = MortgageProjector::for($this->mortgage);
 
     $low = $projector->project(projectedScenario($this->mortgage, [
@@ -135,7 +135,7 @@ it('holds a changed rate to 0 and 100 percent', function (): void {
 });
 
 it('handles a rate of zero', function (): void {
-    projectedPart($this->mortgage, 1200000, '0.0000', 400000);
+    projectedPart($this->mortgage, 1200000, '0.0000', 475000);
 
     $projection = MortgageProjector::for($this->mortgage)->project();
 
@@ -145,7 +145,7 @@ it('handles a rate of zero', function (): void {
 });
 
 it('applies an amortisation change and a lump sum', function (): void {
-    projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    projectedPart($this->mortgage, 247000000, '2.9500', 475000);
     $projector = MortgageProjector::for($this->mortgage);
 
     $months = $projector->project(projectedScenario($this->mortgage, [
@@ -153,19 +153,19 @@ it('applies an amortisation change and a lump sum', function (): void {
         ['type' => 'lump_sum', 'part_id' => $this->mortgage->parts()->firstOrFail()->id, 'month' => '2026-09-01', 'amount_minor' => 10000000],
     ]))->months;
 
-    // Month two: 2 296 000 kr, 100 000 kr lump sum first, interest on 2 196 000 kr, then 4 000 kr amortisation.
-    expect($months[1]->balanceStart->minor)->toBe(229600000)
+    // Month two: 2 465 250 kr, 100 000 kr lump sum first, interest on 2 365 250 kr, then 4 750 kr amortisation.
+    expect($months[1]->balanceStart->minor)->toBe(246525000)
         ->and($months[1]->lumpSum->minor)->toBe(10000000)
-        ->and($months[1]->interest->minor)->toBe(558150)
-        ->and($months[1]->amortisation->minor)->toBe(400000)
-        ->and($months[1]->balanceEnd->minor)->toBe(219200000)
+        ->and($months[1]->interest->minor)->toBe(581457)
+        ->and($months[1]->amortisation->minor)->toBe(475000)
+        ->and($months[1]->balanceEnd->minor)->toBe(236050000)
         ->and($months[0]->lumpSum->minor)->toBe(0)
         ->and($months[2]->amortisation->minor)->toBe(800000)
-        ->and($months[2]->balanceEnd->minor)->toBe(218400000);
+        ->and($months[2]->balanceEnd->minor)->toBe(235250000);
 });
 
 it('caps a lump sum at the balance', function (): void {
-    $part = projectedPart($this->mortgage, 1000000, '3.0500', 400000);
+    $part = projectedPart($this->mortgage, 1000000, '2.9500', 475000);
 
     $projection = MortgageProjector::for($this->mortgage)->project(projectedScenario($this->mortgage, [
         ['type' => 'lump_sum', 'part_id' => $part->id, 'month' => '2026-09-01', 'amount_minor' => 999999999],
@@ -173,7 +173,7 @@ it('caps a lump sum at the balance', function (): void {
     ]));
 
     expect($projection->months)->toHaveCount(2)
-        ->and($projection->months[1]->lumpSum->minor)->toBe(600000)
+        ->and($projection->months[1]->lumpSum->minor)->toBe(525000)
         ->and($projection->months[1]->interest->minor)->toBe(0)
         ->and($projection->months[1]->amortisation->minor)->toBe(0)
         ->and($projection->months[1]->balanceEnd->minor)->toBe(0)
@@ -203,7 +203,7 @@ it('handles two parts with different rates and opening months', function (): voi
 });
 
 it('uses an actual for its month and carries the balance forward', function (): void {
-    $part = projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    $part = projectedPart($this->mortgage, 247000000, '2.9500', 475000);
     $projector = MortgageProjector::for($this->mortgage)->withActuals([
         new ProjectedActual($part->id, CarbonImmutable::parse('2026-09-01'), 600000, 500000),
     ]);
@@ -211,18 +211,18 @@ it('uses an actual for its month and carries the balance forward', function (): 
     $months = $projector->project()->months;
 
     expect($months[0]->actual)->toBeFalse()
-        ->and($months[0]->interest->minor)->toBe(584583)
+        ->and($months[0]->interest->minor)->toBe(607208)
         ->and($months[1]->actual)->toBeTrue()
         ->and($months[1]->interest->minor)->toBe(600000)
         ->and($months[1]->amortisation->minor)->toBe(500000)
-        ->and($months[1]->balanceEnd->minor)->toBe(229100000)
+        ->and($months[1]->balanceEnd->minor)->toBe(246025000)
         ->and($months[2]->actual)->toBeFalse()
-        ->and($months[2]->balanceStart->minor)->toBe(229100000)
-        ->and($months[2]->interest->minor)->toBe(582296);
+        ->and($months[2]->balanceStart->minor)->toBe(246025000)
+        ->and($months[2]->interest->minor)->toBe(604811);
 });
 
 it('never amortises more than the balance in an actual', function (): void {
-    $part = projectedPart($this->mortgage, 1000000, '3.0500', 400000);
+    $part = projectedPart($this->mortgage, 1000000, '2.9500', 475000);
 
     $months = MortgageProjector::for($this->mortgage)
         ->withActuals([new ProjectedActual($part->id, CarbonImmutable::parse('2026-08-01'), 2500, 5000000)])
@@ -245,7 +245,7 @@ it('stops at 100 years for a part that never amortises', function (): void {
 });
 
 it('stops at the month asked for', function (): void {
-    projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    projectedPart($this->mortgage, 247000000, '2.9500', 475000);
 
     $projection = MortgageProjector::for($this->mortgage)->project(null, CarbonImmutable::parse('2026-12-17'));
 
@@ -255,8 +255,8 @@ it('stops at the month asked for', function (): void {
 });
 
 it('gives sane rows for a part with no balance and a part that opens later', function (): void {
-    projectedPart($this->mortgage, 0, '3.0500', 400000, '2026-08-01', 'Empty');
-    $late = projectedPart($this->mortgage, 800000, '3.0500', 400000, '2030-01-01', 'Late');
+    projectedPart($this->mortgage, 0, '2.9500', 475000, '2026-08-01', 'Empty');
+    $late = projectedPart($this->mortgage, 950000, '2.9500', 475000, '2030-01-01', 'Late');
 
     $projection = MortgageProjector::for($this->mortgage)->project();
 
@@ -266,7 +266,7 @@ it('gives sane rows for a part with no balance and a part that opens later', fun
         ->and($projection->payoffMonth()?->toDateString())->toBe('2030-02-01');
 
     $empty = Mortgage::factory()->for(Household::factory()->create())->create();
-    projectedPart($empty, 0, '3.0500', 0);
+    projectedPart($empty, 0, '2.9500', 0);
 
     expect(MortgageProjector::for($empty)->project()->months)->toBe([])
         ->and(MortgageProjector::for($empty)->project()->payoffMonth())->toBeNull()
@@ -275,20 +275,20 @@ it('gives sane rows for a part with no balance and a part that opens later', fun
 });
 
 it('follows a later term from its month and never changes an earlier month', function (): void {
-    $part = projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    $part = projectedPart($this->mortgage, 247000000, '2.9500', 475000);
     MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-10-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 500000]);
 
     $months = MortgageProjector::for($this->mortgage)->project()->months;
 
-    expect($months[1]->rate)->toBe('3.0500')
-        ->and($months[1]->amortisation->minor)->toBe(400000)
+    expect($months[1]->rate)->toBe('2.9500')
+        ->and($months[1]->amortisation->minor)->toBe(475000)
         ->and($months[2]->rate)->toBe('4.0000')
         ->and($months[2]->amortisation->minor)->toBe(500000)
         ->and($months[3]->amortisation->minor)->toBe(500000);
 });
 
 it('ignores a stored assumption that no longer fits', function (): void {
-    $part = projectedPart($this->mortgage, 230000000, '3.0500', 400000);
+    $part = projectedPart($this->mortgage, 247000000, '2.9500', 475000);
     $projector = MortgageProjector::for($this->mortgage);
     $baseline = $projector->project(null, CarbonImmutable::parse('2027-01-01'));
 
@@ -352,7 +352,7 @@ it('keeps a growing valuation within the largest amount', function (): void {
 });
 
 it('is deterministic and runs no queries after loading', function (): void {
-    $a = projectedPart($this->mortgage, 230000000, '3.0500', 400000, '2026-08-01', 'A');
+    $a = projectedPart($this->mortgage, 247000000, '2.9500', 475000, '2026-08-01', 'A');
     projectedPart($this->mortgage, 100000000, '2.5000', 200000, '2027-01-01', 'B');
     $scenario = projectedScenario($this->mortgage, [
         ['type' => 'lump_sum', 'part_id' => $a->id, 'month' => '2027-01-01', 'amount_minor' => 5000000],
@@ -381,7 +381,7 @@ it('is deterministic and runs no queries after loading', function (): void {
 });
 
 it('answers an unsaved baseline for a mortgage that has none, and writes nothing', function (): void {
-    projectedPart($this->mortgage, 1000000, '3.0500', 400000);
+    projectedPart($this->mortgage, 1000000, '2.9500', 475000);
     DB::table('mortgage_scenarios')->where('mortgage_id', $this->mortgage->id)->delete();
 
     $projector = MortgageProjector::for($this->mortgage->fresh());
@@ -475,12 +475,12 @@ function referenceRows(array $parts, array $assumptions, string $until): array
 }
 
 it('gives the same rows as the rules written out the slow way, over many random scenarios', function (): void {
-    $a = projectedPart($this->mortgage, 230000000, '3.0500', 400000, '2026-08-01', 'A');
+    $a = projectedPart($this->mortgage, 247000000, '2.9500', 475000, '2026-08-01', 'A');
     MortgagePartTerm::factory()->for($a, 'part')->create(['valid_from' => '2027-03-01', 'rate' => '4.1000', 'monthly_amortisation_minor' => 500000]);
     $b = projectedPart($this->mortgage, 100000000, '2.5000', 200000, '2026-10-01', 'B');
     $c = projectedPart($this->mortgage, 5000000, '1.0000', 300000, '2027-01-01', 'C');
     $parts = [
-        ['id' => $a->id, 'opening' => '2026-08-01', 'balance' => 230000000, 'terms' => [['from' => '2026-08-01', 'rate' => 30500, 'amortisation' => 400000], ['from' => '2027-03-01', 'rate' => 41000, 'amortisation' => 500000]]],
+        ['id' => $a->id, 'opening' => '2026-08-01', 'balance' => 247000000, 'terms' => [['from' => '2026-08-01', 'rate' => 29500, 'amortisation' => 475000], ['from' => '2027-03-01', 'rate' => 41000, 'amortisation' => 500000]]],
         ['id' => $b->id, 'opening' => '2026-10-01', 'balance' => 100000000, 'terms' => [['from' => '2026-10-01', 'rate' => 25000, 'amortisation' => 200000]]],
         ['id' => $c->id, 'opening' => '2027-01-01', 'balance' => 5000000, 'terms' => [['from' => '2027-01-01', 'rate' => 10000, 'amortisation' => 300000]]],
     ];

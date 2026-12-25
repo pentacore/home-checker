@@ -221,7 +221,7 @@ const checkText = computed(() => {
         case 'invalid':
             return mode.value === 'amounts'
                 ? t(
-                      'Enter amounts like 38 000 or 38000,50, with at most the decimals the currency has.',
+                      'Enter amounts like 12 500 or 12500,50, with at most the decimals the currency has.',
                   )
                 : t('Enter percentages like 33,33, with at most six decimals.');
         case 'short':
@@ -421,7 +421,7 @@ function save(): void {
         ...(totalMinor.value === null || totalMinor.value <= 0
             ? {
                   total: t(
-                      'Enter an amount like 38 000 or 38000,50, with at most the decimals the currency has.',
+                      'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
                   ),
               }
             : {}),

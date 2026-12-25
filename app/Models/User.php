@@ -11,6 +11,9 @@ use App\Households\MemberContribution;
 use App\Households\MemberIncome;
 use App\Households\MemberLinks;
 use App\Households\MemberRole;
+use App\Personal\PersonalMonth;
+use App\Personal\PersonalPay;
+use App\Personal\PersonalPayment;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
@@ -136,6 +139,37 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function contributions(): HasMany
     {
         return $this->hasMany(MemberContribution::class);
+    }
+
+    /**
+     * The person's own payments and extra income: nobody else sees them unless they are shared.
+     *
+     * @return HasMany<PersonalPayment, $this>
+     */
+    public function personalPayments(): HasMany
+    {
+        return $this->hasMany(PersonalPayment::class);
+    }
+
+    /**
+     * The person's own pay after tax, each version in force from its `valid_from` date. The household's split goes by
+     * `incomes()` and never by this.
+     *
+     * @return HasMany<PersonalPay, $this>
+     */
+    public function personalPays(): HasMany
+    {
+        return $this->hasMany(PersonalPay::class);
+    }
+
+    /**
+     * The months the person has opened, open or closed.
+     *
+     * @return HasMany<PersonalMonth, $this>
+     */
+    public function personalMonths(): HasMany
+    {
+        return $this->hasMany(PersonalMonth::class);
     }
 
     /**

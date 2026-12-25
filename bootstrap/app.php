@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Auth\SignInMark;
 use App\Costs\Exceptions\MonthAlreadyExists;
 use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\Exceptions\MonthCannotClose;
@@ -18,6 +19,7 @@ use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAbility;
+use App\Http\Middleware\SendSignInMark;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StripNullBytes;
 use App\Http\TrustedHosts;
@@ -26,6 +28,7 @@ use App\Invoices\Exceptions\CannotConfirm;
 use App\Invoices\Exceptions\DailyLimitReached;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
 use App\Money\AmountTooLarge;
+use App\Personal\Exceptions\PersonalChangeRefused;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -49,7 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'api/v1',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        $middleware->encryptCookies(except: ['appearance', 'sidebar_state', SignInMark::COOKIE, SendSignInMark::ASKED_AGAIN]);
 
         // Behind a reverse proxy that ends TLS, the proxies named in `TRUSTED_PROXIES` (a real environment variable: this runs
         // before the config is loaded) say which scheme and client address a request had, and nothing else: the forwarded host,
@@ -99,6 +102,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             EndRevokedSessions::class,
+            SendSignInMark::class,
             HandleAppearance::class,
             SetLocale::class,
             EnforceRole::class,
@@ -111,6 +115,10 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request): bool => $request->is('api/*', 'mcp') || $request->expectsJson(),
         );
 
+        // A refused personal change is an expected answer, and its stack trace runs through the calls that carry someone's
+        // private payments: it is not logged.
+        $exceptions->dontReport(PersonalChangeRefused::class);
+
         // The API and MCP answer a missing record with one plain message: the default text names the model class.
         $exceptions->render(function (ModelNotFoundException|NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
@@ -118,10 +126,11 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // A month that cannot be planned says what the household lacks, a ledger entry that is not valid says why, an amount too large to count says so, and an
-        // exchange rate that cannot be had is a service that is not there: all answer in the caller's language, as
-        // `{"message": ...}`. The rate source's own reason stays in the exception, for the logs.
-        $exceptions->render(function (MonthCannotBePlanned|InvalidLedgerEntry|AmountTooLarge $e, Request $request) {
+        // A month that cannot be planned says what the household lacks, a ledger entry that is not valid and a personal change
+        // that is refused say why, an amount too large to count says so, and an exchange rate that cannot be had is a service
+        // that is not there: all answer in the caller's language, as `{"message": ...}`. The rate source's own reason stays in
+        // the exception, for the logs.
+        $exceptions->render(function (MonthCannotBePlanned|InvalidLedgerEntry|AmountTooLarge|PersonalChangeRefused $e, Request $request) {
             if ($request->is('api/*', 'mcp')) {
                 return response()->json([
                     'message' => $e->getMessage(),

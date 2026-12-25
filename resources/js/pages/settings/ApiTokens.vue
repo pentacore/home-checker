@@ -59,7 +59,15 @@ const abilityLabels: Record<TokenAbility, () => string> = {
     create: () => t('Create'),
     update: () => t('Update'),
     delete: () => t('Delete'),
+    personal: () => t('Personal'),
 };
+
+/** The one ability that opens nothing by itself, and that nothing personal is reached without. */
+const personalHelp = computed(() =>
+    t(
+        'Let the permissions above cover your personal page too, and what others share with you of theirs. Without it the token never sees it.',
+    ),
+);
 
 /** A token can do no more than its owner, so a contributor is not promised what only managers may do. */
 const abilityHelp = computed((): Record<TokenAbility, string> =>
@@ -69,14 +77,16 @@ const abilityHelp = computed((): Record<TokenAbility, string> =>
               create: t('Add new entries, such as an income.'),
               update: t('Change settings, such as your language or the payer.'),
               delete: t('Remove entries.'),
+              personal: personalHelp.value,
           }
         : {
               read: t(
                   'See your profile, what you pay and your own ledger entries.',
               ),
-              create: t('There is nothing you can add yet.'),
-              update: t('Change your language.'),
-              delete: t('There is nothing you can remove yet.'),
+              create: t('Add to your personal page.'),
+              update: t('Change your language and your personal page.'),
+              delete: t('Remove from your personal page.'),
+              personal: personalHelp.value,
           },
 );
 

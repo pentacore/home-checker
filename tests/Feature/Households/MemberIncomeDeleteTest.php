@@ -17,7 +17,7 @@ beforeEach(function (): void {
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
 
-    $this->first = MemberIncome::factory()->create(['user_id' => $this->sam->id, 'amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $this->first = MemberIncome::factory()->create(['user_id' => $this->sam->id, 'amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
     $this->typo = MemberIncome::factory()->create(['user_id' => $this->sam->id, 'amount' => Money::of(41000000, 'SEK'), 'valid_from' => '2026-11-15']);
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other']);

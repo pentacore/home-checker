@@ -52,7 +52,7 @@ final readonly class Money
     }
 
     /**
-     * Multiply by a decimal string ("0.3559322034") and round half up to a whole minor
+     * Multiply by a decimal string ("0.4052287582") and round half up to a whole minor
      * unit: an exact half moves away from zero, so -0.5 becomes -1 and 0.5 becomes 1.
      */
     public function multiplyBy(string $ratio): self

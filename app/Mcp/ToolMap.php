@@ -23,6 +23,32 @@ final class ToolMap
         'my-transfers.index' => 'homechecker_my_transfers_list',
         'my-ledger-entries.index' => 'homechecker_my_ledger_entries_list',
         'my-ledger-balances.index' => 'homechecker_my_ledger_balances_list',
+        'personal-months.index' => 'homechecker_personal_months_list',
+        'personal-months.store' => 'homechecker_personal_months_open',
+        'personal-months.show' => 'homechecker_personal_months_show',
+        'personal-months.update' => 'homechecker_personal_months_update',
+        'personal-months.close' => 'homechecker_personal_months_close',
+        'personal-months.reopen' => 'homechecker_personal_months_reopen',
+        'personal-month-lines.store' => 'homechecker_personal_month_lines_create',
+        'personal-month-lines.update' => 'homechecker_personal_month_lines_update',
+        'personal-month-lines.destroy' => 'homechecker_personal_month_lines_delete',
+        'personal-coming.index' => 'homechecker_personal_coming_list',
+        'personal-payments.index' => 'homechecker_personal_payments_list',
+        'personal-payments.store' => 'homechecker_personal_payments_create',
+        'personal-payments.update' => 'homechecker_personal_payments_update',
+        'personal-payments.destroy' => 'homechecker_personal_payments_delete',
+        'personal-payment-prices.store' => 'homechecker_personal_payment_prices_create',
+        'personal-payment-prices.destroy' => 'homechecker_personal_payment_prices_delete',
+        'personal-pay.index' => 'homechecker_personal_pay_list',
+        'personal-pay.store' => 'homechecker_personal_pay_create',
+        'personal-pay.destroy' => 'homechecker_personal_pay_delete',
+        'personal-shares.index' => 'homechecker_personal_shares_list',
+        'personal-shares.update' => 'homechecker_personal_shares_update',
+        'personal-shared.index' => 'homechecker_personal_shared_list',
+        'personal-shared.payments' => 'homechecker_personal_shared_payments',
+        'personal-shared.months' => 'homechecker_personal_shared_months',
+        'personal-shared.month' => 'homechecker_personal_shared_month',
+        'personal-shared.coming' => 'homechecker_personal_shared_coming',
         'household.show' => 'homechecker_household_show',
         'household.update' => 'homechecker_household_update',
         'members.index' => 'homechecker_members_list',
@@ -132,12 +158,12 @@ final class ToolMap
     }
 
     /**
-     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month, adding or changing a month line and adding or replacing a ledger entry and confirming an invoice in another currency than its line fetch the exchange rate of a foreign currency from the rate source, and uploading an invoice sends the PDF on to the configured AI provider to be read.
+     * Routes whose tool reaches outside the application (`openWorldHint`), such as one that makes it call another system: opening or closing a month, adding or changing a month line and adding or replacing a ledger entry and confirming an invoice in another currency than its line fetch the exchange rate of a foreign currency from the rate source, and uploading an invoice sends the PDF on to the configured AI provider to be read. A changed personal month is answered in full, with its foreign amounts converted.
      *
      * @return list<string>
      */
     public static function openWorld(): array
     {
-        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm'];
+        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update'];
     }
 }

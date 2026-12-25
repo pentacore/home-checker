@@ -7,7 +7,7 @@ use App\Money\CurrencyMismatch;
 use App\Money\Money;
 
 it('multiplies by a decimal ratio and rounds to a whole minor unit', function (): void {
-    expect(Money::of(2088300, 'SEK')->multiplyBy('0.3559322034')->minor)->toBe(743293);
+    expect(Money::of(2174600, 'SEK')->multiplyBy('0.4052287582')->minor)->toBe(881210);
 });
 
 it('rounds an exact half up, away from zero for negative amounts', function (): void {
@@ -28,11 +28,11 @@ it('rejects a ratio that is not a decimal string', function (string $ratio): voi
 it('ceils to the next multiple of the step', function (): void {
     $step = Money::of(10000, 'SEK');
 
-    expect(Money::of(807693, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(810000)
-        ->and(Money::of(810000, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(810000)
-        ->and(Money::of(810001, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(820000)
+    expect(Money::of(881210, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(890000)
+        ->and(Money::of(890000, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(890000)
+        ->and(Money::of(890001, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(900000)
         ->and(Money::of(0, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(0)
-        ->and(Money::of(-807693, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(-800000);
+        ->and(Money::of(-881210, 'SEK')->ceilToMultipleOf($step)->minor)->toBe(-880000);
 });
 
 it('refuses a step that is zero, negative or in another currency', function (): void {
@@ -45,9 +45,9 @@ it('refuses a step that is zero, negative or in another currency', function (): 
 });
 
 it('subtracts the partner share from the month total', function (): void {
-    $payer = Money::of(2093300, 'SEK')->minus(Money::of(810000, 'SEK'));
+    $payer = Money::of(2179600, 'SEK')->minus(Money::of(890000, 'SEK'));
 
-    expect($payer->minor)->toBe(1283300)
+    expect($payer->minor)->toBe(1289600)
         ->and($payer->currency)->toBe('SEK');
 });
 

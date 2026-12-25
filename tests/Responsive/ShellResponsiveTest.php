@@ -23,7 +23,7 @@ beforeEach(function (): void {
     $partner = User::factory()->inHousehold($household)->create(['name' => 'Alex']);
     $household->update(['payer_id' => $this->member->id]);
 
-    MemberIncome::factory()->create(['user_id' => $this->member->id, 'amount' => Money::of(3800050, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->create(['user_id' => $this->member->id, 'amount' => Money::of(3640050, 'SEK'), 'valid_from' => '2026-08-01']);
     MemberIncome::factory()->create(['user_id' => $this->member->id, 'amount' => Money::of(4100000, 'SEK'), 'valid_from' => '2027-01-01']);
     MemberIncome::factory()->create(['user_id' => $partner->id, 'amount' => Money::of(2900000, 'SEK'), 'valid_from' => '2026-08-01']);
 
@@ -49,6 +49,7 @@ it('fits the page inside a phone screen', function (string $url): void {
 const SIDEBAR_SECTIONS = [
     [null, ['Hem']],
     ['Hushåll', ['Månader', 'Kostnader', 'Förbrukning', 'Fakturor', 'Skuldboken']],
+    ['Personligt', ['Min månad', 'Mina betalningar']],
     ['Planering', ['Prognos', 'Bolån']],
     ['Uppföljning', ['Statistik', 'Historik']],
     [null, ['Inställningar']],
@@ -111,8 +112,8 @@ it('shows the sidebar sections and separates them by a line when collapsed', fun
     $page->script(waitUntilScript("document.querySelector('[data-collapsible=\"icon\"]')"));
     $page->script(SIDEBAR_IS_STILL_SCRIPT);
 
-    // Three lines between the four upper sections and one before Settings, each inside the narrow sidebar.
-    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 4)
+    // Four lines between the five upper sections and one before Settings, each inside the narrow sidebar.
+    $page->assertScript(VISIBLE_SEPARATORS_SCRIPT, 5)
         ->assertScript(<<<'JS'
             [...document.querySelectorAll('[data-sidebar="content"] [data-sidebar="separator"]')].every((line) =>
                 line.getBoundingClientRect().right <= document.querySelector('[data-sidebar="content"]').getBoundingClientRect().right)

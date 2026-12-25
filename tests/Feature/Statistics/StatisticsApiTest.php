@@ -591,8 +591,8 @@ it('lists utility readings and closed amounts', function (): void {
     ]);
     statMonth($this->household, '2026-10', [['name' => 'El', 'group' => 'Boende', 'base' => 999, 'item' => $electricity]], ['open' => true]);
 
-    UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-08-01', 'inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1000.5', 'grid_fee_minor' => 25000], 'total_minor' => 118000]);
-    UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-09-01', 'inputs' => ['spot_ore' => '70', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1200', 'grid_fee_minor' => 25000], 'total_minor' => 152000]);
+    UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-08-01', 'inputs' => ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '1000.5', 'grid_fee_minor' => 21000], 'total_minor' => 118000]);
+    UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-09-01', 'inputs' => ['spot_ore' => '70', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '1200', 'grid_fee_minor' => 21000], 'total_minor' => 152000]);
     // The reading of an open month and of a month with no stored month do not count.
     UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-10-01', 'total_minor' => 5]);
     UtilityReading::factory()->for($electricity, 'item')->create(['month' => '2026-07-01', 'total_minor' => 6]);
@@ -613,8 +613,8 @@ it('lists utility readings and closed amounts', function (): void {
         ->and($items['El nu']['currency'])->toBe('SEK')
         ->and($items['El nu']['months'])->toBe(['2026-08', '2026-09'])
         ->and($items['El nu']['readings'])->toBe([
-            ['month' => '2026-08', 'used_month' => '2026-08', 'inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1000.5', 'grid_fee_minor' => 25000], 'total' => ['minor' => 118000, 'currency' => 'SEK']],
-            ['month' => '2026-09', 'used_month' => '2026-09', 'inputs' => ['spot_ore' => '70', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1200', 'grid_fee_minor' => 25000], 'total' => ['minor' => 152000, 'currency' => 'SEK']],
+            ['month' => '2026-08', 'used_month' => '2026-08', 'inputs' => ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '1000.5', 'grid_fee_minor' => 21000], 'total' => ['minor' => 118000, 'currency' => 'SEK']],
+            ['month' => '2026-09', 'used_month' => '2026-09', 'inputs' => ['spot_ore' => '70', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '1200', 'grid_fee_minor' => 21000], 'total' => ['minor' => 152000, 'currency' => 'SEK']],
         ])
         ->and($items['El nu']['amounts'])->toBe([
             ['month' => '2026-08', 'amount' => ['minor' => 120000, 'currency' => 'SEK']],
@@ -667,12 +667,12 @@ it('shows the use of a utility paid the month after in the month it was used', f
 
 it('returns interest from actuals and from the projection with the actual flag', function (): void {
     $mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
-    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000]);
-    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
     $second = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Rörlig', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 100000000]);
     MortgagePartTerm::factory()->for($second, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 100000]);
     // The bank reported August for the first part only.
-    MortgageActual::factory()->for($part, 'part')->create(['month' => '2026-08-01', 'interest_minor' => 590000, 'amortisation_minor' => 400000]);
+    MortgageActual::factory()->for($part, 'part')->create(['month' => '2026-08-01', 'interest_minor' => 590000, 'amortisation_minor' => 475000]);
 
     $response = $this->withHeaders(statBearer($this->sam, 'read'))
         ->getJson('/api/v1/statistics/interest?from=2026-08&to=2026-10')
@@ -687,10 +687,10 @@ it('returns interest from actuals and from the projection with the actual flag',
     // August: the actual of the first part and the calculated figures of the second (balance x 4 / 100 / 12 = 333 333).
     expect(array_keys($months->all()))->toBe(['2026-08', '2026-09', '2026-10'])
         ->and($months['2026-08']['interest'])->toBe(['minor' => 590000 + 333333, 'currency' => 'SEK'])
-        ->and($months['2026-08']['amortisation'])->toBe(['minor' => 500000, 'currency' => 'SEK'])
-        ->and($months['2026-08']['payment'])->toBe(['minor' => 590000 + 333333 + 500000, 'currency' => 'SEK'])
+        ->and($months['2026-08']['amortisation'])->toBe(['minor' => 575000, 'currency' => 'SEK'])
+        ->and($months['2026-08']['payment'])->toBe(['minor' => 590000 + 333333 + 575000, 'currency' => 'SEK'])
         ->and($months['2026-08']['actual'])->toBeFalse()
-        ->and($months['2026-08']['parts'][0])->toBe(['part_id' => $part->id, 'interest' => ['minor' => 590000, 'currency' => 'SEK'], 'amortisation' => ['minor' => 400000, 'currency' => 'SEK'], 'actual' => true])
+        ->and($months['2026-08']['parts'][0])->toBe(['part_id' => $part->id, 'interest' => ['minor' => 590000, 'currency' => 'SEK'], 'amortisation' => ['minor' => 475000, 'currency' => 'SEK'], 'actual' => true])
         ->and($months['2026-08']['parts'][1]['actual'])->toBeFalse()
         ->and($months['2026-08']['parts'][1]['interest']['minor'])->toBe(333333)
         ->and($months['2026-09']['parts'][0]['actual'])->toBeFalse()
@@ -704,7 +704,7 @@ it('returns interest from actuals and from the projection with the actual flag',
     expect($again->json('data.months.0.actual'))->toBeTrue()
         ->and($again->json('data.months.0.interest.minor'))->toBe(920000)
         ->and($again->json('data.totals.interest.minor'))->toBe(920000)
-        ->and($again->json('data.totals.amortisation.minor'))->toBe(500000)
+        ->and($again->json('data.totals.amortisation.minor'))->toBe(575000)
         ->and($again->json('data.totals.months'))->toBe(['2026-08'])
         ->and($again->json('data.totals.actual_months'))->toBe(['2026-08']);
 
@@ -717,8 +717,8 @@ it('returns interest from actuals and from the projection with the actual flag',
 
 it('reads interest around the current month by default and writes nothing', function (): void {
     $mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
-    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-01-01', 'opening_balance_minor' => 230000000]);
-    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-01-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-01-01', 'opening_balance_minor' => 247000000]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2026-01-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
     // A mortgage with no baseline row: reading must not make one.
     MortgageScenario::query()->where('mortgage_id', $mortgage->id)->delete();
 
@@ -752,8 +752,8 @@ it('runs a fixed number of queries for any range', function (): void {
     $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $electricity = CostItem::factory()->for($this->household)->for($group, 'group')->electricity()->create(['name' => 'El']);
     $mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
-    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['opening_month' => '2025-01-01', 'opening_balance_minor' => 230000000]);
-    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2025-01-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $part = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['opening_month' => '2025-01-01', 'opening_balance_minor' => 247000000]);
+    MortgagePartTerm::factory()->for($part, 'part')->create(['valid_from' => '2025-01-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
 
     $endpoints = [
         '/api/v1/statistics/overview?from=2025-01&to=2026-12',

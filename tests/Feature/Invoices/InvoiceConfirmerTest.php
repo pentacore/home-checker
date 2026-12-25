@@ -42,8 +42,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'en']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'El & vatten']);
     $this->electricity = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Elbolaget']);
@@ -771,7 +771,7 @@ it('keeps the amount of an invoiced line when a utility reading is saved later',
 
     // A reading for the month arrives afterwards. The invoice stays the line's amount, its link and its note.
     $this->withHeaders(InvoiceFixtures::bearer($this->sam, 'update'))
-        ->putJson('/api/v1/cost-items/'.$elec->id.'/readings/2026-12', ['inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000]])
+        ->putJson('/api/v1/cost-items/'.$elec->id.'/readings/2026-12', ['inputs' => ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '212.345', 'grid_fee_minor' => 21000]])
         ->assertCreated();
 
     expect($line->refresh()->actual_minor)->toBe(55500)

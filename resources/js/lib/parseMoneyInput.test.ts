@@ -3,21 +3,21 @@ import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 
 describe('parseMoneyInput', () => {
     it('reads whole major units as minor units', () => {
-        expect(parseMoneyInput('38000', 'SEK')).toBe(3800000);
+        expect(parseMoneyInput('12500', 'SEK')).toBe(1250000);
         expect(parseMoneyInput('0', 'SEK')).toBe(0);
     });
 
     it('reads a comma or a dot as the decimal mark', () => {
-        expect(parseMoneyInput('38000,50', 'SEK')).toBe(3800050);
-        expect(parseMoneyInput('38000.5', 'SEK')).toBe(3800050);
+        expect(parseMoneyInput('12500,50', 'SEK')).toBe(1250050);
+        expect(parseMoneyInput('12500.5', 'SEK')).toBe(1250050);
         expect(parseMoneyInput('0,05', 'SEK')).toBe(5);
     });
 
     it('ignores spaces and non-breaking spaces between thousands', () => {
-        expect(parseMoneyInput('38 000,50', 'SEK')).toBe(3800050);
-        expect(parseMoneyInput('38 000', 'SEK')).toBe(3800000);
+        expect(parseMoneyInput('12 500,50', 'SEK')).toBe(1250050);
+        expect(parseMoneyInput('12 500', 'SEK')).toBe(1250000);
         expect(parseMoneyInput('1 234 567 ,5', 'SEK')).toBe(123456750);
-        expect(parseMoneyInput(' 38000 ', 'SEK')).toBe(3800000);
+        expect(parseMoneyInput(' 12500 ', 'SEK')).toBe(1250000);
     });
 
     it('rejects a value with both a comma and a dot, since either could be the decimal mark', () => {
@@ -67,8 +67,8 @@ describe('parseMoneyInput', () => {
 
 describe('moneyInputValue', () => {
     it('writes minor units as the major-unit text an input holds', () => {
-        expect(moneyInputValue(3800000, 'SEK')).toBe('38000.00');
-        expect(moneyInputValue(3800050, 'SEK')).toBe('38000.50');
+        expect(moneyInputValue(1250000, 'SEK')).toBe('12500.00');
+        expect(moneyInputValue(1250050, 'SEK')).toBe('12500.50');
         expect(moneyInputValue(5, 'SEK')).toBe('0.05');
         expect(moneyInputValue(0, 'SEK')).toBe('0.00');
         expect(moneyInputValue(1000, 'JPY')).toBe('1000');
@@ -76,7 +76,7 @@ describe('moneyInputValue', () => {
     });
 
     it('is read back unchanged by parseMoneyInput', () => {
-        for (const minor of [0, 1, 99, 100, 10000, 3800050, 123456789]) {
+        for (const minor of [0, 1, 99, 100, 10000, 1250050, 123456789]) {
             expect(parseMoneyInput(moneyInputValue(minor, 'SEK'), 'SEK')).toBe(
                 minor,
             );

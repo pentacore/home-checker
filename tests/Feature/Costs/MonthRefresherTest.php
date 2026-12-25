@@ -28,8 +28,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Avgift']);
@@ -139,11 +139,11 @@ it('keeps the line of an ended item once a person has put a note, savings or a r
     $netflix = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Netflix', 'currency' => 'EUR']);
     CostItemVersion::factory()->for($netflix, 'item')->create(['amount_minor' => 1299, 'valid_from' => '2026-08-01']);
     $loan = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Lån']);
-    CostItemVersion::factory()->for($loan, 'item')->create(['amount_minor' => 1908600, 'valid_from' => '2026-08-01']);
+    CostItemVersion::factory()->for($loan, 'item')->create(['amount_minor' => 1673400, 'valid_from' => '2026-08-01']);
     resolve(MonthRefresher::class)->refresh($month);
 
     refresherLines($month)['Bredband']->update(['note' => 'Cancelled mid-month']);
-    refresherLines($month)['Lån']->update(['from_savings_minor' => 400000]);
+    refresherLines($month)['Lån']->update(['from_savings_minor' => 290000]);
     refresherLines($month)['Netflix']->update(['rate_overridden' => true, 'rate' => '10.00000000', 'base_minor' => 12990]);
 
     foreach ([$this->broadband, $netflix, $loan] as $item) {
@@ -155,7 +155,7 @@ it('keeps the line of an ended item once a person has put a note, savings or a r
 
     expect($lines->keys()->sort()->values()->all())->toBe(['Avgift', 'Bredband', 'Lån', 'Netflix'])
         ->and($lines['Bredband']->note)->toBe('Cancelled mid-month')
-        ->and($lines['Lån']->from_savings_minor)->toBe(400000)
+        ->and($lines['Lån']->from_savings_minor)->toBe(290000)
         ->and($lines['Netflix']->rate_overridden)->toBeTrue()
         ->and($lines['Netflix']->base_minor)->toBe(12990);
 
@@ -181,8 +181,8 @@ it('does not duplicate a line an item already has, whatever its source', functio
 });
 
 it('never touches a closed month', function (): void {
-    $month = CostMonth::factory()->for($this->household)->closed()->participant(['calculated_minor' => 290000])->create(['month' => '2026-11-01', 'shared_total_minor' => 824450]);
-    CostMonthLine::factory()->for($month, 'month')->forItem($this->rent)->frozen('0.3559322034', 279244)->create(['planned_minor' => 784550, 'base_minor' => 784550]);
+    $month = CostMonth::factory()->for($this->household)->closed()->participant(['calculated_minor' => 330000])->create(['month' => '2026-11-01', 'shared_total_minor' => 824450]);
+    CostMonthLine::factory()->for($month, 'month')->forItem($this->rent)->frozen('0.4052287582', 317919)->create(['planned_minor' => 784550, 'base_minor' => 784550]);
     CostMonthLine::factory()->for($month, 'month')->forItem($this->broadband)->frozen('0.5000000000', 19950)->create(['planned_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal]);
     $this->travelTo('2026-12-18 12:00:00');
     $before = [CostMonth::query()->findOrFail($month->id)->getAttributes(), $month->lines()->orderBy('id')->get()->map->getAttributes()->all()];

@@ -3,6 +3,8 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{-- Whose page this is, for resources/js/lib/signedOutPages.ts --}}
+        <meta name="sign-in-mark" content="{{ $page['props']['signInMark'] ?? '' }}">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
@@ -43,5 +45,13 @@
     </head>
     <body class="font-sans antialiased">
         <x-inertia::app />
+
+        {{-- Shown by resources/js/lib/signedOutPages.ts when a page that is asked for again does not come --}}
+        <template id="load-again">
+            <div role="alert" class="fixed inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center text-foreground">
+                <p>{{ __('The page has not loaded yet.') }}</p>
+                <button type="button" data-testid="load-again" class="cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">{{ __('Load again') }}</button>
+            </div>
+        </template>
     </body>
 </html>

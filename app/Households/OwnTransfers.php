@@ -8,16 +8,12 @@ use App\Costs\CostMonth;
 use App\Costs\CostMonthMember;
 use App\Costs\Exceptions\MonthCannotBePlanned;
 use App\Costs\HouseholdParticipants;
-use App\Costs\MemberTransfer;
 use App\Costs\MonthPlanner;
-use App\Costs\MonthSplit;
 use App\Costs\MonthStatus;
+use App\Costs\MonthView;
 use App\Costs\Participant;
 use App\Costs\StoredMonthView;
-use App\Currency\RateUnavailable;
 use App\Models\User;
-use App\Money\AmountTooLarge;
-use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -52,7 +48,7 @@ final class OwnTransfers
         // One look at the stored months, the current one included also when the member is not in it: a month that is opened
         // at this moment is then either stored or planned here, never both.
         $stored = $household->costMonths()
-            ->with([...StoredMonthView::RELATIONS, 'lines.invoiceImport:id,original_name'])
+            ->with(StoredMonthView::LIST_RELATIONS)
             ->where(fn (Builder $months) => $months
                 ->where('month', $current->toDateString())
                 ->orWhereHas('participants', fn (Builder $participants) => $participants->where('user_id', $member->id)))
@@ -63,9 +59,7 @@ final class OwnTransfers
         $planned = $stored->contains(fn (CostMonth $month): bool => $month->month->isSameDay($current)) ? null : self::planned($household, $member, $current);
         $transfers = $planned === null ? [] : [$planned];
 
-        // Of whoever is in the months, also someone who has left the household since: read once for all of them.
-        $people = $stored->flatMap(fn (CostMonth $month): array => [$month->payer_id, ...$month->participants->pluck('user_id')->all()])->unique();
-        $incomes = MemberIncome::query()->whereIn('user_id', $people)->get();
+        $incomes = StoredMonthView::incomesFor($stored);
 
         foreach ($stored as $month) {
             $own = $month->participants->firstWhere('user_id', $member->id);
@@ -79,7 +73,7 @@ final class OwnTransfers
                 'status' => $month->status,
                 'payer' => $month->payer->name,
                 'amount' => $own->toParticipant($household->base_currency)->known()
-                    ?? self::calculated($member, fn (): MonthSplit => StoredMonthView::of($month, $incomes)->split),
+                    ?? self::calculated($member, fn (): MonthView => StoredMonthView::of($month, $incomes)),
                 'receivedAt' => $own->received_at,
             ];
         }
@@ -109,7 +103,7 @@ final class OwnTransfers
             'month' => $month,
             'status' => MonthStatus::Planned,
             'payer' => $parties->payer->name,
-            'amount' => $own->known() ?? self::calculated($member, fn (): MonthSplit => MonthPlanner::for($household)->plan($month)->split),
+            'amount' => $own->known() ?? self::calculated($member, fn (): MonthView => MonthView::fromPlanned(MonthPlanner::for($household)->plan($month))),
             'receivedAt' => null,
         ];
     }
@@ -117,21 +111,10 @@ final class OwnTransfers
     /**
      * The share of the member by the split of a month; null when the month is not ready.
      *
-     * @param  Closure(): MonthSplit  $split
+     * @param  Closure(): MonthView  $view
      */
-    private static function calculated(User $member, Closure $split): ?Money
+    private static function calculated(User $member, Closure $view): ?Money
     {
-        try {
-            $split = $split();
-        } catch (MonthCannotBePlanned|RateUnavailable|AmountTooLarge|CurrencyMismatch) {
-            return null;
-        }
-
-        // A cost that waits for its exchange rate counts as nothing, so the share would be too low.
-        if ($split->pendingConversions > 0) {
-            return null;
-        }
-
-        return array_find($split->transfers, fn (MemberTransfer $transfer): bool => $transfer->userId === $member->id)?->effective;
+        return HouseholdParts::ready($view)?->split->transferOf($member->id)?->effective;
     }
 }

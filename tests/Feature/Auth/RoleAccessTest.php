@@ -32,7 +32,7 @@ beforeEach(function (): void {
     $this->household = Household::factory()->create(['name' => 'Home']);
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
     $this->kim = User::factory()->inHousehold($this->household)->contributor()->create(['name' => 'Kim', 'locale' => 'en']);
 });
 
@@ -219,7 +219,7 @@ it('opens the own settings to a contributor and tells them of nobody else', func
             'role' => 'contributor',
         ]));
 
-    expect($response->getContent())->not->toContain($this->sam->email)->not->toContain('3800000');
+    expect($response->getContent())->not->toContain($this->sam->email)->not->toContain('3640000');
 })->with(['/settings/profile', '/settings/security', '/settings/appearance', '/settings/api-tokens']);
 
 it('sends a contributor from the settings to their profile', function (): void {

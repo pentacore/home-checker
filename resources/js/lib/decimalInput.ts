@@ -8,8 +8,8 @@ export type DecimalLimits = {
 };
 
 /**
- * Turns a decimal a person typed ("66,79", "1 234.5") into the string the API
- * takes ("66.79", "1234.5"), or null when it is not a plain non-negative
+ * Turns a decimal a person typed ("50,25", "1 234.5") into the string the API
+ * takes ("50.25", "1234.5"), or null when it is not a plain non-negative
  * decimal within the limits.
  *
  * - Spaces, non-breaking spaces and narrow no-break spaces are dropped.

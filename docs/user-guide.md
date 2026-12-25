@@ -27,6 +27,7 @@ A household has one or more members. Each member signs in with their own email a
 | Add and change members | Yes | No |
 | Ledger | All of it | Reads the entries they are part of, and their own balance |
 | What they pay each month, and whether it is marked as received | Everyone's | Their own |
+| Their own [personal page](#personal-page), and what others share with them | Yes | Yes |
 | Their own profile, security, appearance and API tokens | Yes | Yes |
 
 A contributor's home page shows what they pay, to whom, and earlier months. They don't see the costs behind the amount. The payer is always a manager, and there is always at least one manager.
@@ -107,6 +108,81 @@ For example, with shared costs of 18 000 kr, where Sam (the payer) would carry 1
 An amount you set by hand replaces only that person's transfer, and the payer takes the difference.
 
 Someone living alone, or the only one on a share, carries all the costs apart from any fixed amounts.
+
+## Personal page
+
+Everyone, contributors included, has a page of their own for what they pay themselves, such as a phone or a gym, and what is left each month. Only you see it, until you [share it](#share-your-page). Nothing you do there changes a figure of the household or shows in its history.
+
+You find it in the menu under **Personal**:
+
+- **My month:** what comes in, what goes out and what is left.
+- **My payments:** your payments, extra incomes and pay, and who may see them.
+- **Shared with me:** what others share with you. It is only there while someone does.
+
+Choose **Get started** on My month to open your first month. Until then nothing is stored.
+
+### What is left
+
+Say that Sam's pay is 30 000 kr, and that Sam's part of the household is 10 958.30 kr. A phone costs 299 kr and a gym 300 kr a month, and a car insurance 2 400 kr every March:
+
+| December | |
+|---|---|
+| Pay | 30 000.00 kr |
+| The household | −10 958.30 kr |
+| Phone | −299.00 kr |
+| Gym | −300.00 kr |
+| **Left in December** | **18 442.70 kr** |
+| **With yearly payments spread out** | **18 242.70 kr** |
+
+- **Left** counts what falls due that month. In March it is 2 400 kr less.
+- **With yearly payments spread out** counts a part of each payment every month instead: 2 400 / 12 = 200 kr for the insurance. Payments every quarter and half-year are spread the same way.
+
+Both are before food and other daily spending. If more goes out than comes in, the page shows a shortfall.
+
+- **Pay** is **My pay after tax** on My payments. Until you enter it, your income under **Settings → Household** is used, which may be before tax. Your own pay never changes how the costs are split.
+- **The household** is what you transfer. For the payer it is what remains of the costs when the others have transferred theirs. Someone who doesn't contribute has no such line.
+- **A dash** means that something isn't known, such as your pay, an exchange rate or the household's month. The page says what is missing and doesn't guess.
+- **Incomplete** by the household's line means that a utility has no reading yet, and counts as zero.
+
+Below the current month are the 12 coming ones, so that you see the expensive months in time.
+
+### Payments
+
+A payment or an extra income is made every month, quarter, half-year or year, or once. It has a first month, which may have passed, and can have a final month and a comment.
+
+- **New price:** applies from a month you choose, and can also change how often you pay. Later payments are counted from that month, and earlier prices stay.
+- **Final month:** for a payment that ends. The page then shows when the last payment is.
+- **Delete:** for a payment added by mistake. Once it is in a closed month, or you have entered something on it, give it a final month instead.
+
+### From month to month
+
+A new month opens by itself during the night, once you have started. If one was missed you can open it by hand.
+
+**In an open month** you can enter what you really paid or were paid, write a comment, and add a line for something in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement.
+
+If you change a payment so that it is no longer due that month, its line goes away. If you have written a comment on the line it stays, but it doesn't count unless you have also entered an actual amount.
+
+**Close the month** if you want to freeze it. You never have to. A closed month keeps its figures whatever changes later, and you can reopen it. If the household's month isn't closed yet, your part can still change, so the page asks you first. If your part has changed since, the closed month says so. The month can't be closed while your part, or an exchange rate, isn't known.
+
+### Share your page
+
+Under **Sharing** on My payments you choose what each of the others may see:
+
+| | They see |
+|---|---|
+| **Nothing** | Nothing. This is how it starts |
+| **Picked payments** | The payments with **Show to others** turned on: name, planned amount, how often, next and last payment and comment, and what they add up to this month |
+| **The whole page** | My month, with earlier and coming months, and all your payments and comments. That includes your pay and your part of the household's costs |
+
+- With picked payments nothing tells that there are others. What you really paid, comments on a month and extra incomes are never included.
+- **Show to others** is the same for everyone you share picked payments with.
+- Those you share with can look, but not change anything.
+- Nobody gets a notice when you start or stop. You can stop at any time and it works at once, though a browser where that person is still signed in may show a page it has already loaded.
+- On a shared computer, sign out when you are done: after that the browser asks for a new sign-in instead of showing your pages when someone goes back.
+- If either of you is deactivated the sharing ends, and it doesn't come back when the person is reactivated.
+
+> [!IMPORTANT]
+> Managers can't open your page, but there are limits to how private it is. A manager can create a password link and sign in as that person, which does not go unnoticed; see [Manage members](#manage-members). Whoever runs the server can read the database and its backups.
 
 ## Costs
 

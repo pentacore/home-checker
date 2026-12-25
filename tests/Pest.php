@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Monolog\Handler\StreamHandler;
 use Tests\TestCase;
 
 /*
@@ -46,6 +47,29 @@ pest()->extend(TestCase::class)
 | global functions to help you to reduce the number of lines of code in your test files.
 |
 */
+
+/**
+ * What the application writes to its log while the callback runs, with the arguments of calls in the traces as PHP has them
+ * by default: the ini settings that leave them out are off here.
+ */
+function loggedDuring(Closure $callback): string
+{
+    $stream = fopen('php://memory', 'w+');
+    config(['logging.default' => 'probe', 'logging.channels.probe' => ['driver' => 'monolog', 'handler' => StreamHandler::class, 'handler_with' => ['stream' => $stream]]]);
+    ini_set('zend.exception_ignore_args', '0');
+    ini_set('zend.exception_string_param_max_len', '15');
+
+    try {
+        $callback();
+    } finally {
+        ini_restore('zend.exception_ignore_args');
+        ini_restore('zend.exception_string_param_max_len');
+    }
+
+    rewind($stream);
+
+    return (string) stream_get_contents($stream);
+}
 
 /**
  * A script that resolves once the JavaScript condition holds, and throws after about five seconds. Run it with

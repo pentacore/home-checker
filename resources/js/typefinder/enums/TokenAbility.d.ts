@@ -4,4 +4,4 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type TokenAbility = 'read' | 'create' | 'update' | 'delete';
+export type TokenAbility = 'read' | 'create' | 'update' | 'delete' | 'personal';

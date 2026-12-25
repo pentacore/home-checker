@@ -44,7 +44,7 @@ final class StoreMortgagePartRequest extends FormRequest
             ],
             /** Where the part is listed among the others, lowest first; the last when left out. */
             'sort_order' => ['sometimes', 'integer', MortgageRules::wholeNumber(), 'min:0', 'max:'.MortgageLimits::MAX_SORT_ORDER],
-            /** The interest rate of the first term, a percent string from `0` to `100` with up to four decimals, for example `"3.0500"`. */
+            /** The interest rate of the first term, a percent string from `0` to `100` with up to four decimals, for example `"2.9500"`. */
             'rate' => ['required', ...MortgageRules::rate()],
             /** The monthly amortisation of the first term in minor units (öre) of the household's base currency; 0 up to 1 000 000 000 000. */
             'monthly_amortisation_minor' => ['required', ...MortgageRules::minor()],

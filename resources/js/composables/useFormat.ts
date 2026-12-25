@@ -137,6 +137,23 @@ export function formatMonthName(key: string, locale?: string): string {
 }
 
 /**
+ * A month key (YYYY-MM) as short as a narrow column needs it, "jan. 2027" in Swedish and "Jan 2027" in English.
+ */
+export function formatMonthShort(key: string, locale?: string): string {
+    const date = new Date(`${key.slice(0, 7)}-01T00:00:00Z`);
+
+    if (Number.isNaN(date.getTime())) {
+        return key;
+    }
+
+    return new Intl.DateTimeFormat(locale ?? currentLocale(), {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(date);
+}
+
+/**
  * Formats a decimal string such as "11.4825000000" (an exchange rate, a price
  * per kWh, a quantity), with the trailing zeros dropped and the decimal mark
  * of the language. Pure string work: the decimal is never read as a float.

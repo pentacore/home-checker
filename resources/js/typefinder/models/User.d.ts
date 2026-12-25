@@ -8,6 +8,9 @@ import type { Household } from './Household';
 import type { MemberContribution } from './MemberContribution';
 import type { MemberIncome } from './MemberIncome';
 import type { MemberRole } from '../enums';
+import type { PersonalMonth } from './PersonalMonth';
+import type { PersonalPay } from './PersonalPay';
+import type { PersonalPayment } from './PersonalPayment';
 
 export type User = {
   id: number;
@@ -25,6 +28,9 @@ export type User = {
   household?: Household | null;
   incomes?: MemberIncome[];
   contributions?: MemberContribution[];
+  personal_payments?: PersonalPayment[];
+  personal_pays?: PersonalPay[];
+  personal_months?: PersonalMonth[];
   passkeys?: unknown[];
 };
 

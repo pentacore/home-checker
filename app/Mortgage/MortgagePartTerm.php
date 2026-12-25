@@ -20,7 +20,7 @@ use LogicException;
  * The interest rate and the monthly amortisation of a mortgage part, in force from `valid_from`, the first day of a month,
  * until the part's next term. A change is a new term: an old one is never edited, only deleted while no month rests on it.
  *
- * `rate` is a percent string with four decimals (`"3.0500"`); never a float. The amortisation is in the household's base
+ * `rate` is a percent string with four decimals (`"2.9500"`); never a float. The amortisation is in the household's base
  * currency.
  *
  * @property int $id

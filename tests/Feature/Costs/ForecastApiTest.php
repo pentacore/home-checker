@@ -22,8 +22,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Avgift']);
@@ -61,10 +61,10 @@ it('returns the requested months', function (): void {
         ->assertJsonPath('data.0.totals.total', ['minor' => 784550, 'currency' => 'SEK'])
         ->assertJsonPath('data.0.totals.from_savings', ['minor' => 0, 'currency' => 'SEK'])
         ->assertJsonPath('data.0.totals.shared', ['minor' => 784550, 'currency' => 'SEK'])
-        ->assertJsonPath('data.0.transfers.0.parts', ['minor' => 279247, 'currency' => 'SEK'])
-        ->assertJsonPath('data.0.totals.payer_remainder', ['minor' => 784550 - 280000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.0.transfers.0.calculated', ['minor' => 280000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.0.transfers.0.effective', ['minor' => 280000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.transfers.0.parts', ['minor' => 317922, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.totals.payer_remainder', ['minor' => 784550 - 320000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.transfers.0.calculated', ['minor' => 320000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.transfers.0.effective', ['minor' => 320000, 'currency' => 'SEK'])
         ->assertJsonPath('data.0.transfers.0.override', null)
         ->assertJsonPath('data.0.transfers.0.override_reason', null)
         ->assertJsonPath('data.0.transfers.0.received_at', null);
@@ -242,7 +242,7 @@ it('forecasts a transfer per person, by who contributes in each month', function
 
     expect(array_map(fn (array $month): array => array_column($month['transfers'], 'member_id'), $months))
         ->toBe([[$this->alex->id], [$this->alex->id, $robin->id], [$robin->id], []])
-        // Alex's 2 792,47 less their part of the 1 500 Robin pays, 533,90, is rounded up to 2 300.
+        // Alex's 3 179,22 less their part of the 1 500 Robin pays, 607,84, is rounded up to 2 600.
         ->and(array_map(fn (array $month): int => $month['totals']['payer_remainder']['minor'], $months))
-        ->toBe([784550 - 280000, 784550 - 230000 - 150000, 784550 - 150000, 784550]);
+        ->toBe([784550 - 320000, 784550 - 260000 - 150000, 784550 - 150000, 784550]);
 });

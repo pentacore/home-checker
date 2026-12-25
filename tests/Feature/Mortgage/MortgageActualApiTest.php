@@ -23,8 +23,8 @@ beforeEach(function (): void {
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
     $this->mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
-    $this->part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000]);
-    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $this->part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000]);
+    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other', 'base_currency' => 'EUR']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
@@ -145,20 +145,20 @@ it('does not reach a part of another household', function (): void {
 });
 
 it('carries the balance forward from an actual in the projection', function (): void {
-    // The bank amortised 1 000 000 öre more than planned in August: the balance after it is 229 000 000.
+    // The bank amortised 900 000 öre in August, more than planned: the balance after it is 246 100 000.
     $this->withHeaders(actualBearer($this->sam, 'update'))
-        ->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 600000, 'amortisation_minor' => 1000000])
+        ->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 600000, 'amortisation_minor' => 900000])
         ->assertCreated();
 
     $this->withHeaders(actualBearer($this->sam, 'read'))->getJson('/api/v1/mortgage/projection?until=2026-09&parts=1')
         ->assertOk()
         ->assertJsonPath('data.months.0.month', '2026-08')
         ->assertJsonPath('data.months.0.interest.minor', 600000)
-        ->assertJsonPath('data.months.0.amortisation.minor', 1000000)
-        ->assertJsonPath('data.months.0.balance.minor', 229000000)
-        // 229 000 000 x 3.05 % / 12 = 582 041.67, so 582 042 öre, then the planned 400 000.
-        ->assertJsonPath('data.months.1.interest.minor', 582042)
-        ->assertJsonPath('data.months.1.balance.minor', 228600000);
+        ->assertJsonPath('data.months.0.amortisation.minor', 900000)
+        ->assertJsonPath('data.months.0.balance.minor', 246100000)
+        // 246 100 000 x 2.95 % / 12 = 604 995.83, so 604 996 öre, then the planned 475 000.
+        ->assertJsonPath('data.months.1.interest.minor', 604996)
+        ->assertJsonPath('data.months.1.balance.minor', 245625000);
 });
 
 it('refuses to delete a part that has actuals', function (): void {

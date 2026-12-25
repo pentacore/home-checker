@@ -17,13 +17,15 @@ Go to **Settings → API tokens**, choose what the token may do and how long it 
 | `create` | Adding new records |
 | `update` | Changing existing records |
 | `delete` | Removing records |
+| `personal` | Your personal page, and what others share with you of theirs, together with the abilities above |
 
 - No ability includes another. A token with only `update` can't create anything.
+- `personal` does nothing by itself: reading your personal page needs `personal` and `read`, and changing it `personal` and the ability for the change. It is off unless you choose it when you create the token, and tokens made before it existed don't have it. Create a new token to get it.
 - Confirming an invoice needs both `create` and `update`, because it can also add a cost.
 - A token lasts 30 days, 90 days (the default), a year, or until you revoke it.
 - Give a token only the abilities it needs. For an agent that should only answer questions, that is `read`.
 
-A token acts as the member who created it, with that member's role. A contributor's token can only use `me` and the four `me/*` reads below.
+A token acts as the member who created it, with that member's role. A contributor's token can only use `me`, the four reads under [Your own figures](#your-own-figures) and the [personal page](#your-personal-page).
 
 Tokens, passwords, two-factor authentication, passkeys and your own name and email can only be managed in the web app. So can the accounts of others: adding a member, changing an email or role, making a password link, removing two-factor login, deactivating and reactivating. A token that leaks therefore can't create or take over an account. Through the API a manager can list members, change a member's name and language, and set contributions and incomes.
 
@@ -55,7 +57,7 @@ Errors are JSON with a `message`. Validation errors also have `errors`, listed p
 |---|---|
 | 401 | The token is missing, wrong, expired or revoked |
 | 403 | The token lacks the ability, or a contributor called an operation that is for managers |
-| 404 | The record doesn't exist, or belongs to another household |
+| 404 | The record doesn't exist, belongs to another household, or is personal and not shared with you |
 | 409 | The current state doesn't allow it, such as changing a closed month or an amount marked as received |
 | 422 | The input isn't valid |
 | 429 | Too many requests; wait the number of seconds in `Retry-After` |
@@ -71,6 +73,31 @@ These work for every member, contributors too, and tell of nobody else's figures
 | `GET /api/v1/me/transfers` | `homechecker_my_transfers_list` | What you transfer, month by month |
 | `GET /api/v1/me/ledger/entries` | `homechecker_my_ledger_entries_list` | The ledger entries you are part of |
 | `GET /api/v1/me/ledger/balances` | `homechecker_my_ledger_balances_list` | What you and others owe each other |
+
+### Your personal page
+
+Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1/me/personal`, for every member. The token needs the ability `personal`, besides the usual one.
+
+| Path | Methods | What |
+|---|---|---|
+| `/months` | `GET`, `POST` | List your months, or open one |
+| `/months/{month}` | `GET`, `PATCH` | One month; enter what the pay really was |
+| `/months/{month}/close`, `/reopen` | `POST` | Close or reopen it |
+| `/months/{month}/lines`, `/lines/{line}` | `POST`; `PATCH`, `DELETE` | Add a line; enter what was really paid, or remove a line |
+| `/coming` | `GET` | The 12 coming months |
+| `/payments`, `/payments/{payment}` | `GET`, `POST`; `PATCH`, `DELETE` | Payments and extra incomes |
+| `/payments/{payment}/prices`, `/prices/{price}` | `POST`; `DELETE` | Prices from a given month |
+| `/pay`, `/pay/{pay}` | `GET`, `POST`; `DELETE` | Pay after tax |
+| `/shares`, `/shares/{member}` | `GET`; `PUT` | Who may see what: `none`, `picked` or `all` |
+| `/shared` | `GET` | Who shares with you |
+| `/shared/{owner}/payments` | `GET` | Their payments: the picked ones, or all of them |
+| `/shared/{owner}/months`, `/months/{month}`, `/coming` | `GET` | Their months, when they share the whole page |
+
+- A figure that isn't known is `null`, never zero.
+- `left` is what is left in the month, and `spread` the same with yearly payments spread out.
+- A line with `counts: false` is no longer due that month and is in neither figure.
+- Closing a month answers 422 when your part of the household can still change. Send `confirmed: true` to close it anyway.
+- What isn't shared with you answers 404, as if it didn't exist, whatever your role.
 
 ### Changes in 2.0.0
 
@@ -131,6 +158,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
+| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_pay`, `personal_shares`, `personal_shared` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Ledger | `ledger_entries`, `ledger_balances`, `ledger_parties` |
@@ -140,7 +168,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 
 - **Errors:** a failed call returns a tool error with the same status and message as the API.
 - **Long schemas:** some tools list nested fields by name only. The full schema is in the resource `homechecker://schema/tools/{tool}`.
-- **History:** every change an agent makes is recorded with the token and tool it used.
+- **History:** every change an agent makes to the household's data is recorded with the token and tool it used. Changes to your personal page aren't recorded.
 
 > [!CAUTION]
 > An agent whose token has both `create` and `update` can confirm invoices itself. Leave out one of them if a person should always do that.

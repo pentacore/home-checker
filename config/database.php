@@ -102,6 +102,9 @@ return [
             // Laravel writes a time as wall-clock time without an offset, so the session has to read it in the app's zone
             // (config/app.php), or a timestampTz holds another instant than the one that was saved.
             'timezone' => env('APP_TIMEZONE', 'Europe/Stockholm'),
+            // A failed query is logged with its SQL but not with its values, which may be someone's personal payments. The database's
+            // own message can still repeat a row that a check refuses, so personal values are checked before they are written.
+            'mask_bindings_in_exception_messages' => true,
         ],
 
         'sqlsrv' => [

@@ -14,7 +14,7 @@ use Closure;
  */
 final class MortgageRules
 {
-    /** A percent from 0 to 100 with up to four decimals, as a string: `3`, `3.05`, `100.0000`. */
+    /** A percent from 0 to 100 with up to four decimals, as a string: `3`, `2.95`, `100.0000`. */
     public const string RATE_PATTERN = '/^(?:100(?:\.0{1,4})?|\d{1,2}(?:\.\d{1,4})?)$/D';
 
     /** A percent from 0 to 100 with up to two decimals, as a string: `0`, `50`, `1.5`, `100.00`. */

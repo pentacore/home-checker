@@ -1,0 +1,425 @@
+<script setup lang="ts">
+import { Head, Link, router, setLayoutProps, useHttp } from '@inertiajs/vue3';
+import { ChevronLeft, ChevronRight } from '@lucide/vue';
+import { computed, nextTick, ref } from 'vue';
+import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import DeleteDialog from '@/components/costs/DeleteDialog.vue';
+import MonthStatusBadge from '@/components/months/MonthStatusBadge.vue';
+import CloseDialog from '@/components/personal/CloseDialog.vue';
+import ComingMonths from '@/components/personal/ComingMonths.vue';
+import LineDialog from '@/components/personal/LineDialog.vue';
+import MonthFigures from '@/components/personal/MonthFigures.vue';
+import MonthLines from '@/components/personal/MonthLines.vue';
+import OneOffDialog from '@/components/personal/OneOffDialog.vue';
+import OwnerHeader from '@/components/personal/OwnerHeader.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { useApiAction } from '@/composables/useApiAction';
+import { formatMonth } from '@/composables/useFormat';
+import { useTranslate } from '@/composables/useTranslate';
+import { monthsBeside } from '@/lib/personal';
+import type { PersonalLine } from '@/lib/personal';
+import { destroy } from '@/routes/personal-month-lines';
+import { close, reopen, store } from '@/routes/personal-months';
+import {
+    month as ownMonth,
+    payments,
+    shared,
+    sharedMonth,
+} from '@/routes/personal-pages';
+import type { PageProps } from '@/typefinder/pages';
+
+/**
+ * A month of the person's own, or of someone who shares their whole page: then there is nothing on it that changes anything.
+ */
+const props = defineProps<PageProps['personal/Month']>();
+
+const { t } = useTranslate();
+
+const monthRoute = (key?: string) =>
+    props.owner === null
+        ? ownMonth(key)
+        : sharedMonth({ owner: props.owner.id, month: key });
+
+setLayoutProps({
+    breadcrumbs:
+        props.owner === null
+            ? [{ title: 'My month', href: ownMonth() }]
+            : [
+                  { title: 'Shared with me', href: shared() },
+                  { title: props.owner.name, href: monthRoute() },
+              ],
+});
+
+const current = computed(() => props.month?.data ?? null);
+const beside = computed(() =>
+    monthsBeside(props.months, current.value?.month ?? ''),
+);
+const isOpen = computed(
+    () => !props.readOnly && current.value?.status === 'open',
+);
+
+const heading = ref<HTMLElement | null>(null);
+const { message, run, clear } = useApiAction();
+
+const openForm = useHttp({ month: '' });
+const closeForm = useHttp({ confirmed: false });
+const reopenForm = useHttp({});
+
+/** After a change that took away the button that was used. What was refused before it is not true any more. */
+function focusHeading(): void {
+    clear();
+    void nextTick(() => heading.value?.focus());
+}
+
+/** Shows the page as it is after a change that turned it into another one. */
+function showResult(): void {
+    clear();
+    router.reload({ onSuccess: focusHeading });
+}
+
+function openMonth(key: string): void {
+    openForm.month = key;
+
+    void run(() => openForm.submit(store()), { onSuccess: showResult });
+}
+
+const closeOpen = ref(false);
+
+/** Whether the household's part can still change, so that the API wants the closing confirmed. */
+const asksBeforeClosing = (): boolean =>
+    current.value?.household.state === 'amount' &&
+    !current.value.household.closed;
+
+function askToClose(): void {
+    clear();
+    closeOpen.value = true;
+}
+
+async function closeMonth(): Promise<void> {
+    if (current.value === null) {
+        return;
+    }
+
+    if (asksBeforeClosing()) {
+        askToClose();
+
+        return;
+    }
+
+    const month = current.value.month;
+    const closed = await run(() => closeForm.submit(close({ month })), {
+        onSuccess: showResult,
+    });
+
+    if (!closed) {
+        // The household may have changed since the page was read, and then the question is due after all.
+        router.reload({
+            onSuccess: () => {
+                if (current.value?.status === 'open' && asksBeforeClosing()) {
+                    askToClose();
+                }
+            },
+        });
+    }
+}
+
+function reopenMonth(): void {
+    if (current.value === null) {
+        return;
+    }
+
+    const month = current.value.month;
+
+    void run(() => reopenForm.submit(reopen({ month })), {
+        onSuccess: showResult,
+    });
+}
+
+const lineOpen = ref(false);
+const line = ref<PersonalLine | null>(null);
+const oneOffOpen = ref(false);
+const removeOpen = ref(false);
+const removing = ref<PersonalLine | null>(null);
+
+function editLine(chosen: PersonalLine | null): void {
+    line.value = chosen;
+    lineOpen.value = true;
+}
+
+function removeLine(chosen: PersonalLine): void {
+    lineOpen.value = false;
+    removing.value = chosen;
+    removeOpen.value = true;
+}
+</script>
+
+<template>
+    <Head :title="owner?.name ?? t('My month')" />
+
+    <div class="max-w-4xl space-y-6 p-4">
+        <OwnerHeader v-if="owner" :owner="owner" current="months" />
+
+        <template v-if="current === null">
+            <h1
+                v-if="!owner"
+                ref="heading"
+                tabindex="-1"
+                class="text-xl font-semibold tracking-tight outline-none"
+            >
+                {{ t('My month') }}
+            </h1>
+            <p
+                v-if="readOnly"
+                class="text-sm text-muted-foreground"
+                data-testid="not-started"
+            >
+                {{ t('There are no months yet.') }}
+            </p>
+            <section
+                v-else
+                class="max-w-prose space-y-4 rounded-xl border p-4 sm:p-6"
+                data-testid="start"
+            >
+                <div class="space-y-2 text-sm">
+                    <p class="text-base font-medium">
+                        {{ t('See what you have left each month') }}
+                    </p>
+                    <p>
+                        {{
+                            t(
+                                "Your pay, less your part of the household's costs and what you pay yourself, such as a phone or a gym.",
+                            )
+                        }}
+                    </p>
+                    <p>
+                        {{
+                            t(
+                                'Only you see it. You can share it later, with whom you choose.',
+                            )
+                        }}
+                    </p>
+                    <p class="text-muted-foreground">
+                        {{
+                            t(
+                                'Your first month is :month. After that, a new month opens by itself.',
+                                { month: formatMonth(currentMonth) },
+                            )
+                        }}
+                    </p>
+                </div>
+                <ApiActionAlert :message="message" />
+                <Button
+                    :disabled="openForm.processing"
+                    data-testid="get-started"
+                    @click="openMonth(currentMonth)"
+                >
+                    {{ t('Get started') }}
+                </Button>
+            </section>
+        </template>
+
+        <template v-else>
+            <header
+                class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+            >
+                <component
+                    :is="owner ? 'h2' : 'h1'"
+                    ref="heading"
+                    tabindex="-1"
+                    class="text-xl font-semibold tracking-tight outline-none"
+                    :class="{ 'sr-only': owner }"
+                >
+                    {{ owner ? formatMonth(current.month) : t('My month') }}
+                </component>
+                <nav
+                    class="flex flex-wrap items-center gap-2"
+                    :aria-label="t('Months')"
+                >
+                    <Button
+                        v-if="beside.previous"
+                        variant="outline"
+                        size="icon-sm"
+                        as-child
+                    >
+                        <Link
+                            :href="monthRoute(beside.previous)"
+                            :aria-label="
+                                t('Show :month', {
+                                    month: formatMonth(beside.previous),
+                                })
+                            "
+                            data-testid="previous-month"
+                        >
+                            <ChevronLeft />
+                        </Link>
+                    </Button>
+                    <span class="font-medium" data-testid="month-name">
+                        {{ formatMonth(current.month) }}
+                    </span>
+                    <Button
+                        v-if="beside.next"
+                        variant="outline"
+                        size="icon-sm"
+                        as-child
+                    >
+                        <Link
+                            :href="monthRoute(beside.next)"
+                            :aria-label="
+                                t('Show :month', {
+                                    month: formatMonth(beside.next),
+                                })
+                            "
+                            data-testid="next-month"
+                        >
+                            <ChevronRight />
+                        </Link>
+                    </Button>
+                    <MonthStatusBadge :status="current.status" />
+                </nav>
+            </header>
+
+            <Alert v-if="current.household_changed" data-testid="changed">
+                <AlertTitle class="line-clamp-none">
+                    {{ t("The household's part is not the same any more") }}
+                </AlertTitle>
+                <AlertDescription>
+                    <p>
+                        {{
+                            t(
+                                'Worked out today, it differs from when the month was closed. The closed month keeps its figures.',
+                            )
+                        }}
+                        <template v-if="!readOnly">
+                            {{
+                                t(
+                                    'Reopen the month and close it again to take in the new part.',
+                                )
+                            }}
+                        </template>
+                    </p>
+                </AlertDescription>
+            </Alert>
+
+            <MonthFigures :month="current" :read-only="readOnly" />
+
+            <p
+                v-if="!readOnly && current.status === 'planned'"
+                class="text-sm text-muted-foreground"
+                data-testid="planned-hint"
+            >
+                {{
+                    t(
+                        'This month is not opened, so it shows what is planned. Open it to enter what was really paid.',
+                    )
+                }}
+            </p>
+
+            <MonthLines
+                :month="current"
+                :editable="isOpen"
+                :read-only="readOnly"
+                @edit="editLine"
+                @remove="removeLine"
+            />
+
+            <p
+                v-if="!readOnly && current.lines.length === 0"
+                class="text-sm text-muted-foreground"
+            >
+                {{ t('Memberships and other payments are added on') }}
+                <Link :href="payments()" class="underline underline-offset-4">{{
+                    t('My payments')
+                }}</Link
+                >.
+            </p>
+
+            <ComingMonths v-if="coming.length > 0" :months="coming" />
+
+            <div v-if="!readOnly" class="space-y-3">
+                <ApiActionAlert :message="message" />
+                <div class="flex flex-wrap justify-between gap-2">
+                    <template v-if="current.status === 'open'">
+                        <Button
+                            variant="outline"
+                            data-testid="add-line"
+                            @click="oneOffOpen = true"
+                        >
+                            {{ t('Add line') }}
+                        </Button>
+                        <Button
+                            :disabled="closeForm.processing"
+                            data-testid="close-month"
+                            @click="closeMonth"
+                        >
+                            {{ t('Close the month') }}
+                        </Button>
+                    </template>
+                    <Button
+                        v-else-if="current.status === 'planned'"
+                        :disabled="openForm.processing"
+                        data-testid="open-month"
+                        @click="openMonth(current.month)"
+                    >
+                        {{ t('Open this month') }}
+                    </Button>
+                    <Button
+                        v-else
+                        variant="outline"
+                        :disabled="reopenForm.processing"
+                        data-testid="reopen-month"
+                        @click="reopenMonth"
+                    >
+                        {{ t('Reopen the month') }}
+                    </Button>
+                </div>
+            </div>
+
+            <template v-if="!readOnly">
+                <LineDialog
+                    v-model:open="lineOpen"
+                    :month="current"
+                    :line="line"
+                    @saved="clear"
+                    @remove="removeLine"
+                />
+                <OneOffDialog
+                    v-model:open="oneOffOpen"
+                    :month="current.month"
+                    :base-currency="current.base_currency"
+                    @saved="clear"
+                />
+                <CloseDialog
+                    v-model:open="closeOpen"
+                    :month="current"
+                    @closed="showResult"
+                />
+                <DeleteDialog
+                    v-model:open="removeOpen"
+                    :title="
+                        t('Remove :name from the month?', {
+                            name: removing?.name ?? '',
+                        })
+                    "
+                    :description="
+                        removing?.payment_id
+                            ? t(
+                                  'Only the line in this month goes away. The payment stays on My payments.',
+                              )
+                            : t('The line goes away for good.')
+                    "
+                    :target="
+                        removing?.id
+                            ? destroy({
+                                  month: current.month,
+                                  personalLine: removing.id,
+                              })
+                            : null
+                    "
+                    :confirm-label="t('Remove')"
+                    @deleted="focusHeading"
+                />
+            </template>
+        </template>
+    </div>
+</template>

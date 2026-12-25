@@ -78,7 +78,7 @@ function save(): void {
 
     if (amount === null || amount === 0) {
         found.amount_minor = t(
-            'Enter an amount like 38 000 or 38000,50, with at most the decimals the currency has.',
+            'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
         );
     }
 

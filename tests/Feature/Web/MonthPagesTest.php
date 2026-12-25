@@ -23,8 +23,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->media = CostGroup::factory()->for($this->household)->create(['name' => 'Media']);
@@ -49,12 +49,12 @@ function closedNovemberPage(): CostMonth
 {
     $household = Household::query()->where('name', 'Home')->firstOrFail();
     $month = CostMonth::factory()->for($household)->closed()->participant([
-        'calculated_minor' => 300000,
-        'override_minor' => 263000,
-        'override_reason' => 'The sheet used 36 %',
+        'calculated_minor' => 340000,
+        'override_minor' => 322000,
+        'override_reason' => 'The sheet used 39 %',
     ])->create(['month' => '2026-11-01', 'shared_total_minor' => 824450]);
     $rent = CostItem::query()->where('name', 'Avgift')->firstOrFail();
-    CostMonthLine::factory()->for($month, 'month')->forItem($rent)->frozen('0.3559322034', 279248)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
+    CostMonthLine::factory()->for($month, 'month')->forItem($rent)->frozen('0.4052287582', 317923)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
     CostMonthLine::factory()->for($month, 'month')->frozen('0.5000000000', 19950)->create(['item_name' => 'Present', 'source' => LineSource::Manual, 'planned_minor' => 39900, 'actual_minor' => 39900, 'base_minor' => 39900, 'split_rule' => SplitRule::Equal, 'sort_order' => 2]);
 
     return $month;
@@ -78,7 +78,7 @@ it('renders the dashboard with the current month', function (): void {
             ->where('month.data.totals.pending_conversions', 1)
             ->where('previous.data.month', '2026-11')
             ->where('previous.data.status', 'closed')
-            ->where('previous.data.transfers.0.override_reason', 'The sheet used 36 %')
+            ->where('previous.data.transfers.0.override_reason', 'The sheet used 39 %')
             ->missing('previous.data.lines')
             ->where('currentMonth', '2026-12')
             ->where('problem', null)
@@ -140,7 +140,7 @@ it('lists months', function (): void {
             ->missing('months.0.lines')
             ->where('months.1.month', '2026-11')
             ->where('months.1.status', 'closed')
-            ->where('months.1.transfers.0.effective', ['minor' => 263000, 'currency' => 'SEK'])
+            ->where('months.1.transfers.0.effective', ['minor' => 322000, 'currency' => 'SEK'])
             ->where('currentMonth', '2026-12')
             ->where('problem', null));
 
@@ -164,7 +164,7 @@ it('renders a month page with lines grouped', function (): void {
             ->where('month.data.lines.0.group', 'Boende')
             ->where('month.data.lines.1.name', 'Present')
             ->where('month.data.lines.1.group', 'Övrigt')
-            ->where('month.data.transfers.0.override_reason', 'The sheet used 36 %')
+            ->where('month.data.transfers.0.override_reason', 'The sheet used 39 %')
             ->where('groups', [['id' => $this->housing->id, 'name' => 'Boende'], ['id' => $this->media->id, 'name' => 'Media']])
             ->where('problem', null));
 

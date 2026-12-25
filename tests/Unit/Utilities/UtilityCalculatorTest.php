@@ -9,39 +9,39 @@ use App\Utilities\UtilityCalculator;
 use App\Utilities\UtilityKind;
 
 it('rounds the electricity retail part to a whole krona and adds the grid fee', function (): void {
-    // (66.79 + 7.01 + 6.9) öre = 80.70 öre/kWh; 0.807 kr x 192.404 kWh x 1.25 = 194.08 kr, so 194 kr.
+    // (50.25 + 6.25 + 3.5) öre = 60 öre/kWh; 0.60 kr x 212.345 kWh x 1.25 = 159.26 kr, so 159 kr, and 210 kr for the grid.
     $first = UtilityCalculator::total(
         UtilityKind::Electricity,
-        new ElectricityInputs(spotOre: '66.79', variableOre: '7.01', markupOre: '6.9', kwh: '192.404', gridFeeMinor: 25000),
+        new ElectricityInputs(spotOre: '50.25', variableOre: '6.25', markupOre: '3.5', kwh: '212.345', gridFeeMinor: 21000),
         'SEK',
     );
 
-    // The second month: 87.25 + 8.58 + 6.9 = 102.73 öre/kWh; 1.0273 kr x 323.63 kWh x 1.25 = 415.59 kr, so 416 kr.
+    // The second month: 71.5 + 5 + 3.5 = 80 öre/kWh; 0.80 kr x 287.65 kWh x 1.25 = 287.65 kr, so 288 kr, and 309 kr for the grid.
     $second = UtilityCalculator::total(
         UtilityKind::Electricity,
-        new ElectricityInputs(spotOre: '87.25', variableOre: '8.58', markupOre: '6.9', kwh: '323.63', gridFeeMinor: 39800),
+        new ElectricityInputs(spotOre: '71.5', variableOre: '5', markupOre: '3.5', kwh: '287.65', gridFeeMinor: 30900),
         'SEK',
     );
 
-    expect($first->minor)->toBe(44400)
+    expect($first->minor)->toBe(36900)
         ->and($first->currency)->toBe('SEK')
-        ->and($second->minor)->toBe(81400);
+        ->and($second->minor)->toBe(59700);
 });
 
 it('splits a total into the electricity and what was paid per kWh', function (string $kwh, int $gridFee, int $total, int $electricity, ?string $paid): void {
-    $inputs = new ElectricityInputs('66.79', '7.01', '6.9', $kwh, $gridFee);
+    $inputs = new ElectricityInputs('50.25', '6.25', '3.5', $kwh, $gridFee);
 
     expect(UtilityCalculator::electricityPart($inputs, Money::of($total, 'SEK')))->toEqual(Money::of($electricity, 'SEK'))
         ->and(UtilityCalculator::paidOrePerKwh($inputs, Money::of($total, 'SEK')))->toBe($paid);
 })->with([
-    // 444 kr / 192.404 kWh = 2.30764 kr.
-    'rounded down' => ['192.404', 25000, 44400, 19400, '230.76'],
-    // 814 kr / 323.63 kWh = 2.51522 kr.
-    'second month' => ['323.63', 39800, 81400, 41600, '251.52'],
-    // 1 299 kr / 346.587 kWh = 3.74798 kr.
-    'rounded up' => ['346.587', 41700, 129900, 88200, '374.80'],
+    // 369 kr / 212.345 kWh = 1.73774 kr.
+    'rounded down' => ['212.345', 21000, 36900, 15900, '173.77'],
+    // 597 kr / 287.65 kWh = 2.07544 kr.
+    'second month' => ['287.65', 30900, 59700, 28800, '207.54'],
+    // 1 050 kr / 331.275 kWh = 3.16957 kr.
+    'rounded up' => ['331.275', 33300, 105000, 71700, '316.96'],
     'half up' => ['8', 0, 101, 101, '12.63'],
-    'nothing used' => ['0.000', 25000, 25000, 0, null],
+    'nothing used' => ['0.000', 21000, 21000, 0, null],
 ]);
 
 it('rounds a half krona up', function (): void {
@@ -69,7 +69,7 @@ it('multiplies a metered price by the quantity', function (): void {
 });
 
 it('is zero for zero usage', function (): void {
-    $electricity = UtilityCalculator::total(UtilityKind::Electricity, new ElectricityInputs('66.79', '7.01', '6.9', '0', 0), 'SEK');
+    $electricity = UtilityCalculator::total(UtilityKind::Electricity, new ElectricityInputs('50.25', '6.25', '3.5', '0', 0), 'SEK');
     $metered = UtilityCalculator::total(UtilityKind::Metered, new MeteredInputs(10960, '0'), 'SEK');
 
     expect($electricity->isZero())->toBeTrue()
@@ -77,9 +77,9 @@ it('is zero for zero usage', function (): void {
 });
 
 it('keeps the grid fee when nothing was used', function (): void {
-    $total = UtilityCalculator::total(UtilityKind::Electricity, new ElectricityInputs('66.79', '7.01', '6.9', '0.000', 25000), 'SEK');
+    $total = UtilityCalculator::total(UtilityKind::Electricity, new ElectricityInputs('50.25', '6.25', '3.5', '0.000', 21000), 'SEK');
 
-    expect($total->minor)->toBe(25000);
+    expect($total->minor)->toBe(21000);
 });
 
 it('refuses inputs that do not belong to the kind', function (): void {
@@ -87,12 +87,12 @@ it('refuses inputs that do not belong to the kind', function (): void {
 })->throws(InvalidArgumentException::class);
 
 it('round-trips its inputs through arrays', function (): void {
-    $electricity = ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000];
+    $electricity = ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '212.345', 'grid_fee_minor' => 21000];
     $metered = ['unit_price_minor' => 10960, 'quantity' => '12.5'];
 
     expect(ElectricityInputs::fromArray($electricity)->toArray())->toBe($electricity)
         ->and(MeteredInputs::fromArray($metered)->toArray())->toBe($metered)
-        ->and(fn (): ElectricityInputs => ElectricityInputs::fromArray([...$electricity, 'kwh' => 192.4]))->toThrow(InvalidArgumentException::class)
+        ->and(fn (): ElectricityInputs => ElectricityInputs::fromArray([...$electricity, 'kwh' => 212.3]))->toThrow(InvalidArgumentException::class)
         ->and(fn (): ElectricityInputs => ElectricityInputs::fromArray([...$electricity, 'spot_ore' => '-1']))->toThrow(InvalidArgumentException::class)
         ->and(fn (): MeteredInputs => MeteredInputs::fromArray(['unit_price_minor' => 1]))->toThrow(InvalidArgumentException::class);
 });

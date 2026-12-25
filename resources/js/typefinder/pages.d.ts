@@ -4,7 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { AmortisationRuleResource, AmortisationStatusResource, AuditResource, ChangesResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InterestResource, InvoiceImportResource, ItemsResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberContributionResource, MemberIncomeResource, MoneyResource, MonthResource, MortgageResource, MortgageScenarioResource, OverviewResource, OwnBalanceResource, OwnLedgerEntryResource, OwnTransferResource, PartyResource, PropertyResource, PropertyValuationResource, UtilitiesResource, UtilityReadingResource, YearOverYearResource } from './resources';
+import type { AmortisationRuleResource, AmortisationStatusResource, AuditResource, ChangesResource, CostGroupResource, CostItemResource, CostItemVersionResource, HouseholdResource, InterestResource, InvoiceImportResource, ItemsResource, LedgerBalanceResource, LedgerEntryResource, MeResource, MemberContributionResource, MemberIncomeResource, MoneyResource, MonthResource, MortgageResource, MortgageScenarioResource, OverviewResource, OwnBalanceResource, OwnLedgerEntryResource, OwnTransferResource, PartyResource, PersonalMonthResource, PersonalMonthSummaryResource, PersonalPayResource, PersonalPaymentResource, PersonalShareResource, PropertyResource, PropertyValuationResource, SharedPagePaymentResource, SharedPageResource, SharedPaymentsResource, UtilitiesResource, UtilityReadingResource, YearOverYearResource } from './resources';
 import type { CursorPaginatedResourceCollection, WrappedResource } from './helpers';
 import type { MemberRole, SplitRule } from './enums';
 
@@ -12,7 +12,9 @@ export type SharedPageProps = {
   errors: Record<string, string>;
   name: unknown;
   auth: unknown;
+  signInMark: string;
   notices: { id: number; kind: string; by: string | null; created_at: string }[];
+  sharedWithMe: boolean;
   locale: string;
   translations: Record<string, string>;
   sidebarOpen: boolean;
@@ -32,6 +34,10 @@ export type PageProps = {
   'mortgage/Index': { property: WrappedResource<PropertyResource> | null; valuations: PropertyValuationResource[]; mortgage: WrappedResource<MortgageResource> | null; scenarios: MortgageScenarioResource[]; amortisation: WrappedResource<AmortisationStatusResource> | null; rules: AmortisationRuleResource[]; projection: { scenario: { id: number | null; name: string }; currency: string; years: { year: number; months: number; balance_start: MoneyResource; interest: MoneyResource; amortisation: MoneyResource; lump_sum: MoneyResource; paid: MoneyResource; balance_end: MoneyResource }[]; payoff_month: string | null; total_interest: MoneyResource } | null; loanLine: { item: CostItemResource | null; planned_this_month: MoneyResource | null } | null; costItems: CostItemResource[]; today: string; currentMonth: string; baseCurrency: string };
   'own/Home': { transfers: OwnTransferResource[]; currentMonth: string };
   'own/Ledger': { balances: OwnBalanceResource[]; entries: CursorPaginatedResourceCollection<OwnLedgerEntryResource> };
+  'personal/Month': { month: WrappedResource<PersonalMonthResource> | null; months: PersonalMonthSummaryResource[]; coming: PersonalMonthResource[]; currentMonth: string; readOnly: boolean; owner: { id: number; name: string } | null };
+  'personal/Payments': { payments: PersonalPaymentResource[] | SharedPagePaymentResource[]; pays: PersonalPayResource[]; shares: PersonalShareResource[]; isPayer: boolean; currentMonth: string; baseCurrency: string; readOnly: boolean; owner: { id: number; name: string } | null };
+  'personal/Shared': { people: SharedPageResource[] };
+  'personal/SharedPayments': { owner: { id: number; name: string }; shared: WrappedResource<SharedPaymentsResource>; currentMonth: string };
   'settings/ApiTokens': { tokens: { id: number; name: string; abilities: string[]; created_at: string; last_used_at: string | null; expires_at: string | null; expired: boolean }[]; abilities: string[]; lifetimes: string[] };
   'settings/Household': { me: WrappedResource<MeResource>; household: WrappedResource<HouseholdResource> | null; memberIncomes: { member_id: number; incomes: MemberIncomeResource[] }[] };
   'settings/Members': { members: { id: number; name: string; email: string; locale: string; role: MemberRole; active: boolean; deactivated_at: string | null; is_you: boolean; is_payer: boolean; has_two_factor: boolean; contribution: MemberContributionResource | null; planned: MemberContributionResource[]; income_from: string | null }[]; currentMonth: string; latestClosedMonth: string | null; latestLastMonth: string; baseCurrency: string };

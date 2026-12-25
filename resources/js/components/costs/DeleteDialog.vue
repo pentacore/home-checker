@@ -29,6 +29,9 @@ const props = defineProps<{
 
 const open = defineModel<boolean>('open', { required: true });
 
+/** The page has been read again without it, so the button that asked is gone: a place for the focus is up to the page. */
+const emit = defineEmits<{ deleted: [] }>();
+
 const { t } = useTranslate();
 const { message, run, clear } = useApiAction();
 
@@ -44,7 +47,7 @@ function remove(): void {
     void run(() => form.submit(target), {
         onSuccess: () => {
             open.value = false;
-            router.reload();
+            router.reload({ onSuccess: () => emit('deleted') });
         },
     });
 }
@@ -66,7 +69,7 @@ watch(open, (isOpen) => {
                 </DialogDescription>
             </DialogHeader>
 
-            <ApiActionAlert :message="message" />
+            <ApiActionAlert :message="message" reveal />
 
             <DialogFooter class="gap-2">
                 <Button type="button" variant="outline" @click="open = false">

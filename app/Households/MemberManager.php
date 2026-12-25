@@ -15,6 +15,7 @@ use App\Households\Exceptions\ContributionRefused;
 use App\Households\Exceptions\MemberChangeRefused;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\PersonalShares;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -151,7 +152,8 @@ final readonly class MemberManager
     /**
      * Ends a member's contribution after the month `$lastMonth` is in, and their access at once: every way to sign in is
      * refused while they are deactivated, and what they are signed in with now (sessions, remember cookies, API tokens, a
-     * reset or one-time link) never works again. Does nothing for someone deactivated already.
+     * reset or one-time link) never works again. What they share and what is shared with them ends too; the history does not
+     * mention it. Does nothing for someone deactivated already.
      *
      * @throws MemberChangeRefused for yourself, the payer, the last active manager, or a month before the latest closed one
      * @throws ContributionRefused when a transfer that it changes, theirs or that of someone on a share, is received for a later month
@@ -184,6 +186,7 @@ final readonly class MemberManager
             PasswordResetLinks::forget($current->email);
             MemberLinks::forget($current);
             MemberLinks::forgetMadeBy($current);
+            PersonalShares::forget($current);
             $current->setRememberToken(Str::random(60));
 
             // The revocation is an instant to the microsecond, read after the member's row was locked: see SignInStamp.

@@ -26,7 +26,9 @@ final class HomeCheckerServer extends Server
     protected string $instructions = <<<'MARKDOWN'
         HomeChecker is the shared household finance app of one household of one or more people. Money is an integer in minor units (öre, cent) plus an ISO currency code, never a decimal.
 
-        Every tool is one API operation and is named `homechecker_<group>_<verb>`. You act with your personal access token, which carries any of the abilities `read`, `create`, `update` and `delete`, none implying another: a tool the token has no ability for answers with a tool error whose `status` is 403. So does every tool but `homechecker_me_*` and `homechecker_my_*` when the token's owner is a contributor and not a manager. Everything is scoped to the token owner's household.
+        Every tool is one API operation and is named `homechecker_<group>_<verb>`. You act with your personal access token, which carries any of the abilities `read`, `create`, `update` and `delete`, none implying another: a tool the token has no ability for answers with a tool error whose `status` is 403. So does every tool but `homechecker_me_*`, `homechecker_my_*` and `homechecker_personal_*` when the token's owner is a contributor and not a manager. Everything is scoped to the token owner's household.
+
+        The `homechecker_personal_*` tools need the ability `personal` as well. They are about the token owner's own payments, pay and months, and what others share with them of theirs. It is private: the rest of the household does not see it unless the owner shares it, so never put it in the household's costs, notes or ledger unless the owner asks for it. A figure of null there is not known yet; say so, and never count it as zero.
 
         A tool's schema lists the fields nested inside a `body` field by name only, and long field descriptions only up to their first part: read the resource `homechecker://schema/tools/{tool}` for the full schema of a tool's body.
         MARKDOWN;

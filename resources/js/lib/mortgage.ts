@@ -93,7 +93,7 @@ export function isPercentInRange(percent: string): boolean {
     return /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)$/.test(percent);
 }
 
-/** A decimal string without trailing zeros: "3.0500" is "3.05", "2.0000" is "2". Pure string work. */
+/** A decimal string without trailing zeros: "1.0700" is "1.07", "2.0000" is "2". Pure string work. */
 export function trimDecimal(value: string): string {
     if (!value.includes('.')) {
         return value;

@@ -275,7 +275,7 @@ final readonly class SheetData
     }
 
     /**
-     * A non-negative decimal as text, for an input: `192.404`. A blank cell is zero.
+     * A non-negative decimal as text, for an input: `212.345`. A blank cell is zero.
      *
      * @param  list<mixed>  $row
      *

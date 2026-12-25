@@ -5,8 +5,12 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeDocumentLanguage } from '@/lib/documentLanguage';
 import { initializeFlashToast } from '@/lib/flashToast';
+import { keepSignedOutPagesAway } from '@/lib/signedOutPages';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+
+// Before Inertia starts: it would draw a page the browser has kept of someone who has signed out...
+await keepSignedOutPagesAway();
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),

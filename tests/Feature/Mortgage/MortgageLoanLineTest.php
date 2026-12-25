@@ -37,16 +37,16 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->loan = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Lån']);
     CostItemVersion::factory()->for($this->loan, 'item')->create(['amount_minor' => 1000000, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);
 
     $this->mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
-    $this->part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000, 'sort_order' => 1]);
-    $this->term = MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $this->part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000, 'sort_order' => 1]);
+    $this->term = MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other', 'base_currency' => 'EUR']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
@@ -102,30 +102,30 @@ it('plans a linked item from the baseline projection', function (): void {
 
     linkLoan($this);
 
-    // 2 300 000 kr at 3.05 %: 584 583 öre of interest in August and 583 567 in September, 400 000 amortisation each.
+    // 2 470 000 kr at 2.95 %: 607 208 öre of interest in August and 606 041 in September, 475 000 amortisation each.
     $line = loanLine($august);
 
-    expect($line->planned_minor)->toBe(984583)
-        ->and($line->base_minor)->toBe(984583)
+    expect($line->planned_minor)->toBe(1082208)
+        ->and($line->base_minor)->toBe(1082208)
         ->and($line->actual_minor)->toBeNull()
         ->and($line->planned_from_mortgage)->toBeTrue()
         ->and($line->split_rule)->toBe(SplitRule::IncomeShare)
-        ->and(loanLine($september)->planned_minor)->toBe(983567);
+        ->and(loanLine($september)->planned_minor)->toBe(1081041);
 
     $this->withHeaders(loanBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-08')
         ->assertOk()
         ->assertJsonPath('data.lines.0.name', 'Lån')
         ->assertJsonPath('data.lines.0.basis', 'mortgage')
-        ->assertJsonPath('data.lines.0.planned.minor', 984583)
-        ->assertJsonPath('data.totals.total.minor', 984583);
+        ->assertJsonPath('data.lines.0.planned.minor', 1082208)
+        ->assertJsonPath('data.totals.total.minor', 1082208);
 
     // The next months are planned the same way, and so are those that are not stored.
     $planned = MonthPlanner::for($this->household)->plan(CarbonImmutable::parse('2026-10-01'));
 
     expect($planned->lines)->toHaveCount(1)
         ->and($planned->lines[0]->basis)->toBe('mortgage')
-        ->and($planned->lines[0]->original->minor)->toBe(982550)
-        ->and($planned->lines[0]->base?->minor)->toBe(982550);
+        ->and($planned->lines[0]->original->minor)->toBe(1079873)
+        ->and($planned->lines[0]->base?->minor)->toBe(1079873);
 });
 
 it('adds up the parts and leaves the item untouched', function (): void {
@@ -134,16 +134,16 @@ it('adds up the parts and leaves the item untouched', function (): void {
 
     $august = loanMonth('2026-08');
 
-    // 100 000 000 at 4 % is 333 333 öre of interest, and 100 000 amortised on top of the first part's 984 583.
-    expect(loanLine($august)->planned_minor)->toBe(984583 + 333333 + 100000)
-        ->and(MortgagePayments::plannedFor($this->mortgage, CarbonImmutable::parse('2026-08-01'))?->minor)->toBe(984583 + 333333 + 100000)
+    // 100 000 000 at 4 % is 333 333 öre of interest, and 100 000 amortised on top of the first part's 1 082 208.
+    expect(loanLine($august)->planned_minor)->toBe(1082208 + 333333 + 100000)
+        ->and(MortgagePayments::plannedFor($this->mortgage, CarbonImmutable::parse('2026-08-01'))?->minor)->toBe(1082208 + 333333 + 100000)
         ->and($this->loan->fresh()->versions()->count())->toBe(1);
 });
 
 it('falls back to the items versions where the mortgage has nothing', function (): void {
     $this->part->update(['opening_month' => '2026-09-01']);
     $this->term->delete();
-    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-09-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-09-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
 
     $august = loanMonth('2026-08');
     $september = loanMonth('2026-09');
@@ -152,7 +152,7 @@ it('falls back to the items versions where the mortgage has nothing', function (
     // Before the first month of the mortgage the item's own version plans the amount.
     expect(loanLine($august)->planned_minor)->toBe(1000000)
         ->and(loanLine($august)->planned_from_mortgage)->toBeFalse()
-        ->and(loanLine($september)->planned_minor)->toBe(984583)
+        ->and(loanLine($september)->planned_minor)->toBe(1082208)
         ->and(MortgagePayments::plannedFor($this->mortgage, CarbonImmutable::parse('2026-08-01')))->toBeNull();
 
     $planned = MonthPlanner::for($this->household)->plan(CarbonImmutable::parse('2026-08-01'));
@@ -163,15 +163,15 @@ it('falls back to the items versions where the mortgage has nothing', function (
 
 it('falls back again after the payoff', function (): void {
     $small = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Liten', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 0]);
-    $this->part->update(['opening_balance_minor' => 800000]);
+    $this->part->update(['opening_balance_minor' => 950000]);
     linkLoan($this);
 
-    // 800 000 öre with 400 000 amortised a month: paid off after two months (2 033 and 1 017 öre of interest).
+    // 950 000 öre with 475 000 amortised a month: paid off after two months (2 335 and 1 168 öre of interest).
     $payments = MortgagePayments::forMortgage($this->mortgage->fresh());
 
     expect($small->opening_balance_minor)->toBe(0)
-        ->and($payments->plannedIn(CarbonImmutable::parse('2026-08-01'))?->minor)->toBe(400000 + 2033)
-        ->and($payments->plannedIn(CarbonImmutable::parse('2026-09-01'))?->minor)->toBe(400000 + 1017)
+        ->and($payments->plannedIn(CarbonImmutable::parse('2026-08-01'))?->minor)->toBe(475000 + 2335)
+        ->and($payments->plannedIn(CarbonImmutable::parse('2026-09-01'))?->minor)->toBe(475000 + 1168)
         ->and($payments->plannedIn(CarbonImmutable::parse('2026-10-01')))->toBeNull();
 
     $planned = MonthPlanner::for($this->household)->plan(CarbonImmutable::parse('2026-11-01'));
@@ -186,12 +186,12 @@ it('refreshes open months when a term changes', function (): void {
     $september = loanMonth('2026-09');
 
     $this->withHeaders(loanBearer($this->sam, 'create'))
-        ->postJson('/api/v1/mortgage/parts/'.$this->part->id.'/terms', ['valid_from' => '2026-09-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 400000])
+        ->postJson('/api/v1/mortgage/parts/'.$this->part->id.'/terms', ['valid_from' => '2026-09-01', 'rate' => '4.1000', 'monthly_amortisation_minor' => 475000])
         ->assertCreated();
 
-    // 229 600 000 at 4 % is 765 333 öre of interest in September; August keeps its own term.
-    expect(loanLine($september)->planned_minor)->toBe(765333 + 400000)
-        ->and(loanLine($august)->planned_minor)->toBe(984583);
+    // 246 525 000 at 4.1 % is 842 294 öre of interest in September; August keeps its own term.
+    expect(loanLine($september)->planned_minor)->toBe(842294 + 475000)
+        ->and(loanLine($august)->planned_minor)->toBe(1082208);
 
     $this->withHeaders(loanBearer($this->sam, 'delete'))
         ->deleteJson('/api/v1/mortgage/parts/'.$this->part->id.'/terms/'.$this->part->terms()->where('valid_from', '2026-09-01')->firstOrFail()->id)
@@ -204,22 +204,22 @@ it('plans the months after a saved actual on the balance it gave', function (): 
     $september = loanMonth('2026-09');
 
     $this->withHeaders(loanBearer($this->sam, 'update'))
-        ->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 600000, 'amortisation_minor' => 1000000])
+        ->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 600000, 'amortisation_minor' => 900000])
         ->assertCreated();
 
-    // 229 000 000 left: 582 042 öre of interest and 400 000 amortised in September, and August is what the bank said.
-    expect(loanLine($september)->planned_minor)->toBe(582042 + 400000)
+    // 246 100 000 left: 604 996 öre of interest and 475 000 amortised in September, and August is what the bank said.
+    expect(loanLine($september)->planned_minor)->toBe(604996 + 475000)
         ->and(loanLine($september)->actual_minor)->toBeNull()
-        ->and(loanLine($august)->planned_minor)->toBe(1600000)
-        ->and(loanLine($august)->actual_minor)->toBe(1600000);
+        ->and(loanLine($august)->planned_minor)->toBe(1500000)
+        ->and(loanLine($august)->actual_minor)->toBe(1500000);
 
     // Taking the actual away plans September on the calculated balance again, and August goes back to its calculation: the
     // line took the bank's sum itself, so it gives it back.
     $this->withHeaders(loanBearer($this->sam, 'delete'))->deleteJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08')->assertNoContent();
 
-    expect(loanLine($september)->planned_minor)->toBe(983567)
+    expect(loanLine($september)->planned_minor)->toBe(1081041)
         ->and(loanLine($august)->actual_minor)->toBeNull()
-        ->and(loanLine($august)->planned_minor)->toBe(984583)
+        ->and(loanLine($august)->planned_minor)->toBe(1082208)
         ->and(loanLine($august)->actual_from_mortgage)->toBeFalse();
 });
 
@@ -228,24 +228,24 @@ it('sets the open months line actual when every part has an actual', function ()
     linkLoan($this);
     $august = loanMonth('2026-08');
 
-    $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 590000, 'amortisation_minor' => 400000])->assertCreated();
+    $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 590000, 'amortisation_minor' => 475000])->assertCreated();
     $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$second->id.'/actuals/2026-08', ['interest_minor' => 340000, 'amortisation_minor' => 100000])->assertCreated();
 
     $line = loanLine($august);
 
-    expect($line->actual_minor)->toBe(1430000)
-        ->and($line->planned_minor)->toBe(1430000)
-        ->and($line->base_minor)->toBe(1430000)
-        ->and($line->effective()->minor)->toBe(1430000);
+    expect($line->actual_minor)->toBe(1505000)
+        ->and($line->planned_minor)->toBe(1505000)
+        ->and($line->base_minor)->toBe(1505000)
+        ->and($line->effective()->minor)->toBe(1505000);
 
     $this->withHeaders(loanBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-08')
         ->assertOk()
-        ->assertJsonPath('data.lines.0.actual.minor', 1430000)
-        ->assertJsonPath('data.totals.total.minor', 1430000);
+        ->assertJsonPath('data.lines.0.actual.minor', 1505000)
+        ->assertJsonPath('data.totals.total.minor', 1505000);
 
     $audit = Audit::query()->where('auditable_type', 'cost_month_line')->where('auditable_id', $line->id)->where('event', 'updated')->latest('id')->firstOrFail();
 
-    expect($audit->new_values)->toMatchArray(['actual_minor' => 1430000])
+    expect($audit->new_values)->toMatchArray(['actual_minor' => 1505000])
         ->and($audit->channel)->toBe('api');
 });
 
@@ -254,7 +254,7 @@ it('waits for the last part before setting the actual', function (): void {
     linkLoan($this);
     $august = loanMonth('2026-08');
 
-    $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 590000, 'amortisation_minor' => 400000])->assertCreated();
+    $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 590000, 'amortisation_minor' => 475000])->assertCreated();
 
     // One part reported, the other not: the line is still the plan (with the reported part's figures in it).
     expect(loanLine($august)->actual_minor)->toBeNull()
@@ -262,18 +262,18 @@ it('waits for the last part before setting the actual', function (): void {
 
     $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$second->id.'/actuals/2026-08', ['interest_minor' => 340000, 'amortisation_minor' => 100000])->assertCreated();
 
-    expect(loanLine($august)->actual_minor)->toBe(1430000);
+    expect(loanLine($august)->actual_minor)->toBe(1505000);
 });
 
 it('gives a month that opens after the actuals the bank amount at once', function (): void {
     linkLoan($this);
 
-    $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 590000, 'amortisation_minor' => 400000])->assertCreated();
+    $this->withHeaders(loanBearer($this->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08', ['interest_minor' => 590000, 'amortisation_minor' => 475000])->assertCreated();
 
     $line = loanLine(loanMonth('2026-08'));
 
-    expect($line->actual_minor)->toBe(990000)
-        ->and($line->planned_minor)->toBe(990000);
+    expect($line->actual_minor)->toBe(1065000)
+        ->and($line->planned_minor)->toBe(1065000);
 });
 
 it('never touches a closed month or a line that has an actual', function (): void {
@@ -300,7 +300,7 @@ it('never touches a closed month or a line that has an actual', function (): voi
         ->and(loanLine($august)->fresh()->getAttributes())->toBe($closed)
         ->and(loanLine($august)->actual_minor)->toBeNull()
         ->and(loanLine($september)->actual_minor)->toBe(970000)
-        ->and(loanLine($september)->planned_minor)->toBe(983567)
+        ->and(loanLine($september)->planned_minor)->toBe(1081041)
         // The invoice's line keeps no actual of the bank's; it is planned as the projection says, which is the bank's figure.
         ->and(loanLine($october)->actual_minor)->toBeNull()
         ->and(loanLine($october)->planned_minor)->toBe(2)
@@ -442,12 +442,12 @@ it('computes the mortgage payments once for all the open months it refreshes', f
     loanMonth('2026-11');
 
     DB::enableQueryLog();
-    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-09-01', 'rate' => '2.0000', 'monthly_amortisation_minor' => 400000]);
+    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-09-01', 'rate' => '2.0000', 'monthly_amortisation_minor' => 475000]);
     $loaded = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "mortgage_actuals"'))->count();
     DB::disableQueryLog();
 
     expect($loaded)->toBe(1)
-        ->and(loanLine(CostMonth::query()->where('month', '2026-11-01')->firstOrFail())->planned_minor)->toBeLessThan(984583);
+        ->and(loanLine(CostMonth::query()->where('month', '2026-11-01')->firstOrFail())->planned_minor)->toBeLessThan(1082208);
 });
 
 it('does not read the mortgage for a household with no linked item', function (): void {
@@ -513,7 +513,7 @@ it('refuses to delete a cost version a month opened on in the meantime', functio
 
 it('opens a month on the rules as they stand under the lock', function (): void {
     linkLoan($this);
-    $later = MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-12-01', 'rate' => '9.0000', 'monthly_amortisation_minor' => 400000]);
+    $later = MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-12-01', 'rate' => '9.0000', 'monthly_amortisation_minor' => 475000]);
     $deleted = false;
 
     // Another request deletes the term after the month's lines were worked out and before the month is saved: the opener
@@ -530,10 +530,10 @@ it('opens a month on the rules as they stand under the lock', function (): void 
 
     expect($deleted)->toBeTrue()
         ->and(loanLine($december)->planned_minor)->toBe($expected?->minor)
-        ->and($expected?->minor)->toBeLessThan(990000);
+        ->and($expected?->minor)->toBeLessThan(1100000);
 });
 
-function putActual(mixed $test, MortgagePart $part, string $month, int $interest, int $amortisation = 400000)
+function putActual(mixed $test, MortgagePart $part, string $month, int $interest, int $amortisation = 475000)
 {
     return $test->withHeaders(loanBearer($test->sam, 'update'))->putJson('/api/v1/mortgage/parts/'.$part->id.'/actuals/'.$month, ['interest_minor' => $interest, 'amortisation_minor' => $amortisation]);
 }
@@ -544,7 +544,7 @@ it('moves a line the bank figures set when the actual is corrected', function ()
 
     putActual($this, $this->part, '2026-08', 590000)->assertCreated();
 
-    expect(loanLine($august)->actual_minor)->toBe(990000)
+    expect(loanLine($august)->actual_minor)->toBe(1065000)
         ->and(loanLine($august)->actual_from_mortgage)->toBeTrue();
 
     putActual($this, $this->part, '2026-08', 591000)->assertOk();
@@ -552,17 +552,17 @@ it('moves a line the bank figures set when the actual is corrected', function ()
     $line = loanLine($august);
     $audit = Audit::query()->where('auditable_type', 'cost_month_line')->where('auditable_id', $line->id)->where('event', 'updated')->latest('id')->firstOrFail();
 
-    expect($line->actual_minor)->toBe(991000)
-        ->and($line->planned_minor)->toBe(991000)
-        ->and($line->base_minor)->toBe(991000)
+    expect($line->actual_minor)->toBe(1066000)
+        ->and($line->planned_minor)->toBe(1066000)
+        ->and($line->base_minor)->toBe(1066000)
         ->and($line->actual_from_mortgage)->toBeTrue()
-        ->and($audit->new_values)->toMatchArray(['actual_minor' => 991000])
+        ->and($audit->new_values)->toMatchArray(['actual_minor' => 1066000])
         ->and($audit->channel)->toBe('api');
 
     $this->withHeaders(loanBearer($this->sam, 'read'))->getJson('/api/v1/months/2026-08')
-        ->assertJsonPath('data.lines.0.actual.minor', 991000)
+        ->assertJsonPath('data.lines.0.actual.minor', 1066000)
         ->assertJsonPath('data.lines.0.actual_from_mortgage', true)
-        ->assertJsonPath('data.totals.total.minor', 991000);
+        ->assertJsonPath('data.totals.total.minor', 1066000);
 });
 
 it('shows on the month line whether its actual is the bank figures, and only then', function (): void {
@@ -578,7 +578,7 @@ it('shows on the month line whether its actual is the bank figures, and only the
     $read('2026-08')->assertJsonPath('data.lines.0.actual_from_mortgage', true);
 
     // A person's own amount takes the mark away.
-    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 990000])->assertOk();
+    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 1065000])->assertOk();
     $read('2026-08')->assertJsonPath('data.lines.0.actual_from_mortgage', false);
 });
 
@@ -589,7 +589,7 @@ it('gives the line back to the calculation when the actual is deleted', function
     putActual($this, $this->part, '2026-08', 590000)->assertCreated();
     putActual($this, $second, '2026-08', 340000, 100000)->assertCreated();
 
-    expect(loanLine($august)->actual_minor)->toBe(1430000);
+    expect(loanLine($august)->actual_minor)->toBe(1505000);
 
     // One part no longer has an actual: not every part has reported, so the line is the calculation again.
     $this->withHeaders(loanBearer($this->sam, 'delete'))->deleteJson('/api/v1/mortgage/parts/'.$second->id.'/actuals/2026-08')->assertNoContent();
@@ -599,24 +599,24 @@ it('gives the line back to the calculation when the actual is deleted', function
     // The first part's bank figures are still in the calculation.
     expect($line->actual_minor)->toBeNull()
         ->and($line->actual_from_mortgage)->toBeFalse()
-        ->and($line->planned_minor)->toBe(990000 + 333333 + 100000)
-        ->and($line->base_minor)->toBe(990000 + 333333 + 100000);
+        ->and($line->planned_minor)->toBe(1065000 + 333333 + 100000)
+        ->and($line->base_minor)->toBe(1065000 + 333333 + 100000);
 });
 
 it('never overwrites an amount a person typed, even one equal to the bank sum', function (): void {
     linkLoan($this);
     $august = loanMonth('2026-08');
-    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 990000])->assertOk();
+    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 1065000])->assertOk();
 
     putActual($this, $this->part, '2026-08', 590000)->assertCreated();
 
-    expect(loanLine($august)->actual_minor)->toBe(990000)
+    expect(loanLine($august)->actual_minor)->toBe(1065000)
         ->and(loanLine($august)->actual_from_mortgage)->toBeFalse();
 
     putActual($this, $this->part, '2026-08', 595000)->assertOk();
     $this->withHeaders(loanBearer($this->sam, 'delete'))->deleteJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08')->assertNoContent();
 
-    expect(loanLine($august)->actual_minor)->toBe(990000)
+    expect(loanLine($august)->actual_minor)->toBe(1065000)
         ->and(loanLine($august)->actual_from_mortgage)->toBeFalse();
 });
 
@@ -628,13 +628,13 @@ it('lets a person edit take a line from the bank figures for good', function ():
     expect(loanLine($august)->actual_from_mortgage)->toBeTrue();
 
     // Typing the very same amount is still the person's own.
-    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 990000])->assertOk();
+    $this->withHeaders(loanBearer($this->sam, 'update'))->patchJson('/api/v1/months/2026-08/lines/'.loanLine($august)->id, ['actual_minor' => 1065000])->assertOk();
 
     expect(loanLine($august)->actual_from_mortgage)->toBeFalse();
 
     putActual($this, $this->part, '2026-08', 600000)->assertOk();
 
-    expect(loanLine($august)->actual_minor)->toBe(990000);
+    expect(loanLine($august)->actual_minor)->toBe(1065000);
 
     // Clearing the amount is a person's edit too: the line goes back to its plan and stays out of the bank's hands until the
     // next saved actual (which every active part has reported, so it takes the line again).
@@ -654,7 +654,7 @@ it('never moves a line the bank figures set once its month is closed', function 
     $this->withHeaders(loanBearer($this->sam, 'delete'))->deleteJson('/api/v1/mortgage/parts/'.$this->part->id.'/actuals/2026-08')->assertNoContent();
 
     expect(loanLine($august)->fresh()->getAttributes())->toBe($closed)
-        ->and(loanLine($august)->actual_minor)->toBe(990000)
+        ->and(loanLine($august)->actual_minor)->toBe(1065000)
         ->and(loanLine($august)->actual_from_mortgage)->toBeTrue();
 });
 
@@ -683,7 +683,7 @@ it('clears the mark when an invoice or a utility reading sets the actual', funct
     DB::table('cost_month_lines')->where('id', $power->id)->update(['actual_from_mortgage' => true]);
 
     $this->withHeaders(loanBearer($this->sam, 'update'))
-        ->putJson('/api/v1/cost-items/'.$electricity->id.'/readings/2026-09', ['inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000]])
+        ->putJson('/api/v1/cost-items/'.$electricity->id.'/readings/2026-09', ['inputs' => ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '212.345', 'grid_fee_minor' => 21000]])
         ->assertCreated();
 
     expect(loanLine($september, 'El')->actual_minor)->not->toBeNull()
@@ -711,8 +711,8 @@ it('takes a line from the plan to the bank figures when the item is linked after
 
     $line = loanLine($august);
 
-    expect($line->planned_minor)->toBe(990000)
-        ->and($line->actual_minor)->toBe(990000)
+    expect($line->planned_minor)->toBe(1065000)
+        ->and($line->actual_minor)->toBe(1065000)
         ->and($line->actual_from_mortgage)->toBeTrue()
         ->and($line->planned_from_mortgage)->toBeTrue();
 });
@@ -725,16 +725,16 @@ it('plans the open months again when the baseline scenarios assumptions change',
     $update = fn (MortgageScenario $scenario, array $assumptions) => $this->withHeaders(loanBearer($this->sam, 'update'))
         ->patchJson('/api/v1/mortgage/scenarios/'.$scenario->id, ['assumptions' => $assumptions]);
 
-    $update($baseline, [['type' => 'rate_change', 'from_month' => '2026-09-01', 'rate' => '4.0000']])->assertOk();
+    $update($baseline, [['type' => 'rate_change', 'from_month' => '2026-09-01', 'rate' => '4.1000']])->assertOk();
 
-    // 229 600 000 at 4 % is 765 333 öre of interest in September; August is before the change.
-    expect(loanLine($september)->planned_minor)->toBe(765333 + 400000)
-        ->and(loanLine($august)->planned_minor)->toBe(984583);
+    // 246 525 000 at 4.1 % is 842 294 öre of interest in September; August is before the change.
+    expect(loanLine($september)->planned_minor)->toBe(842294 + 475000)
+        ->and(loanLine($august)->planned_minor)->toBe(1082208);
 
     // Taking the assumption away plans September on the term again: the old assumption's month is where the refresh starts.
     $update($baseline, [])->assertOk();
 
-    expect(loanLine($september)->planned_minor)->toBe(983567);
+    expect(loanLine($september)->planned_minor)->toBe(1081041);
 });
 
 it('announces a baseline change from the earliest month of the old and new assumptions, and a scenario change not at all', function (): void {

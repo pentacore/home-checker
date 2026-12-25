@@ -26,8 +26,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Avgift']);
@@ -165,27 +165,27 @@ it('keeps a hand-typed rate when the amount changes', function (): void {
 });
 
 it('applies funding from savings to the shared amount and the transfer', function (): void {
-    // The sheet's first loan month in invented figures: a cost of 19 086 kr, 4 000 kr of it from savings.
+    // A loan bill in invented figures: a cost of 16 734 kr, 2 900 kr of it from savings.
     $month = CostMonth::factory()->for($this->household)->create(['month' => '2026-11-01']);
-    $loan = CostMonthLine::factory()->for($month, 'month')->create(['item_name' => 'Lån', 'planned_minor' => 1908600, 'actual_minor' => 1908600, 'base_minor' => 1908600, 'split_rule' => SplitRule::IncomeShare]);
+    $loan = CostMonthLine::factory()->for($month, 'month')->create(['item_name' => 'Lån', 'planned_minor' => 1673400, 'actual_minor' => 1673400, 'base_minor' => 1673400, 'split_rule' => SplitRule::IncomeShare]);
 
     $response = $this->withHeaders(lineBearer($this->sam, 'update'))
-        ->patchJson(lineUrl($month, $loan), ['from_savings_minor' => 400000, 'note' => 'Från sparande'])
+        ->patchJson(lineUrl($month, $loan), ['from_savings_minor' => 290000, 'note' => 'Från sparande'])
         ->assertOk()
-        ->assertJsonPath('data.from_savings', ['minor' => 400000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.from_savings', ['minor' => 290000, 'currency' => 'SEK'])
         ->assertJsonPath('data.note', 'Från sparande')
-        ->assertJsonPath('data.shared', ['minor' => 1508600, 'currency' => 'SEK']);
+        ->assertJsonPath('data.shared', ['minor' => 1383400, 'currency' => 'SEK']);
 
     $partner = $response->json('data.shares.1.part.minor');
 
-    expect($partner + $response->json('data.shares.0.part.minor'))->toBe(1508600);
+    expect($partner + $response->json('data.shares.0.part.minor'))->toBe(1383400);
 
     $this->withHeaders(lineBearer($this->sam, 'read'))
         ->getJson('/api/v1/months/2026-11')
         ->assertOk()
-        ->assertJsonPath('data.totals.total', ['minor' => 1908600, 'currency' => 'SEK'])
-        ->assertJsonPath('data.totals.from_savings', ['minor' => 400000, 'currency' => 'SEK'])
-        ->assertJsonPath('data.totals.shared', ['minor' => 1508600, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.total', ['minor' => 1673400, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.from_savings', ['minor' => 290000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.totals.shared', ['minor' => 1383400, 'currency' => 'SEK'])
         ->assertJsonPath('data.transfers.0.calculated.minor', (int) (ceil($partner / 10000) * 10000));
 });
 

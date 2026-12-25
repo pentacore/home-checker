@@ -10,7 +10,7 @@ vendor/bin/sail pnpm run dev
 
 | Path | Holds |
 |---|---|
-| `app/<Domain>/` | The rules, one folder per area: `Costs`, `Ledger`, `Invoices`, `Mortgage`, `Statistics` and so on |
+| `app/<Domain>/` | The rules, one folder per area: `Costs`, `Ledger`, `Invoices`, `Mortgage`, `Statistics`, `Personal` and so on |
 | `app/Http/` | Thin controllers, request validation, API resources and middleware |
 | `app/Mcp/` | The MCP server and its generated tool manifest |
 | `routes/` | `api.php` for `/api/v1`, `web.php` and `settings.php` for the pages, `ai.php` for `/mcp` |
@@ -27,7 +27,8 @@ vendor/bin/sail pnpm run dev
 - **The AI saves nothing.** It only suggests; a confirmation books the invoice.
 - **Every feature is in the API and MCP.** The web app has no abilities of its own, apart from tokens, account security and managing accounts.
 - **Contributors are refused by default.** Every named route is listed in `App\Http\RouteAccess`, as open to contributors or as for managers; a test fails for one that isn't.
-- **Every change is audited.** Write household data through models that use `Audited`, never with bulk queries.
+- **Every change is audited.** Write household data through models that use `Audited`, never with bulk queries. What is on a personal page is the exception: it is in no history.
+- **What is personal starts from the caller.** Look it up through the signed-in person, never through the household. `App\Personal\PersonalAccess` is the only way to someone else's, and it asks what is shared now. Personal texts and amounts are marked `#[SensitiveParameter]` and never logged.
 - **Every text is translated.** Add it to both `lang/sv.json` and `lang/en.json`.
 - **Every page works from 375 px wide**, without scrolling sideways.
 
@@ -55,6 +56,8 @@ This runs the formatting check, Rector, PHPStan, the frontend checks and all tes
 vendor/bin/sail pnpm exec playwright install chromium
 vendor/bin/sail composer test:responsive
 ```
+
+`tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails.
 
 To run one file:
 

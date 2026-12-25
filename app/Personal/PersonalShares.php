@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Personal;
+
+use App\Models\User;
+use App\Personal\Exceptions\PersonalChangeRefused;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Who shares what with whom. Nothing of it is in the household's history, and nobody is told.
+ */
+final class PersonalShares
+{
+    /**
+     * Sets how much the owner shares with another active member of the household; null ends it.
+     *
+     * It locks the rows of both, in id order, and goes by them as they are then. A deactivation (`MemberManager`) locks the
+     * member's row before it ends their sharing, so whichever comes second sees what the first did, and no share is left.
+     *
+     * @throws PersonalChangeRefused when the recipient is the owner, or is deactivated
+     * @throws ModelNotFoundException when the recipient is not of the owner's household, or the owner is no active member
+     */
+    public static function set(User $owner, User $recipient, ?ShareLevel $level): void
+    {
+        DB::transaction(function () use ($owner, $recipient, $level): void {
+            $people = User::query()->whereKey([$owner->id, $recipient->id])->orderBy('id')->lock('for no key update')->get();
+            $from = $people->find($owner->id);
+            $to = $people->find($recipient->id);
+
+            if ($from?->household_id === null || ! $from->isActive() || $to?->household_id !== $from->household_id) {
+                throw new ModelNotFoundException()->setModel(User::class);
+            }
+
+            throw_if($to->is($from), PersonalChangeRefused::sharedWithYourself());
+            throw_unless($to->isActive(), PersonalChangeRefused::recipientDeactivated());
+
+            $pair = ['owner_id' => $from->id, 'recipient_id' => $to->id];
+
+            if ($level instanceof ShareLevel) {
+                PersonalShare::query()->updateOrCreate($pair, ['level' => $level]);
+            } else {
+                PersonalShare::query()->where($pair)->delete();
+            }
+        });
+    }
+
+    /**
+     * What someone shares, by the id of who may see it. Who is not there may see nothing.
+     *
+     * @return array<int, ShareLevel>
+     */
+    public static function of(User $owner): array
+    {
+        return PersonalShare::query()->inForce()->where('owner_id', $owner->id)->orderBy('recipient_id')->get()
+            ->mapWithKeys(fn (PersonalShare $share): array => [$share->recipient_id => $share->level])->all();
+    }
+
+    /**
+     * The other active members of the owner's household, each with how much they may see: null for nothing.
+     *
+     * @return list<array{member: User, level: ShareLevel|null}>
+     *
+     * @throws ModelNotFoundException when the owner belongs to no household
+     */
+    public static function levels(User $owner): array
+    {
+        $levels = self::of($owner);
+
+        return array_values($owner->householdOrFail()->members()->whereNull('deactivated_at')->whereKeyNot($owner->id)->orderBy('id')->get()
+            ->map(fn (User $member): array => ['member' => $member, 'level' => $levels[$member->id] ?? null])->all());
+    }
+
+    /**
+     * Whether anyone shares with someone.
+     */
+    public static function anyWith(User $recipient): bool
+    {
+        return PersonalShare::query()->inForce()->where('recipient_id', $recipient->id)->exists();
+    }
+
+    /**
+     * Who shares with someone, and how much.
+     *
+     * @return list<array{owner: User, level: ShareLevel}>
+     */
+    public static function with(User $recipient): array
+    {
+        return array_values(PersonalShare::query()->inForce()->with('owner')->where('recipient_id', $recipient->id)->orderBy('owner_id')->get()
+            ->map(fn (PersonalShare $share): array => ['owner' => $share->owner, 'level' => $share->level])->all());
+    }
+
+    /**
+     * Ends all sharing to and from a member who is being deactivated, so that it does not come back with them. Call it in the
+     * transaction that holds the lock on their row.
+     */
+    public static function forget(User $member): void
+    {
+        PersonalShare::query()->where('owner_id', $member->id)->orWhere('recipient_id', $member->id)->delete();
+    }
+}

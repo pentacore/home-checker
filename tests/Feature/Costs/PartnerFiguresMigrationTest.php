@@ -85,9 +85,9 @@ function startsOfContributions(int $householdId): array
 }
 
 it('moves open, closed, overridden and received months without changing a figure', function (): void {
-    $closed = monthOf120('2026-09', [[784550, 0, '0.3559322034', 279247], [39900, 10000, '0.5000000000', 14950]], closedBy120(814450, 300000));
-    $overridden = monthOf120('2026-10', [[784550, 0, '0.3559322034', 279247]], [
-        ...closedBy120(784550, 280000), 'transfer_override_minor' => 263000, 'transfer_override_reason' => 'Agreed', 'transfer_received_at' => '2026-10-28 08:15:00',
+    $closed = monthOf120('2026-09', [[784550, 0, '0.4052287582', 317922], [39900, 10000, '0.5000000000', 14950]], closedBy120(814450, 340000));
+    $overridden = monthOf120('2026-10', [[784550, 0, '0.4052287582', 317922]], [
+        ...closedBy120(784550, 320000), 'transfer_override_minor' => 305000, 'transfer_override_reason' => 'Agreed', 'transfer_received_at' => '2026-10-28 08:15:00',
     ]);
     $received = monthOf120('2026-11', [[784550, 0, null, null], [null, 0, null, null]], ['transfer_received_at' => '2026-11-28 08:15:00']);
     $open = monthOf120('2026-12', [[784550, 0, null, null]], ['transfer_override_minor' => 0, 'transfer_override_reason' => 'Nothing this month']);
@@ -101,16 +101,16 @@ it('moves open, closed, overridden and received months without changing a figure
     $people = DB::table('cost_month_members')->orderBy('cost_month_id')->get();
 
     expect($people->map(fn (object $row): array => [$row->cost_month_id, $row->user_id, $row->kind, $row->fixed_minor, $row->calculated_minor, $row->override_minor, $row->override_reason, $row->received_at !== null])->all())->toBe([
-        [$closed, $this->alex->id, 'share', null, 300000, null, null, false],
-        [$overridden, $this->alex->id, 'share', null, 280000, 263000, 'Agreed', true],
+        [$closed, $this->alex->id, 'share', null, 340000, null, null, false],
+        [$overridden, $this->alex->id, 'share', null, 320000, 305000, 'Agreed', true],
         [$received, $this->alex->id, 'share', null, null, null, null, true],
         [$open, $this->alex->id, 'share', null, null, 0, 'Nothing this month', false],
     ])
         ->and($instant('cost_month_members', 'received_at'))->toBe($receivedAt)
         ->and(DB::table('cost_month_line_shares as s')->join('cost_month_lines as l', 'l.id', '=', 's.cost_month_line_id')->orderBy('l.id')->get(['l.cost_month_id', 's.user_id', 's.ratio', 's.part_minor'])->map(fn (object $row): array => array_values((array) $row))->all())->toBe([
-            [$closed, $this->alex->id, '0.3559322034', 279247],
+            [$closed, $this->alex->id, '0.4052287582', 317922],
             [$closed, $this->alex->id, '0.5000000000', 14950],
-            [$overridden, $this->alex->id, '0.3559322034', 279247],
+            [$overridden, $this->alex->id, '0.4052287582', 317922],
         ])
         ->and(DB::table('cost_months')->orderBy('id')->pluck('shared_total_minor')->all())->toBe([814450, 784550, null, null])
         ->and(DB::table('households')->where('id', $this->household->id)->value('transfer_rounding_minor'))->toBe(10000)
@@ -132,8 +132,8 @@ it('moves open, closed, overridden and received months without changing a figure
 });
 
 it('stops and changes nothing when a figure differs', function (Closure $break, string $message): void {
-    monthOf120('2026-10', [[784550, 0, '0.3559322034', 279247]], closedBy120(784550, 280000));
-    $month = monthOf120('2026-11', [[784550, 0, '0.3559322034', 279247], [20000, 5000, '0.5000000000', 7500]], closedBy120(799550, 290000));
+    monthOf120('2026-10', [[784550, 0, '0.4052287582', 317922]], closedBy120(784550, 320000));
+    $month = monthOf120('2026-11', [[784550, 0, '0.4052287582', 317922], [20000, 5000, '0.5000000000', 7500]], closedBy120(799550, 330000));
     $break($month);
     $months = DB::table('cost_months')->orderBy('id')->get()->all();
 
@@ -141,7 +141,7 @@ it('stops and changes nothing when a figure differs', function (Closure $break, 
     expect(fn () => DB::transaction(fn () => $this->migration->up()))->toThrow(RuntimeException::class, $message);
 
     expect(DB::table('cost_months')->orderBy('id')->get()->all())->toEqual($months)
-        ->and(DB::table('cost_month_lines')->sum('partner_part_minor'))->toEqual(279247 * 2 + 7500)
+        ->and(DB::table('cost_month_lines')->sum('partner_part_minor'))->toEqual(317922 * 2 + 7500)
         ->and(DB::table('member_contributions')->count())->toBe(0)
         ->and(Schema::hasColumn('households', 'partner_rounding_minor'))->toBeTrue();
 })->with([
@@ -163,21 +163,21 @@ it('stops and changes nothing when a figure differs', function (Closure $break, 
     ],
     'a transfer without a shared total' => [
         fn (int $month) => DB::table('cost_months')->where('id', $month)->update(['shared_total_minor' => null]),
-        'has a shared total of none and a calculated transfer of 290000 minor units',
+        'has a shared total of none and a calculated transfer of 330000 minor units',
     ],
     'the transfer' => [
         fn (int $month) => DB::table('cost_month_members')->insert(['cost_month_id' => $month, 'user_id' => test()->sam->id, 'kind' => 'share', 'calculated_minor' => 1]),
-        'is 290001 minor units after the move and was 290000 before it',
+        'is 330001 minor units after the move and was 330000 before it',
     ],
     'the line parts' => [
         fn (int $month) => DB::table('cost_month_line_shares')->insert(['cost_month_line_id' => DB::table('cost_month_lines')->where('cost_month_id', $month)->min('id'), 'user_id' => test()->sam->id, 'ratio' => '0.1', 'part_minor' => 1]),
-        'is 286748 minor units after the move and was 286747 before it',
+        'is 325423 minor units after the move and was 325422 before it',
     ],
 ]);
 
 it('starts contributions at the first month there is, whatever months and incomes are stored', function (): void {
     monthOf120('2026-10', []);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-25']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-25']);
 
     $this->migration->up();
 
@@ -185,8 +185,8 @@ it('starts contributions at the first month there is, whatever months and income
 });
 
 it('refuses a month from before the first income of a migrated household and stores nothing', function (string $month): void {
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
     monthOf120('2026-09', []);
     $this->migration->up();
     $household = Household::query()->findOrFail($this->household->id);
@@ -208,10 +208,10 @@ it('refuses a month from before the first income of a migrated household and sto
 ]);
 
 it('shows a migrated closed month through the API with the figures it closed with', function (): void {
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
-    // Closed at a step of 10 kronor; at today's step of 500 the same parts would give 3 000 kronor. One line has no frozen part.
-    monthOf120('2026-11', [[784550, 0, '0.3559322034', 279247], [49900, 10000, null, null]], closedBy120(824450, 294000));
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
+    // Closed at a step of 10 kronor; at today's step of 500 the same parts would give 3 500 kronor. One line has no frozen part.
+    monthOf120('2026-11', [[784550, 0, '0.4052287582', 317922], [49900, 10000, null, null]], closedBy120(824450, 335000));
     DB::table('households')->where('id', $this->household->id)->update(['partner_rounding_minor' => 50000]);
 
     $this->migration->up();
@@ -222,13 +222,13 @@ it('shows a migrated closed month through the API with the figures it closed wit
         ->assertJsonPath('data.status', 'closed')
         ->assertJsonPath('data.transfers.0.member_id', $this->alex->id)
         ->assertJsonPath('data.totals.shared.minor', 824450)
-        ->assertJsonPath('data.transfers.0.calculated.minor', 294000)
-        ->assertJsonPath('data.transfers.0.effective.minor', 294000)
-        ->assertJsonPath('data.totals.payer_remainder.minor', 530450)
-        ->assertJsonPath('data.lines.0.shares.1.part.minor', 279247)
-        // 399 kronor at the income share of 35,59322034 %, as a line without a frozen part was shown before.
-        ->assertJsonPath('data.lines.1.shares.1.part.minor', 14202)
-        ->assertJsonPath('data.transfers.0.parts.minor', 293449);
+        ->assertJsonPath('data.transfers.0.calculated.minor', 335000)
+        ->assertJsonPath('data.transfers.0.effective.minor', 335000)
+        ->assertJsonPath('data.totals.payer_remainder.minor', 489450)
+        ->assertJsonPath('data.lines.0.shares.1.part.minor', 317922)
+        // 399 kronor at the income share of 40,52287582 %, as a line without a frozen part was shown before.
+        ->assertJsonPath('data.lines.1.shares.1.part.minor', 16169)
+        ->assertJsonPath('data.transfers.0.parts.minor', 334091);
 });
 
 it('keeps the contributions a member already has', function (): void {
@@ -254,12 +254,12 @@ it('handles a household with one member and no months', function (): void {
 
 it('does not round old transfers again after the rounding step was changed', function (): void {
     // Closed at a step of 100 kronor; the household counts in steps of 500 now.
-    $month = monthOf120('2026-11', [[784550, 0, '0.3559322034', 279247]], closedBy120(784550, 280000));
+    $month = monthOf120('2026-11', [[784550, 0, '0.4052287582', 317922]], closedBy120(784550, 320000));
     DB::table('households')->where('id', $this->household->id)->update(['partner_rounding_minor' => 50000]);
 
     $this->migration->up();
 
-    expect(DB::table('cost_month_members')->where('cost_month_id', $month)->value('calculated_minor'))->toBe(280000)
+    expect(DB::table('cost_month_members')->where('cost_month_id', $month)->value('calculated_minor'))->toBe(320000)
         ->and(DB::table('households')->where('id', $this->household->id)->value('transfer_rounding_minor'))->toBe(50000);
 });
 

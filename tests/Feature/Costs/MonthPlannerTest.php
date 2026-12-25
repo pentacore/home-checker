@@ -27,9 +27,9 @@ beforeEach(function (): void {
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
     $this->household->update(['payer_id' => $this->sam->id]);
 
-    // 38 000 kr and 21 000 kr: the sheet's 64,4 / 35,6 split.
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    // Invented incomes of 36 400 kr and 24 800 kr: a 59,5 / 40,5 split.
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->other = CostGroup::factory()->for($this->household)->create(['name' => 'Övrigt']);
@@ -76,13 +76,13 @@ it('reproduces a sheet month', function (): void {
     plannedItem($this->housing, 'Månadsavgift', 784550, SplitRule::IncomeShare);
     plannedItem($this->housing, 'Bränsle', 123475, SplitRule::IncomeShare);
     plannedItem($this->housing, 'Inglasning', 31230, SplitRule::IncomeShare);
-    plannedItem($this->housing, 'Lån', 1908600, SplitRule::IncomeShare);
+    plannedItem($this->housing, 'Lån', 1673400, SplitRule::IncomeShare);
     $electricity = plannedUtility($this->housing, 'El', electricity: true);
     $water = plannedUtility($this->housing, 'Vatten', electricity: false);
     plannedItem($this->other, 'Bredband', 39900, SplitRule::Equal);
     plannedItem($this->other, 'Hemförsäkring', 28550, SplitRule::Equal);
     plannedItem($this->other, 'Förskola', 184700, SplitRule::Equal);
-    UtilityReading::factory()->for($electricity, 'item')->totalling(81400)->create(['month' => '2026-09-01']);
+    UtilityReading::factory()->for($electricity, 'item')->totalling(59700)->create(['month' => '2026-09-01']);
     UtilityReading::factory()->for($water, 'item')->totalling(137000)->create(['month' => '2026-09-01']);
 
     $month = MonthPlanner::for($this->household)->plan(CarbonImmutable::parse('2026-09-15'));
@@ -92,16 +92,16 @@ it('reproduces a sheet month', function (): void {
         ->and($month->lines)->toHaveCount(9)
         ->and($month->payerId)->toBe($this->sam->id)
         ->and(array_column($month->split->transfers, 'userId'))->toBe([$this->alex->id])
-        // Income-share lines at the partner's 35,59 %, the rest half each; every line explains itself.
-        ->and($lines['Månadsavgift']->share->parts[$this->alex->id]->minor)->toBe(279247)
-        ->and($lines['Månadsavgift']->share->payerPart->minor)->toBe(505303)
-        ->and($lines['Månadsavgift']->share->ratios[$this->alex->id])->toBe('0.3559322034')
-        ->and($lines['Bränsle']->share->parts[$this->alex->id]->minor)->toBe(43949)
-        ->and($lines['Inglasning']->share->parts[$this->alex->id]->minor)->toBe(11116)
-        ->and($lines['Lån']->share->parts[$this->alex->id]->minor)->toBe(679332)
+        // Income-share lines at the partner's 40,52 %, the rest half each; every line explains itself.
+        ->and($lines['Månadsavgift']->share->parts[$this->alex->id]->minor)->toBe(317922)
+        ->and($lines['Månadsavgift']->share->payerPart->minor)->toBe(466628)
+        ->and($lines['Månadsavgift']->share->ratios[$this->alex->id])->toBe('0.4052287582')
+        ->and($lines['Bränsle']->share->parts[$this->alex->id]->minor)->toBe(50036)
+        ->and($lines['Inglasning']->share->parts[$this->alex->id]->minor)->toBe(12655)
+        ->and($lines['Lån']->share->parts[$this->alex->id]->minor)->toBe(678110)
         ->and($lines['Lån']->groupName)->toBe('Boende')
         ->and($lines['Lån']->basis)->toBe('rule')
-        ->and($lines['El']->original->minor)->toBe(81400)
+        ->and($lines['El']->original->minor)->toBe(59700)
         ->and($lines['El']->basis)->toBe('rule')
         ->and($lines['El']->share->ratios[$this->alex->id])->toBe('0.5000000000')
         ->and($lines['Vatten']->share->parts[$this->alex->id]->minor)->toBe(68500)
@@ -109,13 +109,13 @@ it('reproduces a sheet month', function (): void {
         ->and($lines['Hemförsäkring']->share->parts[$this->alex->id]->minor)->toBe(14275)
         ->and($lines['Bredband']->groupName)->toBe('Övrigt')
         ->and($lines['Bredband']->estimatedRate)->toBeFalse()
-        ->and($month->split->total->minor)->toBe(3319405)
+        ->and($month->split->total->minor)->toBe(3062505)
         ->and($month->split->fromSavings->minor)->toBe(0)
-        ->and($month->split->shared->minor)->toBe(3319405)
-        ->and($month->split->transfers[0]->parts->minor)->toBe(1249419)
-        ->and($month->split->transfers[0]->calculated->minor)->toBe(1250000)
-        ->and($month->split->transfers[0]->effective->minor)->toBe(1250000)
-        ->and($month->split->payerRemainder->minor)->toBe(2069405)
+        ->and($month->split->shared->minor)->toBe(3062505)
+        ->and($month->split->transfers[0]->parts->minor)->toBe(1283648)
+        ->and($month->split->transfers[0]->calculated->minor)->toBe(1290000)
+        ->and($month->split->transfers[0]->effective->minor)->toBe(1290000)
+        ->and($month->split->payerRemainder->minor)->toBe(1772505)
         ->and($month->split->transfers[0]->overrideReason)->toBeNull();
 });
 
@@ -125,13 +125,13 @@ it('uses the version in force and the estimate for utilities', function (): void
     $rent->update(['last_month' => '2026-11-01']);
     $electricity = plannedUtility($this->housing, 'El', electricity: true, from: '2026-05-01');
 
-    foreach (['2026-06-01' => 40000, '2026-07-01' => 44400, '2026-08-01' => 81400] as $readingMonth => $total) {
+    foreach (['2026-06-01' => 40100, '2026-07-01' => 36900, '2026-08-01' => 59700] as $readingMonth => $total) {
         UtilityReading::factory()->for($electricity, 'item')->totalling($total)->create(['month' => $readingMonth]);
     }
 
     // The incomes reach back far enough to plan the months before the readings.
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-01-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-01-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-01-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-01-01']);
 
     $planner = MonthPlanner::for($this->household);
     $line = fn (string $month, string $name): ?PlannedLine => collect($planner->plan(CarbonImmutable::parse($month))->lines)
@@ -146,12 +146,12 @@ it('uses the version in force and the estimate for utilities', function (): void
         // After its last month the item makes no line.
         ->and($line('2026-12-01', 'Avgift'))->toBeNull()
         // A reading is the month's own figure.
-        ->and($line('2026-08-01', 'El')?->original->minor)->toBe(81400)
+        ->and($line('2026-08-01', 'El')?->original->minor)->toBe(59700)
         ->and($line('2026-08-01', 'El')?->basis)->toBe('rule')
-        // No reading for September: the average of the last three before it, (40 000 + 44 400 + 81 400) / 3.
-        ->and($line('2026-09-01', 'El')?->original->minor)->toBe(55267)
+        // No reading for September: the average of the last three before it, (40 100 + 36 900 + 59 700) / 3.
+        ->and($line('2026-09-01', 'El')?->original->minor)->toBe(45567)
         ->and($line('2026-09-01', 'El')?->basis)->toBe('estimate')
-        ->and($line('2026-09-01', 'El')?->base?->minor)->toBe(55267)
+        ->and($line('2026-09-01', 'El')?->base?->minor)->toBe(45567)
         // Before any reading there is nothing to go on: zero, said plainly.
         ->and($line('2026-05-01', 'El')?->original->minor)->toBe(0)
         ->and($line('2026-05-01', 'El')?->base?->minor)->toBe(0)
@@ -170,7 +170,7 @@ it('fails with a reason when there is no payer or no income', function (): void 
     $reasons[] = rescue(fn (): PlannedMonth => MonthPlanner::for($this->household)->plan($month), fn (Throwable $e): Throwable => $e, false);
 
     // A month before anyone's income started is a month without income too.
-    $this->alex->incomes()->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $this->alex->incomes()->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
     $reasons[] = rescue(fn (): PlannedMonth => MonthPlanner::for($this->household)->plan(CarbonImmutable::parse('2026-07-01')), fn (Throwable $e): Throwable => $e, false);
 
     expect($reasons)->each->toBeInstanceOf(MonthCannotBePlanned::class);
@@ -270,6 +270,6 @@ it('follows a contribution from the month it changes', function (): void {
     $october = $planner->plan(CarbonImmutable::parse('2026-10-01'))->split;
 
     // A fixed amount is not rounded.
-    expect([$september->transfers[0]->effective->minor, $september->payerRemainder->minor])->toBe([280000, 504550])
+    expect([$september->transfers[0]->effective->minor, $september->payerRemainder->minor])->toBe([320000, 464550])
         ->and([$october->transfers[0]->effective->minor, $october->payerRemainder->minor])->toBe([150050, 634500]);
 });

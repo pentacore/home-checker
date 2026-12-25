@@ -28,8 +28,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'El & vatten']);
     $this->electricity = CostItem::factory()->for($this->household)->for($this->group, 'group')->electricity()->create(['name' => 'El']);
@@ -39,7 +39,7 @@ beforeEach(function (): void {
     $this->rent = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Hyra']);
     CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 784550, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);
 
-    $this->inputs = ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '192.404', 'grid_fee_minor' => 25000];
+    $this->inputs = ['spot_ore' => '50.25', 'variable_ore' => '6.25', 'markup_ore' => '3.5', 'kwh' => '212.345', 'grid_fee_minor' => 21000];
 });
 
 /**
@@ -176,18 +176,18 @@ it('keeps a reading for next month until that month is opened, and plans with it
     $this->withHeaders(usedBearer($this->sam, 'update'))
         ->putJson('/api/v1/cost-items/'.$this->electricity->id.'/readings/2027-01', ['inputs' => $this->inputs])
         ->assertCreated()
-        ->assertJsonPath('data.total.minor', 44400);
+        ->assertJsonPath('data.total.minor', 36900);
 
     $lineOf = fn (string $month): array => collect($this->withHeaders(usedBearer($this->sam, 'read'))->getJson('/api/v1/months/'.$month)->assertOk()->json('data.lines'))->firstWhere('name', 'El');
 
     // December keeps its own reading. January is planned with the new one, and February is estimated from both.
     expect($lineOf('2026-12')['actual']['minor'])->toBe(100000)
-        ->and($lineOf('2027-01'))->toMatchArray(['basis' => 'rule', 'planned' => ['minor' => 44400, 'currency' => 'SEK'], 'used_month' => '2026-12-01']);
+        ->and($lineOf('2027-01'))->toMatchArray(['basis' => 'rule', 'planned' => ['minor' => 36900, 'currency' => 'SEK'], 'used_month' => '2026-12-01']);
 
     $forecast = $this->withHeaders(usedBearer($this->sam, 'read'))->getJson('/api/v1/forecast?months=3')->assertOk()->json('data');
 
     expect(array_column($forecast, 'month'))->toBe(['2026-12', '2027-01', '2027-02'])
-        ->and(array_map(fn (array $month): int => $month['totals']['total']['minor'], $forecast))->toBe([784550 + 100000, 784550 + 44400, 784550 + 72200]);
+        ->and(array_map(fn (array $month): int => $month['totals']['total']['minor'], $forecast))->toBe([784550 + 100000, 784550 + 36900, 784550 + 68450]);
 
     if ($turnedOff) {
         $this->electricity->refresh()->update(['paid_month_after' => false]);
@@ -202,8 +202,8 @@ it('keeps a reading for next month until that month is opened, and plans with it
     }
 
     expect($lineOf('2027-01'))->toMatchArray([
-        'actual' => ['minor' => 44400, 'currency' => 'SEK'],
-        'base' => ['minor' => 44400, 'currency' => 'SEK'],
+        'actual' => ['minor' => 36900, 'currency' => 'SEK'],
+        'base' => ['minor' => 36900, 'currency' => 'SEK'],
         'used_month' => $turnedOff ? '2027-01-01' : '2026-12-01',
     ]);
 })->with(['by hand', 'by the nightly job'])->with(['still on' => false, 'turned off since' => true]);
@@ -248,7 +248,7 @@ it('changes no amount, transfer, estimate or closed month when it is turned on a
     $api = fn (string $method, string $uri, array $data = []) => $this->withHeaders(usedBearer($this->sam, 'read', 'create', 'update'))->json($method, '/api/v1/'.$uri, $data);
 
     // August to November are read, opened and closed; December is open on estimates and the months after it are planned.
-    foreach (['2026-08' => '150.5', '2026-09' => '192.404', '2026-10' => '310', '2026-11' => '455.25'] as $month => $kwh) {
+    foreach (['2026-08' => '150.5', '2026-09' => '212.345', '2026-10' => '310', '2026-11' => '455.25'] as $month => $kwh) {
         $api('PUT', 'cost-items/'.$this->electricity->id.'/readings/'.$month, ['inputs' => [...$this->inputs, 'kwh' => $kwh]])->assertCreated();
         $api('PUT', 'cost-items/'.$this->water->id.'/readings/'.$month, ['inputs' => ['unit_price_minor' => 10960, 'quantity' => '12.5']])->assertCreated();
         $api('POST', 'months', ['month' => $month])->assertCreated();

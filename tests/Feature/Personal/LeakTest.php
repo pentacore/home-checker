@@ -1,0 +1,515 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Costs\ContributionKind;
+use App\Costs\CostItem;
+use App\Costs\MonthCloser;
+use App\Costs\MonthOpener;
+use App\Households\Contact;
+use App\Households\Household;
+use App\Households\MemberLinks;
+use App\Households\MemberManager;
+use App\Http\Controllers\Web\PersonalController;
+use App\Http\RouteAccess;
+use App\Ledger\LedgerEntry;
+use App\Models\User;
+use App\Money\Money;
+use App\Mortgage\AmortisationRule;
+use App\Mortgage\Mortgage;
+use App\Mortgage\MortgagePart;
+use App\Mortgage\MortgagePartTerm;
+use App\Mortgage\MortgageScenario;
+use App\Mortgage\Property;
+use App\Mortgage\PropertyValuation;
+use App\Personal\PaymentDirection;
+use App\Personal\PaymentEditor;
+use App\Personal\PaymentInterval;
+use App\Personal\PaymentPrice;
+use App\Personal\PersonalMonthEditor;
+use App\Personal\PersonalMonthLine;
+use App\Personal\PersonalPaymentPrice;
+use App\Personal\PersonalShares;
+use App\Personal\ShareLevel;
+use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\Support\AnswerWalk;
+use Tests\Support\InvoiceFixtures;
+use Tests\Support\PersonalHome;
+use Tests\Support\SoftwarePasskey;
+
+/*
+ * Nothing on Sam's personal page reaches anyone it is not shared with. Everything the application answers someone else with
+ * is searched (AnswerWalk) for texts and amounts that occur nowhere but on that page.
+ *
+ * The figures of Sam's page, by hand. Sam's part of the household is 10 958,30 every month (PersonalHome), a euro is 11 kronor.
+ *
+ *   November, closed             in 33 019,71 (what the pay really was) + 3 876,53
+ *                                out 10 958,30 + 1 234,57 + 2 187,43 (really paid)                  left 22 515,94
+ *   December, open               in 32 718,43 + 3 876,53
+ *                                out 10 958,30 + 1 301,39 (really paid) + 1 046,83 + 2 143,69
+ *                                    + 2 170,41 (197,31 euro) + 5 432,19 + 913,27                   left 12 628,88
+ *   January, to come             in 32 718,43 + 3 876,53
+ *                                out 10 958,30 + 1 287,61 + 1 046,83 + 2 143,69 + 2 170,41          left 18 988,12
+ *   March, with Segelklubben     18 988,12 - 7 391,47                                               left 11 596,65
+ *
+ * With the yearly payments spread out, 7 391,47 / 12 = 615,96 a month from March 2026 and 5 432,19 / 12 = 452,68 from December:
+ *
+ *   November   22 515,94 - 615,96 = 21 899,98
+ *   December   12 628,88 + 5 432,19 - 452,68 - 615,96 = 16 992,43
+ *   January    18 988,12 - 452,68 - 615,96 = 17 919,48
+ */
+
+/** What is seen with picked payments, and nothing else of it. */
+const PICKED = [
+    'Kvartsfiolen', 'Stråkar till fiolen', 128761,
+    'Segelklubben', 'Båtplats i viken', 739147,
+    'Körsångarna', 'Noter och körresa', 104683,
+];
+
+/** What falls due in December of the picked payments, 1 287,61 + 1 046,83: only shown to those they are picked for. */
+const PICKED_SUM = 233444;
+
+/** The rest of what is seen with the whole page. */
+const UNPICKED = [
+    // The payments that are not shown to others, and an earlier price of one that is.
+    'Tystnadskursen', 'Berätta inte om kursen', 214369,
+    'Nattfjärilen', 'Lampor mot skymningen', 19731, 217041,
+    'Dolda försäkringen', 'Tecknad utan att fråga', 543219,
+    'Hemliga hyresgästen', 'Betalar kontant', 387653,
+    123457,
+    // What was written on the months.
+    130139, 'Fiolen lagades igen', 218743, 'Kursboken ingick',
+    'Överraskningen', 'Gömd i garderoben', 91327,
+    // The pay, and what is left.
+    3271843, 3301971,
+    2251594, 2189998, 1262888, 1699243, 1898812, 1791948, 1159665,
+];
+
+/** What not even the whole page shows: the pay before the first month. */
+const OWN_ONLY = [3141759];
+
+/** What a month takes of each yearly payment is counted and never shown, to Sam either. */
+const NEVER_SHOWN = [61596, 45268];
+
+/** Sam's part of the household. The managers see it on the household's own pages, the contributors only on Sam's. */
+const PART = 1095830;
+
+beforeEach(function (): void {
+    $this->travelTo('2026-11-17 10:00:00');
+    Notification::fake();
+    Storage::fake('local');
+
+    $home = PersonalHome::make();
+    $this->household = $home->household;
+    $this->sam = $home->sam;
+    $this->kim = $home->kim;
+    $this->robin = $home->robin;
+    // A second manager, who takes no part in the costs, so that the figures are those of PersonalHome.
+    $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'en']);
+    $this->alex->contributions()->sole()->update(['kind' => ContributionKind::None]);
+
+    foreach (['2026-11-01', '2026-12-01', '2026-12-17'] as $day) {
+        PersonalHome::euro($day, '11.0');
+    }
+
+    $parameters = householdParameters($this->household, $home->rent, $this->sam, $this->alex);
+    $this->walk = new AnswerWalk($this, $parameters, [
+        'statistics-pages.index' => array_map(fn (string $tab): array => ['tab' => $tab], ['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest']),
+        'statistics.changes' => [['since' => '2026-11']],
+        'mortgage-projection.compare' => [['scenarios' => MortgageScenario::query()->orderBy('id')->pluck('id')->all()]],
+    ]);
+});
+
+/**
+ * A household with one of everything a route can ask for, a closed month and an open one, and the ids of it all.
+ *
+ * @return array<string, list<int|string>>
+ */
+function householdParameters(Household $household, CostItem $item, User $sam, User $alex): array
+{
+    $november = resolve(MonthOpener::class)->open($household, PersonalHome::month('2026-11'));
+    resolve(MonthCloser::class)->close($november, $alex);
+    test()->travelTo('2026-12-17 10:00:00');
+    $december = resolve(MonthOpener::class)->open($household, PersonalHome::month('2026-12'));
+
+    $property = Property::factory()->for($household)->create();
+    $mortgage = Mortgage::factory()->for($household)->create();
+    $part = MortgagePart::factory()->for($mortgage)->create();
+    SoftwarePasskey::registerFor($sam);
+
+    return [
+        'month' => ['2026-11', '2026-12'],
+        'member' => [$sam->id],
+        'owner' => [$sam->id],
+        'income' => [$sam->incomes()->sole()->id],
+        'group' => [$item->cost_group_id],
+        'contact' => [Contact::factory()->for($household)->create()->id],
+        'entry' => [LedgerEntry::factory()->for($household)->create(['payer_id' => $sam->id])->id],
+        'import' => [InvoiceFixtures::import($household)->id],
+        'item' => [$item->id],
+        'version' => [$item->versions()->sole()->id],
+        'line' => [$december->lines()->firstOrFail()->id],
+        'valuation' => [PropertyValuation::factory()->for($property)->create()->id],
+        'part' => [$part->id],
+        'term' => [MortgagePartTerm::factory()->for($part, 'part')->create()->id],
+        'scenario' => [MortgageScenario::factory()->for($mortgage)->count(2)->create()->firstOrFail()->id],
+        'rule' => [AmortisationRule::factory()->for($household)->create()->id],
+        'passkey' => [$sam->passkeys()->sole()->id],
+        'id' => [$sam->id],
+        'hash' => [sha1((string) $sam->email)],
+        'api-tokens.destroy:token' => [$sam->createToken('t')->accessToken->id],
+        'member-links.show:token' => [$link = resolve(MemberLinks::class)->create($alex, $sam)],
+        'member-links.store:token' => [$link],
+        'password.reset:token' => ['none'],
+        // Ids of nothing, until there is a personal page.
+        'payment' => [$none = (string) Str::uuid7()],
+        'price' => [$none],
+        'pay' => [$none],
+        'personalLine' => [$none],
+    ];
+}
+
+/**
+ * The payments that are shown to those who may see picked ones.
+ */
+function sharePicked(User $sam): void
+{
+    $editor = resolve(PaymentEditor::class);
+    $fiddle = PersonalHome::payment($sam, 'Kvartsfiolen', 123457, comment: 'Stråkar till fiolen');
+    $editor->setPrice($fiddle, new PaymentPrice(PersonalHome::month('2026-12'), Money::of(128761, 'SEK'), PaymentInterval::Month));
+    $club = PersonalHome::payment($sam, 'Segelklubben', 739147, '2026-03', PaymentInterval::Year, comment: 'Båtplats i viken');
+    $choir = PersonalHome::payment($sam, 'Körsångarna', 104683, '2026-12', comment: 'Noter och körresa');
+
+    foreach ([$fiddle, $club, $choir] as $payment) {
+        $editor->change($payment, ['shared' => true]);
+    }
+}
+
+/**
+ * Everything else of Sam's page, and the ids of all of it: November closed and December open, as after a month's use.
+ *
+ * @return array<string, list<int|string>> What the walk asks for of it.
+ */
+function keepToOneself(User $sam): array
+{
+    $months = resolve(PersonalMonthEditor::class);
+    PersonalHome::payment($sam, 'Tystnadskursen', 214369, comment: 'Berätta inte om kursen');
+    PersonalHome::payment($sam, 'Nattfjärilen', 19731, '2026-12', currency: 'EUR', comment: 'Lampor mot skymningen');
+    PersonalHome::payment($sam, 'Dolda försäkringen', 543219, '2026-12', PaymentInterval::Year, comment: 'Tecknad utan att fråga');
+    PersonalHome::payment($sam, 'Hemliga hyresgästen', 387653, direction: PaymentDirection::In, comment: 'Betalar kontant');
+    PersonalHome::pay($sam, 3141759, '2026-01');
+    PersonalHome::pay($sam, 3271843, '2026-11');
+
+    test()->travelTo('2026-11-17 10:00:00');
+    $november = $months->open($sam, PersonalHome::month('2026-11'));
+    test()->travelTo('2026-12-17 10:00:00');
+    $months->setPayActual($november, Money::of(3301971, 'SEK'));
+    $months->setLine($november->lines()->where('name', 'Tystnadskursen')->sole(), Money::of(218743, 'SEK'), 'Kursboken ingick');
+    $months->close($november, confirmed: true);
+
+    $december = $months->open($sam, PersonalHome::month('2026-12'));
+    $months->setLine($december->lines()->where('name', 'Kvartsfiolen')->sole(), Money::of(130139, 'SEK'), 'Fiolen lagades igen');
+    $gift = $months->addLine($december, 'Överraskningen', PaymentDirection::Out, Money::of(91327, 'SEK'), 'Gömd i garderoben');
+
+    $fiddle = $sam->personalPayments()->where('name', 'Kvartsfiolen')->sole();
+
+    return [
+        'payment' => [$fiddle->id],
+        'price' => [$fiddle->prices()->firstOrFail()->id],
+        'pay' => [$sam->personalPays()->firstOrFail()->id],
+        'personalLine' => [$gift->id],
+    ];
+}
+
+/**
+ * The ids the whole page has of its payments, prices and lines: with picked payments not even they are given.
+ *
+ * @return list<string>
+ */
+function personalIds(User $sam): array
+{
+    $payments = $sam->personalPayments()->pluck('id')->all();
+
+    return [
+        ...$payments,
+        ...PersonalPaymentPrice::query()->whereIn('personal_payment_id', $payments)->pluck('id')->all(),
+        ...PersonalMonthLine::query()->whereIn('personal_month_id', $sam->personalMonths()->select('id'))->pluck('id')->all(),
+    ];
+}
+
+/**
+ * An answer as a person or a program could read it, in small letters: without the escapes of HTML, of JSON (also of JSON
+ * within JSON) and of addresses, and with one kind of space.
+ */
+function readable(string $answer): string
+{
+    $answer = html_entity_decode($answer, ENT_QUOTES | ENT_HTML5);
+    $answer = (string) preg_replace_callback('/\\\\+u([0-9a-f]{4})/i', fn (array $escape): string => mb_chr((int) hexdec($escape[1])), $answer);
+    $answer = (string) preg_replace('/\\\\+[nrt]/', ' ', $answer);
+
+    if (str_contains($answer, '%')) {
+        $answer .= "\n".rawurldecode($answer);
+    }
+
+    return mb_strtolower(mb_scrub(str_replace(["\u{a0}", "\u{2009}", "\u{202f}"], ' ', $answer)));
+}
+
+/**
+ * Which of the texts and amounts are in an answer. An amount is given in minor units, and found as 1234567, 12345.67,
+ * 12 345,67 and 12,345.67, whichever space is in it.
+ *
+ * @param  list<int|string>  $secrets
+ * @return list<int|string>
+ */
+function findIn(string $answer, array $secrets): array
+{
+    $answer = readable($answer);
+    $amounts = array_map(fn (int $amount): string => implode('[ .,]?', str_split((string) $amount)), array_filter($secrets, is_int(...)));
+    // Not a part of a longer number, or of a token.
+    preg_match_all('/(?<![0-9a-z])(?:'.implode('|', $amounts === [] ? ['(?!)'] : $amounts).')(?![0-9a-z])/', $answer, $matches);
+    $found = array_map(fn (string $amount): int => (int) str_replace([' ', '.', ','], '', $amount), $matches[0]);
+
+    return array_values(array_filter($secrets, fn (int|string $secret): bool => is_int($secret)
+        ? in_array($secret, $found, true)
+        : str_contains($answer, mb_strtolower($secret))));
+}
+
+/**
+ * What of the secrets the answers hold, as "where: what".
+ *
+ * @param  list<array{route: string, by: string, label: string, status: int, text: string, body: string}>  $answers
+ * @param  list<int|string>  $secrets
+ * @param  list<int|string>  $shared  What the routes about the owner may hold.
+ * @return list<string>
+ */
+function leaks(array $answers, array $secrets, array $shared = [], string $only = '*'): array
+{
+    $leaks = [];
+
+    foreach ($answers as $answer) {
+        $allowed = isAboutOwner($answer['route']) && Str::is($only, $answer['route']) ? $shared : [];
+
+        foreach (array_diff(findIn($answer['text'], $secrets), $allowed) as $secret) {
+            $leaks[] = $answer['label'].' ('.$answer['status'].'): '.$secret;
+        }
+    }
+
+    return $leaks;
+}
+
+function isAboutOwner(string $name): bool
+{
+    return in_array('owner', Route::getRoutes()->getByName($name)?->parameterNames() ?? [], true);
+}
+
+/**
+ * What of the secrets is found in the answers of each channel.
+ *
+ * @param  list<array{route: string, by: string, label: string, status: int, text: string, body: string}>  $answers
+ * @param  list<int|string>  $secrets
+ * @return array<string, list<int|string>>
+ */
+function foundBy(array $answers, array $secrets): array
+{
+    $found = [];
+
+    foreach (AnswerWalk::CHANNELS as $by) {
+        $texts = array_column(array_filter($answers, fn (array $answer): bool => $answer['by'] === $by), 'text');
+        $found[$by] = findIn(implode("\n", $texts), $secrets);
+    }
+
+    return $found;
+}
+
+/**
+ * The body of each answer, by what was asked for. Left out are the challenges for a passkey and the mark of the sign-in,
+ * which are new each time.
+ *
+ * @param  list<array{route: string, by: string, label: string, status: int, text: string, body: string}>  $answers
+ * @return array<string, string>
+ */
+function bodies(array $answers): array
+{
+    $random = ['passkey.login-options', 'passkey.confirm-options', 'passkey.registration-options'];
+    $answers = array_filter($answers, fn (array $answer): bool => ! in_array($answer['route'], $random, true));
+
+    return array_combine(array_column($answers, 'label'), array_map(
+        fn (array $answer): string => $answer['status'].' '.preg_replace('/(signInMark(?:"|&quot;):(?:"|&quot;)|name="sign-in-mark" content=")[A-Za-z0-9]+/', '$1', $answer['body']),
+        $answers,
+    ));
+}
+
+/**
+ * @param  array<string, string>  $before
+ * @param  array<string, string>  $after
+ * @return list<string> What was asked for where the answers differ.
+ */
+function differences(array $before, array $after): array
+{
+    return array_keys(array_diff_assoc($before, $after) + array_diff_assoc($after, $before));
+}
+
+it('finds a text and an amount however they are written', function (string $answer, array $found): void {
+    expect(findIn($answer, ['Överraskningen', 1262888]))->toBe($found);
+})->with([
+    'minor units' => ['{"minor":1262888}', [1262888]],
+    'Swedish' => ['12 628,88 kr', [1262888]],
+    'Swedish, hard space' => ["12\u{a0}628,88\u{a0}kr", [1262888]],
+    'Swedish, narrow space' => ["12\u{202f}628,88", [1262888]],
+    'decimal' => ['12628.88', [1262888]],
+    'English' => ['SEK 12,628.88', [1262888]],
+    'escaped in JSON' => ['"12\u00a0628,88 \u00d6verraskningen"', ['Överraskningen', 1262888]],
+    'escaped in JSON within JSON' => [json_encode(json_encode(['name' => 'Överraskningen'])), ['Överraskningen']],
+    'escaped in HTML' => ['&Ouml;verraskningen 12&nbsp;628,88', ['Överraskningen', 1262888]],
+    'in an address' => ['/x?name=%C3%96verraskningen', ['Överraskningen']],
+    'in a sentence' => ['Raden "överraskningen" finns.', ['Överraskningen']],
+    'a longer number' => ['11262888 12628880', []],
+    'a part of a token' => ['a1262888 1262888f', []],
+]);
+
+it('asks for every route, and gets an answer worth searching', function (): void {
+    // The walk goes by the router, so all it can miss is what it leaves out itself: that must not be a route of RouteAccess.
+    $names = array_map(fn (RoutingRoute $route): string => (string) $route->getName(), AnswerWalk::routes());
+    expect(array_values(array_diff([...RouteAccess::CONTRIBUTOR, ...RouteAccess::MANAGER], $names)))->toBe([]);
+
+    sharePicked($this->sam);
+    $walk = $this->walk->with(keepToOneself($this->sam));
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    $answers = $walk->reads($this->alex);
+    $asked = array_unique(array_column($answers, 'route'));
+    $answered = array_column(array_filter($answers, fn (array $answer): bool => $answer['status'] === 200), 'route');
+
+    // A manager with whom the whole page is shared gets every page and record, and not an error that would say nothing.
+    expect(array_values(array_diff($asked, $answered)))->toEqualCanonicalizing([
+        // Lead on to another page, or have no body.
+        'home', 'settings', 'sanctum.csrf-cookie',
+        // For those who are not signed in, or have not confirmed their address or set up two-factor authentication.
+        'login', 'password.request', 'password.reset', 'passkey.login-options', 'two-factor.login', 'two-factor.secret-key',
+        'verification.notice', 'verification.verify',
+    ]);
+});
+
+it('knows every personal route', function (): void {
+    $visited = array_map(fn (RoutingRoute $route): string => (string) $route->getName(), AnswerWalk::routes());
+    $personal = array_filter(Route::getRoutes()->getRoutes(), fn (RoutingRoute $route): bool => $route->getControllerClass() === PersonalController::class
+        || Str::startsWith((string) $route->getControllerClass(), 'App\Http\Controllers\Api\Personal\\'));
+
+    expect(count($personal))->toBeGreaterThan(30);
+
+    foreach ($personal as $route) {
+        // By their name the tests tell them from those of the household.
+        expect($visited)->toContain($route->getName())
+            ->and($route->getName())->toStartWith('personal-');
+    }
+});
+
+it('finds all of it in what the owner gets, on the pages, in the API and through MCP', function (): void {
+    sharePicked($this->sam);
+    $walk = $this->walk->with(keepToOneself($this->sam));
+    $all = [...PICKED, ...UNPICKED, ...OWN_ONLY, PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    $answers = $walk->reads($this->sam);
+
+    expect(foundBy($answers, $all))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $all))
+        ->and(leaks($answers, [...NEVER_SHOWN, PICKED_SUM]))->toBe([]);
+
+    // And only on the personal pages: not on those of the household, for the owner either.
+    $household = array_values(array_filter($answers, fn (array $answer): bool => ! str_starts_with($answer['route'], 'personal-')));
+    expect(leaks($household, array_values(array_diff($all, [PART]))))->toBe([]);
+});
+
+it('gives someone else only what is shared with them', function (string $viewer): void {
+    sharePicked($this->sam);
+    $walk = $this->walk->with(keepToOneself($this->sam));
+    $viewer = $this->{$viewer};
+    $ids = personalIds($this->sam);
+    $own = [...OWN_ONLY, ...$this->sam->personalPays()->pluck('id')->all()];
+    // A manager sees Sam's part of the household on the household's pages: only for a contributor does it tell anything.
+    $part = $viewer->isManager() ? [] : [PART];
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...$own, ...$ids, ...$part];
+
+    // Nothing is shared: also when it is with someone else.
+    PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
+    expect(leaks([...$walk->reads($viewer), ...$walk->writes($viewer)], $secrets))->toBe([], 'with no sharing');
+
+    // Picked payments: on the two routes for them, and nothing else there.
+    $picked = [...PICKED, PICKED_SUM];
+    PersonalShares::set($this->sam, $viewer, ShareLevel::Picked);
+    $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
+    expect(leaks($answers, $secrets, $picked, only: '*payments'))->toBe([], 'with picked payments')
+        ->and(foundBy($answers, $picked))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $picked));
+
+    // The whole page: all that the owner sees of it, on the routes about the owner.
+    $whole = [...PICKED, ...UNPICKED, ...$ids, ...$part];
+    PersonalShares::set($this->sam, $viewer, ShareLevel::All);
+    $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
+    expect(leaks($answers, $secrets, $whole))->toBe([], 'with the whole page')
+        ->and(foundBy($answers, $whole))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $whole));
+
+    PersonalShares::set($this->sam, $viewer, null);
+    expect(leaks($walk->reads($viewer), $secrets))->toBe([], 'after the sharing ended');
+})->with(['another manager' => 'alex', 'a contributor' => 'kim']);
+
+it('gives nothing to someone who was deactivated, or is of another household', function (): void {
+    sharePicked($this->sam);
+    $walk = $this->walk->with(keepToOneself($this->sam));
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+
+    // With their session and with a token: they get in nowhere, also after they were shared with.
+    resolve(MemberManager::class)->deactivate($this->sam, $this->alex, PersonalHome::month('2026-12'));
+    $answers = [...$walk->reads($this->alex->fresh()), ...$walk->writes($this->alex->fresh())];
+    $in = array_filter($answers, fn (array $answer): bool => $answer['status'] === 200);
+    expect(leaks($answers, $secrets))->toBe([])
+        ->and(array_values(array_unique(array_column($in, 'by'))))->toEqualCanonicalizing(['html', 'json'])
+        // What a guest may ask for.
+        ->and(array_values(array_unique(array_column($in, 'route'))))->toEqualCanonicalizing(['login', 'password.request', 'password.reset', 'passkey.login-options', 'well-known.passkeys']);
+
+    // Back again, with nothing shared.
+    resolve(MemberManager::class)->reactivate($this->sam, $this->alex->fresh());
+    expect(leaks($walk->reads($this->alex->fresh()), array_values(array_diff($secrets, [PART]))))->toBe([]);
+
+    $stranger = User::factory()->inHousehold(Household::factory()->create())->create(['locale' => 'en']);
+    expect(leaks([...$walk->reads($stranger), ...$walk->writes($stranger)], $secrets))->toBe([]);
+});
+
+it('does not tell from the picked payments that there are others', function (string $viewer): void {
+    sharePicked($this->sam);
+    PersonalShares::set($this->sam, $this->{$viewer}, ShareLevel::Picked);
+    $before = bodies($this->walk->reads($this->{$viewer}));
+
+    keepToOneself($this->sam);
+    $after = bodies($this->walk->reads($this->{$viewer}));
+
+    expect($before)->not->toBeEmpty()
+        ->and(differences($before, $after))->toBe([]);
+})->with(['another manager' => 'alex', 'a contributor' => 'kim']);
+
+it('leaves everything of the household as it was when someone uses their page', function (): void {
+    $household = function (): array {
+        $answers = [];
+
+        foreach (['sam', 'kim'] as $name) {
+            foreach (bodies($this->walk->reads($this->{$name})) as $label => $body) {
+                $answers[$name.' '.$label] = $body;
+            }
+        }
+
+        // The personal pages of Sam are what changes.
+        return array_filter($answers, fn (string $label): bool => ! str_contains($label, 'personal') || ! str_starts_with($label, 'sam'), ARRAY_FILTER_USE_KEY);
+    };
+    $rows = fn (): array => array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), ['audits', 'member_notices', 'cost_months', 'cost_month_lines', 'cost_month_members']);
+    [$before, $stored] = [$household(), $rows()];
+
+    sharePicked($this->sam);
+    keepToOneself($this->sam);
+    $this->artisan('homechecker:open-personal-months')->assertSuccessful();
+
+    expect($this->sam->personalMonths()->count())->toBe(2)
+        ->and(differences($before, $household()))->toBe([])
+        ->and($rows())->toBe($stored);
+});

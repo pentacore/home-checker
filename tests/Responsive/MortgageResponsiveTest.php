@@ -40,8 +40,8 @@ beforeEach(function (): void {
     $this->mortgage->ensureBaseline();
 
     // A bound part whose binding ends within six months, and a variable one.
-    $bound = MortgagePart::factory()->for($this->mortgage, 'mortgage')->fixed('2027-03-15')->create(['name' => 'Bunden del med ett mycket långt namn som också måste radbrytas', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000, 'sort_order' => 1]);
-    MortgagePartTerm::factory()->for($bound, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $bound = MortgagePart::factory()->for($this->mortgage, 'mortgage')->fixed('2027-03-15')->create(['name' => 'Bunden del med ett mycket långt namn som också måste radbrytas', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000, 'sort_order' => 1]);
+    MortgagePartTerm::factory()->for($bound, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
     $variable = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Rörligt', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 50000000, 'sort_order' => 2]);
     MortgagePartTerm::factory()->for($variable, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '4.0000', 'monthly_amortisation_minor' => 100000]);
 

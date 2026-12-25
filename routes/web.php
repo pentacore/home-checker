@@ -12,6 +12,7 @@ use App\Http\Controllers\Web\LedgerController;
 use App\Http\Controllers\Web\MemberLinkController;
 use App\Http\Controllers\Web\MonthController;
 use App\Http\Controllers\Web\MortgageController;
+use App\Http\Controllers\Web\PersonalController;
 use App\Http\Controllers\Web\StatisticsController;
 use App\Http\Controllers\Web\UtilityController;
 use Illuminate\Support\Facades\Route;
@@ -60,6 +61,20 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // The API owns the names `statistics.*`, so the page is `statistics-pages.index`.
     Route::get('statistics', [StatisticsController::class, 'index'])->name('statistics-pages.index');
+
+    // The API owns the names `personal-*`, so the pages are `personal-pages.*`. They are about the caller, or about someone
+    // who shares with them: every one with an `{owner}` asks `PersonalAccess`.
+    Route::get('personal/months/{month?}', [PersonalController::class, 'month'])
+        ->where('month', MonthKey::ROUTE_PATTERN)
+        ->name('personal-pages.month');
+    Route::get('personal/payments', [PersonalController::class, 'payments'])->name('personal-pages.payments');
+    Route::get('personal/shared', [PersonalController::class, 'shared'])->name('personal-pages.shared');
+    Route::get('personal/shared/{owner}/payments', [PersonalController::class, 'sharedPayments'])
+        ->where('owner', '[0-9]{1,18}')
+        ->name('personal-pages.shared-payments');
+    Route::get('personal/shared/{owner}/months/{month?}', [PersonalController::class, 'sharedMonth'])
+        ->where(['owner' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
+        ->name('personal-pages.shared-month');
 });
 
 require __DIR__.'/settings.php';

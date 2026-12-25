@@ -30,6 +30,14 @@ final readonly class MonthSplit
     ) {}
 
     /**
+     * What one person transfers; null for the payer and for anyone who takes no part.
+     */
+    public function transferOf(int $userId): ?MemberTransfer
+    {
+        return array_find($this->transfers, fn (MemberTransfer $transfer): bool => $transfer->userId === $userId);
+    }
+
+    /**
      * The same month as it is stored: with the number of lines that wait for a conversion and, for a closed month, the
      * shared total it froze, which the payer's remainder then follows.
      */

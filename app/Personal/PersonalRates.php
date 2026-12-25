@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Personal;
+
+use App\Costs\LineConverter;
+use App\Currency\Conversion;
+use App\Currency\CurrencyConverter;
+use App\Currency\RateUnavailable;
+use App\Money\AmountTooLarge;
+use App\Money\Money;
+use Carbon\CarbonImmutable;
+use SensitiveParameter;
+
+/**
+ * The exchange rates of one calculation. Each is asked for once per currency and day and then kept, also when it cannot be
+ * had: the source may take long to say so. Before a lock is taken, `seal()` makes sure that nothing more is fetched.
+ */
+final class PersonalRates
+{
+    /** @var array<string, Conversion|null> */
+    private array $rates = [];
+
+    private bool $sealed = false;
+
+    public function __construct(private readonly CurrencyConverter $converter) {}
+
+    /**
+     * From now on a rate that has not been asked for already is one that cannot be had.
+     */
+    public function seal(): void
+    {
+        $this->sealed = true;
+    }
+
+    /**
+     * The amount in another currency at the rate of a day; null when there is no rate, or when it comes to more than a line
+     * may count for (`LineConverter::MAX_BASE_MINOR`).
+     */
+    public function convert(#[SensitiveParameter] Money $amount, #[SensitiveParameter] string $to, CarbonImmutable $day): ?Conversion
+    {
+        $rate = $this->rate($amount->currency, $to, $day);
+
+        if (! $rate instanceof Conversion) {
+            return null;
+        }
+
+        try {
+            $converted = $this->converter->applyRate($amount, $to, $rate->rate);
+        } catch (AmountTooLarge) {
+            return null;
+        }
+
+        return $converted->minor > LineConverter::MAX_BASE_MINOR ? null : new Conversion($amount, $converted, $rate->rate, $rate->rateDate, overridden: false);
+    }
+
+    private function rate(#[SensitiveParameter] string $from, #[SensitiveParameter] string $to, CarbonImmutable $day): ?Conversion
+    {
+        $key = $from.$to.$day->toDateString();
+
+        if (! $this->sealed && ! array_key_exists($key, $this->rates)) {
+            try {
+                // Nothing converted: only the rate is wanted, and zero is never too large.
+                $this->rates[$key] = $this->converter->convert(Money::zero($from), $to, $day);
+            } catch (RateUnavailable) {
+                $this->rates[$key] = null;
+            }
+        }
+
+        return $this->rates[$key] ?? null;
+    }
+}

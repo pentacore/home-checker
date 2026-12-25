@@ -34,8 +34,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->group, 'group')->create(['name' => 'Avgift']);
@@ -83,9 +83,9 @@ it('freezes ratios, parts and the calculated transfer', function (): void {
         ->and($month->closed_at)->not->toBeNull()
         ->and($month->shared_total_minor)->toBe(824450)
         ->and($calculated)->toBe((int) (ceil($partnerParts / 10000) * 10000))
-        ->and($rentShare->ratio)->toBe('0.3559322034')
-        // 784 550 at 35,59322034 %, rounded half up.
-        ->and($rentShare->part_minor)->toBe(279247)
+        ->and($rentShare->ratio)->toBe('0.4052287582')
+        // 784 550 at 40,52287582 %, rounded half up.
+        ->and($rentShare->part_minor)->toBe(317922)
         ->and($broadbandShare->ratio)->toBe('0.5000000000')
         ->and($broadbandShare->part_minor)->toBe(19950)
         ->and($response->json('data.transfers.0.calculated.minor'))->toBe($calculated)
@@ -191,7 +191,7 @@ it('reopens, accepts a change and closes again with new figures and an audit tra
     expect($firstShared)->toBe(824450 + 14939)
         ->and($month->shared_total_minor)->toBe(800000 + 39900 + 14939)
         ->and($month->closed_by)->toBe($this->alex->id)
-        ->and($rent->shares()->sole()->part_minor)->toBe(284746);
+        ->and($rent->shares()->sole()->part_minor)->toBe(324183);
 
     $monthAudits = Audit::query()->where('auditable_type', 'cost_month')->where('auditable_id', $month->id)->where('event', '!=', 'created')->orderBy('id')->get();
     $lineUpdate = Audit::query()->where('auditable_type', 'cost_month_line')->where('auditable_id', $rent->id)->where('event', 'updated')->whereNotNull('new_values->actual_minor')->sole();
@@ -300,13 +300,13 @@ it('keeps participants, overrides and received marks when a month is reopened', 
     $kim = User::factory()->inHousehold($this->household)->notContributing()->create(['name' => 'Kim']);
     MemberContribution::factory()->create(['user_id' => $kim->id, 'kind' => ContributionKind::Fixed, 'amount_minor' => 100000, 'valid_from' => '2026-12-01']);
     $month = closerDecember();
-    $month->participants()->where('user_id', $this->alex->id)->sole()->update(['override_minor' => 263000, 'override_reason' => 'Agreed', 'received_at' => '2026-12-05 09:00:00']);
+    $month->participants()->where('user_id', $this->alex->id)->sole()->update(['override_minor' => 290000, 'override_reason' => 'Agreed', 'received_at' => '2026-12-05 09:00:00']);
     $people = fn (): array => $month->participants()->get()->map(fn (CostMonthMember $member): array => $member->only(['id', 'user_id', 'kind', 'fixed_minor', 'override_minor', 'override_reason', 'received_at']))->all();
     $before = $people();
 
     $closed = resolve(MonthCloser::class)->close($month, $this->sam);
 
-    expect($closed->participants->pluck('calculated_minor')->all())->toBe([270000, 100000])
+    expect($closed->participants->pluck('calculated_minor')->all())->toBe([300000, 100000])
         ->and(CostMonthLineShare::query()->count())->toBe(2);
 
     // Neither what anyone contributes now nor who pays now touches a month that is reopened.

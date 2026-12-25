@@ -20,7 +20,9 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            signInMark: string;
             notices: PageNotice[];
+            sharedWithMe: boolean;
             sidebarOpen: boolean;
             locale: string;
             translations: Record<string, string>;

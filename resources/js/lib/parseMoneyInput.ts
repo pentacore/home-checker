@@ -16,8 +16,8 @@ function fractionDigits(currency: string): number | null {
 }
 
 /**
- * Turns an amount a person typed in major units ("38 000", "38000,50") into
- * integer minor units (3800000, 3800050), or null when it is not a plain
+ * Turns an amount a person typed in major units ("12 500", "12500,50") into
+ * integer minor units (1250000, 1250050), or null when it is not a plain
  * amount.
  *
  * - Spaces, non-breaking spaces and narrow no-break spaces are thousands
@@ -60,8 +60,8 @@ export function parseMoneyInput(
 }
 
 /**
- * Integer minor units as the text a money input holds: 3800050 SEK is
- * "38000.50". The dot is read back by parseMoneyInput whatever the language.
+ * Integer minor units as the text a money input holds: 1250050 SEK is
+ * "12500.50". The dot is read back by parseMoneyInput whatever the language.
  * Pure string work, like parseMoneyInput.
  */
 export function moneyInputValue(minor: number, currency: string): string {

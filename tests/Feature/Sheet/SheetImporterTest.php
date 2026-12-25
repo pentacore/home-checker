@@ -112,16 +112,16 @@ it('creates incomes, items and versions in the right groups and split rules', fu
 it('creates versions only where a value changes', function (): void {
     runSheetImport($this->household);
 
-    expect(sheetVersions('Avgift till förening'))->toBe([['2026-08', 400000], ['2026-11', 415000]])
+    expect(sheetVersions('Avgift till förening'))->toBe([['2026-08', 407300], ['2026-11', 422300]])
         // Parking is blank before November, so it only exists from then on.
         ->and(sheetVersions('Parkering'))->toBe([['2026-11', 30000]])
         // The kindergarten fee is blank in September, which is a zero, and comes back in October.
-        ->and(sheetVersions('Förskola'))->toBe([['2026-08', 135000], ['2026-09', 0], ['2026-10', 134000]])
-        ->and(sheetVersions('Bredband'))->toBe([['2026-08', 29900]])
+        ->and(sheetVersions('Förskola'))->toBe([['2026-08', 148000], ['2026-09', 0], ['2026-10', 147000]])
+        ->and(sheetVersions('Bredband'))->toBe([['2026-08', 32900]])
         ->and(sheetVersions('Bränsle'))->toBe([['2026-08', 91240]])
-        ->and(sheetVersions('Inglasning'))->toBe([['2026-08', 28735]])
+        ->and(sheetVersions('Inglasning'))->toBe([['2026-08', 21435]])
         // The loan has the tab's total, rounded to a whole krona, in every month but the hardcoded one, which has interest plus amortisation. December has no row of its own in the other tabs, but the loan tab has one.
-        ->and(sheetVersions('Lån'))->toBe([['2026-08', 0], ['2026-09', 900000], ['2026-10', 899000], ['2026-11', 898000], ['2026-12', 897000]])
+        ->and(sheetVersions('Lån'))->toBe([['2026-08', 0], ['2026-09', 860000], ['2026-10', 859100], ['2026-11', 858200], ['2026-12', 857300]])
         ->and(sheetVersions('El'))->toBe([['2026-08', null]])
         ->and(sheetVersions('Vatten'))->toBe([['2026-08', null]]);
 });
@@ -151,13 +151,13 @@ it('freezes closed months at the sheets values with a note on carried forward ut
         ->and(sheetLine('2026-08', 'El')->note)->toBeNull()
         // Frozen: the closed months hold their split.
         ->and(sheetLine('2026-11', 'Avgift till förening')->shares->sole()->ratio)->toBe('0.3492063492')
-        ->and($months->last()->shared_total_minor)->toBe(1750675)
+        ->and($months->last()->shared_total_minor)->toBe(1725575)
         ->and(UtilityReading::query()->count())->toBe(4);
 
     $reading = UtilityReading::query()->whereHas('item', fn (Builder $query) => $query->where('name', 'El'))->where('month', '2026-09-01')->sole();
 
-    expect($reading->inputs)->toBe(['spot_ore' => '60', 'variable_ore' => '7', 'markup_ore' => '6', 'kwh' => '200', 'grid_fee_minor' => 25000])
-        ->and($reading->total->minor)->toBe(43300);
+    expect($reading->inputs)->toBe(['spot_ore' => '60', 'variable_ore' => '7', 'markup_ore' => '6', 'kwh' => '200', 'grid_fee_minor' => 26500])
+        ->and($reading->total->minor)->toBe(44800);
 });
 
 it('carries the hardcoded loan month as an actual over plan with savings and a note', function (): void {
@@ -166,15 +166,15 @@ it('carries the hardcoded loan month as an actual over plan with savings and a n
     $september = sheetLine('2026-09', 'Lån');
     $october = sheetLine('2026-10', 'Lån');
 
-    expect($september->planned_minor)->toBe(900000)
-        ->and($september->actual_minor)->toBe(1700000)
-        ->and($september->from_savings_minor)->toBe(400000)
+    expect($september->planned_minor)->toBe(860000)
+        ->and($september->actual_minor)->toBe(1650000)
+        ->and($september->from_savings_minor)->toBe(350000)
         ->and($september->note)->toBe('Från sparande')
-        ->and($october->planned_minor)->toBe(899000)
+        ->and($october->planned_minor)->toBe(859100)
         ->and($october->actual_minor)->toBeNull()
         ->and($october->from_savings_minor)->toBe(0)
         ->and($october->note)->toBeNull()
-        ->and(CostMonth::query()->where('month', '2026-09-01')->sole()->shared_total_minor)->toBe(1946175);
+        ->and(CostMonth::query()->where('month', '2026-09-01')->sole()->shared_total_minor)->toBe(1949375);
 });
 
 it('takes the mark of the bank figures away from a loan line it writes, also when the amount is the same', function (): void {
@@ -182,7 +182,7 @@ it('takes the mark of the bank figures away from a loan line it writes, also whe
     // so the saving hook, which only looks at a changed amount, would leave the mark on a figure the sheet now vouches for.
     Event::listen('eloquent.created: '.CostMonthLine::class, function (CostMonthLine $line): void {
         if ($line->item_name === 'Lån' && $line->month->month->format('Y-m') === '2026-09') {
-            DB::table('cost_month_lines')->where('id', $line->id)->update(['actual_minor' => 1700000, 'actual_from_mortgage' => true]);
+            DB::table('cost_month_lines')->where('id', $line->id)->update(['actual_minor' => 1650000, 'actual_from_mortgage' => true]);
         }
     });
 
@@ -190,7 +190,7 @@ it('takes the mark of the bank figures away from a loan line it writes, also whe
 
     $september = sheetLine('2026-09', 'Lån');
 
-    expect($september->actual_minor)->toBe(1700000)
+    expect($september->actual_minor)->toBe(1650000)
         ->and($september->actual_from_mortgage)->toBeFalse();
 });
 
@@ -200,14 +200,14 @@ it('keeps the sheets transfer as an override with a reason where it differs from
     $august = CostMonth::query()->where('month', '2026-08-01')->sole()->participants->sole();
     $september = CostMonth::query()->where('month', '2026-09-01')->sole()->participants->sole();
 
-    expect($august->override_minor)->toBe(252000)
+    expect($august->override_minor)->toBe(258000)
         ->and($august->calculated_minor)->toBe(280000)
         // The first month's 36 % is named as what it is.
-        ->and($august->override_reason)->toBe('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
+        ->and($august->override_reason)->toBe('Imported from the sheet, which gave 2580 kr (36 % of its total of 7141 kr, rounded up to ten); the calculation gives 2800 kr.')
         // The sheet's September agrees with the calculation: nothing to override.
         ->and($september->override_minor)->toBeNull()
         ->and($september->override_reason)->toBeNull()
-        ->and($september->calculated_minor)->toBe(700000)
+        ->and($september->calculated_minor)->toBe(710000)
         ->and(CostMonthMember::query()->whereNotNull('override_minor')->count())->toBe(1);
 });
 
@@ -218,17 +218,17 @@ it('reports parity per month and flags an unexplained difference', function (): 
         ->and($report->hasUnexplainedDifference())->toBeFalse()
         ->and($report->written)->toBeTrue()
         ->and($report->months[0]->month->format('Y-m'))->toBe('2026-08')
-        ->and($report->months[0]->sheetTotal->minor)->toBe(699400)
-        // The apartment tab rounds its sum to a whole krona; the app counts the öre: 5 199,75 + 1 794.
-        ->and($report->months[0]->appTotal->minor)->toBe(699375)
+        ->and($report->months[0]->sheetTotal->minor)->toBe(714100)
+        // The apartment tab rounds its sum to a whole krona; the app counts the öre: 5 199,75 + 1 941.
+        ->and($report->months[0]->appTotal->minor)->toBe(714075)
         ->and($report->months[0]->overridden)->toBeTrue()
-        ->and($report->months[0]->sheetTransfer->minor)->toBe(252000)
+        ->and($report->months[0]->sheetTransfer->minor)->toBe(258000)
         ->and($report->months[0]->appCalculatedTransfer->minor)->toBe(280000)
-        ->and($report->months[0]->explanation)->toBe('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
+        ->and($report->months[0]->explanation)->toBe('Imported from the sheet, which gave 2580 kr (36 % of its total of 7141 kr, rounded up to ten); the calculation gives 2800 kr.')
         ->and($report->months[1]->overridden)->toBeFalse()
         ->and($report->months[1]->explanation)->toBeNull()
-        ->and($report->months[1]->sheetTotal->minor)->toBe(1946200)
-        ->and($report->months[1]->appTotal->minor)->toBe(1946175);
+        ->and($report->months[1]->sheetTotal->minor)->toBe(1949400)
+        ->and($report->months[1]->appTotal->minor)->toBe(1949375);
 
 });
 
@@ -241,8 +241,8 @@ it('flags a total that differs from the sheet beyond its rounding', function ():
 
     expect($report->hasUnexplainedDifference())->toBeTrue()
         ->and($report->months[2]->unexplained)->toBeTrue()
-        ->and($report->months[2]->sheetTotal->minor)->toBe(1707200)
-        ->and($report->months[2]->appTotal->minor)->toBe(1706675)
+        ->and($report->months[2]->sheetTotal->minor)->toBe(1682000)
+        ->and($report->months[2]->appTotal->minor)->toBe(1681475)
         ->and($report->months[2]->explanation)->not->toBeNull()
         ->and($report->months[1]->unexplained)->toBeFalse()
         // An import with a difference nobody can explain is not kept.
@@ -262,7 +262,7 @@ it('flags a month whose group columns differ from the lines of their groups, tho
     expect($report->hasUnexplainedDifference())->toBeTrue()
         ->and($report->months[1]->sheetTotal->minor)->toBe($report->months[1]->appTotal->minor + 25)
         ->and($report->months[1]->unexplained)->toBeTrue()
-        ->and($report->months[1]->explanation)->toBe("The sheet's Avgift is 4900 kr and the lines of Boende add up to 5199.75 kr. The sheet's Övrigt is 744 kr and the lines of Övrigt add up to 444 kr.")
+        ->and($report->months[1]->explanation)->toBe("The sheet's Avgift is 4900 kr and the lines of Boende add up to 5199.75 kr. The sheet's Övrigt is 761 kr and the lines of Övrigt add up to 461 kr.")
         ->and($report->months[0]->unexplained)->toBeFalse()
         ->and($report->months[2]->unexplained)->toBeFalse()
         ->and($report->written)->toBeFalse()
@@ -295,7 +295,7 @@ it('compares only the group columns the overview names in its header', function 
 
     // Without its Avgift column the move shows only in Övrigt.
     expect($report->months[1]->unexplained)->toBeTrue()
-        ->and($report->months[1]->explanation)->toBe("The sheet's Övrigt is 744 kr and the lines of Övrigt add up to 444 kr.");
+        ->and($report->months[1]->explanation)->toBe("The sheet's Övrigt is 761 kr and the lines of Övrigt add up to 461 kr.");
 });
 
 it('is atomic', function (): void {
@@ -457,7 +457,7 @@ it('does not migrate months from the current one on', function (): void {
         ->and(CostMonth::query()->orderByDesc('month')->firstOrFail()->month->toDateString())->toBe('2026-11-01')
         ->and(CostMonth::query()->where('month', '>=', '2026-12-01')->count())->toBe(0)
         // The rules run through the current month, so December can be opened from them.
-        ->and(sheetVersions('Lån'))->toContain(['2026-12', 897000]);
+        ->and(sheetVersions('Lån'))->toContain(['2026-12', 857300]);
 });
 
 it('gives an open month that exists before the import its estimates from the imported readings', function (): void {
@@ -490,13 +490,13 @@ it('records the import in the audit trail of the household', function (): void {
 });
 
 it('converts kronor to minor units by rounding half up at two decimals', function (): void {
-    expect(SheetData::kronorToMoney(4397.19)->minor)->toBe(439719)
-        ->and(SheetData::kronorToMoney(4000)->minor)->toBe(400000)
-        ->and(SheetData::kronorToMoney('137.085')->minor)->toBe(13709)
+    expect(SheetData::kronorToMoney(5011.48)->minor)->toBe(501148)
+        ->and(SheetData::kronorToMoney(3500)->minor)->toBe(350000)
+        ->and(SheetData::kronorToMoney('146.355')->minor)->toBe(14636)
         ->and(SheetData::kronorToMoney(0.29)->minor)->toBe(29)
         ->and(SheetData::kronorToMoney(1.005)->minor)->toBe(101)
-        ->and(SheetData::kronorToMoney(-4000.0)->minor)->toBe(-400000)
-        ->and(SheetData::kronorToMoney(4397.185)->minor)->toBe(439719)
+        ->and(SheetData::kronorToMoney(-3500.0)->minor)->toBe(-350000)
+        ->and(SheetData::kronorToMoney(5011.475)->minor)->toBe(501148)
         ->and(fn (): Money => SheetData::kronorToMoney('abc'))->toThrow(SheetImportFailed::class);
 });
 

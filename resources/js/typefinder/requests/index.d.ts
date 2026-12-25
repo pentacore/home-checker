@@ -6,6 +6,7 @@
 
 export type { ActiveTwoFactorLoginRequest } from './ActiveTwoFactorLoginRequest';
 export type { ChangesRequest, ChangesRequestQuery } from './ChangesRequest';
+export type { ClosePersonalMonthRequest } from './ClosePersonalMonthRequest';
 export type { CompareMortgageProjectionRequest, CompareMortgageProjectionRequestQuery } from './CompareMortgageProjectionRequest';
 export type { ConfirmInvoiceImportRequest } from './ConfirmInvoiceImportRequest';
 export type { DeactivateMemberRequest } from './DeactivateMemberRequest';
@@ -35,6 +36,11 @@ export type { StoreMonthRequest } from './StoreMonthRequest';
 export type { StoreMortgagePartRequest } from './StoreMortgagePartRequest';
 export type { StoreMortgagePartTermRequest } from './StoreMortgagePartTermRequest';
 export type { StoreMortgageScenarioRequest } from './StoreMortgageScenarioRequest';
+export type { StorePersonalMonthLineRequest } from './StorePersonalMonthLineRequest';
+export type { StorePersonalMonthRequest } from './StorePersonalMonthRequest';
+export type { StorePersonalPayRequest } from './StorePersonalPayRequest';
+export type { StorePersonalPaymentPriceRequest } from './StorePersonalPaymentPriceRequest';
+export type { StorePersonalPaymentRequest } from './StorePersonalPaymentRequest';
 export type { StorePropertyValuationRequest } from './StorePropertyValuationRequest';
 export type { TwoFactorAuthenticationRequest } from './TwoFactorAuthenticationRequest';
 export type { UpdateContactRequest } from './UpdateContactRequest';
@@ -52,6 +58,10 @@ export type { UpdateMortgageActualRequest } from './UpdateMortgageActualRequest'
 export type { UpdateMortgagePartRequest } from './UpdateMortgagePartRequest';
 export type { UpdateMortgageRequest } from './UpdateMortgageRequest';
 export type { UpdateMortgageScenarioRequest } from './UpdateMortgageScenarioRequest';
+export type { UpdatePersonalMonthLineRequest } from './UpdatePersonalMonthLineRequest';
+export type { UpdatePersonalMonthRequest } from './UpdatePersonalMonthRequest';
+export type { UpdatePersonalPaymentRequest } from './UpdatePersonalPaymentRequest';
+export type { UpdatePersonalShareRequest } from './UpdatePersonalShareRequest';
 export type { UpdatePropertyRequest } from './UpdatePropertyRequest';
 export type { UpdateUtilityReadingRequest } from './UpdateUtilityReadingRequest';
 export type { YearOverYearRequest, YearOverYearRequestQuery } from './YearOverYearRequest';

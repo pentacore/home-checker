@@ -44,6 +44,11 @@ use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgageScenario;
 use App\Mortgage\Property;
 use App\Mortgage\PropertyValuation;
+use App\Personal\PersonalMonth;
+use App\Personal\PersonalMonthLine;
+use App\Personal\PersonalPay;
+use App\Personal\PersonalPayment;
+use App\Personal\PersonalPaymentPrice;
 use App\Sheet\OpenSpoutWorkbookReader;
 use App\Sheet\WorkbookReader;
 use App\Utilities\Events\UtilityReadingSaved;
@@ -67,6 +72,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
 use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
@@ -250,6 +256,40 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User && $month instanceof CarbonImmutable, ModelNotFoundException::class);
 
             return $caller->householdOrFail()->costMonths()->where('month', $month->toDateString())->firstOrFail()->lines()->findOrFail($id);
+        });
+
+        // What is personal is looked up through the caller alone, never through the household: someone else's is a 404 for a
+        // manager too. A price is one of the payment and a line one of the month of the same route, which are bound before it.
+        // Their ids are UUIDs and their routes have no pattern: anything else is refused here, where the abilities have been
+        // checked and the language is the caller's, and never reaches PostgreSQL, which would fail on it.
+        // An `{owner}` is no binding: `PersonalAccess` asks for what the route shows.
+        Route::bind('payment', function (string $id): PersonalPayment {
+            $caller = request()->user();
+            throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $caller->personalPayments()->findOrFail($id);
+        });
+
+        Route::bind('price', function (string $id, RoutingRoute $route): PersonalPaymentPrice {
+            $payment = $route->parameter('payment');
+            throw_unless($payment instanceof PersonalPayment && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $payment->prices()->findOrFail($id);
+        });
+
+        Route::bind('pay', function (string $id): PersonalPay {
+            $caller = request()->user();
+            throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $caller->personalPays()->findOrFail($id);
+        });
+
+        Route::bind('personalLine', function (string $id, RoutingRoute $route): PersonalMonthLine {
+            $caller = request()->user();
+            $month = $route->parameter('month');
+            throw_unless($caller instanceof User && $month instanceof CarbonImmutable && Str::isUuid($id), ModelNotFoundException::class);
+
+            return PersonalMonth::openedBy($caller, $month)->lines()->findOrFail($id);
         });
 
         // A `{month}` is the first day of a month given as `YYYY-MM`: anything else is a 404. The routes constrain it too.

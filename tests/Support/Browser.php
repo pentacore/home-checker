@@ -74,6 +74,14 @@ final class Browser
     }
 
     /**
+     * A cookie as a script of the page or the person would change it.
+     */
+    public function setCookie(string $name, string $value): void
+    {
+        $this->cookies[$name] = $value;
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @param  array<string, string>  $server
      */

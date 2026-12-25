@@ -68,7 +68,7 @@ describe('hundredths and trimDecimal', () => {
     });
 
     it('drops the trailing zeros of a decimal string', () => {
-        expect(trimDecimal('3.0500')).toBe('3.05');
+        expect(trimDecimal('1.0700')).toBe('1.07');
         expect(trimDecimal('2.0000')).toBe('2');
         expect(trimDecimal('100')).toBe('100');
         expect(trimDecimal('0.1000')).toBe('0.1');
@@ -77,7 +77,7 @@ describe('hundredths and trimDecimal', () => {
 
 describe('isPercentInRange', () => {
     it('accepts 0 to 100 and nothing above, on the text', () => {
-        for (const good of ['0', '3.05', '99.9999', '100', '100.0000', '07']) {
+        for (const good of ['0', '2.95', '99.9999', '100', '100.0000', '07']) {
             expect(isPercentInRange(good)).toBe(true);
         }
 
@@ -248,7 +248,7 @@ describe('rowsFromAssumptions and assumptionsFromRows', () => {
             type: 'rate_change',
             part_id: 7,
             from_month: '2027-03-01',
-            rate: '3.0500',
+            rate: '2.9500',
             delta: null,
         },
         {
@@ -296,7 +296,7 @@ describe('rowsFromAssumptions and assumptionsFromRows', () => {
             ]),
         ).toEqual([
             ['rate_change', 'all', '2027-01', 'delta', '1.5'],
-            ['rate_change', '7', '2027-03', 'rate', '3.05'],
+            ['rate_change', '7', '2027-03', 'rate', '2.95'],
             ['amortisation_change', '7', '2027-02', 'amount', '5000.00'],
             ['lump_sum', '7', '2028-06', 'amount', '100000.50'],
             ['valuation', 'all', '2027-01', 'amount', '4800000.00'],
@@ -322,7 +322,7 @@ describe('rowsFromAssumptions and assumptionsFromRows', () => {
                     type: 'rate_change',
                     part_id: 7,
                     from_month: '2027-03-01',
-                    rate: '3.05',
+                    rate: '2.95',
                     delta: null,
                 },
                 {
@@ -475,7 +475,7 @@ describe('scenarioColor', () => {
 describe('fingerprint', () => {
     it('is the same for the same figures and differs when one of them changes', () => {
         const before = {
-            parts: [{ id: 1, rate: '3.0500' }],
+            parts: [{ id: 1, rate: '2.9500' }],
             years: [{ year: 2026, balance: 100 }],
         };
         const same = JSON.parse(JSON.stringify(before));

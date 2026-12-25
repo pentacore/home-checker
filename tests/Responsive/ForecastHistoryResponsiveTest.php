@@ -30,8 +30,8 @@ beforeEach(function (): void {
     $this->member = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
     $partner = User::factory()->inHousehold($household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);
     $household->update(['payer_id' => $this->member->id]);
-    MemberIncome::factory()->for($this->member)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->member)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $group = CostGroup::factory()->for($household)->create(['name' => 'Boende']);
 

@@ -19,11 +19,11 @@ use Illuminate\Support\Collection;
  *
  * `for()` loads what a plan needs, a handful of queries however many months follow, and `plan()` then works in memory:
  * a thousand months cost no more queries than one. A foreign amount is converted at today's rate, the rate asked for once
- * per currency and kept for this planner.
+ * per currency and kept for this planner, also when it cannot be had: the source may take long to say so.
  */
 final class MonthPlanner
 {
-    /** @var array<string, array{rate: string, date: CarbonImmutable}> */
+    /** @var array<string, array{rate: string, date: CarbonImmutable}|RateUnavailable> */
     private array $rates = [];
 
     /**
@@ -129,14 +129,22 @@ final class MonthPlanner
      * Today's rate of a currency, asked of the converter the first time and kept.
      *
      * @return array{rate: string, date: CarbonImmutable}
+     *
+     * @throws RateUnavailable when the source has no rate, now or the first time it was asked
      */
     private function rateFor(Money $original, string $to): array
     {
         if (! isset($this->rates[$original->currency])) {
-            $conversion = $this->converter->convert($original, $to, now());
-            $this->rates[$original->currency] = ['rate' => $conversion->rate, 'date' => $conversion->rateDate];
+            try {
+                $conversion = $this->converter->convert($original, $to, now());
+                $this->rates[$original->currency] = ['rate' => $conversion->rate, 'date' => $conversion->rateDate];
+            } catch (RateUnavailable $rateUnavailable) {
+                $this->rates[$original->currency] = $rateUnavailable;
+            }
         }
 
-        return $this->rates[$original->currency];
+        $rate = $this->rates[$original->currency];
+
+        return $rate instanceof RateUnavailable ? throw $rate : $rate;
     }
 }

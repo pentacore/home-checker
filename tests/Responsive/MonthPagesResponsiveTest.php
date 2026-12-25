@@ -32,8 +32,8 @@ beforeEach(function (): void {
     $this->member = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
     $partner = User::factory()->inHousehold($household)->create(['name' => 'Alex With A Remarkably Long Name That Should Wrap']);
     $household->update(['payer_id' => $this->member->id]);
-    MemberIncome::factory()->for($this->member)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->member)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($partner)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $group = CostGroup::factory()->for($household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($household)->for($group, 'group')->create([
@@ -42,8 +42,8 @@ beforeEach(function (): void {
     CostItemVersion::factory()->for($this->rent, 'item')->create(['amount_minor' => 784550, 'split_rule' => SplitRule::IncomeShare, 'valid_from' => '2026-08-01']);
 
     $november = CostMonth::factory()->for($household)->participant([
-        'override_minor' => 263000,
-        'override_reason' => 'The sheet used 36 % for this month, kept as it was paid',
+        'override_minor' => 322000,
+        'override_reason' => 'The sheet used 39 % for this month, kept as it was paid',
     ])->create(['month' => '2026-11-01']);
     $this->rentLine = CostMonthLine::factory()->for($november, 'month')->forItem($this->rent)->create(['planned_minor' => 784550, 'base_minor' => 784550, 'sort_order' => 1]);
     CostMonthLine::factory()->for($november, 'month')->create([
@@ -84,7 +84,7 @@ it('shows the override reason and the pending conversion on the month page', fun
     $page = visit('/months/2026-11')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());
 
-    $page->assertSee('The sheet used 36 % for this month, kept as it was paid')
+    $page->assertSee('The sheet used 39 % for this month, kept as it was paid')
         ->assertSee('1 line is waiting for an exchange rate')
         ->assertSee('Waiting for a rate')
         ->assertScript("document.querySelector('[data-line=\"Netflix\"] [data-testid=\"line-conversion\"]').textContent.includes('11.4825')");

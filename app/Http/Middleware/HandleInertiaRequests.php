@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Auth\SignInMark;
 use App\Households\MemberNotice;
 use App\Models\User;
+use App\Personal\PersonalShares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Inertia\Middleware;
@@ -43,7 +45,9 @@ class HandleInertiaRequests extends Middleware
      * @typefinder-return array{
      *     name: mixed,
      *     auth: mixed,
+     *     signInMark: string,
      *     notices: list<array{id: int, kind: string, by: ?string, created_at: string}>,
+     *     sharedWithMe: bool,
      *     sidebarOpen: bool,
      *     locale: string,
      *     translations: array<string, string>,
@@ -57,7 +61,11 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $this->signedIn($request),
             ],
+            // Not sent when a page asks for some of its props only: what it has besides is still of the sign-in it was made for.
+            'signInMark' => fn (): string => SignInMark::of($request),
             'notices' => fn (): array => $this->notices($request),
+            // Whether anyone shares their personal page with the person, and nothing of who or what.
+            'sharedWithMe' => fn (): bool => $this->isSharedWith($request),
             'locale' => App::getLocale(),
             'translations' => $this->translations(...),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
@@ -105,6 +113,13 @@ class HandleInertiaRequests extends Middleware
                 'by' => $notice->by?->name,
                 'created_at' => $notice->created_at->toIso8601String(),
             ])->all()) : [];
+    }
+
+    private function isSharedWith(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user instanceof User && PersonalShares::anyWith($user);
     }
 
     /**

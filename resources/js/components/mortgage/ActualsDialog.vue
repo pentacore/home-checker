@@ -123,7 +123,7 @@ function save(): void {
         props.currency,
     );
     const moneyError = t(
-        'Enter an amount like 38 000 or 38000,50, with at most the decimals the currency has.',
+        'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
     );
 
     if (!isMonthKey(month.value) || month.value > props.currentMonth) {

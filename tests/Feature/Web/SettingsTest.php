@@ -84,7 +84,7 @@ it('shows only the household of the signed in user on the household page', funct
             ->where('household.data.members.1.name', 'Alex')
             ->has('memberIncomes', 2)
             ->where('memberIncomes.0.member_id', $this->sam->id)
-            ->where('memberIncomes.0.incomes.0.amount.minor', 3800000)
+            ->where('memberIncomes.0.incomes.0.amount.minor', 3640000)
             ->where('memberIncomes.1.member_id', $this->alex->id)
             ->where('me.data.id', $this->sam->id)
             ->where('me.data.locale', 'sv'));
@@ -251,7 +251,7 @@ it('lists only the tokens of the signed in user', function (): void {
         ->assertInertia(fn (Assert $page): Assert => $page
             ->has('tokens', 1)
             ->where('tokens.0.name', 'Mine')
-            ->where('abilities', ['read', 'create', 'update', 'delete']));
+            ->where('abilities', ['read', 'create', 'update', 'delete', 'personal']));
 });
 
 it('revokes a token of the signed in user', function (): void {

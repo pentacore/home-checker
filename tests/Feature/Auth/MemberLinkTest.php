@@ -136,7 +136,8 @@ it('shows the same page for a used, expired, replaced, unknown and deactivated l
         $response = $method === 'GET' ? $browser->get(route('member-links.show', $token)) : choosePassword($browser, $token);
         $response->assertGone();
 
-        expect($response->viewData('page')['props'])->toEqual($unknown['props'])
+        // But for the mark of the sign-in, which is random and another in each browser.
+        expect(Arr::except($response->viewData('page')['props'], 'signInMark'))->toEqual(Arr::except($unknown['props'], 'signInMark'))
             ->and($response->viewData('page')['props']['link'])->toBeNull()
             ->and($response->viewData('page')['component'])->toBe('auth/MemberLink');
 

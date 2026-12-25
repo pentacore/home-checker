@@ -15,8 +15,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->household->update(['payer_id' => $this->sam->id]);
     $this->mortgage = Mortgage::factory()->for($this->household)->create(['name' => 'Bolånet']);
-    $this->part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 230000000]);
-    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0500', 'monthly_amortisation_minor' => 400000]);
+    $this->part = MortgagePart::factory()->for($this->mortgage, 'mortgage')->create(['name' => 'Bunden', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 247000000]);
+    MortgagePartTerm::factory()->for($this->part, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '2.9500', 'monthly_amortisation_minor' => 475000]);
 
     $this->otherHousehold = Household::factory()->create(['name' => 'Other', 'base_currency' => 'EUR']);
     $this->stranger = User::factory()->inHousehold($this->otherHousehold)->create(['name' => 'Stranger']);
@@ -43,18 +43,18 @@ it('projects the baseline and a scenario', function (): void {
         ->assertJsonPath('data.scenario.is_baseline', true)
         ->assertJsonPath('data.currency', 'SEK')
         ->assertJsonPath('data.months.0.month', '2026-08')
-        ->assertJsonPath('data.months.0.interest', ['minor' => 584583, 'currency' => 'SEK'])
-        ->assertJsonPath('data.months.0.amortisation.minor', 400000)
-        ->assertJsonPath('data.months.0.payment.minor', 984583)
-        ->assertJsonPath('data.months.0.balance.minor', 229600000)
-        ->assertJsonPath('data.months.1.interest.minor', 583567)
+        ->assertJsonPath('data.months.0.interest', ['minor' => 607208, 'currency' => 'SEK'])
+        ->assertJsonPath('data.months.0.amortisation.minor', 475000)
+        ->assertJsonPath('data.months.0.payment.minor', 1082208)
+        ->assertJsonPath('data.months.0.balance.minor', 246525000)
+        ->assertJsonPath('data.months.1.interest.minor', 606041)
         ->assertJsonPath('data.payoff_month', null)
         ->assertJsonPath('data.next_from', null)
         // Without `parts` the rows of the parts are left out.
         ->assertJsonMissingPath('data.months.0.parts');
 
     expect($response->json('data.months'))->toHaveCount(3)
-        ->and($response->json('data.total_interest.minor'))->toBe(584583 + 583567 + 582550);
+        ->and($response->json('data.total_interest.minor'))->toBe(607208 + 606041 + 604873);
 
     $scenario = MortgageScenario::factory()->for($this->mortgage, 'mortgage')->withAssumptions([
         ['type' => 'lump_sum', 'part_id' => $this->part->id, 'month' => '2026-09-01', 'amount_minor' => 10000000],
@@ -66,12 +66,12 @@ it('projects the baseline and a scenario', function (): void {
         ->assertJsonPath('data.scenario.id', $scenario->id)
         ->assertJsonPath('data.scenario.is_baseline', false)
         ->assertJsonPath('data.months.1.lump_sum.minor', 10000000)
-        ->assertJsonPath('data.months.1.interest.minor', 558150)
+        ->assertJsonPath('data.months.1.interest.minor', 581457)
         ->assertJsonPath('data.months.1.parts.0.part_id', $this->part->id)
-        ->assertJsonPath('data.months.1.parts.0.balance_start.minor', 229600000)
+        ->assertJsonPath('data.months.1.parts.0.balance_start.minor', 246525000)
         ->assertJsonPath('data.months.1.parts.0.lump_sum.minor', 10000000)
-        ->assertJsonPath('data.months.1.parts.0.balance_end.minor', 219200000)
-        ->assertJsonPath('data.months.1.parts.0.rate', '3.0500')
+        ->assertJsonPath('data.months.1.parts.0.balance_end.minor', 236050000)
+        ->assertJsonPath('data.months.1.parts.0.rate', '2.9500')
         ->assertJsonPath('data.months.1.parts.0.actual', false);
 });
 
@@ -102,7 +102,7 @@ it('projects to payoff by default and names the payoff month', function (): void
         ->assertOk()
         ->assertJsonCount(3, 'data.months')
         ->assertJsonPath('data.months.2.month', '2026-10')
-        ->assertJsonPath('data.months.2.amortisation.minor', 200000)
+        ->assertJsonPath('data.months.2.amortisation.minor', 50000)
         ->assertJsonPath('data.months.2.balance.minor', 0)
         ->assertJsonPath('data.payoff_month', '2026-10');
 });
@@ -161,7 +161,7 @@ it('bounds what a projection lists and says where the rest starts', function ():
         ->assertOk()
         ->assertJsonCount(3, 'data.months')
         ->assertJsonPath('data.months.0.month', '2030-01')
-        ->assertJsonPath('data.months.0.parts.0.balance_start.minor', 230000000);
+        ->assertJsonPath('data.months.0.parts.0.balance_start.minor', 247000000);
 });
 
 it('validates the query and never answers 500', function (): void {
@@ -204,26 +204,26 @@ it('compares scenarios against the first', function (): void {
     $data = $response->json('data');
     [$base, $lumped, $pricey] = $data['scenarios'];
 
-    // The baseline pays 4 000 kr a month off 2 300 000 kr: 575 months. The others are measured against it.
-    expect($base['payoff_month'])->toBe('2074-06')
-        ->and($lumped['payoff_month'])->toBe('2053-08')
-        ->and($lumped['payoff_difference_months'])->toBe(-250)
+    // The baseline pays 4 750 kr a month off 2 470 000 kr: 520 months. The others are measured against it.
+    expect($base['payoff_month'])->toBe('2069-11')
+        ->and($lumped['payoff_month'])->toBe('2052-05')
+        ->and($lumped['payoff_difference_months'])->toBe(-210)
         ->and($lumped['interest_difference']['minor'])->toBeLessThan(0)
         ->and($lumped['interest_difference']['minor'])->toBe($lumped['total_interest']['minor'] - $base['total_interest']['minor'])
         // A dearer rate pays off the same month (the amortisation is the same) and costs more interest.
-        ->and($pricey['payoff_month'])->toBe('2074-06')
+        ->and($pricey['payoff_month'])->toBe('2069-11')
         ->and($pricey['payoff_difference_months'])->toBe(0)
         ->and($pricey['interest_difference']['minor'])->toBeGreaterThan(0)
         ->and($pricey['interest_difference']['minor'])->toBe($pricey['total_interest']['minor'] - $base['total_interest']['minor'])
-        ->and($base['months'])->toHaveCount(575)
+        ->and($base['months'])->toHaveCount(520)
         ->and($base['months'][0])->toBe([
             'month' => '2026-08',
-            'balance' => ['minor' => 229600000, 'currency' => 'SEK'],
-            'payment' => ['minor' => 984583, 'currency' => 'SEK'],
+            'balance' => ['minor' => 246525000, 'currency' => 'SEK'],
+            'payment' => ['minor' => 1082208, 'currency' => 'SEK'],
         ])
-        // The lump sum of September is paid first, so the interest is on 1 296 000 kr: 3 294 kr.
-        ->and($lumped['months'][1]['balance']['minor'])->toBe(129200000)
-        ->and($lumped['months'][1]['payment']['minor'])->toBe(329400 + 400000);
+        // The lump sum of September is paid first, so the interest is on 1 465 250 kr: 3 602,07 kr.
+        ->and($lumped['months'][1]['balance']['minor'])->toBe(146050000)
+        ->and($lumped['months'][1]['payment']['minor'])->toBe(360207 + 475000);
 });
 
 it('rejects fewer than two or more than six scenarios', function (): void {

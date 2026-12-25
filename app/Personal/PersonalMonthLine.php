@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Personal;
+
+use App\Money\AsMoney;
+use App\Money\Money;
+use Carbon\CarbonImmutable;
+use Database\Factories\PersonalMonthLineFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
+use SensitiveParameter;
+
+/**
+ * One payment or income in a personal month: that of a payment due then, or one added to the month by itself, which has no
+ * payment and is paid once. Write the money through `planned` and `actual`, which set an amount and its currency together.
+ *
+ * `payment_comment` is the payment's comment, copied, and `note` what the person wrote about this month. `due` is false for a
+ * line that is kept for what was typed on it, though its payment is not due that month any more. `base_minor`,
+ * `rate` and `rate_date` are frozen when the month closes, and null while it is open.
+ *
+ * It is private, so it is not `Audited`. Only `PersonalMonthEditor` and `OpenMonthSync` write it.
+ *
+ * @property string $id
+ * @property int $personal_month_id
+ * @property string|null $personal_payment_id
+ * @property string $name
+ * @property string|null $payment_comment
+ * @property PaymentDirection $direction
+ * @property PaymentInterval $interval
+ * @property int $planned_minor
+ * @property string $currency
+ * @property Money $planned
+ * @property int|null $actual_minor
+ * @property string|null $actual_currency
+ * @property Money|null $actual
+ * @property string|null $note
+ * @property bool $due
+ * @property int|null $base_minor
+ * @property string|null $rate
+ * @property CarbonImmutable|null $rate_date
+ * @property int $sort_order
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ * @property-read PersonalMonth $month
+ */
+#[Fillable(['personal_payment_id', 'name', 'payment_comment', 'direction', 'interval', 'planned', 'actual', 'note', 'due', 'base_minor', 'rate', 'rate_date', 'sort_order'])]
+#[UseFactory(PersonalMonthLineFactory::class)]
+class PersonalMonthLine extends Model
+{
+    /** @use HasFactory<PersonalMonthLineFactory> */
+    use HasFactory;
+
+    use HasUuids;
+
+    /**
+     * The database's default, so that a line just made has it too.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = [
+        'due' => true,
+    ];
+
+    /**
+     * The line a payment makes in a month it is due, not saved.
+     */
+    public static function forPayment(PersonalPayment $payment, #[SensitiveParameter] PaymentPrice $price, int $sortOrder): self
+    {
+        $line = new self(['personal_payment_id' => $payment->id, 'direction' => $payment->direction, 'sort_order' => $sortOrder]);
+
+        return $line->follow($payment, $price);
+    }
+
+    /**
+     * Takes over what a payment says now. Without a price it is not due any more, and the amount stays to be shown. Not saved.
+     */
+    public function follow(PersonalPayment $payment, #[SensitiveParameter] ?PaymentPrice $price): self
+    {
+        $this->fill(['name' => $payment->name, 'payment_comment' => $payment->comment, 'due' => $price instanceof PaymentPrice]);
+
+        if ($price instanceof PaymentPrice) {
+            $this->fill(['planned' => $price->amount, 'interval' => $price->interval]);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Whether the line is in the figures of its month: something is due, or was really paid.
+     */
+    public function counts(): bool
+    {
+        return $this->due || $this->actual_minor !== null;
+    }
+
+    /**
+     * What the line counts, if it does: the actual amount when one was entered, else the planned one.
+     */
+    public function effective(): Money
+    {
+        return $this->actual ?? $this->planned;
+    }
+
+    /**
+     * @return BelongsTo<PersonalMonth, $this>
+     */
+    public function month(): BelongsTo
+    {
+        return $this->belongsTo(PersonalMonth::class, 'personal_month_id');
+    }
+
+    /**
+     * @return BelongsTo<PersonalPayment, $this>
+     */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(PersonalPayment::class, 'personal_payment_id');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'direction' => PaymentDirection::class,
+            'interval' => PaymentInterval::class,
+            'planned' => AsMoney::class.':planned_minor,currency',
+            'actual' => AsMoney::class.':actual_minor,actual_currency',
+            'due' => 'boolean',
+            'rate_date' => 'immutable_date',
+        ];
+    }
+}

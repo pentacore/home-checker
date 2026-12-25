@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AlertCircle } from '@lucide/vue';
+import { nextTick, ref, watch } from 'vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
 /**
@@ -7,15 +8,32 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
  * names of the lines it concerns. Names are the household's own text, so they are not translated. The slot is for what helps
  * against it, such as a link.
  */
-defineProps<{
+const props = defineProps<{
     message: string | null;
     lines?: string[];
+    /** Scrolls to the message when it comes, for a form that is longer than the screen with its button at the end. */
+    reveal?: boolean;
 }>();
+
+const box = ref<InstanceType<typeof Alert> | null>(null);
+
+watch(
+    () => props.message,
+    async (message) => {
+        if (message !== null && props.reveal) {
+            await nextTick();
+            (box.value?.$el as Element | undefined)?.scrollIntoView({
+                block: 'center',
+            });
+        }
+    },
+);
 </script>
 
 <template>
     <Alert
         v-if="message"
+        ref="box"
         variant="destructive"
         role="alert"
         data-testid="api-action-alert"

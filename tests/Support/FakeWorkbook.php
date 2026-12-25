@@ -46,13 +46,13 @@ final class FakeWorkbook
             'Översikt' => [
                 ['Månad', 'Sam', 'Alex', 'Totalt', 'Avgift', 'Lån', 'El', 'Vatten', 'Övrigt'],
                 // August: the partner amount is a fixed 36 % of the total, rounded up to ten.
-                [self::AUGUST, 6994 - 2520, 2520, 6994, 5200, 0, 0, 0, 1794],
-                [self::SEPTEMBER, 19462 - $partner(18200, 1262), $partner(18200, 1262), 19462, 5200, 13000, 433, 385, 444],
-                [CarbonImmutable::parse('2026-10-01'), 17067 - $partner(14190, 2877), $partner(14190, 2877), 17067, 5200, 8990, 653, 440, 1784],
-                [self::NOVEMBER, 17507 - $partner(14630, 2877), $partner(14630, 2877), 17507, 5650, 8980, 653, 440, 1784],
-                [self::DECEMBER, 17497 - $partner(14620, 2877), $partner(14620, 2877), 17497, 5650, 8970, 653, 440, 1784],
+                [self::AUGUST, 7141 - 2580, 2580, 7141, 5200, 0, 0, 0, 1941],
+                [self::SEPTEMBER, 19494 - $partner(18200, 1294), $partner(18200, 1294), 19494, 5200, 13000, 448, 385, 461],
+                [CarbonImmutable::parse('2026-10-01'), 16815 - $partner(13791, 3024), $partner(13791, 3024), 16815, 5200, 8591, 653, 440, 1931],
+                [self::NOVEMBER, 17256 - $partner(14232, 3024), $partner(14232, 3024), 17256, 5650, 8582, 653, 440, 1931],
+                [self::DECEMBER, 17247 - $partner(14223, 3024), $partner(14223, 3024), 17247, 5650, 8573, 653, 440, 1931],
                 // A forecast row: never migrated.
-                [self::JANUARY, 17487 - $partner(14610, 2877), $partner(14610, 2877), 17487, 5650, 8960, 653, 440, 1784],
+                [self::JANUARY, 17238 - $partner(14214, 3024), $partner(14214, 3024), 17238, 5650, 8564, 653, 440, 1931],
             ],
             'Ekonomi' => [
                 ['', 'Sam', 'Alex', 'Totalt'],
@@ -62,25 +62,25 @@ final class FakeWorkbook
             ],
             'Lägenhet' => [
                 ['Månad', 'Totalt', 'Avgift till förening', 'Bränsle', 'Inglasning', 'Parkering'],
-                [self::AUGUST, 5200, 4000.0, 912.4, 287.35, null],
-                [self::SEPTEMBER, 5200, 4000, 912.4, 287.35, null],
-                [CarbonImmutable::parse('2026-10-01'), 5200, 4000, 912.4, 287.35, null],
-                [self::NOVEMBER, 5650, 4150.0, 912.4, 287.35, 300.0],
+                [self::AUGUST, 5200, 4073.0, 912.4, 214.35, null],
+                [self::SEPTEMBER, 5200, 4073, 912.4, 214.35, null],
+                [CarbonImmutable::parse('2026-10-01'), 5200, 4073, 912.4, 214.35, null],
+                [self::NOVEMBER, 5650, 4223.0, 912.4, 214.35, 300.0],
                 [null, null],
             ],
             'Lån' => [
                 ['Månad', 'Lån', 'Ränta %', 'Total', 'Ränta Kr', 'Amortering', 'Övrigt', 'Kommentar'],
                 [self::AUGUST, 2000000.0, 0.03, 0, 0, 0.0, null, null],
-                // The hardcoded bill of 17 000 less 4 000 from savings.
-                [self::SEPTEMBER, 2000000, 0.03, 13000, 5000.0, 4000.0, -4000, 'Från sparande'],
-                [self::OCTOBER, 1996000, 0.03, 8990, 4990.0, 4000.0, null, null],
-                [self::NOVEMBER, 1992000, 0.03, 8980, 4980.0, 4000.0, null, null],
-                [self::DECEMBER, 1988000, 0.03, 8970, 4970.0, 4000.0, null, null],
+                // The hardcoded bill of 16 500 less 3 500 from savings.
+                [self::SEPTEMBER, 2000000, 0.03, 13000, 5000.0, 3600.0, -3500, 'Från sparande'],
+                [self::OCTOBER, 1996400, 0.03, 8591, 4991.0, 3600.0, null, null],
+                [self::NOVEMBER, 1992800, 0.03, 8582, 4982.0, 3600.0, null, null],
+                [self::DECEMBER, 1989200, 0.03, 8573, 4973.0, 3600.0, null, null],
             ],
             'El' => [
                 ['Månad', 'total', 'Elpris', 'Rörliga kostnader', 'Påslag', 'kr/kwh', 'använding', 'Elnät', 'kr/kwh', 'tot elhandel'],
                 [self::AUGUST, 0, 0.0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0],
-                [self::SEPTEMBER, 433, 60.0, 7.0, 6.0, 73.0, 200.0, 250.0, 2.165, 182.5],
+                [self::SEPTEMBER, 448, 60.0, 7.0, 6.0, 73.0, 200.0, 265.0, 2.24, 182.5],
                 [self::OCTOBER, 653, 80.0, 8.0, 6.0, 94.0, 300.0, 300.0, 2.176666667, 352.5],
                 [null, 0, null, null, null, 0, 0.0, 0.0, 0, 0],
             ],
@@ -93,9 +93,9 @@ final class FakeWorkbook
             ],
             'Försäkringar & Tjänster' => [
                 ['Månad', 'Total', 'Bredband', 'Hemförsäkring', 'Barnförsäkring', 'Förskola'],
-                [self::AUGUST, 1794, 299.0, 0.0, 145.0, 1350.0],
-                [self::SEPTEMBER, 444, 299.0, 0.0, 145.0, null],
-                [self::OCTOBER, 1784, 299.0, 0.0, 145.0, 1340.0],
+                [self::AUGUST, 1941, 329.0, 0.0, 132.0, 1480.0],
+                [self::SEPTEMBER, 461, 329.0, 0.0, 132.0, null],
+                [self::OCTOBER, 1931, 329.0, 0.0, 132.0, 1470.0],
                 [null, null],
             ],
         ];

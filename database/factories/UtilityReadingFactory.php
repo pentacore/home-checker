@@ -56,7 +56,7 @@ class UtilityReadingFactory extends Factory
     {
         return $item->utility_kind === UtilityKind::Metered
             ? new MeteredInputs(10960, '12.5')
-            : new ElectricityInputs('66.79', '7.01', '6.9', '192.404', 25000);
+            : new ElectricityInputs('50.25', '6.25', '3.5', '212.345', 21000);
     }
 
     private function total(CostItem $item, mixed $inputs): int

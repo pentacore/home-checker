@@ -26,6 +26,7 @@ function sameInBothLanguages(): array
 {
     return [
         'API',
+        'In',
         'kWh',
         'Laracasts',
         'MCP',

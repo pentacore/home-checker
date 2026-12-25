@@ -143,12 +143,12 @@ it('rejects a null payer and a transfer rounding below one', function (): void {
 it('adds an income and lists it', function (): void {
     $this->withHeaders(bearer($this->sam, 'create'))
         ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', [
-            'amount_minor' => 3800000,
+            'amount_minor' => 3640000,
             'currency' => 'SEK',
             'valid_from' => '2026-08-01',
         ])
         ->assertCreated()
-        ->assertJsonPath('data.amount', ['minor' => 3800000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.amount', ['minor' => 3640000, 'currency' => 'SEK'])
         ->assertJsonPath('data.valid_from', '2026-08-01');
 
     expect(MemberIncome::query()->count())->toBe(1);
@@ -157,7 +157,7 @@ it('adds an income and lists it', function (): void {
         ->getJson('/api/v1/members/'.$this->sam->id.'/incomes')
         ->assertOk()
         ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.amount', ['minor' => 3800000, 'currency' => 'SEK'])
+        ->assertJsonPath('data.0.amount', ['minor' => 3640000, 'currency' => 'SEK'])
         ->assertJsonPath('data.0.valid_from', '2026-08-01');
 });
 
@@ -185,7 +185,7 @@ it('lets either member add an income for the other', function (): void {
 });
 
 it('rejects a second income for the same member and date', function (): void {
-    $payload = ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '2026-08-01'];
+    $payload = ['amount_minor' => 3640000, 'currency' => 'SEK', 'valid_from' => '2026-08-01'];
 
     $this->withHeaders(bearer($this->sam, 'create'))
         ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', $payload)
@@ -204,7 +204,7 @@ it('allows the same date for a different member', function (): void {
 
     $this->withHeaders(bearer($this->sam, 'create'))
         ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', [
-            'amount_minor' => 3800000,
+            'amount_minor' => 3640000,
             'currency' => 'SEK',
             'valid_from' => '2026-08-01',
         ])
@@ -216,7 +216,7 @@ it('answers 422, not 500, to an income currency with a trailing newline', functi
     $this->withoutMiddleware(TrimStrings::class);
 
     $this->withHeaders(bearer($this->sam, 'create'))
-        ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', ['amount_minor' => 3800000, 'currency' => "SEK\n", 'valid_from' => '2026-08-01'])
+        ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', ['amount_minor' => 3640000, 'currency' => "SEK\n", 'valid_from' => '2026-08-01'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['currency']);
 
@@ -358,7 +358,7 @@ it('answers 409 when an income is inserted by a concurrent request after validat
 
     $response = $this->withHeaders(bearer($this->alex, 'create'))
         ->postJson('/api/v1/members/'.$this->alex->id.'/incomes', [
-            'amount_minor' => 3800000,
+            'amount_minor' => 3640000,
             'currency' => 'SEK',
             'valid_from' => '2026-08-01',
         ])
@@ -370,7 +370,7 @@ it('answers 409 when an income is inserted by a concurrent request after validat
 
 it('answers 422, not 500, to an income that starts in year 0', function (): void {
     $this->withHeaders(bearer($this->sam, 'create'))
-        ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', ['amount_minor' => 3800000, 'currency' => 'SEK', 'valid_from' => '0000-01-01'])
+        ->postJson('/api/v1/members/'.$this->sam->id.'/incomes', ['amount_minor' => 3640000, 'currency' => 'SEK', 'valid_from' => '0000-01-01'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['valid_from']);
 

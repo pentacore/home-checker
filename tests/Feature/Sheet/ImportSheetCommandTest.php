@@ -30,7 +30,7 @@ it('prints the parity report and exits 0 when everything is explained', function
     $this->artisan('homechecker:import-sheet', ['file' => $this->workbook])
         ->expectsOutputToContain('2026-08')
         ->expectsOutputToContain('2026-11')
-        ->expectsOutputToContain('Imported from the sheet, which gave 2520 kr (36 % of its total of 6994 kr, rounded up to ten); the calculation gives 2800 kr.')
+        ->expectsOutputToContain('Imported from the sheet, which gave 2580 kr (36 % of its total of 7141 kr, rounded up to ten); the calculation gives 2800 kr.')
         ->expectsOutputToContain('Imported 4 months')
         ->assertExitCode(0);
 

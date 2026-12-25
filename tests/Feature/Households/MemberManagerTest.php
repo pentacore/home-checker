@@ -23,6 +23,9 @@ use App\Households\MemberNotice;
 use App\Households\MemberRole;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\PersonalShare;
+use App\Personal\PersonalShares;
+use App\Personal\ShareLevel;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -474,6 +477,26 @@ it('ends every sign-in at deactivation and gives none back at reactivation', fun
         ->and($reactivated->contributions()->orderByDesc('valid_from')->first()->kind)->toBe(ContributionKind::None);
 
     resolve(ContributionEditor::class)->set($reactivated, CarbonImmutable::parse('2027-01-01'), ContributionKind::Share, null);
+});
+
+it('ends the sharing to and from a member at deactivation, and only then', function (): void {
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->alex, $this->kim, ShareLevel::Picked);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
+    $received = receivedRent($this);
+
+    // Refused, so nothing of it stands.
+    refusesMemberChange(fn () => $this->manager->deactivate($this->sam, $this->alex, CarbonImmutable::parse('2026-11-01')), ContributionRefused::class);
+    expect(PersonalShare::query()->count())->toBe(3);
+
+    $received->participants()->update(['received_at' => null]);
+    $this->manager->deactivate($this->sam, $this->alex, $this->december);
+
+    expect(PersonalShare::query()->sole()->only(['owner_id', 'recipient_id']))->toBe(['owner_id' => $this->sam->id, 'recipient_id' => $this->kim->id]);
+
+    $this->manager->reactivate($this->sam, $this->alex);
+
+    expect(PersonalShare::query()->count())->toBe(1);
 });
 
 it('records the change and tells the person, without secrets', function (): void {

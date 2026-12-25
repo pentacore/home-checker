@@ -2966,7 +2966,7 @@
                         },
                         "rate": {
                             "type": "string",
-                            "description": "The interest rate of the first term, a percent string from `0` to `100` with up to four decimals, for example `\"3.0500\"`.",
+                            "description": "The interest rate of the first term, a percent string from `0` to `100` with up to four decimals, for example `\"2.9500\"`.",
                             "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
                         },
                         "monthly_amortisation_minor": {
@@ -3540,6 +3540,1154 @@
             "readOnlyHint": true,
             "destructiveHint": false,
             "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_coming_list",
+        "title": "List Coming Personal Months",
+        "description": "List Coming Personal Months. Returns the 12 months after the current one for the caller, the nearest first, each in full: calculated from the payments, the pay and the household's plan, and stored nowhere. Use it to see expensive months in time. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-coming.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/coming",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_month_lines_create",
+        "title": "Add Personal Month Line",
+        "description": "Add Personal Month Line. Adds a line to an open month of the caller's own, `month` being `YYYY-MM`, for something that is in that month only, such as a present: money out or in, in any currency. What comes back every month or year is a payment instead. The answer is the line; its `base` is null when no exchange rate can be had, and the month cannot be closed until it can. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-month-lines.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/months/{month}/lines",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "What the line is, for example `Present`.",
+                            "maxLength": 100
+                        },
+                        "direction": {
+                            "type": "string",
+                            "description": "`out` for money the caller pays, `in` for money they get.",
+                            "enum": [
+                                "in",
+                                "out"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The planned amount in minor units (öre, cent) of `currency`.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals of `amount_minor`.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on the line.",
+                            "maxLength": 500
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "direction",
+                        "amount_minor",
+                        "currency"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_month_lines_delete",
+        "title": "Delete Personal Month Line",
+        "description": "Delete Personal Month Line. Deletes a line of an open month of the caller's own, `month` being `YYYY-MM`: one that was added to the month by itself, or one that does not count, because its payment is not due that month any more and nothing was paid. Any other line belongs to a payment and is refused (422): enter what was really paid, 0 for nothing, or give the payment a last month. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-month-lines.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/months/{month}/lines/{personalLine}",
+        "path": [
+            "month",
+            "personalLine"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "personalLine": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of a line of the caller's month.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "month",
+                "personalLine"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_month_lines_update",
+        "title": "Update Personal Month Line",
+        "description": "Update Personal Month Line. Sets what was really paid, the note, or both on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-month-lines.update",
+        "method": "PATCH",
+        "uri": "api/v1/me/personal/months/{month}/lines/{personalLine}",
+        "path": [
+            "month",
+            "personalLine"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "personalLine": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of a line of the caller's month.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "actual_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What was really paid, in minor units of `actual_currency`. Null takes it away, so that the planned amount counts again. Left out, it stays as it is.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "actual_currency": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The currency of `actual_minor`, required with it: that of the line, or the household's base currency as on the bank statement, which needs no exchange rate.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The caller's own note on the line, for this month only. Null takes it away. Left out, it stays as it is.",
+                            "maxLength": 500
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month",
+                "personalLine"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_months_close",
+        "title": "Close Personal Month",
+        "description": "Close Personal Month. Closes an open month of the caller's own, `month` being `YYYY-MM`, and freezes its lines, the pay, the household's part and both figures. It is refused (422) while the household's part or an exchange rate is not known. When the household's month is still open or not opened, its part can change: that is refused too until `confirmed` is true, so ask the owner first. The answer is the month in full. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-months.close",
+        "method": "POST",
+        "uri": "api/v1/me/personal/months/{month}/close",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "confirmed": {
+                            "type": "boolean",
+                            "description": "Whether the caller knows that the household's part can still change, because the household's month is open or not opened. Default false, which is refused with a 422 when that is so."
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_months_list",
+        "title": "List Personal Months",
+        "description": "List Personal Months. Returns the caller's own months, the latest first, each with its `status`: `open` and `closed` ones, and as `planned` those that are not opened yet and can be, which are the current month and those missed since the first the caller opened. Ask for a month to see its figures, and for the coming months to see those after the current one. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-months.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/months",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_months_open",
+        "title": "Open Personal Month",
+        "description": "Open Personal Month. Opens a month of the caller's own, `month` being `YYYY-MM`, with a line for every payment that falls due in it, so that what was really paid can be entered. Only the current month can be opened, or one missed since the first the caller opened; after the first one the current month also opens by itself. A month that is opened already is answered as it is (200). The answer is the month in full, where a figure of null is not known yet. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-months.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/months",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "month": {
+                            "type": "string",
+                            "description": "The month to open as `YYYY-MM`: the current one, or one missed since the first the caller opened.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        }
+                    },
+                    "required": [
+                        "month"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_months_reopen",
+        "title": "Reopen Personal Month",
+        "description": "Reopen Personal Month. Opens a closed month of the caller's own again, `month` being `YYYY-MM`. What it froze is dropped and calculated anew, and its lines catch up with the payments; what was typed stays. The answer is the month in full, where a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-months.reopen",
+        "method": "POST",
+        "uri": "api/v1/me/personal/months/{month}/reopen",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_months_show",
+        "title": "Show Personal Month",
+        "description": "Show Personal Month. Returns one month of the caller's own in full, `month` being `YYYY-MM`: the pay, the caller's part of the household's costs, the lines, and what is `left` before food and other daily spending, once as things fall due and once (`spread`) with every recurring payment counted by its monthly part. A null in `left`, `spread` or an amount means that it is not known, because the household's month is not ready, an exchange rate is missing or no pay is entered: it is not zero. A month that can be opened is calculated and not stored, with the `status` `planned`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-months.show",
+        "method": "GET",
+        "uri": "api/v1/me/personal/months/{month}",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_months_update",
+        "title": "Update Personal Month",
+        "description": "Update Personal Month. Sets what the caller was really paid in an open month of their own, `month` being `YYYY-MM`, in the household's base currency; null takes it away, so that the planned pay counts again, and left out it stays. The answer is the month in full, where a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-months.update",
+        "method": "PATCH",
+        "uri": "api/v1/me/personal/months/{month}",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "pay_actual_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the caller was really paid that month, in minor units of the household's base currency. Null takes it away, so that the planned pay counts again. Left out, it stays as it is.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_pay_create",
+        "title": "Set Personal Pay",
+        "description": "Set Personal Pay. Sets what the caller is paid after tax each month from a month on (`from`, `YYYY-MM`), in the household's base currency. One that starts in the same month is replaced (200), else one is added (201). It counts in the caller's own months only and never changes the household's split. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-pay.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/pay",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The pay after tax each month, in minor units (öre, cent).",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals; it must be the household's base currency."
+                        },
+                        "from": {
+                            "type": "string",
+                            "description": "The first month at this pay as `YYYY-MM`.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        }
+                    },
+                    "required": [
+                        "amount_minor",
+                        "currency",
+                        "from"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_pay_delete",
+        "title": "Delete Personal Pay",
+        "description": "Delete Personal Pay. Deletes a pay of the caller's own, so that the one before it applies from its month on, or the income in the household when there is none. Closed months keep what they froze. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-pay.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/pay/{pay}",
+        "path": [
+            "pay"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pay": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own pays.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "pay"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_pay_list",
+        "title": "List Personal Pay",
+        "description": "List Personal Pay. Returns the caller's own pay after tax over time, the latest `from` first; each is in force until the next one starts. It is empty when none is entered, and the months then go by the caller's income in the household. It is private to the token's owner and not the income the household splits by. The token needs the `read` and `personal` abilities.",
+        "route": "personal-pay.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/pay",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_payment_prices_create",
+        "title": "Set Personal Payment Price",
+        "description": "Set Personal Payment Price. Sets what one of the caller's own payments costs and how often it is paid from a month on (`from`, `YYYY-MM`). The schedule restarts there: that month is the first paid at the price. A price that starts in the same month is replaced (200), else one is added (201); earlier prices stay. A payment made once has no later price: replace its first one. The open months follow, but keep what was typed on their lines. The answer is the payment. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-payment-prices.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/payments/{payment}/prices",
+        "path": [
+            "payment"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "payment": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own payments.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The amount of each payment in minor units (öre, cent) of `currency`.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals of `amount_minor`.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "interval": {
+                            "type": "string",
+                            "description": "How often it is paid at this price: `month`, `quarter`, `half_year`, `year` or `once`.",
+                            "enum": [
+                                "month",
+                                "quarter",
+                                "half_year",
+                                "year",
+                                "once"
+                            ]
+                        },
+                        "from": {
+                            "type": "string",
+                            "description": "The first month paid at this price as `YYYY-MM`, from the payment's first month up to its last. The later payments are counted from it.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        }
+                    },
+                    "required": [
+                        "amount_minor",
+                        "currency",
+                        "interval",
+                        "from"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "payment",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_payment_prices_delete",
+        "title": "Delete Personal Payment Price",
+        "description": "Delete Personal Payment Price. Deletes a price of one of the caller's own payments, so that the one before it applies from its month on. The first price cannot be deleted (422): replace it, or delete the payment. Closed months keep what they froze. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-payment-prices.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/payments/{payment}/prices/{price}",
+        "path": [
+            "payment",
+            "price"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "payment": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own payments.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "price": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of a price of that payment.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "payment",
+                "price"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_payments_create",
+        "title": "Add Personal Payment",
+        "description": "Add Personal Payment. Adds a payment of the caller's own, such as a membership, or an extra income such as a benefit, from its `first_month` on. The open months from then on get a line for it. A household cost is a cost item instead. It is private to the token's owner, unless `shared` is set and the owner shares picked payments with someone, or shares the whole page. The token needs the `create` and `personal` abilities.",
+        "route": "personal-payments.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/payments",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "What the payment is, for example `Gym`.",
+                            "maxLength": 100
+                        },
+                        "direction": {
+                            "type": "string",
+                            "description": "`out` for money the caller pays, `in` for money they get besides their pay, such as a benefit. It cannot be changed afterwards.",
+                            "enum": [
+                                "in",
+                                "out"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "The amount of each payment in minor units (öre, cent) of `currency`.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals of `amount_minor`.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "interval": {
+                            "type": "string",
+                            "description": "How often it is paid: `month`, `quarter`, `half_year`, `year` or `once`.",
+                            "enum": [
+                                "month",
+                                "quarter",
+                                "half_year",
+                                "year",
+                                "once"
+                            ]
+                        },
+                        "first_month": {
+                            "type": "string",
+                            "description": "The month of the first payment as `YYYY-MM`; it may lie in the past, and the later payments are counted from it.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "last_month": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The last month a payment can fall due, as `YYYY-MM`. Null or left out when there is no end.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "comment": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A comment, shown wherever the payment is.",
+                            "maxLength": 500
+                        },
+                        "shared": {
+                            "type": "boolean",
+                            "description": "Whether those the caller shares picked payments with see this one. Default false, and never true for `in`."
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "direction",
+                        "amount_minor",
+                        "currency",
+                        "interval",
+                        "first_month"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_payments_delete",
+        "title": "Delete Personal Payment",
+        "description": "Delete Personal Payment. Deletes one of the caller's own payments that was entered by mistake, with its prices and its lines in the open months. It is refused (422) when a line of it is in a closed month or has an actual amount or a note: give it a last month instead, as for a payment that has ended. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-payments.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/payments/{payment}",
+        "path": [
+            "payment"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "payment": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own payments.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "payment"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_payments_list",
+        "title": "List Personal Payments",
+        "description": "List Personal Payments. Returns every payment and extra income of the caller's own, in the order they were made, each with its prices, the amount and month of the next payment, and the last payment when there is an end. `next_month` is null when nothing more is due. These are private to the token's owner and not the household's costs. The token needs the `read` and `personal` abilities.",
+        "route": "personal-payments.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/payments",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_payments_update",
+        "title": "Update Personal Payment",
+        "description": "Update Personal Payment. Changes the name, comment, last month or `shared` of one of the caller's own payments; a field left out stays as it is, and null takes the comment or the last month away. The open months follow, but keep what was typed on their lines. The amount and how often it is paid are changed with a new price. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-payments.update",
+        "method": "PATCH",
+        "uri": "api/v1/me/personal/payments/{payment}",
+        "path": [
+            "payment"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "payment": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own payments.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The new name.",
+                            "maxLength": 100
+                        },
+                        "comment": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The comment; null takes it away.",
+                            "maxLength": 500
+                        },
+                        "shared": {
+                            "type": "boolean",
+                            "description": "Whether those the caller shares picked payments with see this one; refused as true for money in. Send it only to change it."
+                        },
+                        "last_month": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The last month a payment can fall due, as `YYYY-MM`, not before the first; null takes the end away.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "payment"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_coming",
+        "title": "List Shared Coming Personal Months",
+        "description": "List Shared Coming Personal Months. Returns the 12 months after the current one of someone who shares their whole page with the caller, the nearest first, each in full and as the owner sees it. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.coming",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/coming",
+        "path": [
+            "owner"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_list",
+        "title": "List Shared Personal Pages",
+        "description": "List Shared Personal Pages. Returns who shares something of their personal page with the caller, by id and name, with what can be asked for in `views`: `payments`, and `months` for their months and those to come. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_month",
+        "title": "Show Shared Personal Month",
+        "description": "Show Shared Personal Month. Returns one month of someone who shares their whole page with the caller, `month` being `YYYY-MM`, in full and as the owner sees it. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.month",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/months/{month}",
+        "path": [
+            "owner",
+            "month"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                }
+            },
+            "required": [
+                "owner",
+                "month"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_months",
+        "title": "List Shared Personal Months",
+        "description": "List Shared Personal Months. Returns the months of someone who shares their whole page with the caller, the latest first, each with its `status`, as the owner's own list. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.months",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/months",
+        "path": [
+            "owner"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_payments",
+        "title": "List Shared Personal Payments",
+        "description": "List Shared Personal Payments. Returns the payments someone shares with the caller. With `payments` alone in `views` they are in `payments`, each with its amount, how often it is paid and the next and last payment, beside `sum`, what falls due this month, which is null when an exchange rate cannot be had. With `months` in `views` too they are listed as the owner's own, without `shared`. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.payments",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/payments",
+        "path": [
+            "owner"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shares_list",
+        "title": "List Personal Shares",
+        "description": "List Personal Shares. Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shares.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shares",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shares_update",
+        "title": "Update Personal Share",
+        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
+        "route": "personal-shares.update",
+        "method": "PUT",
+        "uri": "api/v1/me/personal/shares/{member}",
+        "path": [
+            "member"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "member": {
+                    "type": "integer",
+                    "description": "The id of another member of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "type": "string",
+                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment and every comment and note.",
+                            "enum": [
+                                "none",
+                                "picked",
+                                "all"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "member",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
             "openWorldHint": false
         }
     },

@@ -32,6 +32,14 @@ final class IntendedPage
         }
     }
 
+    /**
+     * For an address that nobody asked for: the browser did, on Back to a page of someone who has signed out.
+     */
+    public static function forget(Session $session): void
+    {
+        $session->forget(self::KEY);
+    }
+
     public static function forgetIfClosed(Session $session, User $user): void
     {
         $url = $session->get(self::KEY);

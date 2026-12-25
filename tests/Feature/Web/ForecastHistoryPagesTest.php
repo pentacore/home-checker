@@ -30,8 +30,8 @@ beforeEach(function (): void {
     $this->sam = User::factory()->inHousehold($this->household)->create(['name' => 'Sam', 'locale' => 'en']);
     $this->alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex', 'locale' => 'sv']);
     $this->household->update(['payer_id' => $this->sam->id]);
-    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
-    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2100000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($this->alex)->create(['amount' => Money::of(2480000, 'SEK'), 'valid_from' => '2026-08-01']);
 
     $this->housing = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
     $this->rent = CostItem::factory()->for($this->household)->for($this->housing, 'group')->create(['name' => 'Avgift']);
@@ -152,8 +152,8 @@ it('marks the planned months that rest on estimates', function (): void {
 
 it('shows a month the household has opened as it is stored and does not mark it', function (): void {
     $december = CostMonth::factory()->for($this->household)->participant([
-        'override_minor' => 263000,
-        'override_reason' => 'The sheet used 36 %',
+        'override_minor' => 322000,
+        'override_reason' => 'The sheet used 39 %',
     ])->create(['month' => '2026-12-01']);
     CostMonthLine::factory()->for($december, 'month')->forItem($this->rent)->create(['planned_minor' => 810000, 'base_minor' => 810000, 'sort_order' => 1]);
     CostMonthLine::factory()->for($december, 'month')->create(['item_name' => 'Netflix', 'currency' => 'EUR', 'planned_minor' => 1299, 'base_minor' => null, 'sort_order' => 2]);
@@ -166,7 +166,7 @@ it('shows a month the household has opened as it is stored and does not mark it'
             ->where('months.0.status', 'open')
             ->where('months.0.totals.total.minor', 810000)
             ->where('months.0.totals.pending_conversions', 1)
-            ->where('months.0.transfers.0.override_reason', 'The sheet used 36 %')
+            ->where('months.0.transfers.0.override_reason', 'The sheet used 39 %')
             ->where('months.1.status', 'planned')
             ->where('estimates', []));
 });

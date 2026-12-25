@@ -57,10 +57,10 @@ it('adds an income through the api from a phone', function (): void {
     $page->assertSee('is sent to the AI provider this installation is configured with');
 
     // A typed amount in major units reaches the API as minor units, and the list shows the new entry.
-    $page->type('#income-amount', '38 000,50')->click('button:has-text("Add income")');
-    $page->script(waitUntilScript("document.body.innerText.includes('38,000.50')"));
+    $page->type('#income-amount', '36 400,50')->click('button:has-text("Add income")');
+    $page->script(waitUntilScript("document.body.innerText.includes('36,400.50')"));
 
-    expect($sam->incomes()->sole()->amount_minor)->toBe(3800050);
+    expect($sam->incomes()->sole()->amount_minor)->toBe(3640050);
 
     // An amount with two decimal marks is refused in the form, before any request.
     $page->type('#income-amount', '1,234.50')->click('button:has-text("Add income")');
@@ -81,7 +81,7 @@ it('says why the payer cannot be changed, and saves it once that is mended', fun
     $sam = User::factory()->inHousehold($household)->create(['name' => 'Sam', 'locale' => 'en']);
     $alex = User::factory()->inHousehold($household)->create(['name' => 'Alex']);
     $household->update(['payer_id' => $sam->id]);
-    MemberIncome::factory()->for($sam)->create(['amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    MemberIncome::factory()->for($sam)->create(['amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
     $this->actingAs($sam);
 
     $page = visit('/settings/household')->on()->mobile()->assertNoSmoke();
@@ -113,7 +113,7 @@ it('deletes a mistaken income after asking, and shows the refusal for one a stor
     User::factory()->inHousehold($household)->create(['name' => 'Alex']);
     $household->update(['payer_id' => $sam->id]);
     CostMonth::factory()->for($household)->create(['month' => '2026-11-01']);
-    $kept = MemberIncome::factory()->create(['user_id' => $sam->id, 'amount' => Money::of(3800000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $kept = MemberIncome::factory()->create(['user_id' => $sam->id, 'amount' => Money::of(3640000, 'SEK'), 'valid_from' => '2026-08-01']);
     $typo = MemberIncome::factory()->create(['user_id' => $sam->id, 'amount' => Money::of(41000000, 'SEK'), 'valid_from' => '2027-01-01']);
     $this->actingAs($sam);
 
