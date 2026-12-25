@@ -1,3 +1,9 @@
+# [2.3.0](https://github.com/pentacore/home-checker/compare/v2.2.0...v2.3.0) (2026-12-25)
+
+### Features
+
+* show the running version in the sidebar ([bdf2fad](https://github.com/pentacore/home-checker/commit/bdf2fad63a2601bcb0d4306b9c33aa46ab1f8117))
+
 # [2.2.0](https://github.com/pentacore/home-checker/compare/v2.1.1...v2.2.0) (2026-12-25)
 
 ### Bug Fixes
