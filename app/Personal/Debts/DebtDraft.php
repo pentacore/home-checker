@@ -6,6 +6,7 @@ namespace App\Personal\Debts;
 
 use App\Money\Money;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
@@ -17,7 +18,9 @@ final readonly class DebtDraft
 
     /**
      * @param  Money  $balance  what is owed before the payment of `$month`
-     * @param  bool  $choosesCategory  whether `$categoryId` was chosen, null for none; otherwise the debt gets the category of debts
+     * @param  bool  $choosesCategory  whether `$categoryId` was chosen, null for none; otherwise it is not given, and the debt gets the category of debts
+     *
+     * @throws InvalidArgumentException when a category is given that is not said to be chosen
      */
     public function __construct(
         #[SensitiveParameter] public string $name,
@@ -31,6 +34,8 @@ final readonly class DebtDraft
         #[SensitiveParameter] public ?int $categoryId = null,
         public bool $choosesCategory = false,
     ) {
+        throw_if($categoryId !== null && ! $choosesCategory, InvalidArgumentException::class, 'A category is given and not chosen.');
+
         $this->month = $month->startOfMonth();
     }
 }

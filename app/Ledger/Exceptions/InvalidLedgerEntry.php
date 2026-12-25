@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace App\Ledger\Exceptions;
 
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * A ledger entry that cannot be recorded as asked. The message says why, in the language of the caller, and is what
- * the API answers with (422).
+ * the API answers with (422). `$aboutRate` says that it is about the rate, and `$repeatsRate` that the message has it.
  */
 final class InvalidLedgerEntry extends RuntimeException
 {
+    private function __construct(string $message, public readonly bool $aboutRate = false, public readonly bool $repeatsRate = false)
+    {
+        parent::__construct($message);
+    }
+
     public static function emptyShares(): self
     {
         return new self(__('An entry needs at least one share.'));
@@ -94,11 +100,11 @@ final class InvalidLedgerEntry extends RuntimeException
 
     public static function rateForBaseCurrency(): self
     {
-        return new self(__('A rate cannot be given for an amount in the base currency.'));
+        return new self(__('A rate cannot be given for an amount in the base currency.'), aboutRate: true);
     }
 
-    public static function invalidRate(string $rate): self
+    public static function invalidRate(#[SensitiveParameter] string $rate): self
     {
-        return new self(__('":rate" is not a rate above zero.', ['rate' => $rate]));
+        return new self(__('":rate" is not a rate above zero.', ['rate' => $rate]), aboutRate: true, repeatsRate: true);
     }
 }

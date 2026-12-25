@@ -176,37 +176,44 @@ it('refuses a change of a mark in the closed month of its owner', function (): v
     expect(marksOf($this->sam))->toBe([$marked->id => $card->id]);
 });
 
-it('never stands in the way of a change by someone else, whatever the mark and the month', function (string $state, array $body): void {
-    $entry = dinnerEntry($this->sam, '2026-11-12');
+it('answers a change by someone else the same, whatever the mark and the month', function (string $state, array $body): void {
+    // The same change of an entry with nothing about it is what the answer is compared to.
+    [$plain, $entry] = [dinnerEntry($this->sam, '2026-11-12'), dinnerEntry($this->sam, '2026-11-12')];
 
     if ($state !== 'nothing') {
         $this->marks->set($this->sam, $entry, $card = markedCard($this->sam));
     }
 
-    if ($state === 'marked and closed') {
-        closeMarksMonth($this->sam, '2026-11');
-    } elseif ($state === 'a mark that does not count') {
-        $this->recorder->replace($entry, $this->alex, dinner($this->alex, '2026-11-12'));
+    if ($state === 'a mark that does not count') {
+        foreach ([$plain, $entry] as $changed) {
+            $this->recorder->replace($changed, $this->alex, dinner($this->alex, '2026-11-12'));
+        }
+
         $this->debts->end($card, PersonalHome::month('2026-11')->addMonth());
     }
 
     $this->actingAs($this->alex);
     $party = fn (User $member): array => ['type' => 'member', 'id' => $member->id];
+    $answer = function (LedgerEntry $changed) use ($body, $party): array {
+        $uri = '/api/v1/ledger/entries/'.$changed->id;
+        $response = $body === [] ? $this->deleteJson($uri) : $this->putJson($uri, [
+            'kind' => 'expense', 'occurred_on' => $body['day'], 'description' => 'Middag', 'payer' => $party($body['payer'] === 'Alex' ? $this->alex : $this->sam),
+            'total_minor' => 60000, 'currency' => 'SEK', 'split' => 'equal', 'parts' => [['party' => $party($this->sam)], ['party' => $party($this->alex)]],
+        ]);
 
-    if ($body === []) {
-        $this->deleteJson('/api/v1/ledger/entries/'.$entry->id)->assertNoContent();
-        expect(LedgerEntry::query()->count())->toBe(0)->and(CardMark::query()->count())->toBe(0);
+        return [$response->getStatusCode(), str_replace('"id":'.$changed->id.',', '"id":0,', (string) $response->getContent())];
+    };
 
-        return;
+    $expected = $answer($plain);
+
+    if ($state === 'marked and closed') {
+        closeMarksMonth($this->sam, '2026-11');
     }
 
-    $answer = $this->putJson('/api/v1/ledger/entries/'.$entry->id, [
-        'kind' => 'expense', 'occurred_on' => $body['day'], 'description' => 'Middag', 'payer' => $party($body['payer'] === 'Alex' ? $this->alex : $this->sam),
-        'total_minor' => 60000, 'currency' => 'SEK', 'split' => 'equal', 'parts' => [['party' => $party($this->sam)], ['party' => $party($this->alex)]],
-    ])->assertOk();
-
-    expect($entry->fresh()?->occurred_on->toDateString())->toBe($body['day'])
-        ->and((string) $answer->getContent())->not->toContain('Kortet', 'card', 'debt_id');
+    expect($answer($entry))->toBe($expected)
+        ->and($expected[0])->toBe($body === [] ? 204 : 200)
+        ->and($entry->fresh()?->occurred_on->toDateString())->toBe($body['day'] ?? null)
+        ->and(CardMark::query()->count())->toBe($state === 'nothing' || $body === [] ? 0 : 1);
 })->with(['nothing', 'marked', 'marked and closed', 'a mark that does not count'])->with([
     'another payer' => [['payer' => 'Alex', 'day' => '2026-11-12']],
     'another month' => [['payer' => 'Sam', 'day' => '2026-12-01']],

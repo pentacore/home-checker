@@ -17,6 +17,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Writes ledger entries with their shares, whole or not at all.
@@ -42,7 +43,7 @@ final readonly class EntryRecorder
      * @throws InvalidLedgerEntry when the entry is not valid: a party of another household, a deactivated member in anything but a payment, shares that do not add up, a payment to oneself
      * @throws RateUnavailable when the total is in another currency than the base currency and no rate can be had
      */
-    public function record(Household $household, User $by, array $data): LedgerEntry
+    public function record(Household $household, User $by, #[SensitiveParameter] array $data): LedgerEntry
     {
         return $this->write($household, $by, $this->prepare($household, $data));
     }
@@ -80,7 +81,7 @@ final readonly class EntryRecorder
      * @throws InvalidLedgerEntry as `record`, but for a deactivated member, which only `write` looks for
      * @throws RateUnavailable as `record`
      */
-    public function prepare(Household $household, array $data): PreparedEntry
+    public function prepare(Household $household, #[SensitiveParameter] array $data): PreparedEntry
     {
         $totalMinor = $data['total_minor'];
         $currency = $data['currency'];
@@ -146,7 +147,7 @@ final readonly class EntryRecorder
      * @throws RateUnavailable as `record`
      * @throws ModelNotFoundException when the entry has been deleted by now
      */
-    public function replace(LedgerEntry $entry, User $by, array $data): LedgerEntry
+    public function replace(LedgerEntry $entry, User $by, #[SensitiveParameter] array $data): LedgerEntry
     {
         $household = $entry->household;
         $prepared = $this->prepare($household, $data);
@@ -287,7 +288,7 @@ final readonly class EntryRecorder
     /**
      * The total in the base currency and how it got there.
      */
-    private function convert(Household $household, Money $total, CarbonImmutable $occurredOn, ?string $rate): BaseAmount
+    private function convert(Household $household, Money $total, CarbonImmutable $occurredOn, #[SensitiveParameter] ?string $rate): BaseAmount
     {
         throw_if($rate !== null && $total->currency === $household->base_currency, InvalidLedgerEntry::rateForBaseCurrency());
 

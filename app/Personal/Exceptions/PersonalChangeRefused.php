@@ -371,10 +371,10 @@ final class PersonalChangeRefused extends RuntimeException
 
     /**
      * What an expense would become is not valid, in the words of the ledger. The expense is still private, so this is not logged
-     * as the ledger's own refusals are.
+     * as the ledger's own refusals are, and a rate is not repeated.
      */
     public static function entryNotValid(#[SensitiveParameter] InvalidLedgerEntry $reason): self
     {
-        return new self($reason->getMessage());
+        return $reason->repeatsRate ? self::rateNotUsable() : new self($reason->getMessage(), $reason->aboutRate ? 'rate' : null);
     }
 }

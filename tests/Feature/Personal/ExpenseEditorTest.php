@@ -260,6 +260,19 @@ it('refuses every change in a closed month but that of the category', function (
     expect(PersonalExpense::query()->pluck('id')->all())->toBe([$outside->id]);
 });
 
+it('changes the category alone of one in another currency in a closed month', function (?string $rate): void {
+    PersonalHome::euro('2026-11-05', '11.50');
+    $expense = spend('2026-11-05', minor: 10000, currency: 'EUR', rate: $rate);
+    closeSams('2026-11');
+    // Neither asked for again nor taken from what is stored now.
+    PersonalHome::euro('2026-11-05', '99');
+    $before = spentRow($expense);
+
+    $this->editor->change($expense, ['category_id' => $this->food->id]);
+
+    expect(array_diff_key(spentRow($expense), ['updated_at' => 1]))->toBe(array_diff_key([...$before, 'category_id' => $this->food->id], ['updated_at' => 1]));
+})->with(['a fetched rate' => null, 'one typed by hand' => '10']);
+
 it('takes a thousand expenses in a month and no more', function (): void {
     $rows = array_map(fn (): array => [...PersonalExpense::factory()->raw(['user_id' => $this->sam->id, 'spent_on' => '2026-12-31', 'base_minor' => 10000]), 'id' => Str::uuid7()->toString()], range(1, 999));
     DB::table('personal_expenses')->insert($rows);

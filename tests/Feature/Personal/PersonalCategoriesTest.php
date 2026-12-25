@@ -117,6 +117,11 @@ it('gives a new debt the category of debts, whatever it is called', function ():
     expect(labelledDebt()->category_id)->toBeNull();
 });
 
+it('takes no category of a debt that is not said to be chosen', function (): void {
+    expect(fn (): PersonalDebt => labelledDebt(categoryId: $this->categories['Boende']))->toThrow(InvalidArgumentException::class)
+        ->and(PersonalDebt::query()->count())->toBe(0);
+});
+
 it('changes the category of a debt and leaves it when it is not mentioned', function (): void {
     $debt = labelledDebt();
     $this->debts->change($debt, ['name' => 'Lånet']);

@@ -220,6 +220,21 @@ it('asks for the rate first, then locks the household and then the owner', funct
         ->and(count(array_keys($order, 'rate', true)))->toBe(1);
 });
 
+it('refuses a rate typed by hand by its field, and does not repeat it', function (string $currency, string $rate, string $message): void {
+    $expense = ownDinner();
+
+    expect(fn () => $this->sharer->share($expense, $this->sam, sharedDinner(currency: $currency, rate: $rate)))
+        ->toThrow(function (PersonalChangeRefused $refused) use ($message): void {
+            expect($refused->field)->toBe('rate')->and($refused->getMessage())->toBe($message);
+        })
+        ->and($expense->fresh())->not->toBeNull()
+        ->and(LedgerEntry::query()->count())->toBe(0);
+})->with([
+    'no number' => ['EUR', 'elva', 'The rate must be a number above zero.'],
+    'zero' => ['EUR', '0', 'The rate must be a number above zero.'],
+    'for the base currency' => ['SEK', '1.5', 'A rate cannot be given for an amount in the base currency.'],
+]);
+
 it('refuses a rate that cannot be had without telling of the expense', function (): void {
     $expense = ownDinner();
     Http::fake(['*' => Http::response('', 404)]);
