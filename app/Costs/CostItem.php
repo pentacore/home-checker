@@ -10,6 +10,7 @@ use App\Households\Household;
 use App\Invoices\SupplierMatch;
 use App\Mortgage\Mortgage;
 use App\Mortgage\MortgagePart;
+use App\Utilities\UsedMonth;
 use App\Utilities\UtilityKind;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Override;
 
 /**
  * A recurring cost of the household, such as the rent or the electricity. Its amounts arrive as versions; the item
@@ -29,6 +31,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * item to the household's mortgage, which makes it the Loan line: its planned amount in a month the mortgage has data for is
  * the mortgage's payment. A mortgage has at most one linked item. Linking changes no version of the item.
  *
+ * `paid_month_after` says that a utility is paid the month after it is used: what counts in December was used in November.
+ * It changes what is shown and no amount, so it can be turned on and off at any time.
+ *
  * @property int $id
  * @property int $household_id
  * @property int $cost_group_id
@@ -36,12 +41,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $currency
  * @property UtilityKind|null $utility_kind
  * @property string|null $utility_unit
+ * @property bool $paid_month_after
  * @property CarbonImmutable|null $last_month
  * @property int|null $mortgage_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'last_month', 'mortgage_id'])]
+#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'paid_month_after', 'last_month', 'mortgage_id'])]
 #[UseFactory(CostItemFactory::class)]
 class CostItem extends Model
 {
@@ -49,6 +55,16 @@ class CostItem extends Model
 
     /** @use HasFactory<CostItemFactory> */
     use HasFactory;
+
+    /**
+     * The database's default, so that a new item says it before it is read back.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = [
+        'paid_month_after' => false,
+    ];
 
     /**
      * A change of the last month announces itself: the months after the earlier of the old and the new last month now
@@ -164,13 +180,23 @@ class CostItem extends Model
     }
 
     /**
-     * The utility readings of the item, one per month. Only a utility item has any.
+     * The utility readings of the item, one per month. Only a utility item has any. Each knows this item without a query.
      *
      * @return HasMany<UtilityReading, $this>
      */
     public function readings(): HasMany
     {
-        return $this->hasMany(UtilityReading::class);
+        return $this->hasMany(UtilityReading::class)->chaperone('item');
+    }
+
+    /**
+     * The first day of the month that what the utility costs in a month was used in; null for a cost that is not a utility.
+     *
+     * @param  CarbonImmutable  $month  Any day in the month the cost counts in.
+     */
+    public function usedMonth(CarbonImmutable $month): ?CarbonImmutable
+    {
+        return $this->utility_kind === null ? null : UsedMonth::of($month, $this->paid_month_after);
     }
 
     /**
@@ -208,6 +234,7 @@ class CostItem extends Model
     {
         return [
             'utility_kind' => UtilityKind::class,
+            'paid_month_after' => 'boolean',
             'last_month' => 'immutable_date',
             'mortgage_id' => 'integer',
         ];

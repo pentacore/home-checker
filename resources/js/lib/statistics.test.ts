@@ -9,6 +9,7 @@ import {
     rangeIsOrdered,
     signedPercent,
     statisticsQuery,
+    utilityMonths,
     visitStatistics,
 } from '@/lib/statistics';
 
@@ -21,6 +22,26 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { cancelAll, get },
     usePage: () => ({ props: { locale: 'en' } }),
 }));
+
+describe('utilityMonths', () => {
+    it('has a row for each month something was used, read or paid in', () => {
+        expect(
+            utilityMonths({
+                months: ['2026-01', '2026-02'],
+                readings: [
+                    { used_month: '2025-12' },
+                    { used_month: '2026-01' },
+                ],
+            }),
+        ).toEqual(['2025-12', '2026-01', '2026-02']);
+        expect(
+            utilityMonths({
+                months: ['2026-01', '2026-02'],
+                readings: [{ used_month: '2026-01' }],
+            }),
+        ).toEqual(['2026-01', '2026-02']);
+    });
+});
 
 describe('statisticsQuery', () => {
     it('keeps what is set and leaves the default tab and the empty values out', () => {

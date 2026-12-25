@@ -18,7 +18,8 @@ use Carbon\CarbonImmutable;
  * a utility estimated from earlier readings, `mortgage` for the payment of the mortgage the item is linked to,
  * `no_data` for a utility with nothing to go on. `invoiceId` and `invoiceName` are the invoice the actual amount was
  * confirmed from, when one was. `actualFromMortgage` says the actual amount is the bank's sum for the month, set from
- * the mortgage's actuals and not typed by a person.
+ * the mortgage's actuals and not typed by a person. `usedMonth` is the first day of the month a utility was used in, null
+ * for any other line.
  */
 final readonly class MonthLineView
 {
@@ -48,6 +49,7 @@ final readonly class MonthLineView
         public ?int $invoiceId = null,
         public ?string $invoiceName = null,
         public bool $actualFromMortgage = false,
+        public ?CarbonImmutable $usedMonth = null,
     ) {}
 
     public static function fromPlanned(PlannedLine $line, int $payerId): self
@@ -72,6 +74,7 @@ final readonly class MonthLineView
             share: $line->share,
             basis: $line->basis,
             payerId: $payerId,
+            usedMonth: $line->usedMonth,
         );
     }
 }

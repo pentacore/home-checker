@@ -30,6 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     addVersion: [item: CostItemRow];
+    settings: [item: CostItemRow];
     end: [item: CostItemRow];
     deleteItem: [item: CostItemRow];
     deleteVersion: [item: CostItemRow, version: CostVersion];
@@ -87,6 +88,9 @@ function resume(): void {
                             })
                         }}
                     </Badge>
+                    <Badge v-if="item.paid_month_after" variant="outline">
+                        {{ t('Paid the month after it is used') }}
+                    </Badge>
                     <Badge v-if="hasEnd" variant="outline">
                         {{
                             ended
@@ -133,6 +137,16 @@ function resume(): void {
                     @click="emit('addVersion', item)"
                 >
                     {{ t('Add a version') }}
+                </Button>
+                <Button
+                    v-if="item.utility_kind !== null"
+                    variant="outline"
+                    size="sm"
+                    :aria-label="t('Settings for :name', { name: item.name })"
+                    data-testid="utility-settings"
+                    @click="emit('settings', item)"
+                >
+                    {{ t('Settings') }}
                 </Button>
                 <Button
                     v-if="hasEnd"

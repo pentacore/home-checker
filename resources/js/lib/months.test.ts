@@ -29,6 +29,7 @@ const line = (
     shares: [{ member_id: 1, part: sek(0) }],
     basis: 'rule',
     actual_from_mortgage: false,
+    used_month: null,
     invoice: null,
 });
 

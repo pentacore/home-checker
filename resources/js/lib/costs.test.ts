@@ -24,6 +24,7 @@ const item = (id: number, groupId: number, name: string): CostItemRow => ({
     currency: 'SEK',
     utility_kind: null,
     utility_unit: null,
+    paid_month_after: false,
     last_month: null,
     mortgage_id: null,
     current: null,

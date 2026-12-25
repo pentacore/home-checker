@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import ReadingForm from '@/components/utilities/ReadingForm.vue';
 import ReadingsTable from '@/components/utilities/ReadingsTable.vue';
@@ -14,23 +14,74 @@ import type {
 
 /**
  * One utility: what the next month without a reading is planned at, a form to save a month's reading and the
- * readings so far.
+ * readings so far. For a utility that is paid the month after it is used, the month in the form is the month of use.
  */
 const props = defineProps<{
     item: CostItemResource;
     readings: UtilityReadingResource[];
-    estimate: { month: string; amount: MoneyResource | null } | null;
+    estimate: {
+        month: string;
+        used_month: string;
+        amount: MoneyResource | null;
+    } | null;
     closedMonths: string[];
     currentMonth: string;
 }>();
 
 const { t } = useTranslate();
 
-const month = ref(props.currentMonth);
+/**
+ * The month the form starts at: the current one, and for a utility that is paid the month after it is used the first use
+ * with no reading yet, which is this month's at the latest.
+ */
+function startMonth(): string {
+    const next = props.item.paid_month_after
+        ? props.estimate?.used_month
+        : undefined;
+
+    return next !== undefined && next < props.currentMonth
+        ? next
+        : props.currentMonth;
+}
+
+const month = ref(startMonth());
 
 function show(reading: UtilityReadingResource): void {
-    month.value = monthOf(reading.month);
+    month.value = monthOf(reading.used_month);
 }
+
+/** What the first month without a reading is planned at, in words. */
+const estimateText = computed(() => {
+    if (props.estimate === null) {
+        return null;
+    }
+
+    const { month: paid, used_month: used, amount } = props.estimate;
+
+    if (props.item.paid_month_after) {
+        const months = { used: formatMonth(used), month: formatMonth(paid) };
+
+        return amount
+            ? t(
+                  'The use in :used, paid in :month, has no reading yet, so it is planned at :amount, the average of the last three readings before it.',
+                  { ...months, amount: formatMoney(amount) },
+              )
+            : t(
+                  'The use in :used, paid in :month, has no reading yet and there is nothing to estimate it from, so it is planned at nothing.',
+                  months,
+              );
+    }
+
+    return amount
+        ? t(
+              ':month has no reading yet, so it is planned at :amount, the average of the last three readings before it.',
+              { month: formatMonth(paid), amount: formatMoney(amount) },
+          )
+        : t(
+              ':month has no reading yet and there is nothing to estimate it from, so it is planned at nothing.',
+              { month: formatMonth(paid) },
+          );
+});
 </script>
 
 <template>
@@ -51,29 +102,11 @@ function show(reading: UtilityReadingResource): void {
                 </Badge>
             </div>
             <p
-                v-if="estimate"
+                v-if="estimateText"
                 class="text-sm break-words text-muted-foreground"
                 data-testid="utility-estimate"
             >
-                <template v-if="estimate.amount">
-                    {{
-                        t(
-                            ':month has no reading yet, so it is planned at :amount, the average of the last three readings before it.',
-                            {
-                                month: formatMonth(estimate.month),
-                                amount: formatMoney(estimate.amount),
-                            },
-                        )
-                    }}
-                </template>
-                <template v-else>
-                    {{
-                        t(
-                            ':month has no reading yet and there is nothing to estimate it from, so it is planned at nothing.',
-                            { month: formatMonth(estimate.month) },
-                        )
-                    }}
-                </template>
+                {{ estimateText }}
             </p>
         </header>
 

@@ -6,6 +6,7 @@ namespace App\Http\Requests\Api;
 
 use App\Costs\CostItem;
 use App\Http\Rules\MortgageRules;
+use App\Http\Rules\OnlyForUtility;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -42,6 +43,8 @@ final class UpdateCostItemRequest extends FormRequest
                 'integer',
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
+            /** Whether the utility is paid the month after it is used: what counts in December was used in November. It changes which month the use is shown in, never an amount. Refused as true for a cost that is not a utility. */
+            'paid_month_after' => ['sometimes', 'required', 'boolean', new OnlyForUtility($item instanceof CostItem && $item->utility_kind !== null)],
             /** The first day of the last month the cost makes a line in, `Y-m-d`; null takes the end away. */
             'last_month' => ['sometimes', 'nullable', 'string', 'date_format:Y-m-d', 'regex:/^[1-9]\d{3}-\d{2}-01$/D'],
             /** The id of the household's mortgage, which makes this cost the Loan line: its planned amount follows the mortgage's payment for every month the mortgage has data for. Null unlinks it, and its own versions plan the amounts again. The cost must not be a utility and must be in the household's base currency; a mortgage has one Loan line. */

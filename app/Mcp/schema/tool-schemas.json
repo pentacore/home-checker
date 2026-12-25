@@ -39,6 +39,10 @@
                 "description": "The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost.",
                 "maxLength": 32
             },
+            "paid_month_after": {
+                "type": "boolean",
+                "description": "Whether the utility is paid the month after it is used: what counts in December was used in November. It changes which month the use is shown in, never an amount, and can be changed at any time. Default false; refused as true for a cost that is not a utility."
+            },
             "amount_minor": {
                 "type": [
                     "integer",

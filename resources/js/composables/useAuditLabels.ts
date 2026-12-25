@@ -2,13 +2,14 @@ import { useTranslate } from '@/composables/useTranslate';
 import { humanizeColumn } from '@/lib/audit';
 
 /**
- * The words for what an audit entry holds: the kind of record, the channel and the event. A value the app does not
+ * The words for what an audit entry holds: the kind of record, the channel, the event and the changed columns. A value the app does not
  * know yet is shown as it was recorded, read as words, never left blank.
  */
 export function useAuditLabels(): {
     typeLabel: (type: string) => string;
     channelLabel: (channel: string) => string;
     eventLabel: (event: string) => string;
+    columnLabel: (column: string) => string;
 } {
     const { t } = useTranslate();
 
@@ -49,5 +50,10 @@ export function useAuditLabels(): {
             link_used: t('Password link used'),
         })[event] ?? humanizeColumn(event);
 
-    return { typeLabel, channelLabel, eventLabel };
+    const columnLabel = (column: string): string =>
+        ({
+            paid_month_after: t('Paid the month after it is used'),
+        })[column] ?? humanizeColumn(column);
+
+    return { typeLabel, channelLabel, eventLabel, columnLabel };
 }

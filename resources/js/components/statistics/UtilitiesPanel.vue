@@ -9,13 +9,14 @@ import {
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { formatMoneyCompact } from '@/lib/mortgage';
-import { formatMonthShort } from '@/lib/statistics';
+import { formatMonthShort, utilityMonths } from '@/lib/statistics';
 import type { UtilitiesResource } from '@/typefinder/resources';
 
 /**
  * Each utility over the range: what its readings said and what its closed months counted, with the average. A reading
  * is in the utility's own currency and a closed amount in the household's, so the two are only drawn together when
- * the currency is the same.
+ * the currency is the same. What was used is shown in its own month, which for a utility paid the month after is the one
+ * before the month its amounts are in.
  */
 const props = defineProps<{
     utilities: UtilitiesResource;
@@ -32,9 +33,14 @@ const amountOf = (item: Item, month: string) =>
 const readingOf = (item: Item, month: string) =>
     item.readings.find((reading) => reading.month === month);
 
-/** What a reading measured: the kilowatt hours, or the quantity in the utility's unit. */
+const paidMonthAfter = (item: Item): boolean =>
+    item.readings.some((reading) => reading.used_month !== reading.month);
+
+/** What was used in a month: the kilowatt hours, or the quantity in the utility's unit. */
 const usedOf = (item: Item, month: string): string => {
-    const reading = readingOf(item, month);
+    const reading = item.readings.find(
+        (candidate) => candidate.used_month === month,
+    );
     const value =
         reading?.inputs[item.kind === 'electricity' ? 'kwh' : 'quantity'];
 
@@ -158,6 +164,18 @@ const seriesOf = (item: Item) => {
                 :x-heading="t('Month')"
             />
 
+            <p
+                v-if="paidMonthAfter(item)"
+                class="max-w-prose text-sm text-muted-foreground"
+                data-testid="utility-paid-after"
+            >
+                {{
+                    t(
+                        'The usage is shown in the month it was used and the amounts in the month they are paid: what was used in November is part of the amount for December.',
+                    )
+                }}
+            </p>
+
             <div
                 class="overflow-x-auto rounded-lg border"
                 tabindex="0"
@@ -196,7 +214,7 @@ const seriesOf = (item: Item) => {
                     </thead>
                     <tbody>
                         <tr
-                            v-for="month in item.months"
+                            v-for="month in utilityMonths(item)"
                             :key="month"
                             class="border-t"
                             :data-month="month"

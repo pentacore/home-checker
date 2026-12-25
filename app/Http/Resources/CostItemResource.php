@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class CostItemResource extends JsonResource
 {
     /**
-     * @return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, last_month: string|null, mortgage_id: int|null, versions?: AnonymousResourceCollection}
+     * @return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, paid_month_after: bool, last_month: string|null, mortgage_id: int|null, versions?: AnonymousResourceCollection}
      */
     public function toArray(Request $request): array
     {
@@ -31,6 +31,8 @@ final class CostItemResource extends JsonResource
             'utility_kind' => $this->resource->utility_kind,
             /** The unit of a metered utility, for example `m³`; null for any other cost. */
             'utility_unit' => $this->resource->utility_unit,
+            /** Whether the utility is paid the month after it is used, so that what counts in December was used in November; always false for a cost that is not a utility. It changes which month the use is shown in, never an amount. */
+            'paid_month_after' => $this->resource->paid_month_after,
             /** The first day of the last month the cost makes a line in, `Y-m-d`; null while it has no end. */
             'last_month' => $this->resource->last_month?->toDateString(),
             /** The id of the mortgage the cost is the Loan line of, so that its planned amount follows the mortgage's payment; null for any other cost. */

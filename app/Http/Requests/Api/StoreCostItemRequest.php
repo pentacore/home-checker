@@ -6,6 +6,7 @@ namespace App\Http\Requests\Api;
 
 use App\Costs\SplitRule;
 use App\Http\Rules\KnownCurrency;
+use App\Http\Rules\OnlyForUtility;
 use App\Utilities\UtilityKind;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -47,6 +48,8 @@ final class StoreCostItemRequest extends FormRequest
                 'string',
                 'max:32',
             ],
+            /** Whether the utility is paid the month after it is used: what counts in December was used in November. It changes which month the use is shown in, never an amount, and can be changed at any time. Default false; refused as true for a cost that is not a utility. */
+            'paid_month_after' => ['sometimes', 'required', 'boolean', new OnlyForUtility($isUtility())],
             /** The cost of the first version in minor units (öre, cent), in the currency of the item. Required for a fixed cost; a utility takes none, its amount comes from readings. */
             'amount_minor' => [
                 Rule::requiredIf(fn (): bool => ! $isUtility()),

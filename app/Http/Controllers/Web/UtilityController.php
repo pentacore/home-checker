@@ -29,15 +29,15 @@ final class UtilityController extends Controller
 {
     /**
      * The utility items and, for each, its readings (the latest month first). `estimates` says what the next month
-     * without a reading is planned at: the current month while it has no reading, else the month after it. `closedMonths`
-     * are the months a reading can no longer be written for.
+     * without a reading, from the current one on, is planned at, and which month's use that is (`used_month`). `closedMonths`
+     * are the months a reading can no longer be written for. Every other month is the one the cost counts in.
      */
     #[TypefinderPage(
         component: 'utilities/Index',
         props: [
             'items' => 'list<'.CostItemResource::class.'>',
             'readings' => 'list<array{item_id: int, readings: list<'.UtilityReadingResource::class.'>}>',
-            'estimates' => 'list<array{item_id: int, month: string, amount: ?'.MoneyResource::class.'}>',
+            'estimates' => 'list<array{item_id: int, month: string, used_month: string, amount: ?'.MoneyResource::class.'}>',
             'closedMonths' => 'list<string>',
             'currentMonth' => 'string',
         ],
@@ -83,19 +83,24 @@ final class UtilityController extends Controller
     /**
      * What the first month from the current one on that has no reading is estimated at, from the item's loaded readings.
      *
-     * @return array{item_id: int, month: string, amount: array<string, mixed>|null}
+     * @return array{item_id: int, month: string, used_month: string, amount: array<string, mixed>|null}
      */
     private function estimate(Request $request, CostItem $item, CarbonImmutable $current): array
     {
-        $hasCurrent = $item->readings->contains(
-            fn (UtilityReading $reading): bool => $reading->month->toDateString() === $current->toDateString(),
-        );
-        $month = $hasCurrent ? $current->addMonthNoOverflow() : $current;
+        $read = $item->readings->keyBy(fn (UtilityReading $reading): string => $reading->month->toDateString());
+        $month = $current;
+
+        // Next month may have its reading already: a utility that is paid the month after is read in the month it is used.
+        while ($read->has($month->toDateString())) {
+            $month = $month->addMonthNoOverflow();
+        }
+
         $amount = UtilityEstimator::estimateFrom($item->readings, $month);
 
         return [
             'item_id' => $item->id,
             'month' => MonthKey::format($month),
+            'used_month' => MonthKey::format($item->usedMonth($month) ?? $month),
             'amount' => $amount instanceof Money
                 ? MoneyResource::make($amount)->response($request)->getData(true)['data']
                 : null,

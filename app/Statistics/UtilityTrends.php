@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Statistics;
 
+use App\Costs\MonthKey;
+use App\Utilities\UsedMonth;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -14,9 +16,10 @@ use stdClass;
  *
  * Only months the household closed count, so the reading of an open month is left out. An item is one series by its id and
  * goes by the name its latest closed line froze (its current name when it has none). A series is sparse: a month appears
- * when it has a reading or a line.
+ * when it has a reading or a line. Both go by the month the cost counts in; a reading also says which month the utility was
+ * used in, which is the month before for one that is paid the month after.
  *
- * @phpstan-type Utilities array{months: list<string>, items: list<array{item_id: int, name: string, group: string, kind: string, unit: string|null, currency: string, months: list<string>, readings: list<array{month: string, inputs: array<string, mixed>, total: int}>, amounts: list<array{month: string, amount: int}>, average_amount: int|null, average_reading_total: int|null}>}
+ * @phpstan-type Utilities array{months: list<string>, items: list<array{item_id: int, name: string, group: string, kind: string, unit: string|null, currency: string, months: list<string>, readings: list<array{month: string, used_month: string, inputs: array<string, mixed>, total: int}>, amounts: list<array{month: string, amount: int}>, average_amount: int|null, average_reading_total: int|null}>}
  */
 final class UtilityTrends
 {
@@ -48,17 +51,23 @@ final class UtilityTrends
             ->whereNotNull('i.utility_kind')
             ->whereBetween('r.month', $bounds)
             ->orderBy('r.month')
-            ->selectRaw("r.cost_item_id, to_char(r.month, 'YYYY-MM') as month_key, r.inputs, r.total_minor, i.name as current_name, g.name as current_group, i.utility_kind, i.utility_unit, i.currency")
+            ->selectRaw("r.cost_item_id, to_char(r.month, 'YYYY-MM') as month_key, r.inputs, r.total_minor, i.paid_month_after, i.name as current_name, g.name as current_group, i.utility_kind, i.utility_unit, i.currency")
             ->get();
 
-        /** @var array<int, array{item_id: int, name: string, group: string, kind: string, unit: string|null, currency: string, readings: list<array{month: string, inputs: array<string, mixed>, total: int}>, amounts: list<array{month: string, amount: int}>}> $items */
+        /** @var array<int, array{item_id: int, name: string, group: string, kind: string, unit: string|null, currency: string, readings: list<array{month: string, used_month: string, inputs: array<string, mixed>, total: int}>, amounts: list<array{month: string, amount: int}>}> $items */
         $items = [];
 
         foreach ($readings as $row) {
             $id = (int) $row->cost_item_id;
             $items[$id] ??= self::start($row);
             $inputs = json_decode((string) $row->inputs, true);
-            $items[$id]['readings'][] = ['month' => (string) $row->month_key, 'inputs' => is_array($inputs) ? $inputs : [], 'total' => (int) $row->total_minor];
+            $month = (string) $row->month_key;
+            $items[$id]['readings'][] = [
+                'month' => $month,
+                'used_month' => MonthKey::format(UsedMonth::of(MonthKey::parse($month), (bool) $row->paid_month_after)),
+                'inputs' => is_array($inputs) ? $inputs : [],
+                'total' => (int) $row->total_minor,
+            ];
         }
 
         foreach ($lines as $row) {

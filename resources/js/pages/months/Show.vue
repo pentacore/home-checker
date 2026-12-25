@@ -144,6 +144,7 @@ function edit(line: MonthLineResource): void {
                 </p>
                 <MonthLinesTable
                     v-else
+                    :month="month.month"
                     :lines="month.lines ?? []"
                     :base-currency="month.totals.total.currency"
                     :sharers="sharers"

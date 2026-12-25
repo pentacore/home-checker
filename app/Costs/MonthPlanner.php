@@ -88,6 +88,7 @@ final class MonthPlanner
                 share: $share,
                 rate: $rate['rate'] ?? null,
                 rateDate: $rate['date'] ?? null,
+                usedMonth: $amount->item->usedMonth($first),
             );
             $shares[] = $share;
             $total = $total->plus($base);

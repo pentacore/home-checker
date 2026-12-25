@@ -665,7 +665,7 @@
     {
         "name": "homechecker_cost_items_create",
         "title": "Create Cost Item",
-        "description": "Create Cost Item. Adds a recurring cost to a group of the caller's household, together with its first version: `amount_minor`, `split_rule` (the group's default split rule when left out) and `valid_from`, the first day of a month. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. A utility takes no `amount_minor`: its amount comes from readings. The currency and the utility kind cannot be changed afterwards.",
+        "description": "Create Cost Item. Adds a recurring cost to a group of the caller's household, together with its first version: `amount_minor`, `split_rule` (the group's default split rule when left out) and `valid_from`, the first day of a month. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. A utility takes no `amount_minor`: its amount comes from readings; `paid_month_after` says that it is paid the month after it is used. The currency and the utility kind cannot be changed afterwards.",
         "route": "cost-items.store",
         "method": "POST",
         "uri": "api/v1/cost-items",
@@ -714,6 +714,10 @@
                             ],
                             "description": "The unit of a `metered` utility, for example `m³`; required for it, and not allowed for any other cost.",
                             "maxLength": 32
+                        },
+                        "paid_month_after": {
+                            "type": "boolean",
+                            "description": "Whether the utility is paid the month after it is used: what counts in December was used in November. It changes which month the use is shown in, never an amount, and can be changed at any time. Default false; refused as true for a cost that is not a utility."
                         },
                         "amount_minor": {
                             "type": [
@@ -854,7 +858,7 @@
     {
         "name": "homechecker_cost_items_update",
         "title": "Update Cost Item",
-        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group, `last_month`, the first day of the last month it makes a line in (null takes the end away), and `mortgage_id`, the id of the household's mortgage, which makes the cost the Loan line: in every month the mortgage has data for, its planned amount is the mortgage's baseline payment (the interest plus the amortisation of all parts), and a bank actual for every active part sets the open month's line. Before the mortgage starts and after it is paid off the cost's own versions plan the amount. A null `mortgage_id` unlinks it and the versions plan every month again; linking or unlinking changes no version, only the planned amounts of open months without an actual, never a closed month or a line that has an actual. The cost must not be a utility and must be in the household's base currency, and a mortgage has one Loan line. The currency and the utility kind cannot be changed.",
+        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group, `paid_month_after`, whether a utility is paid the month after it is used (what counts in December was used in November; it changes the month the use is shown in and no amount), `last_month`, the first day of the last month it makes a line in (null takes the end away), and `mortgage_id`, the id of the household's mortgage, which makes the cost the Loan line: in every month the mortgage has data for, its planned amount is the mortgage's baseline payment (the interest plus the amortisation of all parts), and a bank actual for every active part sets the open month's line. Before the mortgage starts and after it is paid off the cost's own versions plan the amount. A null `mortgage_id` unlinks it and the versions plan every month again; linking or unlinking changes no version, only the planned amounts of open months without an actual, never a closed month or a line that has an actual. The cost must not be a utility and must be in the household's base currency, and a mortgage has one Loan line. The currency and the utility kind cannot be changed.",
         "route": "cost-items.update",
         "method": "PATCH",
         "uri": "api/v1/cost-items/{item}",
@@ -884,6 +888,10 @@
                         "cost_group_id": {
                             "type": "integer",
                             "description": "The group the cost is listed under; it must be a group of this household."
+                        },
+                        "paid_month_after": {
+                            "type": "boolean",
+                            "description": "Whether the utility is paid the month after it is used: what counts in December was used in November. It changes which month the use is shown in, never an amount. Refused as true for a cost that is not a utility."
                         },
                         "last_month": {
                             "type": [
@@ -3935,7 +3943,7 @@
     {
         "name": "homechecker_utility_readings_list",
         "title": "List Utility Readings",
-        "description": "List Utility Readings. Returns every reading of a cost item of the caller's household, the latest month first.",
+        "description": "List Utility Readings. Returns every reading of a cost item of the caller's household, the latest month first. `month` is the month the cost counts in and `used_month` the month it was used in; they differ when the cost has `paid_month_after`.",
         "route": "utility-readings.index",
         "method": "GET",
         "uri": "api/v1/cost-items/{item}/readings",
@@ -3970,7 +3978,7 @@
     {
         "name": "homechecker_utility_readings_update",
         "title": "Save Utility Reading",
-        "description": "Save Utility Reading. Saves the reading of a utility cost item for a month, `month` being `YYYY-MM`: it creates the month's reading, or replaces it when the month already has one, since a reading is the month's input and not a rule. The answer is 201 when created and 200 when replaced. The `inputs` follow the kind of the item: `spot_ore`, `variable_ore`, `markup_ore` (öre per kWh), `kwh` and `grid_fee_minor` for electricity; `unit_price_minor` and `quantity` for a metered supply. Prices and usage are decimal strings. The total is computed from the inputs when the reading is saved and kept as it was. An item that is not a utility, a month that has not begun and inputs of the wrong kind are refused.",
+        "description": "Save Utility Reading. Saves the reading of a utility cost item for a month, `month` being `YYYY-MM`, always the month the cost counts in: when the cost is paid the month after it is used (`paid_month_after`), what was used in November is saved under December. It creates the month's reading, or replaces it when the month already has one, since a reading is the month's input and not a rule. The answer is 201 when created and 200 when replaced. The `inputs` follow the kind of the item: `spot_ore`, `variable_ore`, `markup_ore` (öre per kWh), `kwh` and `grid_fee_minor` for electricity; `unit_price_minor` and `quantity` for a metered supply. Prices and usage are decimal strings. The total is computed from the inputs when the reading is saved and kept as it was. An item that is not a utility, a month of use that has not begun and inputs of the wrong kind are refused.",
         "route": "utility-readings.update",
         "method": "PUT",
         "uri": "api/v1/cost-items/{item}/readings/{month}",
@@ -3992,7 +4000,7 @@
                 },
                 "month": {
                     "type": "string",
-                    "description": "The month as `YYYY-MM`.",
+                    "description": "The month the cost counts in, as `YYYY-MM`. For a cost with `paid_month_after` that is the month after the use: what was used in November is saved under December.",
                     "examples": [
                         "2026-08"
                     ]

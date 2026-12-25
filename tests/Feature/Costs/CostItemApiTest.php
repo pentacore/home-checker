@@ -65,7 +65,7 @@ it('creates an item in one of the households groups', function (): void {
         ->getJson('/api/v1/cost-items')
         ->assertOk()
         ->assertExactJson(['data' => [
-            ['id' => $item->id, 'name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK', 'utility_kind' => null, 'utility_unit' => null, 'last_month' => null, 'mortgage_id' => null],
+            ['id' => $item->id, 'name' => 'Hyra', 'cost_group_id' => $this->housing->id, 'currency' => 'SEK', 'utility_kind' => null, 'utility_unit' => null, 'paid_month_after' => false, 'last_month' => null, 'mortgage_id' => null],
         ]]);
 
     $this->withHeaders(itemBearer($this->alex, 'read'))

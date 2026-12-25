@@ -19,7 +19,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class MonthLineResource extends JsonResource
 {
     /**
-     * @return array{id: int|null, item_id: int|null, name: string, group: string, source: 'rule'|'manual'|'sheet'|'import', split_rule: SplitRule, planned: MoneyResource, actual: MoneyResource|null, original: MoneyResource, base: MoneyResource|null, rate: string|null, rate_date: string|null, rate_overridden: bool, occurred_on: string|null, from_savings: MoneyResource, note: string|null, shared: MoneyResource, shares: list<array{member_id: int, part: MoneyResource}>, basis: 'rule'|'estimate'|'no_data'|'mortgage', invoice: array{id: int, original_name: string|null}|null, actual_from_mortgage: bool}
+     * @return array{id: int|null, item_id: int|null, name: string, group: string, source: 'rule'|'manual'|'sheet'|'import', split_rule: SplitRule, planned: MoneyResource, actual: MoneyResource|null, original: MoneyResource, base: MoneyResource|null, rate: string|null, rate_date: string|null, rate_overridden: bool, occurred_on: string|null, from_savings: MoneyResource, note: string|null, shared: MoneyResource, shares: list<array{member_id: int, part: MoneyResource}>, basis: 'rule'|'estimate'|'no_data'|'mortgage', invoice: array{id: int, original_name: string|null}|null, actual_from_mortgage: bool, used_month: string|null}
      */
     public function toArray(Request $request): array
     {
@@ -75,6 +75,8 @@ final class MonthLineResource extends JsonResource
             'invoice' => $line->invoiceId === null ? null : ['id' => $line->invoiceId, 'original_name' => $line->invoiceName],
             /** Whether the actual amount is the sum of the bank's figures for the month, set from the mortgage's actuals and not typed by a person. Such a line follows the bank's figures when they are corrected; any other write of the actual (a person, an invoice, a reading) clears the mark. Always false for a line that is only planned. */
             'actual_from_mortgage' => $line->actualFromMortgage,
+            /** The first day of the month a utility was used in, `Y-m-d`: the month before this one when the cost is paid the month after it is used, else this month. Null for a line that is not of a utility. */
+            'used_month' => $line->usedMonth?->toDateString(),
         ];
     }
 }

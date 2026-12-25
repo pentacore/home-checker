@@ -25,6 +25,7 @@ export type CostItem = {
   created_at: string | null;
   updated_at: string | null;
   mortgage_id: number | null;
+  paid_month_after: boolean;
   household?: Household | null;
   mortgage?: Mortgage | null;
   group?: CostGroup | null;
@@ -42,6 +43,7 @@ export type CostItemCreate = {
   utility_unit?: string | null;
   last_month?: string | null;
   mortgage_id?: number | null;
+  paid_month_after?: boolean;
 };
 
 export type CostItemUpdate = {
@@ -52,4 +54,5 @@ export type CostItemUpdate = {
   utility_unit?: string | null;
   last_month?: string | null;
   mortgage_id?: number | null;
+  paid_month_after?: boolean;
 };

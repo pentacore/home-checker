@@ -37,6 +37,20 @@ describe('useAuditLabels', () => {
         expect((sv as Record<string, string>)[label]).toBe(swedish);
     });
 
+    it('names the setting of a utility in both languages and reads any other column as words', () => {
+        const { columnLabel } = useAuditLabels();
+        const label = columnLabel('paid_month_after');
+
+        expect((en as Record<string, string>)[label]).toBe(
+            'Paid the month after it is used',
+        );
+        expect((sv as Record<string, string>)[label]).toBe(
+            'Betalas månaden efter att den används',
+        );
+        expect(columnLabel('utility_unit')).toBe('Utility unit');
+        expect(columnLabel('partner_id')).toBe('Member id');
+    });
+
     it('reads an unknown type as words', () => {
         expect(useAuditLabels().typeLabel('some_new_record')).toBe(
             'Some new record',

@@ -12,6 +12,7 @@ export type StoreCostItemRequest = {
   currency: string;
   utility_kind?: UtilityKind | null;
   utility_unit?: string | null;
+  paid_month_after?: boolean;
   amount_minor?: number | null;
   split_rule?: SplitRule;
   valid_from: string;

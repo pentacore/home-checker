@@ -20,7 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * What a utility cost item was read at in one month: the month's raw `inputs` and the `total` computed from them when
  * the reading was saved. A reading is the month's input and not a rule, so it is replaced in place, with an audit row.
  *
- * `month` is the first day of the month. `inputs` has the shape of `ElectricityInputs::toArray()` or
+ * `month` is the first day of the month the cost counts in, which for a utility paid the month after is not the month it was
+ * used in: `usedMonth()` says which that is. `inputs` has the shape of `ElectricityInputs::toArray()` or
  * `MeteredInputs::toArray()`, by the kind of the item. `currency` is the item's.
  *
  * @property int $id
@@ -58,6 +59,14 @@ class UtilityReading extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(CostItem::class, 'cost_item_id');
+    }
+
+    /**
+     * The first day of the month the utility was used in, by the item's setting as it is now.
+     */
+    public function usedMonth(): CarbonImmutable
+    {
+        return UsedMonth::of($this->month, $this->item->paid_month_after);
     }
 
     /**

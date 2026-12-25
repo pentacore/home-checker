@@ -3,6 +3,7 @@ import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
+import PaidMonthAfterField from '@/components/costs/PaidMonthAfterField.vue';
 import SplitRuleField from '@/components/costs/SplitRuleField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,7 @@ const form = useHttp({
     currency: props.baseCurrency,
     utility_unit: '',
     split_rule: 'equal' as SplitRule,
+    paid_month_after: false,
 });
 
 /** The API's error for a field, which the form's own data may not have. */
@@ -115,6 +117,7 @@ const fields = [
     'currency',
     'utility_kind',
     'utility_unit',
+    'paid_month_after',
     'amount_minor',
     'split_rule',
     'valid_from',
@@ -169,7 +172,10 @@ function save(): void {
                     split_rule: data.split_rule,
                     valid_from: firstOfMonth(monthKey.value),
                     ...(isUtility.value
-                        ? { utility_kind: kind.value }
+                        ? {
+                              utility_kind: kind.value,
+                              paid_month_after: data.paid_month_after,
+                          }
                         : { amount_minor: amount }),
                     ...(kind.value === 'metered'
                         ? { utility_unit: data.utility_unit.trim() }
@@ -272,6 +278,13 @@ function save(): void {
                         :message="localErrors.unit || form.errors.utility_unit"
                     />
                 </div>
+
+                <PaidMonthAfterField
+                    v-if="isUtility"
+                    id="item-paid-month-after"
+                    v-model="form.paid_month_after"
+                    :error="form.errors.paid_month_after"
+                />
 
                 <div class="grid gap-4 sm:grid-cols-[1fr_6rem]">
                     <div v-if="!isUtility" class="grid gap-2">

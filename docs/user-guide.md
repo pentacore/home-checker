@@ -123,6 +123,8 @@ The amount of a utility comes from a monthly reading:
 
 Until a month has a reading, the forecast uses the average of the last three.
 
+Some utilities, such as electricity, are billed the month after they are used. Turn on **Paid the month after it is used** for such a cost, when you add it or later under **Settings** on the Costs page. You then pick the month of use when you save a reading: what you used in November counts in December, when you pay it. The usage is shown in November and the cost stays in December, and you can enter December's use before January has begun. You can turn the setting on and off at any time; no amount changes.
+
 ## Ledger
 
 The ledger is for money outside the monthly costs. It covers the members, and contacts you add yourself. An entry is one of:

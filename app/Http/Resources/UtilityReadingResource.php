@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class UtilityReadingResource extends JsonResource
 {
     /**
-     * @return array{id: int, cost_item_id: int, month: string, inputs: array{spot_ore: string, variable_ore: string, markup_ore: string, kwh: string, grid_fee_minor: int}|array{unit_price_minor: int, quantity: string}, total: MoneyResource, electricity_total: MoneyResource|null, paid_ore_per_kwh: string|null}
+     * @return array{id: int, cost_item_id: int, month: string, used_month: string, inputs: array{spot_ore: string, variable_ore: string, markup_ore: string, kwh: string, grid_fee_minor: int}|array{unit_price_minor: int, quantity: string}, total: MoneyResource, electricity_total: MoneyResource|null, paid_ore_per_kwh: string|null}
      */
     public function toArray(Request $request): array
     {
@@ -29,8 +29,10 @@ final class UtilityReadingResource extends JsonResource
             'id' => $this->resource->id,
             /** The utility cost item this reading belongs to. */
             'cost_item_id' => $this->resource->cost_item_id,
-            /** The first day of the month the reading is for, `Y-m-d`. */
+            /** The first day of the month the cost of the reading counts in, `Y-m-d`: the `{month}` it was saved under. */
             'month' => $this->resource->month->toDateString(),
+            /** The first day of the month the utility was used in, `Y-m-d`: the month before `month` when the cost is paid the month after it is used (`paid_month_after`), else the same as `month`. */
+            'used_month' => $this->resource->usedMonth()->toDateString(),
             /** The month's inputs as they were saved: prices and usage as decimal strings, fees in minor units; the shape follows the kind of the item. */
             'inputs' => $inputs,
             /** The total of the month, computed from the inputs when the reading was saved, in the currency of the item. */

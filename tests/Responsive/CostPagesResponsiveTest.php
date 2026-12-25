@@ -135,6 +135,40 @@ it('adds a version in the browser and keeps the old ones', function (): void {
     expect($this->fee->versions()->count())->toBe(15);
 });
 
+it('reads a utility that is paid the month after by its month of use', function (): void {
+    $page = visit('/costs')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    // Only a utility has the setting.
+    $page->assertScript("document.querySelectorAll('[data-testid=\"utility-settings\"]').length", 2);
+
+    $page->click('[data-item="Vatten"] [data-testid="utility-settings"]');
+    $page->script(waitUntilScript("document.querySelector('#utility-paid-month-after')"));
+    $page->assertScript('document.documentElement.scrollWidth <= window.innerWidth')
+        ->click('#utility-paid-month-after')
+        ->click('[data-testid="save-utility-settings"]');
+    $page->script(waitUntilScript("document.querySelector('[data-item=\"Vatten\"]').innerText.includes('Paid the month after it is used')"));
+
+    expect($this->water->fresh()?->paid_month_after)->toBeTrue();
+
+    $page = visit('/utilities')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    // What is paid in December was used in November; the use of December can be entered already, and is paid in January.
+    $id = $this->water->id;
+    $form = "[data-testid=\"reading-form-{$id}\"]";
+    $page->assertScript("document.querySelector('{$form} [data-testid=\"reading-paid-in\"]').innerText", 'Use in November, paid in December');
+    $page->type("#reading-month-{$id}", '2026-12');
+    $page->script(waitUntilScript("document.querySelector('{$form} [data-testid=\"reading-paid-in\"]').innerText === 'Use in December, paid in January'"));
+    $page->type("#reading-{$id}-unit_price_minor", '45,50')->type("#reading-{$id}-quantity", '12,5')->click("{$form} [data-testid=\"save-reading\"]");
+    $page->script(waitUntilScript("document.querySelector('[data-utility=\"Vatten\"] [data-reading=\"2027-01\"] th')?.innerText.includes('December 2026')"));
+
+    $page->assertScript("document.querySelector('[data-utility=\"Vatten\"] [data-reading=\"2027-01\"] th').innerText.includes('Paid in January 2027')")
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+
+    expect($this->water->readings()->sole()->month->toDateString())->toBe('2027-01-01');
+});
+
 it('saves a reading in the browser and shows a closed month as read-only', function (): void {
     $page = visit('/utilities')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());

@@ -3,8 +3,13 @@ import { FileText, Pencil } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatMoney, formatRate } from '@/composables/useFormat';
+import {
+    formatMoney,
+    formatMonthName,
+    formatRate,
+} from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { monthOf } from '@/lib/costs';
 import { groupLines, isForeign } from '@/lib/months';
 import { file } from '@/routes/invoice-imports';
 import type { MonthLineResource } from '@/typefinder/resources';
@@ -14,6 +19,8 @@ import type { MonthLineResource } from '@/typefinder/resources';
  * are `sharers`. The table scrolls sideways inside its own box on a narrow screen, never the page.
  */
 const props = defineProps<{
+    /** The month the lines are of, `YYYY-MM`. */
+    month: string;
     lines: MonthLineResource[];
     baseCurrency: string;
     /** Everyone the shared costs are divided between, by name; empty when nobody shares them with the payer. */
@@ -33,6 +40,12 @@ const columns = computed(
 );
 /** Room for the fixed columns and one per person, so names and amounts never crowd: the box scrolls instead. */
 const minWidth = computed(() => `${34 + 6 * props.sharers.length}rem`);
+
+/** The name of the month a utility was used in, when that is not the month itself. */
+const usedIn = (line: MonthLineResource): string | null =>
+    line.used_month !== null && monthOf(line.used_month) !== props.month
+        ? formatMonthName(line.used_month)
+        : null;
 
 const partOf = (line: MonthLineResource, memberId: number): string => {
     const share = line.shares.find((entry) => entry.member_id === memberId);
@@ -107,6 +120,15 @@ const partOf = (line: MonthLineResource, memberId: number): string => {
                         <div class="font-medium break-words">
                             {{ line.name }}
                         </div>
+                        <p
+                            v-if="usedIn(line)"
+                            class="text-xs text-muted-foreground"
+                            data-testid="line-used-month"
+                        >
+                            {{
+                                t('Use in :used', { used: usedIn(line) ?? '' })
+                            }}
+                        </p>
                         <div class="mt-1 flex flex-wrap gap-1">
                             <Badge
                                 v-if="line.source === 'manual'"

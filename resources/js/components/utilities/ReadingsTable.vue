@@ -16,9 +16,9 @@ import type {
 } from '@/typefinder/resources';
 
 /**
- * The readings of one utility, a row per month with its inputs and the total computed from them, and for
- * electricity what it cost before the grid fee and what a kWh really cost. The table scrolls
- * sideways inside its own box on a narrow screen, never the page.
+ * The readings of one utility, a row per month of use (with the month it is paid in, when that is another) with its
+ * inputs and the total computed from them, and for electricity what it cost before the grid fee and what a kWh really
+ * cost. The table scrolls sideways inside its own box on a narrow screen, never the page.
  */
 const props = defineProps<{
     item: CostItemResource;
@@ -55,7 +55,11 @@ const input = (reading: UtilityReadingResource, key: string): string => {
             <thead class="bg-muted/50 text-left text-muted-foreground">
                 <tr>
                     <th scope="col" class="px-3 py-2 font-medium">
-                        {{ t('Month') }}
+                        {{
+                            item.paid_month_after
+                                ? t('Month of use')
+                                : t('Month')
+                        }}
                     </th>
                     <template v-if="electricity">
                         <th
@@ -137,12 +141,22 @@ const input = (reading: UtilityReadingResource, key: string): string => {
                 >
                     <th scope="row" class="px-3 py-2 text-left font-medium">
                         <span class="whitespace-nowrap">
-                            {{ formatMonth(reading.month) }}
+                            {{ formatMonth(reading.used_month) }}
+                        </span>
+                        <span
+                            v-if="item.paid_month_after"
+                            class="block text-xs font-normal whitespace-nowrap text-muted-foreground"
+                        >
+                            {{
+                                t('Paid in :month', {
+                                    month: formatMonth(reading.month),
+                                })
+                            }}
                         </span>
                         <Badge
                             v-if="closedMonths.includes(monthOf(reading.month))"
                             variant="outline"
-                            class="ml-2"
+                            :class="item.paid_month_after ? 'mt-1' : 'ml-2'"
                         >
                             <Lock />
                             {{ t('Closed') }}
@@ -206,7 +220,7 @@ const input = (reading: UtilityReadingResource, key: string): string => {
                             size="icon"
                             :aria-label="
                                 t('Show the reading for :month', {
-                                    month: formatMonth(reading.month),
+                                    month: formatMonth(reading.used_month),
                                 })
                             "
                             data-testid="edit-reading"

@@ -10,5 +10,5 @@ export type UtilitiesResource = {
   from: string | null;
   to: string | null;
   months: string[];
-  items: { item_id: number; name: string; group: string; kind: string; unit: string | null; currency: string; months: string[]; readings: { month: string; inputs: Record<string, unknown>; total: MoneyResource }[]; amounts: { month: string; amount: MoneyResource }[]; average_amount: MoneyResource | null; average_reading_total: MoneyResource | null }[];
+  items: { item_id: number; name: string; group: string; kind: string; unit: string | null; currency: string; months: string[]; readings: { month: string; used_month: string; inputs: Record<string, unknown>; total: MoneyResource }[]; amounts: { month: string; amount: MoneyResource }[]; average_amount: MoneyResource | null; average_reading_total: MoneyResource | null }[];
 };

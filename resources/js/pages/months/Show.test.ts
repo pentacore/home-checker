@@ -60,6 +60,7 @@ const line = {
     ],
     basis: 'rule',
     actual_from_mortgage: false,
+    used_month: null,
     invoice: null,
 } satisfies NonNullable<MonthResource['lines']>[number];
 
@@ -129,6 +130,28 @@ const controls = (wrapper: ReturnType<typeof monthPage>) => ({
     close: wrapper.find('[data-testid="close-month"]').exists(),
     reopen: wrapper.find('[data-testid="reopen-month"]').exists(),
     received: wrapper.find('[data-testid="transfer-received"]').exists(),
+});
+
+describe('the month a utility was used in', () => {
+    it('is told only on a line of another month of use than the month itself', () => {
+        const wrapper = monthPage('closed', [
+            line,
+            { ...line, id: 2, name: 'Vatten', used_month: '2026-11-01' },
+            { ...line, id: 3, name: 'El', used_month: '2026-10-01' },
+        ]);
+
+        expect(
+            wrapper
+                .findAll('[data-testid="line-used-month"]')
+                .map((used) => used.text()),
+        ).toEqual(['Use in October']);
+        expect(
+            wrapper
+                .get('[data-line="El"]')
+                .find('[data-testid="line-used-month"]')
+                .exists(),
+        ).toBe(true);
+    });
 });
 
 describe('the marker for a line the bank figures set', () => {

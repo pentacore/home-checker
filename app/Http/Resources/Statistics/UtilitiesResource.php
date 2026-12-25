@@ -23,7 +23,7 @@ final class UtilitiesResource extends JsonResource
     use FormatsAmounts;
 
     /**
-     * @return array{from: string|null, to: string|null, months: list<string>, items: list<array{item_id: int, name: string, group: string, kind: string, unit: string|null, currency: string, months: list<string>, readings: list<array{month: string, inputs: array<string, mixed>, total: MoneyResource}>, amounts: list<array{month: string, amount: MoneyResource}>, average_amount: MoneyResource|null, average_reading_total: MoneyResource|null}>}
+     * @return array{from: string|null, to: string|null, months: list<string>, items: list<array{item_id: int, name: string, group: string, kind: string, unit: string|null, currency: string, months: list<string>, readings: list<array{month: string, used_month: string, inputs: array<string, mixed>, total: MoneyResource}>, amounts: list<array{month: string, amount: MoneyResource}>, average_amount: MoneyResource|null, average_reading_total: MoneyResource|null}>}
      */
     public function toArray(Request $request): array
     {
@@ -52,9 +52,10 @@ final class UtilitiesResource extends JsonResource
                 'currency' => $item['currency'],
                 /** The months the item has a reading or a line in. */
                 'months' => $item['months'],
-                /** The month's reading as it was saved: the inputs (kWh, prices, quantity) and the total computed from them, in the item's currency. Only readings of closed months. */
+                /** The month's reading as it was saved: the inputs (kWh, prices, quantity) and the total computed from them, in the item's currency. Only readings of closed months. `month` is the month the cost counts in; `used_month` the month the utility was used in, the one before when the cost is paid the month after it is used (`paid_month_after`), else the same. */
                 'readings' => array_map(fn (array $reading): array => [
                     'month' => $reading['month'],
+                    'used_month' => $reading['used_month'],
                     'inputs' => $reading['inputs'],
                     'total' => MoneyResource::make(Money::of($reading['total'], $item['currency'])),
                 ], $item['readings']),

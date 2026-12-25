@@ -14,6 +14,7 @@ export type CostItemResource = {
   currency: string;
   utility_kind: UtilityKind | null;
   utility_unit: string | null;
+  paid_month_after: boolean;
   last_month: string | null;
   mortgage_id: number | null;
   versions?: CostItemVersionResource[];

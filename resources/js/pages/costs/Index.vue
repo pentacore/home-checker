@@ -7,6 +7,7 @@ import EndItemDialog from '@/components/costs/EndItemDialog.vue';
 import GroupDialog from '@/components/costs/GroupDialog.vue';
 import ItemCard from '@/components/costs/ItemCard.vue';
 import ItemForm from '@/components/costs/ItemForm.vue';
+import UtilitySettingsDialog from '@/components/costs/UtilitySettingsDialog.vue';
 import VersionDialog from '@/components/costs/VersionDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,9 @@ const itemGroupId = ref<number | null>(null);
 const versionOpen = ref(false);
 const versionItem = ref<CostItemRow | null>(null);
 
+const settingsOpen = ref(false);
+const settingsItem = ref<CostItemRow | null>(null);
+
 const endOpen = ref(false);
 const endItem = ref<CostItemRow | null>(null);
 
@@ -74,6 +78,11 @@ function addItem(groupId: number | null): void {
 function addVersion(item: CostItemRow): void {
     versionItem.value = item;
     versionOpen.value = true;
+}
+
+function changeSettings(item: CostItemRow): void {
+    settingsItem.value = item;
+    settingsOpen.value = true;
 }
 
 function end(item: CostItemRow): void {
@@ -209,6 +218,7 @@ function confirmDeleteVersion(item: CostItemRow, version: CostVersion): void {
                         :item="item"
                         :current-month="currentMonth"
                         @add-version="addVersion"
+                        @settings="changeSettings"
                         @end="end"
                         @delete-item="confirmDeleteItem"
                         @delete-version="confirmDeleteVersion"
@@ -235,6 +245,10 @@ function confirmDeleteVersion(item: CostItemRow, version: CostVersion): void {
             :item="versionItem"
             :split-rules="splitRules"
             :start-month="shiftMonth(currentMonth, 1)"
+        />
+        <UtilitySettingsDialog
+            v-model:open="settingsOpen"
+            :item="settingsItem"
         />
         <EndItemDialog
             v-model:open="endOpen"

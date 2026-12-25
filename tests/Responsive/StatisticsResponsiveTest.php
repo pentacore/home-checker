@@ -101,6 +101,22 @@ it('fits every statistics tab inside a phone screen', function (string $tab): vo
         ->assertScript("[...document.querySelectorAll('main table')].every((table) => { const box = table.parentElement; return getComputedStyle(box).overflowX === 'auto' || box.scrollWidth <= box.clientWidth; })");
 })->with(['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest']);
 
+it('shows the usage of a utility paid the month after in the month it was used', function (): void {
+    CostItem::query()->where('name', 'El')->sole()->update(['paid_month_after' => true]);
+
+    $page = visit('/statistics?tab=utilities&from=2026-10&to=2026-11')->on()->mobile()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+    $page->script(waitUntilScript(STATISTICS_READY['utilities']));
+
+    // October's and November's amounts, and the usage of September and October that they are for.
+    $page->assertScript("[...document.querySelectorAll('[data-testid^=\"utility-table-\"] tbody tr')].map((row) => [row.dataset.month, ...[...row.querySelectorAll('td')].map((cell) => cell.innerText === '–' ? 'no' : 'yes')].join(' '))", [
+        '2026-09 yes no no',
+        '2026-10 yes yes yes',
+        '2026-11 no yes yes',
+    ])
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+});
+
 it('draws the stacked bars, folds the smallest groups and keeps the numbers beneath', function (): void {
     $page = visit('/statistics')->on()->mobile()->assertNoSmoke();
     $page->script(pageRenderedScript());

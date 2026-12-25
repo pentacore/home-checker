@@ -96,6 +96,14 @@ Callers written for 1.x need these changes:
 
 `payer_id` stays where it was. The answer to a changed transfer is still the month in full.
 
+### Utilities paid the month after
+
+A cost item has `paid_month_after`: whether a utility is paid the month after it is used. It is `false` unless it is set, and only a utility can have it.
+
+The `{month}` in `PUT /api/v1/cost-items/{item}/readings/{month}` is always the month the cost counts in, whatever the setting. With the setting on, what was used in November is saved under `2026-12`. The month of use must have begun, so December's use can be saved under `2027-01` in December.
+
+`used_month` says which month the utility was used in. It is in each reading, in each reading of `GET /api/v1/statistics/utilities`, and in each line of a month (`null` for a line that is not of a utility). With the setting off it is the month the cost counts in.
+
 ### Limits
 
 | What | Default |

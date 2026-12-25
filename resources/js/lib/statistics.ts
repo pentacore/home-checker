@@ -129,6 +129,22 @@ export function formatMonthShort(key: string, locale: string): string {
     }).format(date);
 }
 
+/**
+ * The months a utility has something to show in: those its costs count in, and those it was used in, which are one month
+ * earlier for a utility that is paid the month after it is used.
+ */
+export function utilityMonths(item: {
+    months: string[];
+    readings: { used_month: string }[];
+}): string[] {
+    return [
+        ...new Set([
+            ...item.months,
+            ...item.readings.map((reading) => reading.used_month),
+        ]),
+    ].sort();
+}
+
 /** The name of a month of the year (1 to 12) in a language: "dec.", "Dec". */
 export function monthName(number: string, locale: string): string {
     return new Intl.DateTimeFormat(locale, {

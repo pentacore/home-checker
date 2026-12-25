@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMonth } from '@/composables/useFormat';
+import { formatMonth, formatMonthName } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey, monthOf } from '@/lib/costs';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import type { DecimalLimits } from '@/lib/decimalInput';
+import { shiftMonth } from '@/lib/months';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { show } from '@/routes/month-pages';
 import { update } from '@/routes/utility-readings';
@@ -27,6 +28,9 @@ import type {
  * price in three parts, the kWh and the grid fee; a metered supply has a unit price and a quantity. A month that is
  * closed is shown as it was read and cannot be changed until it is reopened. Saving a month that has a reading
  * replaces it, since a reading is the month's input and not a rule.
+ *
+ * `month` is the month the person picks: the month of use. A reading is saved under the month its cost counts in, which
+ * for a utility that is paid the month after it is used is the month after the picked one.
  */
 const props = defineProps<{
     item: CostItemResource;
@@ -50,11 +54,18 @@ const form = useHttp({ inputs: {} as Record<string, string | number> });
 
 const electricity = computed(() => props.item.utility_kind === 'electricity');
 const unit = computed(() => props.item.utility_unit ?? '');
-const closed = computed(() => props.closedMonths.includes(month.value));
+const paidMonthAfter = computed(() => props.item.paid_month_after);
+/** The month the cost of the reading counts in, which is the one its address names and the one that can be closed. */
+const countedMonth = computed(() =>
+    paidMonthAfter.value && isMonthKey(month.value)
+        ? shiftMonth(month.value, 1)
+        : month.value,
+);
+const closed = computed(() => props.closedMonths.includes(countedMonth.value));
 const existing = computed(
     () =>
         props.readings.find(
-            (reading) => monthOf(reading.month) === month.value,
+            (reading) => monthOf(reading.month) === countedMonth.value,
         ) ?? null,
 );
 
@@ -188,7 +199,10 @@ function save(): void {
     form.inputs = inputs;
 
     void run(
-        () => form.submit(update({ item: props.item, month: month.value })),
+        () =>
+            form.submit(
+                update({ item: props.item, month: countedMonth.value }),
+            ),
         {
             fields: [
                 'month',
@@ -222,7 +236,9 @@ const fieldError = (key: string): string | undefined =>
         <ApiActionAlert :message="message" />
 
         <div class="grid gap-2 sm:max-w-xs">
-            <Label :for="`reading-month-${item.id}`">{{ t('Month') }}</Label>
+            <Label :for="`reading-month-${item.id}`">
+                {{ paidMonthAfter ? t('Month of use') : t('Month') }}
+            </Label>
             <Input
                 :id="`reading-month-${item.id}`"
                 v-model="month"
@@ -231,6 +247,18 @@ const fieldError = (key: string): string | undefined =>
                 autocomplete="off"
                 :max="currentMonth"
             />
+            <p
+                v-if="paidMonthAfter && isMonthKey(month)"
+                class="text-sm text-muted-foreground"
+                data-testid="reading-paid-in"
+            >
+                {{
+                    t('Use in :used, paid in :month', {
+                        used: formatMonthName(month),
+                        month: formatMonthName(countedMonth),
+                    })
+                }}
+            </p>
             <InputError
                 :message="
                     localErrors.month ||
@@ -244,13 +272,24 @@ const fieldError = (key: string): string | undefined =>
             <AlertDescription class="break-words">
                 <p>
                     {{
-                        t(
-                            ':month is closed, so its reading is shown as it was and cannot be changed.',
-                            { month: formatMonth(month) },
-                        )
+                        paidMonthAfter
+                            ? t(
+                                  'The use in :used is paid in :month, which is closed, so its reading is shown as it was and cannot be changed.',
+                                  {
+                                      used: formatMonth(month),
+                                      month: formatMonth(countedMonth),
+                                  },
+                              )
+                            : t(
+                                  ':month is closed, so its reading is shown as it was and cannot be changed.',
+                                  { month: formatMonth(month) },
+                              )
                     }}
                 </p>
-                <Link :href="show(month)" class="underline underline-offset-4">
+                <Link
+                    :href="show(countedMonth)"
+                    class="underline underline-offset-4"
+                >
                     {{ t('Open the month to reopen it') }}
                 </Link>
             </AlertDescription>

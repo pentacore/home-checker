@@ -29,4 +29,5 @@ export type MonthLineResource = {
   basis: 'rule' | 'estimate' | 'no_data' | 'mortgage';
   invoice: { id: number; original_name: string | null } | null;
   actual_from_mortgage: boolean;
+  used_month: string | null;
 };

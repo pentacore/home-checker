@@ -613,8 +613,8 @@ it('lists utility readings and closed amounts', function (): void {
         ->and($items['El nu']['currency'])->toBe('SEK')
         ->and($items['El nu']['months'])->toBe(['2026-08', '2026-09'])
         ->and($items['El nu']['readings'])->toBe([
-            ['month' => '2026-08', 'inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1000.5', 'grid_fee_minor' => 25000], 'total' => ['minor' => 118000, 'currency' => 'SEK']],
-            ['month' => '2026-09', 'inputs' => ['spot_ore' => '70', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1200', 'grid_fee_minor' => 25000], 'total' => ['minor' => 152000, 'currency' => 'SEK']],
+            ['month' => '2026-08', 'used_month' => '2026-08', 'inputs' => ['spot_ore' => '66.79', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1000.5', 'grid_fee_minor' => 25000], 'total' => ['minor' => 118000, 'currency' => 'SEK']],
+            ['month' => '2026-09', 'used_month' => '2026-09', 'inputs' => ['spot_ore' => '70', 'variable_ore' => '7.01', 'markup_ore' => '6.9', 'kwh' => '1200', 'grid_fee_minor' => 25000], 'total' => ['minor' => 152000, 'currency' => 'SEK']],
         ])
         ->and($items['El nu']['amounts'])->toBe([
             ['month' => '2026-08', 'amount' => ['minor' => 120000, 'currency' => 'SEK']],
@@ -634,6 +634,35 @@ it('lists utility readings and closed amounts', function (): void {
         ->assertOk()
         ->assertJsonCount(1, 'data.items')
         ->assertJsonPath('data.items.0.average_amount.minor', 150000);
+});
+
+it('shows the use of a utility paid the month after in the month it was used', function (): void {
+    $group = CostGroup::factory()->for($this->household)->create(['name' => 'Boende']);
+    $electricity = CostItem::factory()->for($this->household)->for($group, 'group')->electricity()->create(['name' => 'El', 'paid_month_after' => true]);
+
+    statMonth($this->household, '2026-01', [['name' => 'El', 'group' => 'Boende', 'base' => 120000, 'item' => $electricity]]);
+    statMonth($this->household, '2026-02', [['name' => 'El', 'group' => 'Boende', 'base' => 150000, 'item' => $electricity]]);
+
+    foreach (['2026-01-01' => 118000, '2026-02-01' => 152000, '2026-03-01' => 5] as $month => $total) {
+        UtilityReading::factory()->for($electricity, 'item')->create(['month' => $month, 'total_minor' => $total]);
+    }
+
+    $item = $this->withHeaders(statBearer($this->sam, 'read'))
+        ->getJson('/api/v1/statistics/utilities')
+        ->assertOk()
+        // The months are the closed ones the costs count in; March is not closed, so what was used in February is left out.
+        ->assertJsonPath('data.months', ['2026-01', '2026-02'])
+        ->json('data.items.0');
+
+    expect(array_map(fn (array $reading): array => [$reading['used_month'], $reading['month'], $reading['total']['minor']], $item['readings']))
+        ->toBe([['2025-12', '2026-01', 118000], ['2026-01', '2026-02', 152000]])
+        ->and(array_map(fn (array $point): array => [$point['month'], $point['amount']['minor']], $item['amounts']))->toBe([['2026-01', 120000], ['2026-02', 150000]])
+        ->and($item['months'])->toBe(['2026-01', '2026-02']);
+
+    // The range goes by the months the costs count in.
+    expect($this->withHeaders(statBearer($this->sam, 'read'))
+        ->getJson('/api/v1/statistics/utilities?from=2026-01&to=2026-01')
+        ->json('data.items.0.readings.*.used_month'))->toBe(['2025-12']);
 });
 
 it('returns interest from actuals and from the projection with the actual flag', function (): void {

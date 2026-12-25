@@ -120,6 +120,23 @@ export function formatMonth(key: string, locale?: string): string {
 }
 
 /**
+ * The name of the month of a month key (YYYY-MM) without its year, "november" in Swedish and "November" in English,
+ * for a text beside something that already says the year.
+ */
+export function formatMonthName(key: string, locale?: string): string {
+    const date = new Date(`${key.slice(0, 7)}-01T00:00:00Z`);
+
+    if (Number.isNaN(date.getTime())) {
+        return key;
+    }
+
+    return new Intl.DateTimeFormat(locale ?? currentLocale(), {
+        month: 'long',
+        timeZone: 'UTC',
+    }).format(date);
+}
+
+/**
  * Formats a decimal string such as "11.4825000000" (an exchange rate, a price
  * per kWh, a quantity), with the trailing zeros dropped and the decimal mark
  * of the language. Pure string work: the decimal is never read as a float.

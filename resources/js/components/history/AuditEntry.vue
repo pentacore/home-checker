@@ -24,7 +24,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useTranslate();
-const { typeLabel, eventLabel } = useAuditLabels();
+const { typeLabel, eventLabel, columnLabel } = useAuditLabels();
 
 /** The month of a contribution that has always been in force. */
 const FROM_THE_START = '1000-01';
@@ -166,7 +166,7 @@ const rows = computed(() =>
                     class="[overflow-wrap:anywhere] text-muted-foreground"
                     :title="row.column"
                 >
-                    {{ row.label }}
+                    {{ columnLabel(row.column) }}
                 </dt>
                 <dd
                     class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1"

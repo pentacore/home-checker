@@ -59,7 +59,8 @@ final class UpdateUtilityReadingRequest extends FormRequest
     }
 
     /**
-     * A reading belongs to a utility item, and to a month that has begun.
+     * A reading belongs to a utility item, and to a use in a month that has begun: with a utility that is paid the month
+     * after, this month's use can be read already, and counts next month.
      *
      * @return list<callable(Validator): void>
      */
@@ -73,8 +74,13 @@ final class UpdateUtilityReadingRequest extends FormRequest
                     $validator->errors()->add('inputs', __('This cost is not a utility, so it takes no readings.'));
                 }
 
-                if ($this->month()->toDateString() > now()->startOfMonth()->toDateString()) {
-                    $validator->errors()->add('month', __('A reading cannot be for a month that has not begun.'));
+                $month = $this->month();
+                $used = ($item instanceof CostItem ? $item->usedMonth($month) : null) ?? $month;
+
+                if ($used->toDateString() > now()->startOfMonth()->toDateString()) {
+                    $validator->errors()->add('month', $used->equalTo($month)
+                        ? __('A reading cannot be for a month that has not begun.')
+                        : __('What is paid in :month was used in :used, which has not begun.', ['month' => MonthKey::format($month), 'used' => MonthKey::format($used)]));
                 }
             },
         ];
