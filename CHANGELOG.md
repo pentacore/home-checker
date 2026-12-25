@@ -1,3 +1,13 @@
+# [2.2.0](https://github.com/pentacore/home-checker/compare/v2.1.1...v2.2.0) (2026-12-25)
+
+### Bug Fixes
+
+* name the months in the utility statistics ([5e189d4](https://github.com/pentacore/home-checker/commit/5e189d4520bba9f41f6a2f555388abcaeefb79dc))
+
+### Features
+
+* give every member a private page with what is left each month ([b09061e](https://github.com/pentacore/home-checker/commit/b09061e6071cb614150596b356682d8112c6a60c))
+
 ## [2.1.1](https://github.com/pentacore/home-checker/compare/v2.1.0...v2.1.1) (2026-12-25)
 
 ### Bug Fixes
