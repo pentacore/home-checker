@@ -44,6 +44,7 @@ class HandleInertiaRequests extends Middleware
      *
      * @typefinder-return array{
      *     name: mixed,
+     *     version: ?string,
      *     auth: mixed,
      *     signInMark: string,
      *     notices: list<array{id: int, kind: string, by: ?string, created_at: string}>,
@@ -58,6 +59,8 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            // For those who are signed in: a guest has no use for it, and it tells what is open to attack.
+            'version' => $request->user() instanceof User ? config()->string('app.version') : null,
             'auth' => [
                 'user' => $this->signedIn($request),
             ],

@@ -235,3 +235,19 @@ it('makes a token with the lifetime chosen, 90 days unless changed, and marks an
     expect(PersonalAccessToken::query()->where('name', 'Short lived')->sole()->expires_at?->toDateString())
         ->toBe(Date::now()->addDays(30)->toDateString());
 });
+
+it('shows the running version under the name, and hides it when the sidebar is collapsed', function (): void {
+    config()->set('app.version', '1.7.2');
+    $version = 'document.querySelector(\'[data-test="app-version"]\')';
+
+    $page = visit('/dashboard')->on()->desktop()->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    $page->assertScript($version.'.textContent.trim()', config('app.name').' 1.7.2')
+        ->assertScript($version.'.checkVisibility()');
+
+    $page->click('[data-sidebar="trigger"]');
+    $page->script(waitUntilScript("document.querySelector('[data-collapsible=\"icon\"]')"));
+
+    $page->assertScript('! '.$version.'.checkVisibility()');
+});

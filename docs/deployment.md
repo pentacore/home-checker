@@ -171,7 +171,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Database changes are applied before the new version starts. What changed is listed under [Releases](https://github.com/pentacore/home-checker/releases).
+Database changes are applied before the new version starts. The running version is shown at the bottom of the sidebar. What changed is listed under [Releases](https://github.com/pentacore/home-checker/releases).
 
 | Image tag | Follows |
 |---|---|

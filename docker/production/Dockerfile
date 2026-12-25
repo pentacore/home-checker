@@ -63,7 +63,7 @@ RUN composer dump-autoload --optimize --classmap-authoritative --no-dev --no-scr
 # ---------- runtime ----------
 FROM base AS runtime
 
-# Baked in by CI (the git tag or commit); "dev" for a local build. Shown in the container's labels and environment only.
+# Baked in by CI (the git tag or commit); "dev" for a local build. The app shows it at the bottom of the sidebar.
 ARG APP_VERSION=dev
 
 ENV APP_ENV=production \

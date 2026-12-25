@@ -18,6 +18,7 @@ import {
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
+import AppVersion from '@/components/AppVersion.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import {
@@ -218,6 +219,7 @@ const bottomSections: NavSection[] = [
 
         <SidebarFooter>
             <NavUser />
+            <AppVersion />
         </SidebarFooter>
     </Sidebar>
     <slot />

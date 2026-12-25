@@ -11,6 +11,7 @@ import type { MemberRole, SplitRule } from './enums';
 export type SharedPageProps = {
   errors: Record<string, string>;
   name: unknown;
+  version: string | null;
   auth: unknown;
   signInMark: string;
   notices: { id: number; kind: string; by: string | null; created_at: string }[];

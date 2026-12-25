@@ -19,6 +19,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Version
+    |--------------------------------------------------------------------------
+    |
+    | The running release, shown at the bottom of the sidebar. The production
+    | image has it built in (docker/production/Dockerfile).
+    |
+    */
+
+    'version' => env('APP_VERSION') ?: 'dev',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |
