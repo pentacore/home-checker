@@ -31,7 +31,11 @@ const payment = (
     ...changes,
 });
 
-const line = (name: string, minor: number | null): PersonalLine => ({
+const line = (
+    name: string,
+    minor: number | null,
+    changes: Partial<PersonalLine> = {},
+): PersonalLine => ({
     id: name,
     payment_id: name,
     name,
@@ -47,7 +51,18 @@ const line = (name: string, minor: number | null): PersonalLine => ({
     rate: null,
     rate_date: null,
     last_payment: null,
+    debt_id: null,
+    debt_left: null,
+    asks_for_bill: false,
+    ...changes,
 });
+
+const debtLine = (
+    name: string,
+    minor: number | null,
+    changes: Partial<PersonalLine> = {},
+): PersonalLine =>
+    line(name, minor, { payment_id: null, debt_id: name, ...changes });
 
 const names = (rows: { name: string }[]) => rows.map(({ name }) => name);
 
@@ -144,6 +159,67 @@ describe('sortLines', () => {
         expect(
             names(sortLines(rows, { key: 'amount', direction: 'asc' }, 'sv')),
         ).toEqual(['Gym', 'Tv', 'Unknown']);
+    });
+
+    const sorted = (rows: PersonalLine[], sorting: Sorting) =>
+        names(sortLines(rows, sorting, 'sv'));
+
+    it('sorts a debt among the other lines', () => {
+        const rows = [
+            line('Tv', 900),
+            debtLine('Without a rate', null),
+            debtLine('Loan', 500),
+            line('Gym', 300),
+        ];
+
+        expect(sorted(rows, { key: 'amount', direction: 'desc' })).toEqual([
+            'Tv',
+            'Loan',
+            'Gym',
+            'Without a rate',
+        ]);
+        expect(sorted(rows, { key: 'amount', direction: 'asc' })).toEqual([
+            'Gym',
+            'Loan',
+            'Tv',
+            'Without a rate',
+        ]);
+        expect(sorted(rows, { key: 'name', direction: 'asc' })).toEqual([
+            'Gym',
+            'Loan',
+            'Tv',
+            'Without a rate',
+        ]);
+        expect(sorted(rows, { key: 'added', direction: 'desc' })).toEqual([
+            'Gym',
+            'Loan',
+            'Without a rate',
+            'Tv',
+        ]);
+    });
+
+    it('has a card without its bill last either way, until something is paid on it', () => {
+        const asks = { asks_for_bill: true };
+        const paid = { ...asks, actual: { minor: 500, currency: 'SEK' } };
+        const rows = [
+            debtLine('Card', 500, asks),
+            line('Gym', 300),
+            debtLine('Paid card', 500, paid),
+            line('Tv', 900),
+        ];
+
+        expect(sorted(rows, { key: 'amount', direction: 'desc' })).toEqual([
+            'Tv',
+            'Paid card',
+            'Gym',
+            'Card',
+        ]);
+        expect(sorted(rows, { key: 'amount', direction: 'asc' })).toEqual([
+            'Gym',
+            'Paid card',
+            'Tv',
+            'Card',
+        ]);
     });
 });
 

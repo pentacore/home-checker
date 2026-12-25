@@ -170,7 +170,7 @@ function rowOf(line: PersonalLine, index: number): Row {
     }
 
     return {
-        key: line.id ?? `${line.payment_id}-${index}`,
+        key: line.id ?? `${line.payment_id ?? line.debt_id}-${index}`,
         name: line.name,
         amount: figure(line.base).text,
         amounts: amountsOf(line),

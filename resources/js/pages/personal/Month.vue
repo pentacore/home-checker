@@ -330,8 +330,8 @@ function removeLine(chosen: PersonalLine): void {
                 :month="current"
                 :editable="isOpen"
                 :read-only="readOnly"
-                @edit="editLine"
                 :owner-id="owner?.id ?? null"
+                @edit="editLine"
                 @remove="removeLine"
                 @bill="enterBill"
             />

@@ -86,19 +86,9 @@ watchEffect(() =>
 
 const isCard = computed(() => debt.value.kind === 'card');
 const endedOwing = computed(() => owesAfterEnd(debt.value));
-/** Whether there is anything to say of the payments to come: an ended card that owes may have none left. */
+/** Whether there are payments to come: without one there is nothing to try, draw or say of what is paid. */
 const isPaidOn = computed(
-    () =>
-        !debt.value.is_over &&
-        !(endedOwing.value && debt.value.counted_from === null),
-);
-/** An ended card takes a balance up to the month before its end. */
-const balanceMonth = computed(
-    () =>
-        debt.value.counted_from ??
-        (debt.value.ended_from === null
-            ? props.currentMonth
-            : shiftMonth(debt.value.ended_from, -1)),
+    () => !debt.value.is_over && debt.value.counted_from !== null,
 );
 /** Whether anything is owed or paid from here on: a card that is not used right now has nothing to count. */
 const hasAmounts = computed(() =>
@@ -106,6 +96,33 @@ const hasAmounts = computed(() =>
         ({ owed, left }) => owed.minor > 0 || left.minor > 0,
     ),
 );
+/** Whether the last payment is made, in a month that is not over yet, or before the month the card ends. */
+const isLastPaid = computed(
+    () =>
+        !debt.value.is_over &&
+        !isPaidOn.value &&
+        !endedOwing.value &&
+        hasAmounts.value,
+);
+/**
+ * The month to suggest for a new balance. An ended card takes one up to the month before its end, and once the last payment
+ * is made a balance is what is owed the month after it.
+ */
+const balanceMonth = computed(() => {
+    const { counted_from: next, ended_from: end, forecast } = debt.value;
+
+    if (next !== null) {
+        return next;
+    }
+
+    if (end !== null) {
+        return shiftMonth(end, -1);
+    }
+
+    return isLastPaid.value && forecast.payoff_month !== null
+        ? shiftMonth(forecast.payoff_month, 1)
+        : props.currentMonth;
+});
 const rateNow = computed(() =>
     rateInForce(
         debt.value.rates,
@@ -449,12 +466,29 @@ function resume(): void {
             }}
         </p>
 
+        <section
+            v-if="isLastPaid"
+            class="space-y-1 rounded-xl border p-4 text-sm sm:p-6"
+            data-testid="last-paid"
+        >
+            <p class="text-base font-medium">
+                {{ t('The last payment is made') }}
+            </p>
+            <p v-if="!readOnly && !isCard" class="text-muted-foreground">
+                {{
+                    t(
+                        'If something is owed after all, enter it as a new balance.',
+                    )
+                }}
+            </p>
+        </section>
+
         <TryPanel
             v-if="isPaidOn"
             v-model:trial="trial"
             :debt="debt"
             :current-month="currentMonth"
-            :can-try="!readOnly && debt.counted_from !== null && hasAmounts"
+            :can-try="!readOnly && hasAmounts"
             :read-only="readOnly"
         />
 

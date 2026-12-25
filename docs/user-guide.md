@@ -155,7 +155,7 @@ A payment or an extra income is made every month, quarter, half-year or year, or
 - **Final month:** for a payment that ends. The page then shows when the last payment is.
 - **Delete:** for a payment added by mistake. Once it is in a closed month, or you have entered something on it, give it a final month instead.
 
-**Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. Each browser remembers its own choice.
+**Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. By amount, a credit card whose bill you have not entered yet comes last. Each browser remembers its own choice.
 
 ### Debts
 

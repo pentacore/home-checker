@@ -535,6 +535,42 @@ it('suggests the interest in force in the chosen month, and says that later ones
     expect($page->script($values))->toBe(['8', '0.00']);
 })->with('debt screens');
 
+it('says that the last payment is made, with nothing empty beside it', function (int $width, string $locale, DebtKind $kind): void {
+    $sv = $locale === 'sv';
+    $isCard = $kind === DebtKind::Card;
+    // 1 000 is left, with 10 in interest on the loan: all of it is paid this month.
+    $debt = PersonalHome::debt($this->sam, 'Sista', $kind, 100000, plan: $isCard ? PersonalHome::plan(minor: 0, way: PaymentWay::Full) : PersonalHome::plan(minor: 200000));
+    $months = resolve(PersonalMonthEditor::class);
+    $line = $months->open($this->sam, PersonalHome::month('2026-12'))->lines()->sole();
+
+    if ($isCard) {
+        resolve(DebtEditor::class)->end($debt, PersonalHome::month('2027-01'));
+    }
+
+    $months->setLine($line, Money::of($isCard ? 100000 : 101000, 'SEK'), null);
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    debtsShot($page, 'last-payment-'.$kind->value, $width, $locale);
+
+    expect($page->script("document.querySelectorAll('[data-testid=\"debt-curve\"]').length"))->toBe(0)
+        ->and(debtsText($page))->not->toContain($sv ? 'Kvar efter varje månad' : 'Left after each month')
+        // Nothing more is paid, so nothing is said of what is paid each month or could be.
+        ->and($page->script("document.querySelectorAll('[data-testid=\"try-panel\"], [data-testid=\"nothing-owed\"], [data-testid=\"over\"], [data-testid=\"new-plans\"], [data-testid=\"new-rates\"]').length"))->toBe(0)
+        ->and(debtsText($page, '[data-testid="last-paid"]'))->toBe(match (true) {
+            $isCard => $sv ? 'Den sista betalningen är gjord' : 'The last payment is made',
+            $sv => 'Den sista betalningen är gjord Om något ändå är kvar att betala, skriv in det som ett nytt saldo.',
+            default => 'The last payment is made If something is owed after all, enter it as a new balance.',
+        })
+        ->and($page->script("document.querySelectorAll('[data-testid=\"ends\"]').length"))->toBe($isCard ? 1 : 0)
+        ->and($page->script("document.querySelectorAll('[data-debt-month]').length"))->toBe(1)
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+    // This month is paid, so a new balance is that of the next; an ended card has none.
+    $page->click('[data-testid="new-balance"]');
+    waitForDebts($page, "document.querySelector('#balance-month')");
+    expect($page->script("document.querySelector('#balance-month').value"))->toBe($isCard ? '2026-12' : '2027-01');
+})->with('debt screens')->with([DebtKind::Loan, DebtKind::Student, DebtKind::Instalment, DebtKind::Card]);
+
 it('says that a curve ends before the debt does', function (int $width): void {
     // Paid off after some 79 years.
     $debt = PersonalHome::debt($this->sam, 'Huslån', balance: 60000000, plan: PersonalHome::plan(minor: 255000), percent: '5');
@@ -648,6 +684,66 @@ it('takes the bill of a card on the month, and an extra payment', function (int 
     waitForDebts($page, "!document.querySelector('[data-line=\"Studielån\"]')");
     expect($loan->refresh()->exists)->toBeTrue();
 })->with('debt screens');
+
+it('sorts the lines of debts among the others', function (int $width): void {
+    PersonalHome::pay($this->sam, 3000000);
+    PersonalHome::payment($this->sam, 'Mobil', 30000);
+    $loan = PersonalHome::debt($this->sam);
+    // Some 507 is owed by the last bill, of which 500 is counted: not the bill of the month.
+    $card = PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 100000, '2026-11', PersonalHome::plan('2026-11', 50000), '18');
+    resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
+    resolve(PersonalShares::class)->set($this->sam, $this->kim, ShareLevel::All);
+
+    $sort = function (mixed $page, string $by): void {
+        $page->click('[data-testid="sort-by"]');
+        $page->click("[role=\"option\"]:has-text(\"{$by}\")");
+        waitForDebts($page, "!document.querySelector('[role=\"option\"]')");
+    };
+    $order = fn (mixed $page): array => $page->script("[...document.querySelectorAll('[data-testid=\"lines-out\"] [data-line]')].map((row) => row.dataset.line)");
+    // What belongs to a line, by its name: the end of its link, whether it says what is left, and whether it asks for a bill.
+    $about = fn (mixed $page): array => $page->script(<<<'JS'
+        Object.fromEntries([...document.querySelectorAll('[data-testid="lines-out"] [data-kind="line"]')].map((row) => [row.dataset.line, [
+            row.querySelector('[data-testid="debt-link"]')?.getAttribute('href').split('/').at(-1) ?? null,
+            row.querySelector('[data-testid="debt-left"]') !== null,
+            row.innerText.includes('Ny faktura?'),
+        ]]))
+        JS);
+
+    foreach ([[$this->sam, '/personal/months', true], [$this->kim, "/personal/shared/{$this->sam->id}/months", false]] as [$user, $path, $isOwn]) {
+        debtsSignIn($this, $user);
+        $page = debtsPage(visit($path), $width);
+        $added = array_slice($order($page), 1);
+        $expected = ['Mobil' => [null, false, false], 'Privatlån' => [$loan->id, true, false], 'Kreditkort' => [$card->id, false, $isOwn]];
+        expect($about($page))->toEqualCanonicalizing($expected);
+
+        $page->click('[data-testid="sort-direction"]');
+        expect($order($page))->toBe(['Hushållet', ...array_reverse($added)]);
+
+        $sort($page, 'Namn');
+        expect($order($page))->toBe(['Hushållet', 'Kreditkort', 'Mobil', 'Privatlån']);
+
+        $sort($page, 'Belopp');
+        debtsShot($page, $isOwn ? 'month-sorted' : 'shared-month-sorted', $width);
+        expect($order($page))->toBe(['Hushållet', 'Privatlån', 'Mobil', 'Kreditkort'])
+            ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+        $page->click('[data-testid="sort-direction"]');
+        expect($order($page))->toBe(['Hushållet', 'Mobil', 'Privatlån', 'Kreditkort']);
+
+        foreach ($expected as $name => $what) {
+            expect($about($page)[$name])->toBe($what);
+        }
+
+        if ($isOwn) {
+            $page->click('[data-line="Privatlån"] [data-testid="edit-line"]');
+            waitForDebtsText($page, '[role="dialog"]', 'Privatlån');
+            $page->keys('[role="dialog"]', 'Escape');
+            waitForDebts($page, "!document.querySelector('[role=\"dialog\"]')");
+            $page->click('[data-line="Kreditkort"] [data-testid="new-bill"]');
+            waitForDebtsText($page, '[role="dialog"]', 'Nytt saldo på Kreditkort');
+        }
+    }
+})->with([375, 1280]);
 
 it('replaces a payment, so that nothing is counted twice', function (int $width): void {
     PersonalHome::payment($this->sam, 'Mobilavbetalning', 50000);
