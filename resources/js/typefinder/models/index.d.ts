@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type { AmortisationRule, AmortisationRuleCreate, AmortisationRuleUpdate } from './AmortisationRule';
+export type { CardMark, CardMarkCreate, CardMarkUpdate } from './CardMark';
 export type { Category, CategoryCreate, CategoryUpdate } from './Category';
 export type { Contact, ContactCreate, ContactUpdate } from './Contact';
 export type { CostGroup, CostGroupCreate, CostGroupUpdate } from './CostGroup';
@@ -31,6 +32,7 @@ export type { PersonalDebt, PersonalDebtCreate, PersonalDebtUpdate } from './Per
 export type { PersonalDebtBalance, PersonalDebtBalanceCreate, PersonalDebtBalanceUpdate } from './PersonalDebtBalance';
 export type { PersonalDebtPlan, PersonalDebtPlanCreate, PersonalDebtPlanUpdate } from './PersonalDebtPlan';
 export type { PersonalDebtRate, PersonalDebtRateCreate, PersonalDebtRateUpdate } from './PersonalDebtRate';
+export type { PersonalExpense, PersonalExpenseCreate, PersonalExpenseUpdate } from './PersonalExpense';
 export type { PersonalMonth, PersonalMonthCreate, PersonalMonthUpdate } from './PersonalMonth';
 export type { PersonalMonthLine, PersonalMonthLineCreate, PersonalMonthLineUpdate } from './PersonalMonthLine';
 export type { PersonalPay, PersonalPayCreate, PersonalPayUpdate } from './PersonalPay';

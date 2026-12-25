@@ -633,7 +633,7 @@ it('locks the row of the owner before anything else, and no household table', fu
 
     foreach ($inside as $sql) {
         if (! str_starts_with($sql, 'select')) {
-            expect($sql)->toMatch('/^(insert into|update|delete from) "personal_(debts|debt_balances|debt_rates|debt_plans|month_lines)"/');
+            expect($sql)->toMatch('/^(insert into|update|delete from) "personal_(debts|debt_balances|debt_rates|debt_plans|month_lines|card_marks)"/');
         }
     }
 

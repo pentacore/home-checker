@@ -21,6 +21,7 @@ export type PersonalDebt = {
   ended_from: string | null;
   created_at: string | null;
   updated_at: string | null;
+  category_id: number | null;
   user?: User | null;
   balances?: PersonalDebtBalance[];
   rates?: PersonalDebtRate[];
@@ -34,6 +35,7 @@ export type PersonalDebtCreate = {
   comment?: string | null;
   shared?: boolean;
   ended_from?: string | null;
+  category_id?: number | null;
 };
 
 export type PersonalDebtUpdate = {
@@ -43,4 +45,5 @@ export type PersonalDebtUpdate = {
   comment?: string | null;
   shared?: boolean;
   ended_from?: string | null;
+  category_id?: number | null;
 };

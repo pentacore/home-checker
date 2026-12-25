@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Personal\Exceptions;
 
+use App\Ledger\Exceptions\InvalidLedgerEntry;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Something personal cannot be changed as asked. Nothing was changed. The message is in the language of the caller, and the
- * API answers with it as a 422. It never tells the name, comment or amount of a payment or a debt. `$field` is the field of the
+ * API answers with it as a 422. It never tells the name, comment or amount of a payment, a debt or an expense. `$field` is the field of the
  * request it is about, when it is one.
  */
 final class PersonalChangeRefused extends RuntimeException
@@ -269,5 +271,110 @@ final class PersonalChangeRefused extends RuntimeException
     public static function lineOfDebt(): self
     {
         return new self(__('The line belongs to a debt and cannot be removed. Enter what was really paid, or change the debt.'));
+    }
+
+    /**
+     * One that is removed, of another household or not there at all: the same words, as in `UsableCategory`.
+     */
+    public static function categoryNotUsable(): self
+    {
+        return new self(__('The category does not exist or has been removed.'), 'category_id');
+    }
+
+    /**
+     * It would say something else than the payment or debt it is the line of.
+     */
+    public static function categoryOfLine(): self
+    {
+        return new self(__('The line belongs to a payment or a debt. Choose the category there.'), 'category_id');
+    }
+
+    /**
+     * An expense always counts something, so it is not stored without a rate.
+     */
+    public static function expenseRateUnavailable(): self
+    {
+        return new self(__('No exchange rate can be had right now. Enter a rate yourself, or try again later.'), 'rate');
+    }
+
+    /**
+     * The rate itself is not repeated.
+     */
+    public static function rateNotUsable(): self
+    {
+        return new self(__('The rate must be a number above zero.'), 'rate');
+    }
+
+    /**
+     * As for an entry of the ledger.
+     */
+    public static function rateForBaseCurrency(): self
+    {
+        return new self(__('A rate cannot be given for an amount in the base currency.'), 'rate');
+    }
+
+    /**
+     * It would count nothing.
+     */
+    public static function expenseTooSmall(): self
+    {
+        return new self(__("The amount comes to nothing in the household's currency."), 'total_minor');
+    }
+
+    /**
+     * More than is kept, as for an entry of the ledger.
+     */
+    public static function expenseTooLarge(): self
+    {
+        return new self(__("The amount is too large in the household's currency."), 'total_minor');
+    }
+
+    /**
+     * Enough for a person, and few enough to show them all.
+     */
+    public static function tooManyExpenses(): self
+    {
+        return new self(__('You can have at most 1,000 expenses in a month.'), 'spent_on');
+    }
+
+    /**
+     * A purchase on a card leaves the account with its bill, so there must be one.
+     */
+    public static function cardNotInUse(): self
+    {
+        return new self(__('The card is not in use that month. Choose another card, or none.'), 'debt_id');
+    }
+
+    /**
+     * The purchases would count as paid at once. Which they are is not told.
+     */
+    public static function cardHasPurchases(): self
+    {
+        return new self(__('Purchases are marked with the card, so it cannot be deleted. End it instead.'));
+    }
+
+    /**
+     * A purchase needs a bill to come. Which it is is not told.
+     */
+    public static function cardEndsBeforePurchase(): self
+    {
+        return new self(__('The card cannot be ended from that month: a purchase is marked with it then or later.'));
+    }
+
+    /**
+     * What someone else paid was never an expense of the owner.
+     */
+    public static function onlyOwnExpensesAreShared(): self
+    {
+        return new self(__('Only an expense you paid yourself can be made shared.'));
+    }
+
+    /**
+     * What an expense would become is not valid, in the words of the ledger. The expense is still private, so this is not logged
+     * as the ledger's own refusals are.
+     */
+    public static function entryNotValid(#[SensitiveParameter] InvalidLedgerEntry $reason): self
+    {
+        return new self($reason->getMessage());
     }
 }

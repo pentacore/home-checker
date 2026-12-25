@@ -90,7 +90,7 @@ final readonly class MonthCalculator
      */
     public function open(PersonalMonth $month, HouseholdPart $household): PersonalMonthView
     {
-        return $this->calculate($month, array_values($month->lines->all()), $household);
+        return $this->calculate($month, array_values($month->lines->loadMissing(['payment', 'debt'])->all()), $household);
     }
 
     /**

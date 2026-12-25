@@ -23,6 +23,8 @@ use SensitiveParameter;
  * `lastPayment` is the last month the payment falls due, when it has an end. A closed month does not tell it: it was not frozen.
  * A debt's line does not either: that is a forecast.
  *
+ * `categoryId` is that of the payment or debt as it is now, or the line's own when it was added to the month by itself.
+ *
  * `debtLeft` is what is owed on the debt after the payment, in its currency; null when that is not known. `asksForBill` says
  * that a card has no balance for the month, so what the line counts may be too little.
  */
@@ -46,6 +48,7 @@ final readonly class PersonalLineView
         #[SensitiveParameter] public ?string $debtId,
         #[SensitiveParameter] public ?Money $debtLeft,
         public bool $asksForBill,
+        #[SensitiveParameter] public ?int $categoryId,
     ) {}
 
     /**
@@ -71,6 +74,7 @@ final readonly class PersonalLineView
             debtId: $line->personal_debt_id,
             debtLeft: $debtLeft,
             asksForBill: $asksForBill,
+            categoryId: $line->categoryId(),
         );
     }
 

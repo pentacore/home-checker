@@ -34,18 +34,19 @@ final readonly class PaymentEditor
     /**
      * Adds a payment, due for the first time in the month its first price starts.
      *
-     * @throws PersonalChangeRefused when money in would be shared, or the last month is before the first
+     * @throws PersonalChangeRefused when money in would be shared, the last month is before the first, or the category cannot be chosen
      */
-    public function create(User $owner, #[SensitiveParameter] string $name, PaymentDirection $direction, #[SensitiveParameter] PaymentPrice $first, #[SensitiveParameter] ?string $comment, bool $shared, ?CarbonImmutable $lastMonth): PersonalPayment
+    public function create(User $owner, #[SensitiveParameter] string $name, PaymentDirection $direction, #[SensitiveParameter] PaymentPrice $first, #[SensitiveParameter] ?string $comment, bool $shared, ?CarbonImmutable $lastMonth, #[SensitiveParameter] ?int $categoryId = null): PersonalPayment
     {
         $lastMonth = $lastMonth?->startOfMonth();
         PersonalLimits::assertTexts($name, $comment);
         $this->assertPrice($first);
         $this->assertLastMonth($lastMonth);
 
-        return DB::transaction(function () use ($owner, $name, $direction, $first, $comment, $shared, $lastMonth): PersonalPayment {
+        return DB::transaction(function () use ($owner, $name, $direction, $first, $comment, $shared, $lastMonth, $categoryId): PersonalPayment {
             $current = OwnerLock::acquire(User::query()->whereKey($owner->id));
             $this->refuseUnlessFits($direction, $shared, $first->from, $lastMonth);
+            PersonalCategory::refuseUnlessUsable($current, $categoryId);
 
             $payment = $current->personalPayments()->create([
                 'name' => $name,
@@ -53,6 +54,7 @@ final readonly class PaymentEditor
                 'comment' => $comment,
                 'shared' => $shared,
                 'last_month' => $lastMonth?->toDateString(),
+                'category_id' => $categoryId,
             ]);
             $this->putPrice($payment, $first);
             $this->sync->payment($payment);
@@ -62,7 +64,7 @@ final readonly class PaymentEditor
     }
 
     /**
-     * Changes everything of a payment but its prices and its direction, which stays what it was. Prices that start after a
+     * Changes everything of a payment but its prices, its category and its direction, which stays what it was. Prices that start after a
      * new last month are kept, and apply again if the last month is moved past them.
      *
      * @throws PersonalChangeRefused when money in would be shared, or the last month is before the first
@@ -92,15 +94,21 @@ final readonly class PaymentEditor
      * Changes the given fields of a payment as `update()` does, and leaves the others as they are stored: what another request
      * changed in the meantime is not put back.
      *
-     * @param  array{name?: string, comment?: string|null, shared?: bool, last_month?: CarbonImmutable|null}  $changes
+     * @param  array{name?: string, comment?: string|null, shared?: bool, last_month?: CarbonImmutable|null, category_id?: int|null}  $changes
      *
-     * @throws PersonalChangeRefused when money in would be shared, or the last month is before the first
+     * @throws PersonalChangeRefused when money in would be shared, the last month is before the first, or the category cannot be chosen
      * @throws ModelNotFoundException when the payment is gone by now
      */
     public function change(PersonalPayment $payment, #[SensitiveParameter] array $changes): void
     {
         DB::transaction(function () use ($payment, $changes): void {
             $current = $this->lockPayment($payment->id);
+
+            if (array_key_exists('category_id', $changes)) {
+                PersonalCategory::refuseUnlessUsable($current->user, $changes['category_id'], $current->category_id);
+                $current->update(['category_id' => $changes['category_id']]);
+            }
+
             $this->update(
                 $current,
                 $changes['name'] ?? $current->name,

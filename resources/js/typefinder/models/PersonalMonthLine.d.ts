@@ -31,6 +31,7 @@ export type PersonalMonthLine = {
   updated_at: string | null;
   personal_debt_id: string | null;
   debt_left_minor: number | null;
+  category_id: number | null;
   month?: PersonalMonth | null;
   payment?: PersonalPayment | null;
   debt?: PersonalDebt | null;
@@ -50,6 +51,7 @@ export type PersonalMonthLineCreate = {
   sort_order: number;
   personal_debt_id?: string | null;
   debt_left_minor?: number | null;
+  category_id?: number | null;
   planned: { minor: number; currency: string };
   actual?: { minor: number; currency: string } | null;
 };
@@ -68,6 +70,7 @@ export type PersonalMonthLineUpdate = {
   sort_order?: number;
   personal_debt_id?: string | null;
   debt_left_minor?: number | null;
+  category_id?: number | null;
   planned?: { minor: number; currency: string };
   actual?: { minor: number; currency: string } | null;
 };

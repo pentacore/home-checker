@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A payment or an extra income of one person, with its prices. `shared` shows a payment to those the person shares picked
- * payments with, and is never set for money in. `last_month` is the first day of the last month anything is due.
+ * payments with, and is never set for money in. `last_month` is the first day of the last month anything is due. `category_id`
+ * is that of its lines in every month.
  *
  * It is private, so it is not `Audited`: the trail is the household's. Only `PaymentEditor` writes it.
  *
@@ -29,11 +30,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $comment
  * @property bool $shared
  * @property CarbonImmutable|null $last_month
+ * @property int|null $category_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Collection<int, PersonalPaymentPrice> $prices
  */
-#[Fillable(['name', 'direction', 'comment', 'shared', 'last_month'])]
+#[Fillable(['name', 'direction', 'comment', 'shared', 'last_month', 'category_id'])]
 #[UseFactory(PersonalPaymentFactory::class)]
 class PersonalPayment extends Model
 {
@@ -78,6 +80,7 @@ class PersonalPayment extends Model
             'direction' => PaymentDirection::class,
             'shared' => 'boolean',
             'last_month' => 'immutable_date',
+            'category_id' => 'integer',
         ];
     }
 }

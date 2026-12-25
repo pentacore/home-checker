@@ -4,11 +4,13 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { CardMark } from './CardMark';
 import type { Household } from './Household';
 import type { MemberContribution } from './MemberContribution';
 import type { MemberIncome } from './MemberIncome';
 import type { MemberRole } from '../enums';
 import type { PersonalDebt } from './PersonalDebt';
+import type { PersonalExpense } from './PersonalExpense';
 import type { PersonalMonth } from './PersonalMonth';
 import type { PersonalPay } from './PersonalPay';
 import type { PersonalPayment } from './PersonalPayment';
@@ -31,6 +33,8 @@ export type User = {
   contributions?: MemberContribution[];
   personal_payments?: PersonalPayment[];
   personal_debts?: PersonalDebt[];
+  personal_expenses?: PersonalExpense[];
+  card_marks?: CardMark[];
   personal_pays?: PersonalPay[];
   personal_months?: PersonalMonth[];
   passkeys?: unknown[];

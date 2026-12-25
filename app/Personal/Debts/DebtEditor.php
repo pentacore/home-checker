@@ -9,10 +9,13 @@ use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use App\Personal\Exceptions\PersonalChangeRefused;
+use App\Personal\Expenses\CardMark;
+use App\Personal\Expenses\PersonalExpense;
 use App\Personal\OpenMonthSync;
 use App\Personal\OwnerLock;
 use App\Personal\PaymentEditor;
 use App\Personal\PaymentInterval;
+use App\Personal\PersonalCategory;
 use App\Personal\PersonalLimits;
 use App\Personal\PersonalMonthLine;
 use App\Personal\PersonalPayment;
@@ -47,7 +50,7 @@ final readonly class DebtEditor
      * Adds a debt with its first balance, rate and plan. Its kind and currency never change. A payment it replaces ends before
      * the first payment of the debt, so that nothing is counted twice.
      *
-     * @throws PersonalChangeRefused when the person has too many debts, a card would be shared, the plan does not fit, or the payment cannot be replaced
+     * @throws PersonalChangeRefused when the person has too many debts, a card would be shared, the plan or the category does not fit, or the payment cannot be replaced
      * @throws ModelNotFoundException when the person or the payment is gone by now
      */
     public function create(User $owner, #[SensitiveParameter] DebtDraft $draft, ?PersonalPayment $replaces = null): PersonalDebt
@@ -64,6 +67,7 @@ final readonly class DebtEditor
             throw_if($current->personalDebts()->count() >= self::MAX_DEBTS, PersonalChangeRefused::tooManyDebts());
             throw_if($draft->shared && $draft->kind->isCard(), PersonalChangeRefused::cardIsNotShared());
             $this->refuseUnlessFits($draft->kind, $draft->plan);
+            PersonalCategory::refuseUnlessUsable($current, $draft->categoryId);
 
             $debt = $current->personalDebts()->create([
                 'name' => $draft->name,
@@ -71,6 +75,7 @@ final readonly class DebtEditor
                 'currency' => $draft->balance->currency,
                 'comment' => $draft->comment,
                 'shared' => $draft->shared,
+                'category_id' => $draft->choosesCategory ? $draft->categoryId : PersonalCategory::ofDebts($current),
             ]);
             $this->putBalance($debt, $draft->month, $draft->balance);
             $this->putRate($debt, $draft->rate);
@@ -90,9 +95,9 @@ final readonly class DebtEditor
      * Changes the given fields of a debt, and leaves the others as they are stored: what another request changed in the
      * meantime is not put back. `ended_from` is the first month a card is no longer used, or null to take it up again.
      *
-     * @param  array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null}  $changes
+     * @param  array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null, category_id?: int|null}  $changes
      *
-     * @throws PersonalChangeRefused when a card would be shared, or cannot be ended from the month
+     * @throws PersonalChangeRefused when a card would be shared, or cannot be ended from the month, or the category cannot be chosen
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function change(PersonalDebt $debt, #[SensitiveParameter] array $changes): void
@@ -108,7 +113,9 @@ final readonly class DebtEditor
             $name = $changes['name'] ?? $current->name;
             $comment = array_key_exists('comment', $changes) ? $changes['comment'] : $current->comment;
             $shared = $changes['shared'] ?? $current->shared;
+            $categoryId = array_key_exists('category_id', $changes) ? $changes['category_id'] : $current->category_id;
             PersonalLimits::assertTexts($name, $comment);
+            PersonalCategory::refuseUnlessUsable($current->user, $categoryId, $current->category_id);
             throw_if($shared && $current->kind->isCard(), PersonalChangeRefused::cardIsNotShared());
 
             // An end that stays what it was is not judged again.
@@ -123,6 +130,7 @@ final readonly class DebtEditor
                 'comment' => $comment,
                 'shared' => $shared,
                 'ended_from' => array_key_exists('ended_from', $changes) ? $endedFrom?->toDateString() : $current->ended_from,
+                'category_id' => $categoryId,
             ]);
 
             if ($ends) {
@@ -296,7 +304,7 @@ final readonly class DebtEditor
     /**
      * Ends a card: from the month on it is no longer used.
      *
-     * @throws PersonalChangeRefused when it is not a card, something is owed by then, or it has a balance from the month on
+     * @throws PersonalChangeRefused when it is not a card, something is owed by then, or it has a balance or a purchase from the month on
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function end(PersonalDebt $debt, CarbonImmutable $from): void
@@ -315,9 +323,10 @@ final readonly class DebtEditor
     }
 
     /**
-     * Deletes a debt entered by mistake, with all that is entered about it and its lines in the open months.
+     * Deletes a debt entered by mistake, with all that is entered about it and its lines in the open months. A mark that does not
+     * count goes with its card.
      *
-     * @throws PersonalChangeRefused when a line of it is in a closed month, or has an actual amount or a note
+     * @throws PersonalChangeRefused when a line of it is in a closed month, or has an actual amount or a note, or a purchase is marked with the card
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function delete(PersonalDebt $debt): void
@@ -325,6 +334,9 @@ final readonly class DebtEditor
         DB::transaction(function () use ($debt): void {
             $current = $this->lockDebt($debt->id);
             $this->sync->removeDebt($current);
+            throw_if($this->hasPurchase($current), PersonalChangeRefused::cardHasPurchases());
+
+            CardMark::query()->where('personal_debt_id', $current->id)->delete();
             $current->delete();
         });
     }
@@ -407,6 +419,23 @@ final readonly class DebtEditor
     {
         throw_unless($debt->kind->isCard(), PersonalChangeRefused::onlyCardsEnd());
         throw_if($debt->balances()->where('month', '>=', $from->toDateString())->exists(), PersonalChangeRefused::outsideDebt());
+        throw_if($this->hasPurchase($debt, $from), PersonalChangeRefused::cardEndsBeforePurchase());
+    }
+
+    /**
+     * Whether the card has paid an own expense or something in the ledger, from a month on or at all. A mark that someone
+     * else's change of the entry made count for nothing is none.
+     */
+    private function hasPurchase(PersonalDebt $card, ?CarbonImmutable $from = null): bool
+    {
+        $day = $from?->toDateString();
+        $own = PersonalExpense::query()->where('personal_debt_id', $card->id)->when($day, fn (Builder $expenses): Builder => $expenses->where('spent_on', '>=', $day));
+
+        return $own->exists()
+            || CardMark::query()->where('personal_debt_id', $card->id)
+                ->whereHas('entry', fn (Builder $entries): Builder => $entries->when($day, fn (Builder $entries): Builder => $entries->where('occurred_on', '>=', $day)))
+                ->with(['entry', 'card.rates'])->get()
+                ->contains(fn (CardMark $mark): bool => $mark->counts());
     }
 
     /**

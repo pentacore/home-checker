@@ -28,6 +28,8 @@ use SensitiveParameter;
  * an extra payment of a debt. `base_minor`, `rate`, `rate_date` and `debt_left_minor`, what is owed after the payment, are
  * frozen when the month closes, and null while it is open.
  *
+ * `category_id` is only for a line of its own; the others have that of their payment or debt (`categoryId()`).
+ *
  * It is private, so it is not `Audited`. Only `PersonalMonthEditor` and `OpenMonthSync` write it.
  *
  * @property string $id
@@ -51,11 +53,14 @@ use SensitiveParameter;
  * @property CarbonImmutable|null $rate_date
  * @property int|null $debt_left_minor
  * @property int $sort_order
+ * @property int|null $category_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read PersonalMonth $month
+ * @property-read PersonalPayment|null $payment
+ * @property-read PersonalDebt|null $debt
  */
-#[Fillable(['personal_payment_id', 'personal_debt_id', 'name', 'payment_comment', 'direction', 'interval', 'planned', 'actual', 'note', 'due', 'base_minor', 'rate', 'rate_date', 'debt_left_minor', 'sort_order'])]
+#[Fillable(['personal_payment_id', 'personal_debt_id', 'name', 'payment_comment', 'direction', 'interval', 'planned', 'actual', 'note', 'due', 'base_minor', 'rate', 'rate_date', 'debt_left_minor', 'sort_order', 'category_id'])]
 #[UseFactory(PersonalMonthLineFactory::class)]
 class PersonalMonthLine extends Model
 {
@@ -81,7 +86,7 @@ class PersonalMonthLine extends Model
     {
         $line = new self(['personal_payment_id' => $payment->id, 'direction' => $payment->direction, 'sort_order' => $sortOrder]);
 
-        return $line->follow($payment, $price);
+        return $line->setRelation('payment', $payment)->follow($payment, $price);
     }
 
     /**
@@ -105,7 +110,7 @@ class PersonalMonthLine extends Model
     {
         $line = new self(['personal_debt_id' => $debt->id, 'direction' => PaymentDirection::Out, 'sort_order' => $sortOrder]);
 
-        return $line->followDebt($debt, $month);
+        return $line->setRelation('debt', $debt)->followDebt($debt, $month);
     }
 
     /**
@@ -142,6 +147,27 @@ class PersonalMonthLine extends Model
     public function counts(): bool
     {
         return $this->due || $this->actual_minor !== null;
+    }
+
+    /**
+     * Whether the line was added to the month by itself, and is not that of a payment or a debt.
+     */
+    public function isOwn(): bool
+    {
+        return $this->personal_payment_id === null && $this->personal_debt_id === null;
+    }
+
+    /**
+     * What the money goes to: the category its payment or debt has today, also in a closed month. Load those two first where
+     * there are many lines.
+     */
+    public function categoryId(): ?int
+    {
+        return match (true) {
+            $this->isOwn() => $this->category_id,
+            $this->personal_payment_id !== null => $this->payment?->category_id,
+            default => $this->debt?->category_id,
+        };
     }
 
     /**
@@ -188,6 +214,7 @@ class PersonalMonthLine extends Model
             'actual' => AsMoney::class.':actual_minor,actual_currency',
             'due' => 'boolean',
             'rate_date' => 'immutable_date',
+            'category_id' => 'integer',
         ];
     }
 }

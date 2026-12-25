@@ -48,6 +48,8 @@ function rowsBesidesCategories(): array
 it('gives every household nine categories and changes nothing else, down and up again', function (): void {
     // The rows of the arrangement are not committed, so the keys to a category still wait for their check.
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    // The latest first: what refers to the categories since then goes before them.
+    (require database_path('migrations/2026_12_28_110000_create_personal_expenses_tables.php'))->down();
     $this->migration->down();
     $before = rowsBesidesCategories();
 

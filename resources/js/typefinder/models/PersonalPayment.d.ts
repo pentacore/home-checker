@@ -18,6 +18,7 @@ export type PersonalPayment = {
   last_month: string | null;
   created_at: string | null;
   updated_at: string | null;
+  category_id: number | null;
   user?: User | null;
   prices?: PersonalPaymentPrice[];
 };
@@ -28,6 +29,7 @@ export type PersonalPaymentCreate = {
   comment?: string | null;
   shared?: boolean;
   last_month?: string | null;
+  category_id?: number | null;
 };
 
 export type PersonalPaymentUpdate = {
@@ -36,4 +38,5 @@ export type PersonalPaymentUpdate = {
   comment?: string | null;
   shared?: boolean;
   last_month?: string | null;
+  category_id?: number | null;
 };

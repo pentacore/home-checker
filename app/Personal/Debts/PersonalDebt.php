@@ -20,7 +20,7 @@ use SensitiveParameter;
 /**
  * A debt of one person, with what is entered about it: balances, rates and how it is paid, all in `currency`. `shared` shows
  * its payment to those the person shares picked payments with, and is never set for a card. `ended_from` is the first day of
- * the first month a card is no longer used.
+ * the first month a card is no longer used. `category_id` is that of its lines in every month.
  *
  * It is private, so it is not `Audited`: the trail is the household's. Only `DebtEditor` writes it.
  *
@@ -32,13 +32,14 @@ use SensitiveParameter;
  * @property string|null $comment
  * @property bool $shared
  * @property CarbonImmutable|null $ended_from
+ * @property int|null $category_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Collection<int, PersonalDebtBalance> $balances
  * @property-read Collection<int, PersonalDebtRate> $rates
  * @property-read Collection<int, PersonalDebtPlan> $plans
  */
-#[Fillable(['name', 'kind', 'currency', 'comment', 'shared', 'ended_from'])]
+#[Fillable(['name', 'kind', 'currency', 'comment', 'shared', 'ended_from', 'category_id'])]
 #[UseFactory(PersonalDebtFactory::class)]
 class PersonalDebt extends Model
 {
@@ -80,6 +81,17 @@ class PersonalDebt extends Model
     public function startsFrom(): CarbonImmutable
     {
         return $this->rates->firstOrFail()->valid_from;
+    }
+
+    /**
+     * Whether it is a card that can have paid something on the day: from the first month it is entered for up to the month it
+     * is ended.
+     */
+    public function isCardInUseIn(CarbonImmutable $day): bool
+    {
+        $month = $day->startOfMonth();
+
+        return $this->kind->isCard() && $month >= $this->startsFrom() && (! $this->ended_from instanceof CarbonImmutable || $month < $this->ended_from);
     }
 
     /**
@@ -131,6 +143,7 @@ class PersonalDebt extends Model
             'kind' => DebtKind::class,
             'shared' => 'boolean',
             'ended_from' => 'immutable_date',
+            'category_id' => 'integer',
         ];
     }
 }

@@ -187,15 +187,26 @@ final readonly class PersonalMonthEditor
 
     /**
      * Changes what is given of the actual amount and the note of a line as `setLine()` does, and leaves the other as it is
-     * stored: what another request typed in the meantime is not put back.
+     * stored: what another request typed in the meantime is not put back. The category of a line of its own can be changed in a
+     * closed month too, when nothing else is: it is a label and no amount.
      *
-     * @param  array{actual?: Money|null, note?: string|null}  $changes
+     * @param  array{actual?: Money|null, note?: string|null, category_id?: int|null}  $changes
      *
-     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's
+     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or the category cannot be chosen or the line has none of its own
      */
     public function changeLine(PersonalMonthLine $line, #[SensitiveParameter] array $changes): void
     {
         DB::transaction(function () use ($line, $changes): void {
+            $labels = array_key_exists('category_id', $changes);
+
+            if ($labels) {
+                $this->categorise($line, $changes['category_id']);
+            }
+
+            if ($labels && count($changes) === 1) {
+                return;
+            }
+
             $current = $this->lockMonthOf($line)->lines()->findOrFail($line->id);
             $this->setLine(
                 $current,
@@ -207,15 +218,18 @@ final readonly class PersonalMonthEditor
 
     /**
      * Adds a line that belongs to this month alone, in any currency.
+     *
+     * @throws PersonalChangeRefused when the category cannot be chosen
      */
-    public function addLine(PersonalMonth $month, #[SensitiveParameter] string $name, PaymentDirection $direction, #[SensitiveParameter] Money $amount, #[SensitiveParameter] ?string $note): PersonalMonthLine
+    public function addLine(PersonalMonth $month, #[SensitiveParameter] string $name, PaymentDirection $direction, #[SensitiveParameter] Money $amount, #[SensitiveParameter] ?string $note, #[SensitiveParameter] ?int $categoryId = null): PersonalMonthLine
     {
         PersonalLimits::assertTexts($name, null);
         $note = $this->note($note);
         $this->assertAmount($amount);
 
-        return DB::transaction(function () use ($month, $name, $direction, $amount, $note): PersonalMonthLine {
+        return DB::transaction(function () use ($month, $name, $direction, $amount, $note, $categoryId): PersonalMonthLine {
             $current = $this->lockOpenMonth($month->id);
+            PersonalCategory::refuseUnlessUsable($current->user, $categoryId);
 
             return $current->lines()->create([
                 'name' => $name,
@@ -224,6 +238,7 @@ final readonly class PersonalMonthEditor
                 'planned' => $amount,
                 'note' => $note,
                 'sort_order' => $current->nextSortOrder(),
+                'category_id' => $categoryId,
             ]);
         });
     }
@@ -275,6 +290,19 @@ final readonly class PersonalMonthEditor
                 $this->sync->debt($debt);
             }
         });
+    }
+
+    /**
+     * @throws PersonalChangeRefused
+     */
+    private function categorise(PersonalMonthLine $line, #[SensitiveParameter] ?int $categoryId): void
+    {
+        $month = $this->lockMonth($line->personal_month_id);
+        $current = $month->lines()->findOrFail($line->id);
+        throw_if($categoryId !== null && ! $current->isOwn(), PersonalChangeRefused::categoryOfLine());
+        PersonalCategory::refuseUnlessUsable($month->user, $categoryId, $current->category_id);
+
+        $current->update(['category_id' => $categoryId]);
     }
 
     /**

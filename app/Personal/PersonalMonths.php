@@ -28,7 +28,7 @@ final class PersonalMonths
     public static function show(User $owner, CarbonImmutable $month): ?PersonalMonthView
     {
         $first = $month->startOfMonth();
-        $stored = $owner->personalMonths()->with('lines')->where('month', $first->toDateString())->first();
+        $stored = $owner->personalMonths()->with(['lines.payment', 'lines.debt'])->where('month', $first->toDateString())->first();
 
         if (! $stored instanceof PersonalMonth && ! self::isOpenable($owner, $first)) {
             return null;

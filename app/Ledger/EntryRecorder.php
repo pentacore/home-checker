@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ledger;
 
-use App\Currency\CurrencyConverter;
+use App\Currency\BaseAmount;
 use App\Currency\RateUnavailable;
 use App\Households\Household;
 use App\Ledger\Exceptions\InvalidLedgerEntry;
@@ -31,14 +31,10 @@ use InvalidArgumentException;
  * by `split`, and the payer may hold a share of their own. A `category_id` left out is none for a new entry, and what a replaced one has already.
  *
  * @phpstan-type EntryInput array{kind: EntryKind, occurred_on: CarbonInterface|string, description: string, payer: Party, total_minor: int, currency: string, rate?: ?string, split: SplitMode, parts: list<array{party: Party, amount_minor?: int, percent?: string}>, category_id?: ?int}
- * @phpstan-type PlannedEntry array{payer: Party, attributes: array<string, mixed>, shares: list<array{party: Party, amount_minor: int, base_amount_minor: int}>}
  */
 final readonly class EntryRecorder
 {
-    public function __construct(
-        private ShareSplitter $splitter,
-        private CurrencyConverter $converter,
-    ) {}
+    public function __construct(private ShareSplitter $splitter) {}
 
     /**
      * @param  EntryInput  $data
@@ -48,23 +44,96 @@ final readonly class EntryRecorder
      */
     public function record(Household $household, User $by, array $data): LedgerEntry
     {
-        $plan = $this->plan($household, $data);
+        return $this->write($household, $by, $this->prepare($household, $data));
+    }
 
-        return DB::transaction(function () use ($household, $by, $plan): LedgerEntry {
+    /**
+     * Stores an entry that is prepared for the household. Nothing is fetched here, so it can be part of a longer
+     * transaction, whose first lock is the household's.
+     *
+     * @throws InvalidLedgerEntry when a party has left the household or been deactivated since it was prepared
+     */
+    public function write(Household $household, User $by, PreparedEntry $prepared): LedgerEntry
+    {
+        return DB::transaction(function () use ($household, $by, $prepared): LedgerEntry {
             Household::lockBeforeMonths($household->id);
-            $this->assertStillBelong($household, $plan);
-            $this->assertNoneDeactivated($household, $plan);
+            $this->assertStillBelong($household, $prepared);
+            $this->assertNoneDeactivated($household, $prepared);
 
-            $entry = new LedgerEntry($plan['attributes']);
+            $entry = new LedgerEntry($prepared->attributes);
             $entry->household_id = $household->id;
             $entry->created_by = $by->id;
             $entry->setRelation('household', $household);
             $entry->save();
 
-            $this->writeShares($entry, $plan['shares']);
+            $this->writeShares($entry, $prepared->shares);
 
             return $entry->load('shares');
         });
+    }
+
+    /**
+     * Checks, splits and converts an entry, which may fetch a rate, and stores nothing: do it before anything is locked.
+     *
+     * @param  EntryInput  $data
+     *
+     * @throws InvalidLedgerEntry as `record`, but for a deactivated member, which only `write` looks for
+     * @throws RateUnavailable as `record`
+     */
+    public function prepare(Household $household, array $data): PreparedEntry
+    {
+        $totalMinor = $data['total_minor'];
+        $currency = $data['currency'];
+
+        throw_if($totalMinor <= 0, InvalidLedgerEntry::totalNotPositive());
+        throw_if($totalMinor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
+
+        throw_unless(Currencies::exists($currency), InvalidLedgerEntry::unknownCurrency($currency));
+
+        $total = Money::of($totalMinor, $currency);
+        $payer = $data['payer'];
+        $parts = $data['parts'];
+
+        $this->assertBelongToHousehold($household, [$payer, ...array_map(fn (array $part): Party => $part['party'], $parts)]);
+
+        $amounts = $this->amounts($data['kind'], $data['split'], $total, $payer, $parts);
+        $occurredOn = CarbonImmutable::parse($data['occurred_on'] instanceof CarbonInterface ? $data['occurred_on']->toDateString() : $data['occurred_on']);
+        $converted = $this->convert($household, $total, $occurredOn, $data['rate'] ?? null);
+
+        // A total that rounds to nothing in the base currency would count in no balance.
+        throw_if($converted->minor <= 0, InvalidLedgerEntry::totalRoundsToNothing());
+
+        // The base shares come from the base total in proportion to the shares in the entry's currency, so the two
+        // sets add up to their totals however awkward the rate.
+        $baseShares = Money::of($converted->minor, $household->base_currency)->allocate(array_map(fn (Money $share): string => (string) $share->minor, array_values($amounts)));
+        $shares = [];
+
+        foreach (array_keys($amounts) as $position => $key) {
+            $shares[] = [
+                'party' => Party::fromKey($key),
+                'amount_minor' => $amounts[$key]->minor,
+                'base_amount_minor' => $baseShares[$position]->minor,
+            ];
+        }
+
+        return new PreparedEntry(
+            $occurredOn,
+            $payer,
+            [
+                'kind' => $data['kind'],
+                'occurred_on' => $occurredOn,
+                'description' => $data['description'],
+                'payer_type' => $payer->type,
+                'payer_id' => $payer->id,
+                'total' => $total,
+                'rate' => $converted->rate,
+                'rate_date' => $converted->rateDate,
+                'rate_overridden' => $converted->overridden,
+                'base_total_minor' => $converted->minor,
+                ...(array_key_exists('category_id', $data) ? ['category_id' => $data['category_id']] : []),
+            ],
+            $shares,
+        );
     }
 
     /**
@@ -80,20 +149,20 @@ final readonly class EntryRecorder
     public function replace(LedgerEntry $entry, User $by, array $data): LedgerEntry
     {
         $household = $entry->household;
-        $plan = $this->plan($household, $data);
+        $prepared = $this->prepare($household, $data);
 
-        return DB::transaction(function () use ($entry, $household, $plan): LedgerEntry {
+        return DB::transaction(function () use ($entry, $household, $prepared): LedgerEntry {
             Household::lockBeforeMonths($household->id);
             // The entry as it is now, under the lock: another edit or a delete that got here first has finished.
             $locked = $this->lock($entry);
-            $this->assertStillBelong($household, $plan);
-            $this->assertNoneDeactivated($household, $plan, $locked);
+            $this->assertStillBelong($household, $prepared);
+            $this->assertNoneDeactivated($household, $prepared, $locked);
 
-            $locked->fill($plan['attributes']);
+            $locked->fill($prepared->attributes);
             $locked->save();
 
             $this->deleteShares($locked);
-            $this->writeShares($locked, $plan['shares']);
+            $this->writeShares($locked, $prepared->shares);
 
             return $locked->unsetRelation('shares')->load('shares');
         });
@@ -127,77 +196,16 @@ final readonly class EntryRecorder
     }
 
     /**
-     * @param  EntryInput  $data
-     * @return PlannedEntry
-     */
-    private function plan(Household $household, array $data): array
-    {
-        $totalMinor = $data['total_minor'];
-        $currency = $data['currency'];
-
-        throw_if($totalMinor <= 0, InvalidLedgerEntry::totalNotPositive());
-        throw_if($totalMinor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
-
-        throw_unless(Currencies::exists($currency), InvalidLedgerEntry::unknownCurrency($currency));
-
-        $total = Money::of($totalMinor, $currency);
-        $payer = $data['payer'];
-        $parts = $data['parts'];
-
-        $this->assertBelongToHousehold($household, [$payer, ...array_map(fn (array $part): Party => $part['party'], $parts)]);
-
-        $amounts = $this->amounts($data['kind'], $data['split'], $total, $payer, $parts);
-        $occurredOn = CarbonImmutable::parse($data['occurred_on'] instanceof CarbonInterface ? $data['occurred_on']->toDateString() : $data['occurred_on']);
-        [$base, $rate, $rateDate, $overridden] = $this->convert($household, $total, $occurredOn, $data['rate'] ?? null);
-
-        // A total that rounds to nothing in the base currency would count in no balance.
-        throw_if($base->minor <= 0, InvalidLedgerEntry::totalRoundsToNothing());
-
-        // The base shares come from the base total in proportion to the shares in the entry's currency, so the two
-        // sets add up to their totals however awkward the rate.
-        $baseShares = $base->allocate(array_map(fn (Money $share): string => (string) $share->minor, array_values($amounts)));
-        $shares = [];
-
-        foreach (array_keys($amounts) as $position => $key) {
-            $shares[] = [
-                'party' => Party::fromKey($key),
-                'amount_minor' => $amounts[$key]->minor,
-                'base_amount_minor' => $baseShares[$position]->minor,
-            ];
-        }
-
-        return [
-            'payer' => $payer,
-            'attributes' => [
-                'kind' => $data['kind'],
-                'occurred_on' => $occurredOn,
-                'description' => $data['description'],
-                'payer_type' => $payer->type,
-                'payer_id' => $payer->id,
-                'total' => $total,
-                'rate' => $rate,
-                'rate_date' => $rateDate,
-                'rate_overridden' => $overridden,
-                'base_total_minor' => $base->minor,
-                ...(array_key_exists('category_id', $data) ? ['category_id' => $data['category_id']] : []),
-            ],
-            'shares' => $shares,
-        ];
-    }
-
-    /**
      * The same check as `assertBelongToHousehold`, again inside the transaction and with the contacts locked against a
-     * delete: `plan` checked before a rate was fetched, which can take a while, and a contact deleted meanwhile would be
+     * delete: `prepare` checked before a rate was fetched, which can take a while, and a contact deleted meanwhile would be
      * left as the party of an entry. A contact deleted after this point waits for the transaction (the delete first
      * looks for entries that name the contact, and finds this one).
      *
-     * @param  PlannedEntry  $plan
-     *
      * @throws InvalidLedgerEntry when one of the parties is not a member or contact of the household any more
      */
-    private function assertStillBelong(Household $household, array $plan): void
+    private function assertStillBelong(Household $household, PreparedEntry $prepared): void
     {
-        $this->assertBelongToHousehold($household, [$plan['payer'], ...array_map(fn (array $share): Party => $share['party'], $plan['shares'])], lock: true);
+        $this->assertBelongToHousehold($household, $prepared->parties(), lock: true);
     }
 
     /**
@@ -205,20 +213,18 @@ final readonly class EntryRecorder
      * shared lock is taken, which a deactivation (`MemberManager`) waits for and holds back, so the members are read as
      * they are until the entry is written.
      *
-     * @param  PlannedEntry  $plan
      * @param  LedgerEntry|null  $stored  The entry being edited: whoever it names now can stay.
      *
      * @throws InvalidLedgerEntry naming the first deactivated member
      */
-    private function assertNoneDeactivated(Household $household, array $plan, ?LedgerEntry $stored = null): void
+    private function assertNoneDeactivated(Household $household, PreparedEntry $prepared, ?LedgerEntry $stored = null): void
     {
-        if ($plan['attributes']['kind'] === EntryKind::Payment) {
+        if ($prepared->attributes['kind'] === EntryKind::Payment) {
             return;
         }
 
-        $named = [$plan['payer'], ...array_map(fn (array $share): Party => $share['party'], $plan['shares'])];
         $kept = $stored instanceof LedgerEntry ? [$stored->payer(), ...$stored->shares()->get()->map(fn (LedgerShare $share): Party => $share->party())->all()] : [];
-        $new = array_filter($named, fn (Party $party): bool => $party->type === PartyType::Member && ! array_any($kept, $party->equals(...)));
+        $new = array_filter($prepared->parties(), fn (Party $party): bool => $party->type === PartyType::Member && ! array_any($kept, $party->equals(...)));
 
         $deactivated = $household->members()->whereNotNull('deactivated_at')->whereIn('id', array_map(fn (Party $party): int => $party->id, $new))->orderBy('id')->first();
 
@@ -279,20 +285,14 @@ final readonly class EntryRecorder
     }
 
     /**
-     * The total in the base currency and how it got there: `[base total, rate, rate date, rate typed by hand]`.
-     *
-     * @return array{0: Money, 1: string|null, 2: CarbonImmutable|null, 3: bool}
+     * The total in the base currency and how it got there.
      */
-    private function convert(Household $household, Money $total, CarbonImmutable $occurredOn, ?string $rate): array
+    private function convert(Household $household, Money $total, CarbonImmutable $occurredOn, ?string $rate): BaseAmount
     {
-        if ($total->currency === $household->base_currency) {
-            throw_if($rate !== null, InvalidLedgerEntry::rateForBaseCurrency());
-
-            return [$total, null, null, false];
-        }
+        throw_if($rate !== null && $total->currency === $household->base_currency, InvalidLedgerEntry::rateForBaseCurrency());
 
         try {
-            $conversion = $this->converter->convert($total, $household->base_currency, $occurredOn, $rate);
+            $converted = BaseAmount::of($total, $household->base_currency, $occurredOn, $rate);
         } catch (InvalidArgumentException) {
             // Only a rate typed by hand can be malformed: the currencies were checked above.
             throw InvalidLedgerEntry::invalidRate((string) $rate);
@@ -300,9 +300,9 @@ final readonly class EntryRecorder
             throw InvalidLedgerEntry::totalTooLarge($household->base_currency);
         }
 
-        throw_if($conversion->converted->minor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
+        throw_if($converted->minor > LedgerEntry::MAX_MINOR, InvalidLedgerEntry::totalTooLarge($household->base_currency));
 
-        return [$conversion->converted, $conversion->rate, $conversion->rateDate, $conversion->overridden];
+        return $converted;
     }
 
     /**

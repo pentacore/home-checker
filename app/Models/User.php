@@ -12,6 +12,8 @@ use App\Households\MemberIncome;
 use App\Households\MemberLinks;
 use App\Households\MemberRole;
 use App\Personal\Debts\PersonalDebt;
+use App\Personal\Expenses\CardMark;
+use App\Personal\Expenses\PersonalExpense;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalPay;
 use App\Personal\PersonalPayment;
@@ -160,6 +162,26 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function personalDebts(): HasMany
     {
         return $this->hasMany(PersonalDebt::class);
+    }
+
+    /**
+     * What the person has bought for themselves: nobody else sees that there is any.
+     *
+     * @return HasMany<PersonalExpense, $this>
+     */
+    public function personalExpenses(): HasMany
+    {
+        return $this->hasMany(PersonalExpense::class);
+    }
+
+    /**
+     * Which of the person's own cards paid what they have in the ledger: nobody else sees it.
+     *
+     * @return HasMany<CardMark, $this>
+     */
+    public function cardMarks(): HasMany
+    {
+        return $this->hasMany(CardMark::class);
     }
 
     /**
