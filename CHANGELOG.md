@@ -1,3 +1,9 @@
+## [2.1.1](https://github.com/pentacore/home-checker/compare/v2.1.0...v2.1.1) (2026-12-25)
+
+### Bug Fixes
+
+* let the release build again with a verification test that cannot hit its own user ([5e7d775](https://github.com/pentacore/home-checker/commit/5e7d7752c26f11a4cd327df5a7e044ebcb6437a9))
+
 # [2.1.0](https://github.com/pentacore/home-checker/compare/v2.0.0...v2.1.0) (2026-12-25)
 
 ### Features
