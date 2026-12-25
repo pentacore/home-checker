@@ -7,6 +7,7 @@
 export type UpdateCostItemRequest = {
   name?: string;
   cost_group_id?: number;
+  category_id?: number | null;
   paid_month_after?: boolean;
   last_month?: string | null;
   mortgage_id?: number | null;

@@ -19,7 +19,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class MonthLineResource extends JsonResource
 {
     /**
-     * @return array{id: int|null, item_id: int|null, name: string, group: string, source: 'rule'|'manual'|'sheet'|'import', split_rule: SplitRule, planned: MoneyResource, actual: MoneyResource|null, original: MoneyResource, base: MoneyResource|null, rate: string|null, rate_date: string|null, rate_overridden: bool, occurred_on: string|null, from_savings: MoneyResource, note: string|null, shared: MoneyResource, shares: list<array{member_id: int, part: MoneyResource}>, basis: 'rule'|'estimate'|'no_data'|'mortgage', invoice: array{id: int, original_name: string|null}|null, actual_from_mortgage: bool, used_month: string|null}
+     * @return array{id: int|null, item_id: int|null, name: string, group: string, source: 'rule'|'manual'|'sheet'|'import', split_rule: SplitRule, planned: MoneyResource, actual: MoneyResource|null, original: MoneyResource, base: MoneyResource|null, rate: string|null, rate_date: string|null, rate_overridden: bool, occurred_on: string|null, from_savings: MoneyResource, note: string|null, shared: MoneyResource, shares: list<array{member_id: int, part: MoneyResource}>, basis: 'rule'|'estimate'|'no_data'|'mortgage', invoice: array{id: int, original_name: string|null}|null, actual_from_mortgage: bool, used_month: string|null, category_id: int|null}
      */
     public function toArray(Request $request): array
     {
@@ -77,6 +77,8 @@ final class MonthLineResource extends JsonResource
             'actual_from_mortgage' => $line->actualFromMortgage,
             /** The first day of the month a utility was used in, `Y-m-d`: the month before this one when the cost is paid the month after it is used, else this month. Null for a line that is not of a utility. */
             'used_month' => $line->usedMonth?->toDateString(),
+            /** The category the line goes to: the one its recurring cost has today, also in a closed month, or a one-off line's own; null when it has none. It may be one that is removed. */
+            'category_id' => $line->categoryId,
         ];
     }
 }

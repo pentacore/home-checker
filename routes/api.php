@@ -6,6 +6,7 @@ use App\Costs\MonthKey;
 use App\Http\Controllers\Api\AmortisationRuleController;
 use App\Http\Controllers\Api\AmortisationStatusController;
 use App\Http\Controllers\Api\AuditController;
+use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\CostGroupController;
 use App\Http\Controllers\Api\CostItemController;
@@ -222,6 +223,18 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
         ->where(['member' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
         ->middleware('ability:delete')
         ->name('member-contributions.destroy');
+
+    // Everyone reads the names, contributors too. A delete only marks the category as removed.
+    Route::get('categories', [CategoryController::class, 'index'])->middleware('ability:read')->name('categories.index');
+    Route::post('categories', [CategoryController::class, 'store'])->middleware('ability:create')->name('categories.store');
+    Route::patch('categories/{category}', [CategoryController::class, 'update'])
+        ->where('category', '[0-9]{1,18}')
+        ->middleware('ability:update')
+        ->name('categories.update');
+    Route::delete('categories/{category}', [CategoryController::class, 'destroy'])
+        ->where('category', '[0-9]{1,18}')
+        ->middleware('ability:delete')
+        ->name('categories.destroy');
 
     Route::get('cost-groups', [CostGroupController::class, 'index'])->middleware('ability:read')->name('cost-groups.index');
     Route::post('cost-groups', [CostGroupController::class, 'store'])->middleware('ability:create')->name('cost-groups.store');

@@ -41,7 +41,10 @@ const who = computed(() => {
     return nameOf(props.audit.user_id);
 });
 
-/** Who the record is about, and for which month: a member themselves, or whose transfer or contribution it is. */
+/**
+ * What the record is about: a member themselves, whose transfer or contribution it is and for which month, or the name of a
+ * category.
+ */
 const about = computed(() => {
     if (props.audit.auditable_type === 'user') {
         return nameOf(props.audit.auditable_id);
@@ -53,8 +56,12 @@ const about = computed(() => {
             entry.id === props.audit.auditable_id,
     );
 
-    return subject === undefined
-        ? null
+    if (subject === undefined) {
+        return null;
+    }
+
+    return 'name' in subject
+        ? subject.name
         : `${nameOf(subject.member_id)}, ${
               subject.month === FROM_THE_START
                   ? t('from the start')

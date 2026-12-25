@@ -61,6 +61,7 @@ const line = {
     basis: 'rule',
     actual_from_mortgage: false,
     used_month: null,
+    category_id: null,
     invoice: null,
 } satisfies NonNullable<MonthResource['lines']>[number];
 

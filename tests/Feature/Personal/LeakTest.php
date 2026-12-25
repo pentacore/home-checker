@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Categories\Category;
 use App\Costs\ContributionKind;
 use App\Costs\CostItem;
 use App\Costs\MonthCloser;
@@ -191,6 +192,7 @@ function householdParameters(Household $household, CostItem $item, User $sam, Us
         'owner' => [$sam->id],
         'income' => [$sam->incomes()->sole()->id],
         'group' => [$item->cost_group_id],
+        'category' => [Category::factory()->for($household)->create()->id],
         'contact' => [Contact::factory()->for($household)->create()->id],
         'entry' => [LedgerEntry::factory()->for($household)->create(['payer_id' => $sam->id])->id],
         'import' => [InvoiceFixtures::import($household)->id],

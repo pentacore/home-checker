@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class CostItemResource extends JsonResource
 {
     /**
-     * @return array{id: int, name: string, cost_group_id: int, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, paid_month_after: bool, last_month: string|null, mortgage_id: int|null, versions?: AnonymousResourceCollection}
+     * @return array{id: int, name: string, cost_group_id: int, category_id: int|null, currency: string, utility_kind: UtilityKind|null, utility_unit: string|null, paid_month_after: bool, last_month: string|null, mortgage_id: int|null, versions?: AnonymousResourceCollection}
      */
     public function toArray(Request $request): array
     {
@@ -25,6 +25,8 @@ final class CostItemResource extends JsonResource
             'name' => $this->resource->name,
             /** The group the cost is listed under. */
             'cost_group_id' => $this->resource->cost_group_id,
+            /** The category the cost goes to, in every month; null when it has none. It may be one that is removed. */
+            'category_id' => $this->resource->category_id,
             /** The ISO 4217 currency code the cost is paid in. */
             'currency' => $this->resource->currency,
             /** `electricity` or `metered` for a utility whose amount follows readings, null for a fixed cost. */

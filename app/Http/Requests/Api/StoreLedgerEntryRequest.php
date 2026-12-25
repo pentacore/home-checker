@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api;
 
 use App\Http\Rules\KnownCurrency;
+use App\Http\Rules\UsableCategory;
 use App\Ledger\EntryKind;
 use App\Ledger\LedgerEntry;
 use App\Ledger\Party;
@@ -20,13 +21,13 @@ class StoreLedgerEntryRequest extends FormRequest
     /**
      * The entry to write, as the entry recorder takes it.
      *
-     * @return array{kind: EntryKind, occurred_on: string, description: string, payer: Party, total_minor: int, currency: string, rate: string|null, split: SplitMode, parts: list<array{party: Party, amount_minor?: int, percent?: string}>}
+     * @return array{kind: EntryKind, occurred_on: string, description: string, payer: Party, total_minor: int, currency: string, rate: string|null, split: SplitMode, parts: list<array{party: Party, amount_minor?: int, percent?: string}>, category_id?: int|null}
      */
     public function entry(): array
     {
         // The `integer` rule also accepts a numeric string such as "5" and a whole float such as 5.0, and the limits of the
         // rules keep every one of them far below PHP_INT_MAX, so the cast is exact. The recorder takes integers only.
-        /** @var array{kind: string, occurred_on: string, description: string, payer: array{type: string, id: int|string|float}, total_minor: int|string|float, currency: string, rate?: string|int|float|null, split?: string|null, parts: list<array{party: array{type: string, id: int|string|float}, amount_minor?: int|string|float, percent?: string|int|float}>} $validated */
+        /** @var array{kind: string, occurred_on: string, description: string, payer: array{type: string, id: int|string|float}, total_minor: int|string|float, currency: string, rate?: string|int|float|null, split?: string|null, parts: list<array{party: array{type: string, id: int|string|float}, amount_minor?: int|string|float, percent?: string|int|float}>, category_id?: int|string|null} $validated */
         $validated = $this->validated();
 
         $parts = [];
@@ -50,6 +51,8 @@ class StoreLedgerEntryRequest extends FormRequest
             // A debt or a payment has one holder of the whole total, whatever the split says.
             'split' => SplitMode::tryFrom($validated['split'] ?? '') ?? SplitMode::Equal,
             'parts' => $parts,
+            // Left out it is not touched, though everything else is sent again.
+            ...(array_key_exists('category_id', $validated) ? ['category_id' => $validated['category_id'] === null ? null : (int) $validated['category_id']] : []),
         ];
     }
 
@@ -67,6 +70,8 @@ class StoreLedgerEntryRequest extends FormRequest
             'occurred_on' => ['required', 'string', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', $this->notMoreThanAYearAhead(...)],
             /** What it was for, for example `Dinner`. */
             'description' => ['required', 'string', 'min:1', 'max:255'],
+            /** What the money went to, a category of this household that is not removed, or the one the entry has already. Any kind of entry may have one; only an expense uses it. Left out, an entry that is changed keeps the one it has; null takes it away. */
+            'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), $this->currentCategoryId())],
             /** Who paid, a member or contact of the household as `{type, id}`; see the ledger parties. */
             'payer' => ['required', 'array:type,id'],
             'payer.type' => ['required', 'string', Rule::enum(PartyType::class)],
@@ -90,6 +95,17 @@ class StoreLedgerEntryRequest extends FormRequest
             /** The part as a percentage, for the split `percentages`, such as `33.33`: a decimal string above zero. */
             'parts.*.percent' => ['sometimes', 'regex:/^\d{1,3}(?:\.\d{1,6})?$/D'],
         ];
+    }
+
+    /**
+     * The category the entry has now, when one is changed; null for a new one. Not in `rules()`, where Typefinder warns of
+     * the branch (https://github.com/pentacore/Laravel-Typefinder/issues/426).
+     */
+    private function currentCategoryId(): ?int
+    {
+        $entry = $this->route('entry');
+
+        return $entry instanceof LedgerEntry ? $entry->category_id : null;
     }
 
     /**

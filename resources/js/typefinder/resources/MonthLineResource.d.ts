@@ -30,4 +30,5 @@ export type MonthLineResource = {
   invoice: { id: number; original_name: string | null } | null;
   actual_from_mortgage: boolean;
   used_month: string | null;
+  category_id: number | null;
 };

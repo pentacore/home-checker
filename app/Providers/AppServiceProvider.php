@@ -9,6 +9,7 @@ use App\Audit\AuditContext;
 use App\Auth\ActiveUserProvider;
 use App\Auth\IntendedPage;
 use App\Auth\SignInStamp;
+use App\Categories\Category;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
@@ -131,7 +132,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * A `{member}`, `{income}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}`, `{term}` or `{scenario}` in a route is one of the caller's own household, else the route is a 404:
+     * A `{member}`, `{income}`, `{category}`, `{group}`, `{contact}`, `{entry}`, `{import}`, `{item}`, `{version}`, `{line}`, `{valuation}`, `{part}`, `{term}` or `{scenario}` in a route is one of the caller's own household, else the route is a 404:
      * a person or record of another household is never revealed, nor are validation errors on their data. A `{month}` is
      * not a record but the first day of a month.
      */
@@ -161,6 +162,13 @@ class AppServiceProvider extends ServiceProvider
             return MemberIncome::query()
                 ->whereIn('user_id', $caller->householdOrFail()->members()->select('id'))
                 ->findOrFail($id);
+        });
+
+        Route::bind('category', function (string $id): Category {
+            $caller = request()->user();
+            throw_unless($caller instanceof User, ModelNotFoundException::class);
+
+            return $caller->householdOrFail()->categories()->findOrFail($id);
         });
 
         Route::bind('group', function (string $id): CostGroup {
@@ -361,6 +369,7 @@ class AppServiceProvider extends ServiceProvider
             'member_income' => MemberIncome::class,
             'member_contribution' => MemberContribution::class,
             'contact' => Contact::class,
+            'category' => Category::class,
             'cost_group' => CostGroup::class,
             'cost_item' => CostItem::class,
             'cost_item_version' => CostItemVersion::class,

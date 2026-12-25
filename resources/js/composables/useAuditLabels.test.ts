@@ -11,6 +11,7 @@ describe('useAuditLabels', () => {
     it.each([
         ['cost_month_member', 'Person in a month', 'Person i en månad'],
         ['member_contribution', 'Contribution', 'Bidrag'],
+        ['category', 'Category', 'Kategori'],
     ])('names %s in both languages', (type, english, swedish) => {
         const label = useAuditLabels().typeLabel(type);
 

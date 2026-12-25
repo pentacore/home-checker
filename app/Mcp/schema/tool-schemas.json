@@ -11,6 +11,13 @@
                 "type": "integer",
                 "description": "The group the cost is listed under; it must be a group of this household."
             },
+            "category_id": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "description": "What the cost goes to, a category of this household that is not removed; none when left out."
+            },
             "currency": {
                 "type": "string",
                 "description": "The ISO 4217 currency code in capitals the cost is paid in. It cannot be changed afterwards.",
@@ -244,6 +251,13 @@
                 "minLength": 1,
                 "maxLength": 255
             },
+            "category_id": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "description": "What the money went to, a category of this household that is not removed, or the one the entry has already. Any kind of entry may have one; only an expense uses it. Left out, an entry that is changed keeps the one it has; null takes it away."
+            },
             "payer": {
                 "type": "object",
                 "description": "Who paid, a member or contact of the household as `{type, id}`; see the ledger parties.",
@@ -364,7 +378,7 @@
     },
     "homechecker_ledger_entries_update": {
         "type": "object",
-        "description": "An update replaces the whole entry, so it takes the body of a new one.",
+        "description": "An update replaces the whole entry, so it takes the body of a new one. Only a `category_id` left out stays as it is.",
         "properties": {
             "kind": {
                 "type": "string",
@@ -385,6 +399,13 @@
                 "description": "What it was for, for example `Dinner`.",
                 "minLength": 1,
                 "maxLength": 255
+            },
+            "category_id": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "description": "What the money went to, a category of this household that is not removed, or the one the entry has already. Any kind of entry may have one; only an expense uses it. Left out, an entry that is changed keeps the one it has; null takes it away."
             },
             "payer": {
                 "type": "object",

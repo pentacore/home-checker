@@ -7,6 +7,7 @@ namespace App\Http\Requests\Api;
 use App\Costs\CostItem;
 use App\Http\Rules\MortgageRules;
 use App\Http\Rules\OnlyForUtility;
+use App\Http\Rules\UsableCategory;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -43,6 +44,8 @@ final class UpdateCostItemRequest extends FormRequest
                 'integer',
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
+            /** What the cost goes to, in every month, earlier ones too: a category of this household that is not removed, or the one the cost has already. Null takes it away. */
+            'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), $this->currentCategoryId())],
             /** Whether the utility is paid the month after it is used: what counts in December was used in November. It changes which month the use is shown in, never an amount. Refused as true for a cost that is not a utility. */
             'paid_month_after' => ['sometimes', 'required', 'boolean', new OnlyForUtility($item instanceof CostItem && $item->utility_kind !== null)],
             /** The first day of the last month the cost makes a line in, `Y-m-d`; null takes the end away. */
@@ -82,5 +85,16 @@ final class UpdateCostItemRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * The category the cost has now. Not in `rules()`, where Typefinder warns of the branch
+     * (https://github.com/pentacore/Laravel-Typefinder/issues/426).
+     */
+    private function currentCategoryId(): ?int
+    {
+        $item = $this->route('item');
+
+        return $item instanceof CostItem ? $item->category_id : null;
     }
 }

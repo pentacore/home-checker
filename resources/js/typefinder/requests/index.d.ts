@@ -24,6 +24,7 @@ export type { ShowPersonalDebtRequest, ShowPersonalDebtRequestQuery } from './Sh
 export type { StatisticsRangeRequest, StatisticsRangeRequestQuery } from './StatisticsRangeRequest';
 export type { StoreAmortisationRuleRequest } from './StoreAmortisationRuleRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
+export type { StoreCategoryRequest } from './StoreCategoryRequest';
 export type { StoreContactRequest } from './StoreContactRequest';
 export type { StoreCostGroupRequest } from './StoreCostGroupRequest';
 export type { StoreCostItemRequest } from './StoreCostItemRequest';
@@ -50,6 +51,7 @@ export type { StorePersonalPaymentRequest } from './StorePersonalPaymentRequest'
 export type { StorePropertyValuationRequest } from './StorePropertyValuationRequest';
 export type { TryPersonalDebtRequest } from './TryPersonalDebtRequest';
 export type { TwoFactorAuthenticationRequest } from './TwoFactorAuthenticationRequest';
+export type { UpdateCategoryRequest } from './UpdateCategoryRequest';
 export type { UpdateContactRequest } from './UpdateContactRequest';
 export type { UpdateCostGroupRequest } from './UpdateCostGroupRequest';
 export type { UpdateCostItemRequest } from './UpdateCostItemRequest';

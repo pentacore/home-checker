@@ -29,7 +29,7 @@ final class LedgerEntryResource extends JsonResource
     }
 
     /**
-     * @return array{id: int, kind: EntryKind, occurred_on: string, description: string, payer: array{type: 'member'|'contact', id: int, name: string}, total: MoneyResource, base_total: MoneyResource, rate: string|null, rate_date: string|null, rate_overridden: bool, shares: list<LedgerShareResource>, pair_effect?: MoneyResource, created_by: int|null, created_at: string|null}
+     * @return array{id: int, kind: EntryKind, occurred_on: string, description: string, category_id: int|null, payer: array{type: 'member'|'contact', id: int, name: string}, total: MoneyResource, base_total: MoneyResource, rate: string|null, rate_date: string|null, rate_overridden: bool, shares: list<LedgerShareResource>, pair_effect?: MoneyResource, created_by: int|null, created_at: string|null}
      */
     public function toArray(Request $request): array
     {
@@ -42,6 +42,8 @@ final class LedgerEntryResource extends JsonResource
             /** The day it happened, `Y-m-d`. */
             'occurred_on' => $entry->occurred_on->toDateString(),
             'description' => $entry->description,
+            /** The category the money went to; null when it has none. It may be one that is removed. */
+            'category_id' => $entry->category_id,
             /** Who paid, a member or contact. */
             'payer' => $this->names->describe($entry->payer()),
             /** What was paid, in the currency of the entry. */

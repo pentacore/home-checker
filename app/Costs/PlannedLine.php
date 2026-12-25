@@ -14,8 +14,8 @@ use Carbon\CarbonImmutable;
  * in the base currency). `basis` says where the amount comes from: `rule` for the item's version or the month's own
  * reading, `estimate` for a utility estimated from earlier readings, `mortgage` for the payment of the mortgage the item is
  * linked to, `no_data` for a utility with nothing to go on, which
- * is zero. `usedMonth` is the first day of the month a utility was used in, null for any other cost. `estimatedRate`
- * marks a foreign amount converted at today's rate, `rate` and `rateDate` being that rate.
+ * is zero. `usedMonth` is the first day of the month a utility was used in, null for any other cost. `categoryId` is the
+ * category of the item. `estimatedRate` marks a foreign amount converted at today's rate, `rate` and `rateDate` being that rate.
  */
 final readonly class PlannedLine
 {
@@ -35,5 +35,6 @@ final readonly class PlannedLine
         public ?string $rate = null,
         public ?CarbonImmutable $rateDate = null,
         public ?CarbonImmutable $usedMonth = null,
+        public ?int $categoryId = null,
     ) {}
 }

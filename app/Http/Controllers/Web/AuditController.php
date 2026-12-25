@@ -31,7 +31,7 @@ final class AuditController extends Controller
      * One page of entries as `GET /api/v1/audit` returns it (50, newest first, with the cursors of the page before and
      * after). The filters are the API's own query, validated by its rules: a parameter that fails is dropped by a
      * redirect to the page without it. `filters` echoes the ones in force; `types` are the kinds of record the trail has
-     * entries for; `subjects` say whose transfer or contribution an entry is about and for which month; `members` and `tokens` name the people and tokens the entries on this page refer to (a token that was
+     * entries for; `subjects` say whose transfer or contribution an entry is about and for which month, and what a category is called; `members` and `tokens` name the people and tokens the entries on this page refer to (a token that was
      * revoked is no longer there, and its entries keep only its id).
      */
     #[TypefinderPage(
@@ -41,7 +41,7 @@ final class AuditController extends Controller
             'filters' => 'array{auditable_type: ?string, auditable_id: ?int, channel: ?string, from: ?string, to: ?string}',
             'types' => 'list<string>',
             'channels' => 'list<string>',
-            'subjects' => 'list<array{type: string, id: int, member_id: int, month: string}>',
+            'subjects' => 'list<array{type: string, id: int, member_id: int, month: string}|array{type: string, id: int, name: string}>',
             'members' => 'list<array{id: int, name: string}>',
             'tokens' => 'list<array{id: int, name: string}>',
             'baseCurrency' => 'string',

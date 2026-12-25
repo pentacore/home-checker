@@ -7,6 +7,7 @@
 export type { AmortisationRuleResource } from './AmortisationRuleResource';
 export type { AmortisationStatusResource } from './AmortisationStatusResource';
 export type { AuditResource } from './AuditResource';
+export type { CategoryResource } from './CategoryResource';
 export type { ChangesResource } from './ChangesResource';
 export type { ContactResource } from './ContactResource';
 export type { CostGroupResource } from './CostGroupResource';

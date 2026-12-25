@@ -8,6 +8,7 @@ use App\Costs\CostMonthLine;
 use App\Costs\LineSource;
 use App\Costs\MonthKey;
 use App\Costs\SplitRule;
+use App\Http\Rules\UsableCategory;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -32,11 +33,11 @@ final class UpdateMonthLineRequest extends FormRequest
     /**
      * Only the fields that were sent, as the line editor takes them.
      *
-     * @return array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: SplitRule}
+     * @return array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: SplitRule, category_id?: int|null}
      */
     public function changes(): array
     {
-        /** @var array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: string} $validated */
+        /** @var array{actual_minor?: int|null, occurred_on?: string, rate?: string|null, from_savings_minor?: int, note?: string|null, name?: string, split_rule?: string, category_id?: int|null} $validated */
         $validated = $this->validated();
 
         if (isset($validated['split_rule'])) {
@@ -52,6 +53,7 @@ final class UpdateMonthLineRequest extends FormRequest
     public function rules(): array
     {
         $line = $this->route('line');
+        $hasCost = $line instanceof CostMonthLine && $line->cost_item_id !== null;
         $isManual = $line instanceof CostMonthLine && $line->source === LineSource::Manual;
 
         return [
@@ -69,7 +71,20 @@ final class UpdateMonthLineRequest extends FormRequest
             'name' => [Rule::prohibitedIf(! $isManual), 'sometimes', 'required', 'string', 'max:255'],
             /** How the line is split, `income_share` or `equal`, for a one-off line only: a line from the rules keeps the split of its cost. */
             'split_rule' => [Rule::prohibitedIf(! $isManual), 'sometimes', 'required', Rule::enum(SplitRule::class)],
+            /** What a one-off line goes to, a category of this household that is not removed, or the one the line has already; null takes it away. Sent alone it can be changed in a closed month too. A line of a recurring cost goes by the category of the cost. */
+            'category_id' => [Rule::prohibitedIf($hasCost), 'sometimes', 'nullable', 'integer', new UsableCategory($this->user(), $this->currentCategoryId())],
         ];
+    }
+
+    /**
+     * The category the line has now. Not in `rules()`, where Typefinder warns of the branch
+     * (https://github.com/pentacore/Laravel-Typefinder/issues/426).
+     */
+    private function currentCategoryId(): ?int
+    {
+        $line = $this->route('line');
+
+        return $line instanceof CostMonthLine ? $line->category_id : null;
     }
 
     /**

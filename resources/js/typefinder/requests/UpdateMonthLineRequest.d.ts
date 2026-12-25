@@ -14,4 +14,5 @@ export type UpdateMonthLineRequest = {
   note?: string | null;
   name?: string;
   split_rule?: SplitRule;
+  category_id?: number | null;
 };

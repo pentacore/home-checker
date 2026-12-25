@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Households;
 
 use App\Audit\Audited;
+use App\Categories\Category;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostMonth;
@@ -108,6 +109,16 @@ class Household extends Model
     public function contacts(): HasMany
     {
         return $this->hasMany(Contact::class);
+    }
+
+    /**
+     * What the household's money goes to, in list order: those that can be chosen, then the removed ones.
+     *
+     * @return HasMany<Category, $this>
+     */
+    public function categories(): HasMany
+    {
+        return $this->hasMany(Category::class)->orderByRaw('removed_at IS NOT NULL')->orderBy('sort_order')->orderBy('id');
     }
 
     /**

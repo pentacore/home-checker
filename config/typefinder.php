@@ -20,11 +20,11 @@ return [
     'enums' => [
         'paths' => [app_path('Enums'), app_path('Api'), app_path('Audit'), app_path('Costs'), app_path('Households'), app_path('Invoices'), app_path('Ledger'), app_path('Mortgage'), app_path('Personal'), app_path('Statistics'), app_path('Utilities')],
     ],
-    // The household, cost, invoice, ledger, mortgage, personal and utility models live in app/Households, app/Costs, app/Invoices, app/Ledger, app/Mortgage,
+    // The household, category, cost, invoice, ledger, mortgage, personal and utility models live in app/Households, app/Categories, app/Costs, app/Invoices, app/Ledger, app/Mortgage,
     // app/Personal and app/Utilities; User's relations to them are typed instead of unknown. The passkey model belongs to the Fortify package and gets no type: the
     // `passkeys` relation of User stays unknown on purpose (the UI has its own `Passkey` type in types/auth.ts), which also keeps `--strict` passing.
     'models' => [
-        'paths' => [app_path('Models'), app_path('Households'), app_path('Costs'), app_path('Invoices'), app_path('Ledger'), app_path('Mortgage'), app_path('Personal'), app_path('Utilities')],
+        'paths' => [app_path('Models'), app_path('Households'), app_path('Categories'), app_path('Costs'), app_path('Invoices'), app_path('Ledger'), app_path('Mortgage'), app_path('Personal'), app_path('Utilities')],
         'type_map' => [Passkey::class => 'unknown'],
     ],
     // Enabled for SharedPageProps, the typed shape of the shared Inertia props

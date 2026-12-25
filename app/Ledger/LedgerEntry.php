@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ledger;
 
 use App\Audit\Audited;
+use App\Categories\Category;
 use App\Households\Household;
 use App\Money\AsMoney;
 use App\Money\Money;
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * `total` is the amount in `currency`, as set through `total`, which sets `total_minor` and `currency` together.
  * `base_total_minor` is the same in the household's base currency, at `rate` (null in the base currency itself).
  * `created_by` is a plain user id: the entry outlives the user.
+ * `category_id` is what the money went to. Any kind of entry may have one; only an expense uses it.
  *
  * @property int $id
  * @property int $household_id
@@ -40,10 +42,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $rate_overridden
  * @property int $base_total_minor
  * @property int|null $created_by
+ * @property int|null $category_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['kind', 'occurred_on', 'description', 'payer_type', 'payer_id', 'total', 'rate', 'rate_date', 'rate_overridden', 'base_total_minor', 'created_by'])]
+#[Fillable(['kind', 'occurred_on', 'description', 'payer_type', 'payer_id', 'total', 'rate', 'rate_date', 'rate_overridden', 'base_total_minor', 'created_by', 'category_id'])]
 #[UseFactory(LedgerEntryFactory::class)]
 class LedgerEntry extends Model
 {
@@ -72,6 +75,14 @@ class LedgerEntry extends Model
     public function household(): BelongsTo
     {
         return $this->belongsTo(Household::class);
+    }
+
+    /**
+     * @return BelongsTo<Category, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 
     /**
@@ -111,6 +122,7 @@ class LedgerEntry extends Model
             'rate_overridden' => 'boolean',
             'base_total_minor' => 'integer',
             'created_by' => 'integer',
+            'category_id' => 'integer',
         ];
     }
 }

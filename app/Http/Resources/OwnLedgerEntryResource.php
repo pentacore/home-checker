@@ -42,7 +42,7 @@ final class OwnLedgerEntryResource extends JsonResource
     }
 
     /**
-     * @return array{id: int, kind: EntryKind, occurred_on: string, description: string, payer_name: string, own_share: MoneyResource, total: MoneyResource|null}
+     * @return array{id: int, kind: EntryKind, occurred_on: string, description: string, category_id: int|null, payer_name: string, own_share: MoneyResource, total: MoneyResource|null}
      */
     public function toArray(Request $request): array
     {
@@ -58,6 +58,8 @@ final class OwnLedgerEntryResource extends JsonResource
             /** The day it happened, `Y-m-d`. */
             'occurred_on' => $entry->occurred_on->toDateString(),
             'description' => $entry->description,
+            /** The category the money went to; null when it has none. It may be one that is removed. */
+            'category_id' => $entry->category_id,
             /** Who paid. */
             'payer_name' => $this->names->name($entry->payer()),
             /** What the caller holds of it, in the currency of the entry; zero when they paid for others only. */

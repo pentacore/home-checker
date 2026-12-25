@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { Category } from './Category';
 import type { CostItem } from './CostItem';
 import type { CostMonth } from './CostMonth';
 import type { CostMonthLineShare } from './CostMonthLineShare';
@@ -34,7 +35,9 @@ export type CostMonthLine = {
   invoice_import_id: number | null;
   planned_from_mortgage: boolean;
   actual_from_mortgage: boolean;
+  category_id: number | null;
   month?: CostMonth | null;
+  category?: Category | null;
   item?: CostItem | null;
   invoice_import?: InvoiceImport | null;
   shares?: CostMonthLineShare[];
@@ -60,6 +63,7 @@ export type CostMonthLineCreate = {
   invoice_import_id?: number | null;
   planned_from_mortgage?: boolean;
   actual_from_mortgage?: boolean;
+  category_id?: number | null;
 };
 
 export type CostMonthLineUpdate = {
@@ -82,4 +86,5 @@ export type CostMonthLineUpdate = {
   invoice_import_id?: number | null;
   planned_from_mortgage?: boolean;
   actual_from_mortgage?: boolean;
+  category_id?: number | null;
 };

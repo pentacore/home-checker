@@ -4,6 +4,7 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
+import type { Category } from './Category';
 import type { EntryKind, PartyType } from '../enums';
 import type { Household } from './Household';
 import type { LedgerShare } from './LedgerShare';
@@ -25,7 +26,9 @@ export type LedgerEntry = {
   created_by: number | null;
   created_at: string | null;
   updated_at: string | null;
+  category_id: number | null;
   household?: Household | null;
+  category?: Category | null;
   shares?: LedgerShare[];
 };
 
@@ -40,6 +43,7 @@ export type LedgerEntryCreate = {
   rate_overridden?: boolean;
   base_total_minor: number;
   created_by?: number | null;
+  category_id?: number | null;
   total: { minor: number; currency: string };
 };
 
@@ -54,5 +58,6 @@ export type LedgerEntryUpdate = {
   rate_overridden?: boolean;
   base_total_minor?: number;
   created_by?: number | null;
+  category_id?: number | null;
   total?: { minor: number; currency: string };
 };

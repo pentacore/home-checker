@@ -113,6 +113,7 @@ it('creates an equal expense and returns the shares', function (): void {
         'kind' => 'expense',
         'occurred_on' => '2026-12-10',
         'description' => 'Dinner',
+        'category_id' => null,
         'payer' => ['type' => 'member', 'id' => $this->alex->id, 'name' => 'Alex'],
         'total' => ['minor' => 10001, 'currency' => 'SEK'],
         'base_total' => ['minor' => 10001, 'currency' => 'SEK'],

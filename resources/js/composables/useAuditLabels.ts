@@ -19,6 +19,7 @@ export function useAuditLabels(): {
             user: t('Member'),
             member_income: t('Income'),
             member_contribution: t('Contribution'),
+            category: t('Category'),
             cost_group: t('Cost group'),
             cost_item: t('Cost'),
             cost_item_version: t('Cost version'),

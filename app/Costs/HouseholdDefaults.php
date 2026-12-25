@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Costs;
 
+use App\Categories\DefaultCategories;
 use App\Households\Household;
 
 /**
@@ -31,10 +32,12 @@ final class HouseholdDefaults
     ];
 
     /**
-     * Creates the default cost groups, only when the household has none.
+     * Creates the default categories and cost groups, each only when the household has none.
      */
     public static function seed(Household $household): void
     {
+        DefaultCategories::seed($household);
+
         if ($household->costGroups()->exists()) {
             return;
         }

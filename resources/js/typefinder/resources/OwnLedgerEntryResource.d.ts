@@ -12,6 +12,7 @@ export type OwnLedgerEntryResource = {
   kind: EntryKind;
   occurred_on: string;
   description: string;
+  category_id: number | null;
   payer_name: string;
   own_share: MoneyResource;
   total: MoneyResource | null;

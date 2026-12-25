@@ -9,6 +9,7 @@ import type { SplitRule } from '../enums';
 export type StoreMonthLineRequest = {
   name: string;
   cost_group_id?: number | null;
+  category_id?: number | null;
   currency: string;
   amount_minor: number;
   split_rule: SplitRule;

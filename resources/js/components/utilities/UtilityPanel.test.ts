@@ -40,6 +40,7 @@ const water = (paidMonthAfter: boolean): CostItemResource => ({
     paid_month_after: paidMonthAfter,
     last_month: null,
     mortgage_id: null,
+    category_id: null,
 });
 
 const reading = (

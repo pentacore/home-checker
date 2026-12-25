@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     $this->travelTo('2026-12-17 10:00:00');
+    // The rows of a test are not committed, so the later key to a category would wait for its check and hold the table.
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
     $this->migration = require database_path('migrations/2026_12_24_110000_move_partner_figures_to_month_members.php');
     expect($this->migration)->toBeInstanceOf(Migration::class);
 

@@ -13,6 +13,7 @@ export type LedgerEntryResource = {
   kind: EntryKind;
   occurred_on: string;
   description: string;
+  category_id: number | null;
   payer: { type: 'member' | 'contact'; id: number; name: string };
   total: MoneyResource;
   base_total: MoneyResource;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Audit\Audited;
+use App\Categories\Category;
 use App\Costs\Events\CostRulesChanged;
 use App\Households\Household;
 use App\Invoices\SupplierMatch;
@@ -34,6 +35,8 @@ use Override;
  * `paid_month_after` says that a utility is paid the month after it is used: what counts in December was used in November.
  * It changes what is shown and no amount, so it can be turned on and off at any time.
  *
+ * `category_id` is what the cost goes to, for every month it has a line in, earlier ones too: it is a label and no amount.
+ *
  * @property int $id
  * @property int $household_id
  * @property int $cost_group_id
@@ -44,10 +47,11 @@ use Override;
  * @property bool $paid_month_after
  * @property CarbonImmutable|null $last_month
  * @property int|null $mortgage_id
+ * @property int|null $category_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'paid_month_after', 'last_month', 'mortgage_id'])]
+#[Fillable(['cost_group_id', 'name', 'currency', 'utility_kind', 'utility_unit', 'paid_month_after', 'last_month', 'mortgage_id', 'category_id'])]
 #[UseFactory(CostItemFactory::class)]
 class CostItem extends Model
 {
@@ -162,6 +166,14 @@ class CostItem extends Model
     }
 
     /**
+     * @return BelongsTo<Category, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    /**
      * @return BelongsTo<CostGroup, $this>
      */
     public function group(): BelongsTo
@@ -237,6 +249,7 @@ class CostItem extends Model
             'paid_month_after' => 'boolean',
             'last_month' => 'immutable_date',
             'mortgage_id' => 'integer',
+            'category_id' => 'integer',
         ];
     }
 }

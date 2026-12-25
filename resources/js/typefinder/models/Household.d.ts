@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 import type { AmortisationRule } from './AmortisationRule';
+import type { Category } from './Category';
 import type { Contact } from './Contact';
 import type { CostGroup } from './CostGroup';
 import type { CostItem } from './CostItem';
@@ -27,6 +28,7 @@ export type Household = {
   payer?: User | null;
   members?: User[];
   contacts?: Contact[];
+  categories?: Category[];
   cost_groups?: CostGroup[];
   cost_items?: CostItem[];
   cost_months?: CostMonth[];

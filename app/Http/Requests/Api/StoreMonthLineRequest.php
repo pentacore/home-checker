@@ -8,6 +8,7 @@ use App\Costs\CostMonthLine;
 use App\Costs\MonthKey;
 use App\Costs\SplitRule;
 use App\Http\Rules\KnownCurrency;
+use App\Http\Rules\UsableCategory;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -32,11 +33,11 @@ final class StoreMonthLineRequest extends FormRequest
     /**
      * The line to add, as the month editor takes it.
      *
-     * @return array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: SplitRule, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null}
+     * @return array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: SplitRule, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null, category_id?: int|null}
      */
     public function line(): array
     {
-        /** @var array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: string, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null} $validated */
+        /** @var array{name: string, cost_group_id?: int|null, currency: string, amount_minor: int, split_rule: string, occurred_on?: string|null, from_savings_minor?: int|null, note?: string|null, category_id?: int|null} $validated */
         $validated = $this->validated();
 
         return [...$validated, 'split_rule' => SplitRule::from($validated['split_rule'])];
@@ -59,6 +60,8 @@ final class StoreMonthLineRequest extends FormRequest
                 'integer',
                 Rule::exists('cost_groups', 'id')->where('household_id', $householdId),
             ],
+            /** What the cost goes to, a category of this household that is not removed; none when left out. */
+            'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), null)],
             /** The ISO 4217 currency code in capitals the cost was paid in. */
             'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D', new KnownCurrency],
             /** What was paid in minor units (öre, cent) of `currency`: both the planned and the actual amount of the line. */

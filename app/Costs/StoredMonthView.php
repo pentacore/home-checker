@@ -185,6 +185,7 @@ final class StoredMonthView
             invoiceName: $line->invoiceImport?->original_name,
             actualFromMortgage: $line->actual_from_mortgage,
             usedMonth: $line->item?->usedMonth($month->month),
+            categoryId: $line->item instanceof CostItem ? $line->item->category_id : $line->category_id,
         );
     }
 

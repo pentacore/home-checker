@@ -11,6 +11,7 @@ export type CostItemResource = {
   id: number;
   name: string;
   cost_group_id: number;
+  category_id: number | null;
   currency: string;
   utility_kind: UtilityKind | null;
   utility_unit: string | null;

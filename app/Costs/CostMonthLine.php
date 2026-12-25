@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Audit\Audited;
+use App\Categories\Category;
 use App\Invoices\InvoiceImport;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * cost's version. `actual_from_mortgage` says the actual amount is the bank's sum for the month, written by the mortgage code
  * (`setActualFromMortgage()`), not typed by a person: any other write of `actual_minor` clears it, so only such a line is
  * moved or given back to its plan when the bank's figures change.
+ * `category_id` is what a one-off line goes to. A line of a cost has none: it goes by the cost's, as it is today.
  *
  * @property int $id
  * @property int $cost_month_id
@@ -48,10 +50,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $from_savings_minor
  * @property string|null $note
  * @property int $sort_order
+ * @property int|null $category_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'sort_order'])]
+#[Fillable(['cost_item_id', 'invoice_import_id', 'source', 'item_name', 'group_name', 'split_rule', 'currency', 'planned_minor', 'planned_from_mortgage', 'actual_from_mortgage', 'actual_minor', 'occurred_on', 'rate', 'rate_date', 'rate_overridden', 'base_minor', 'from_savings_minor', 'note', 'sort_order', 'category_id'])]
 #[UseFactory(CostMonthLineFactory::class)]
 class CostMonthLine extends Model
 {
@@ -143,6 +146,14 @@ class CostMonthLine extends Model
     }
 
     /**
+     * @return BelongsTo<Category, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    /**
      * @return BelongsTo<CostItem, $this>
      */
     public function item(): BelongsTo
@@ -197,6 +208,7 @@ class CostMonthLine extends Model
             'from_savings_minor' => 'integer',
             'sort_order' => 'integer',
             'invoice_import_id' => 'integer',
+            'category_id' => 'integer',
         ];
     }
 }

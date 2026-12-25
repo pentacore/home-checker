@@ -26,11 +26,11 @@ use InvalidArgumentException;
  * every row reaches the audit trail, and in one transaction, so a failing share write leaves no entry behind.
  *
  * Each input is `{kind, occurred_on, description, payer: Party, total_minor, currency, rate?: ?string, split: SplitMode,
- * parts: list<array{party: Party, amount_minor?: int, percent?: string}>}`. A debt or payment names exactly one other
- * party in `parts`, who holds the whole total (`split` is ignored). An expense is divided by `split`, and the payer may
- * hold a share of their own.
+ * parts: list<array{party: Party, amount_minor?: int, percent?: string}>, category_id?: ?int}`. A debt or
+ * payment names exactly one other party in `parts`, who holds the whole total (`split` is ignored). An expense is divided
+ * by `split`, and the payer may hold a share of their own. A `category_id` left out is none for a new entry, and what a replaced one has already.
  *
- * @phpstan-type EntryInput array{kind: EntryKind, occurred_on: CarbonInterface|string, description: string, payer: Party, total_minor: int, currency: string, rate?: ?string, split: SplitMode, parts: list<array{party: Party, amount_minor?: int, percent?: string}>}
+ * @phpstan-type EntryInput array{kind: EntryKind, occurred_on: CarbonInterface|string, description: string, payer: Party, total_minor: int, currency: string, rate?: ?string, split: SplitMode, parts: list<array{party: Party, amount_minor?: int, percent?: string}>, category_id?: ?int}
  * @phpstan-type PlannedEntry array{payer: Party, attributes: array<string, mixed>, shares: list<array{party: Party, amount_minor: int, base_amount_minor: int}>}
  */
 final readonly class EntryRecorder
@@ -179,6 +179,7 @@ final readonly class EntryRecorder
                 'rate_date' => $rateDate,
                 'rate_overridden' => $overridden,
                 'base_total_minor' => $base->minor,
+                ...(array_key_exists('category_id', $data) ? ['category_id' => $data['category_id']] : []),
             ],
             'shares' => $shares,
         ];

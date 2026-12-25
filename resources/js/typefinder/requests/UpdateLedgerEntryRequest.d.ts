@@ -10,6 +10,7 @@ export type UpdateLedgerEntryRequest = {
   kind: EntryKind;
   occurred_on: string;
   description: string;
+  category_id?: number | null;
   payer: {
     type: PartyType;
     id: number;

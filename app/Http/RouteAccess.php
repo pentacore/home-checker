@@ -10,8 +10,8 @@ namespace App\Http;
  * test fails for a route that is in neither list.
  *
  * A route belongs in `CONTRIBUTOR` only when everything it answers a contributor with is about the caller, or is what
- * someone shares with them of their own personal page: no income, cost, mortgage, total or figure of anyone else, and no
- * change to anything but the caller's own settings and personal page.
+ * someone shares with them of their own personal page, or the names of the household's categories: no income, cost,
+ * mortgage, total or figure of anyone else, and no change to anything but the caller's own settings and personal page.
  */
 final class RouteAccess
 {
@@ -28,6 +28,9 @@ final class RouteAccess
         'my-transfers.index',
         'my-ledger-entries.index',
         'my-ledger-balances.index',
+
+        // The names their own expenses are sorted under, common to the household.
+        'categories.index',
 
         // The person's own page, and what others share with them: every route with an `{owner}`
         // asks App\Personal\PersonalAccess.
@@ -173,6 +176,9 @@ final class RouteAccess
         'member-contributions.index',
         'member-contributions.update',
         'member-contributions.destroy',
+        'categories.store',
+        'categories.update',
+        'categories.destroy',
         'cost-groups.index',
         'cost-groups.store',
         'cost-groups.update',

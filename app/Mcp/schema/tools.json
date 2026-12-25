@@ -202,6 +202,158 @@
         }
     },
     {
+        "name": "homechecker_categories_create",
+        "title": "Create Category",
+        "description": "Create Category. Adds a category to the caller's household, last in the list. When a removed category has the name, whatever its case, that one is brought back as it was, with its id and its name, and is the answer. A household can have 50 categories, the removed ones not counted. The token needs the `create` ability.",
+        "route": "categories.store",
+        "method": "POST",
+        "uri": "api/v1/categories",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The name of the category, unique in the household whatever its case. The name of a removed category brings that one back.",
+                            "maxLength": 50
+                        }
+                    },
+                    "required": [
+                        "name"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_categories_delete",
+        "title": "Delete Category",
+        "description": "Delete Category. Removes a category: it can no longer be chosen, and what has it keeps it. It stays in the list, marked as removed, and can be brought back with an update. The token needs the `delete` ability.",
+        "route": "categories.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/categories/{category}",
+        "path": [
+            "category"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "integer",
+                    "description": "The id of a category of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "category"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_categories_list",
+        "title": "List Categories",
+        "description": "List Categories. Returns the categories of the caller's household: those that can be chosen in their list order, then the removed ones. Contributors can use it too. The token needs the `read` ability.",
+        "route": "categories.index",
+        "method": "GET",
+        "uri": "api/v1/categories",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_categories_update",
+        "title": "Update Category",
+        "description": "Update Category. Renames, moves, removes or brings back a category; only the fields that are sent change, all of them or none. The new name shows on everything that has the category, in earlier months too. A name that another category has is refused, also when that one is removed. The token needs the `update` ability.",
+        "route": "categories.update",
+        "method": "PATCH",
+        "uri": "api/v1/categories/{category}",
+        "path": [
+            "category"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "integer",
+                    "description": "The id of a category of the caller's household.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The new name of the category, unique in the household whatever its case, the removed ones included.",
+                            "maxLength": 50
+                        },
+                        "position": {
+                            "type": "integer",
+                            "description": "The place of the category among those that can be chosen, 1 being the first; past the end is last. A removed category has none.",
+                            "minimum": 1,
+                            "maximum": 50
+                        },
+                        "removed": {
+                            "type": "boolean",
+                            "description": "True takes the category out of what can be chosen, and what has it keeps it. False brings it back, last in the list unless `position` says otherwise."
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "category"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_contacts_create",
         "title": "Create Contact",
         "description": "Create Contact. Adds a contact to the caller's household. The name is unique in the household.",
@@ -665,7 +817,7 @@
     {
         "name": "homechecker_cost_items_create",
         "title": "Create Cost Item",
-        "description": "Create Cost Item. Adds a recurring cost to a group of the caller's household, together with its first version: `amount_minor`, `split_rule` (the group's default split rule when left out) and `valid_from`, the first day of a month. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. A utility takes no `amount_minor`: its amount comes from readings; `paid_month_after` says that it is paid the month after it is used. The currency and the utility kind cannot be changed afterwards.",
+        "description": "Create Cost Item. Adds a recurring cost to a group of the caller's household, together with its first version: `amount_minor`, `split_rule` (the group's default split rule when left out) and `valid_from`, the first day of a month. Its name is unique in the household. A `metered` utility needs a `utility_unit` such as `m³`; no other cost may have one. A utility takes no `amount_minor`: its amount comes from readings; `paid_month_after` says that it is paid the month after it is used. `category_id` is what the cost goes to, one of the household's categories. The currency and the utility kind cannot be changed afterwards.",
         "route": "cost-items.store",
         "method": "POST",
         "uri": "api/v1/cost-items",
@@ -686,6 +838,13 @@
                         "cost_group_id": {
                             "type": "integer",
                             "description": "The group the cost is listed under; it must be a group of this household."
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the cost goes to, a category of this household that is not removed; none when left out."
                         },
                         "currency": {
                             "type": "string",
@@ -858,7 +1017,7 @@
     {
         "name": "homechecker_cost_items_update",
         "title": "Update Cost Item",
-        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group, `paid_month_after`, whether a utility is paid the month after it is used (what counts in December was used in November; it changes the month the use is shown in and no amount), `last_month`, the first day of the last month it makes a line in (null takes the end away), and `mortgage_id`, the id of the household's mortgage, which makes the cost the Loan line: in every month the mortgage has data for, its planned amount is the mortgage's baseline payment (the interest plus the amortisation of all parts), and a bank actual for every active part sets the open month's line. Before the mortgage starts and after it is paid off the cost's own versions plan the amount. A null `mortgage_id` unlinks it and the versions plan every month again; linking or unlinking changes no version, only the planned amounts of open months without an actual, never a closed month or a line that has an actual. The cost must not be a utility and must be in the household's base currency, and a mortgage has one Loan line. The currency and the utility kind cannot be changed.",
+        "description": "Update Cost Item. Changes the cost item fields that are sent: its name, its group, `paid_month_after`, whether a utility is paid the month after it is used (what counts in December was used in November; it changes the month the use is shown in and no amount), `last_month`, the first day of the last month it makes a line in (null takes the end away), and `mortgage_id`, the id of the household's mortgage, which makes the cost the Loan line: in every month the mortgage has data for, its planned amount is the mortgage's baseline payment (the interest plus the amortisation of all parts), and a bank actual for every active part sets the open month's line. Before the mortgage starts and after it is paid off the cost's own versions plan the amount. A null `mortgage_id` unlinks it and the versions plan every month again; linking or unlinking changes no version, only the planned amounts of open months without an actual, never a closed month or a line that has an actual. The cost must not be a utility and must be in the household's base currency, and a mortgage has one Loan line. `category_id` is what the cost goes to, in every month it has a line in, earlier and closed ones too, and changes no amount; null takes it away. The currency and the utility kind cannot be changed.",
         "route": "cost-items.update",
         "method": "PATCH",
         "uri": "api/v1/cost-items/{item}",
@@ -888,6 +1047,13 @@
                         "cost_group_id": {
                             "type": "integer",
                             "description": "The group the cost is listed under; it must be a group of this household."
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the cost goes to, in every month, earlier ones too: a category of this household that is not removed, or the one the cost has already. Null takes it away."
                         },
                         "paid_month_after": {
                             "type": "boolean",
@@ -1333,7 +1499,7 @@
     {
         "name": "homechecker_ledger_entries_create",
         "title": "Add Ledger Entry",
-        "description": "Add Ledger Entry. Records an expense, a debt or a payment in the caller's household; the token needs the `create` ability. `payer` paid `total_minor` of `currency` on `occurred_on`, and `parts` say who it was for. An expense is divided by `split`: `equal` evenly (the remainder goes to the earlier parts), `amounts` by the `amount_minor` of each part, which must add up to the total, or `percentages` by the `percent` of each part, which must add up to exactly 100. The payer may be one of the parts: their own share, which is nobody's debt; at least one other part must hold something. A `debt` (an IOU) or `payment` (money handed over to settle a debt) names exactly one other party in `parts`, who holds the whole total, and `split` is ignored. Every party is a member or contact of the household, as `{type, id}`: see the ledger parties. A deactivated member can only be named in a payment. In another currency than the base currency the total is converted at the rate of `occurred_on`, fetched from the exchange rate source (503 when none can be had: nothing is recorded), or at the `rate` typed by hand, which is kept and marked. The base shares are exact: they add up to the base total. A total that is worth less than the smallest unit of the base currency is refused. The answer is the entry with its shares.",
+        "description": "Add Ledger Entry. Records an expense, a debt or a payment in the caller's household; the token needs the `create` ability. `payer` paid `total_minor` of `currency` on `occurred_on`, and `parts` say who it was for. An expense is divided by `split`: `equal` evenly (the remainder goes to the earlier parts), `amounts` by the `amount_minor` of each part, which must add up to the total, or `percentages` by the `percent` of each part, which must add up to exactly 100. The payer may be one of the parts: their own share, which is nobody's debt; at least one other part must hold something. A `debt` (an IOU) or `payment` (money handed over to settle a debt) names exactly one other party in `parts`, who holds the whole total, and `split` is ignored. Every party is a member or contact of the household, as `{type, id}`: see the ledger parties. A deactivated member can only be named in a payment. In another currency than the base currency the total is converted at the rate of `occurred_on`, fetched from the exchange rate source (503 when none can be had: nothing is recorded), or at the `rate` typed by hand, which is kept and marked. The base shares are exact: they add up to the base total. A total that is worth less than the smallest unit of the base currency is refused. `category_id` is what the money went to, one of the household's categories; it changes no balance. The answer is the entry with its shares.",
         "route": "ledger-entries.store",
         "method": "POST",
         "uri": "api/v1/ledger/entries",
@@ -1365,6 +1531,13 @@
                             "description": "What it was for, for example `Dinner`.",
                             "minLength": 1,
                             "maxLength": 255
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money went to, a category of this household that is not removed, or the one the entry has already. Any kind of entry may have one; only an expense uses it. Left out, an entry that is changed keeps the one it has; null takes it away."
                         },
                         "payer": {
                             "type": "object",
@@ -1576,7 +1749,7 @@
     {
         "name": "homechecker_ledger_entries_update",
         "title": "Update Ledger Entry",
-        "description": "Update Ledger Entry. Replaces an entry of the caller's household with a new one made from the same body as an addition, in one step: the shares are rewritten, the entry keeps its id and its author, and the audit trail records who changed it and from what. Everything must be sent again. A deactivated member the entry already names can stay on it. The token needs the `update` ability.",
+        "description": "Update Ledger Entry. Replaces an entry of the caller's household with a new one made from the same body as an addition, in one step: the shares are rewritten, the entry keeps its id and its author, and the audit trail records who changed it and from what. Everything must be sent again, except `category_id`: left out, the entry keeps the one it has, and null takes it away. A deactivated member the entry already names can stay on it. The token needs the `update` ability.",
         "route": "ledger-entries.update",
         "method": "PUT",
         "uri": "api/v1/ledger/entries/{entry}",
@@ -1597,7 +1770,7 @@
                 },
                 "body": {
                     "type": "object",
-                    "description": "An update replaces the whole entry, so it takes the body of a new one. Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_ledger_entries_update`.",
+                    "description": "An update replaces the whole entry, so it takes the body of a new one. Only a `category_id` left out stays as it is. Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_ledger_entries_update`.",
                     "properties": {
                         "kind": {
                             "type": "string",
@@ -1618,6 +1791,13 @@
                             "description": "What it was for, for example `Dinner`.",
                             "minLength": 1,
                             "maxLength": 255
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money went to, a category of this household that is not removed, or the one the entry has already. Any kind of entry may have one; only an expense uses it. Left out, an entry that is changed keeps the one it has; null takes it away."
                         },
                         "payer": {
                             "type": "object",
@@ -2143,7 +2323,7 @@
     {
         "name": "homechecker_month_lines_create",
         "title": "Add Month Line",
-        "description": "Add Month Line. Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Övrigt`. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.",
+        "description": "Add Month Line. Adds a one-off line to an open month of the caller's household, `month` being `YYYY-MM`: a cost that is not one of the recurring ones, such as a present. `amount_minor` is what was paid, in `currency`, and both the planned and the actual amount of the line; `occurred_on` (the first of the month when left out, and within the month) decides the exchange rate when the currency is not the base currency. The line is listed under `cost_group_id` when one is given, else under `Övrigt`. `category_id` is what the cost goes to, one of the household's categories. `from_savings_minor` is the part paid from savings and cannot be above the cost in the base currency. When no exchange rate can be had the line is added unconverted and the month cannot be closed until it is. The token needs the `create` ability.",
         "route": "month-lines.store",
         "method": "POST",
         "uri": "api/v1/months/{month}/lines",
@@ -2176,6 +2356,13 @@
                                 "null"
                             ],
                             "description": "The group the cost is listed under, a group of this household; its name is kept on the line. Left out, the line is listed under `Övrigt`."
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the cost goes to, a category of this household that is not removed; none when left out."
                         },
                         "currency": {
                             "type": "string",
@@ -2291,7 +2478,7 @@
     {
         "name": "homechecker_month_lines_update",
         "title": "Update Month Line",
-        "description": "Update Month Line. Changes a line of an open month of the caller's household, `month` being `YYYY-MM`. Only the fields that are sent change. `actual_minor` is what was paid, in the currency of the cost; null returns the line to its planned amount. `from_savings_minor` is the part paid from savings, from 0 to the cost in the base currency. `rate` is an exchange rate typed by hand, a decimal string: the line keeps it however its amount or day changes, and null takes it away and converts at the day's rate again. `occurred_on` is a day within the month and decides the day's rate. `name` and `split_rule` can be changed on a one-off line only; a line from the rules keeps the name and split of its cost, and is corrected through its actual amount. The answer is the line with what it counts, its shares and its basis. The token needs the `update` ability.",
+        "description": "Update Month Line. Changes a line of an open month of the caller's household, `month` being `YYYY-MM`. Only the fields that are sent change. `actual_minor` is what was paid, in the currency of the cost; null returns the line to its planned amount. `from_savings_minor` is the part paid from savings, from 0 to the cost in the base currency. `rate` is an exchange rate typed by hand, a decimal string: the line keeps it however its amount or day changes, and null takes it away and converts at the day's rate again. `occurred_on` is a day within the month and decides the day's rate. `name`, `split_rule` and `category_id`, what the line goes to, can be changed on a one-off line only; a line from the rules keeps the name, split and category of its cost, and is corrected through its actual amount. A `category_id` sent alone changes a one-off line of a closed month too. The answer is the line with what it counts, its shares and its basis. The token needs the `update` ability.",
         "route": "month-lines.update",
         "method": "PATCH",
         "uri": "api/v1/months/{month}/lines/{line}",
@@ -2369,6 +2556,13 @@
                                 "income_share",
                                 "equal"
                             ]
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What a one-off line goes to, a category of this household that is not removed, or the one the line has already; null takes it away. Sent alone it can be changed in a closed month too. A line of a recurring cost goes by the category of the cost."
                         }
                     },
                     "description": "The JSON request body."
