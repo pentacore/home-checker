@@ -26,8 +26,8 @@ use Tests\Support\PersonalHome;
 
 const PERSONAL_FITS = 'document.documentElement.scrollWidth <= window.innerWidth';
 
-/** The buttons in the page itself, besides the one that folds the menu. */
-const PERSONAL_BUTTONS = "[...document.querySelectorAll('main button:not([data-sidebar]), main input, main form')].length";
+/** The buttons in the page itself, besides the one that folds the menu and those that only sort what is shown. */
+const PERSONAL_BUTTONS = "[...document.querySelectorAll('main button:not([data-sidebar], [data-testid=\"sorting\"] *), main input, main form')].length";
 
 const PERSONAL_DIALOG_FITS = <<<'JS'
     (() => {
@@ -408,6 +408,45 @@ it('shows the payments and adds one', function (int $width, string $locale): voi
 
     expect($this->sam->personalPayments()->where('shared', true)->exists())->toBeFalse();
 })->with('screens');
+
+it('sorts the payments and the lines of a month, and remembers how', function (int $width): void {
+    personalMonth($this->sam);
+    $order = fn (mixed $page, string $attribute): array => $page->script("[...document.querySelectorAll('[{$attribute}]')].map((row) => row.getAttribute('{$attribute}'))");
+
+    personalSignIn($this, $this->sam);
+    $page = personalPage(visit('/personal/payments'), $width);
+
+    expect($order($page, 'data-payment'))->toBe(['Mobil', 'Gym', 'Bilförsäkring']);
+
+    $page->click('[data-testid="sort-by"]');
+    $page->click('[role="option"]:has-text("Namn")');
+    waitForPersonal($page, "document.querySelector('[data-payment]').dataset.payment === 'Bilförsäkring'");
+    personalShot($page, 'payments-sorted', $width);
+
+    expect($order($page, 'data-payment'))->toBe(['Bilförsäkring', 'Gym', 'Mobil'])
+        ->and($page->script(PERSONAL_FITS))->toBeTrue();
+
+    $page->click('[data-testid="sort-direction"]');
+    waitForPersonal($page, "document.querySelector('[data-payment]').dataset.payment === 'Mobil'");
+    $page->script('window.location.reload()');
+    waitForPersonal($page, "document.querySelector('[data-payment]')");
+
+    expect($order($page, 'data-payment'))->toBe(['Mobil', 'Gym', 'Bilförsäkring'])
+        ->and(personalText($page, '[data-testid="sort-by"]'))->toBe('Namn');
+
+    // The lines of a month have a choice of their own, and the household stays on top.
+    $page = personalPage($page->navigate('/personal/months'), $width);
+
+    expect($order($page, 'data-line'))->toBe(['Lön', 'Hushållet', 'Mobil', 'Gym']);
+
+    $page->click('[data-testid="sort-by"]');
+    $page->click('[role="option"]:has-text("Belopp")');
+    waitForPersonal($page, "document.querySelectorAll('[data-line]')[2].dataset.line === 'Gym'");
+    personalShot($page, 'month-sorted', $width);
+
+    expect($order($page, 'data-line'))->toBe(['Lön', 'Hushållet', 'Gym', 'Mobil'])
+        ->and($page->script(PERSONAL_FITS))->toBeTrue();
+})->with([375, 1280]);
 
 it('suggests the next due month for a price and says when another moves the payments', function (int $width): void {
     personalMonth($this->sam);

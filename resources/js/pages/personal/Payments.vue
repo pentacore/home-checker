@@ -156,6 +156,7 @@ const removePay = (pay: { id: string; from: string }): void =>
         <div class="space-y-6">
             <PaymentList
                 :payments="payments"
+                :base-currency="baseCurrency"
                 :read-only="readOnly"
                 @edit="editPayment"
                 @price="newPrice"

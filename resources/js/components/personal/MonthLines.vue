@@ -2,11 +2,14 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { Pencil } from '@lucide/vue';
 import { computed } from 'vue';
+import SortControl from '@/components/personal/SortControl.vue';
 import { Button } from '@/components/ui/button';
 import { formatMoney, formatMonth, formatRate } from '@/composables/useFormat';
+import { useSorting } from '@/composables/useSorting';
 import { useTranslate } from '@/composables/useTranslate';
 import { UNKNOWN, figure, lacksRate } from '@/lib/personal';
 import type { PersonalLine, PersonalMonth } from '@/lib/personal';
+import { sortLines } from '@/lib/sorting';
 import { show as householdMonth } from '@/routes/month-pages';
 
 /**
@@ -28,6 +31,13 @@ const emit = defineEmits<{
 
 const { t } = useTranslate();
 const page = usePage();
+
+const sorting = useSorting('month-lines', ['added', 'amount', 'name']);
+const choices = computed(() => [
+    { value: 'added' as const, label: t('Order added') },
+    { value: 'amount' as const, label: t('Amount') },
+    { value: 'name' as const, label: t('Name') },
+]);
 
 type Row = {
     key: string;
@@ -173,8 +183,13 @@ function rowOf(line: PersonalLine, index: number): Row {
     };
 }
 
+/** The pay and the household are not among them: they stay on top. */
 const linesOf = (direction: PersonalLine['direction']): Row[] =>
-    props.month.lines.filter((line) => line.direction === direction).map(rowOf);
+    sortLines(
+        props.month.lines.filter((line) => line.direction === direction),
+        sorting.value,
+        page.props.locale,
+    ).map(rowOf);
 
 const sections = computed(() => [
     { key: 'in', title: t('In'), rows: [payRow.value, ...linesOf('in')] },
@@ -196,6 +211,11 @@ const mayOpenHousehold = computed(
 
 <template>
     <div class="space-y-6">
+        <SortControl
+            v-if="month.lines.length > 1"
+            v-model="sorting"
+            :choices="choices"
+        />
         <section
             v-for="section in sections"
             :key="section.key"

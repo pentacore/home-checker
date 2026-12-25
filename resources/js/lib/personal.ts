@@ -134,6 +134,10 @@ const MONTHS: Record<PaymentInterval, number | null> = {
     once: null,
 };
 
+/** The months from one payment to the next, or null for what is paid once. */
+export const intervalMonths = (interval: PaymentInterval): number | null =>
+    MONTHS[interval];
+
 const monthNumber = (key: string): number =>
     Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
 
