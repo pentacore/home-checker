@@ -1,3 +1,9 @@
+# [2.4.0](https://github.com/pentacore/home-checker/compare/v2.3.0...v2.4.0) (2026-12-25)
+
+### Features
+
+* sort the personal payments and month lines by date, amount or name ([970bf09](https://github.com/pentacore/home-checker/commit/970bf09d5a9f76800268a77b51902fc1d78508ee))
+
 # [2.3.0](https://github.com/pentacore/home-checker/compare/v2.2.0...v2.3.0) (2026-12-25)
 
 ### Features
