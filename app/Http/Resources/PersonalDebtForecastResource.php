@@ -17,12 +17,12 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Where a debt goes with the payments as they are, or as they are tried: a forecast at the rates and fees that are entered. What
  * is still to come is counted from the first month without a payment.
  *
- * @property array{forecast: DebtForecast, currency: string, months?: list<DebtMonth>} $resource
+ * @property array{forecast: DebtForecast, currency: string, in_use?: bool, months?: list<DebtMonth>} $resource
  */
 final class PersonalDebtForecastResource extends JsonResource
 {
     /**
-     * @return array{outcome: DebtOutcome, payoff_month: string|null, payments: int|null, interest: MoneyResource|null, settles_at: MoneyResource|null, after_12_months: array{owed: MoneyResource, interest: MoneyResource}, months?: list<array{month: string, left: MoneyResource}>}
+     * @return array{outcome: DebtOutcome, payoff_month: string|null, payments: int|null, interest: MoneyResource|null, settles_at: MoneyResource|null, after_12_months: array{owed: MoneyResource, interest: MoneyResource}, in_use?: bool, months?: list<array{month: string, left: MoneyResource}>}
      */
     public function toArray(Request $request): array
     {
@@ -32,6 +32,7 @@ final class PersonalDebtForecastResource extends JsonResource
         $interest = $forecast->interest();
         $settlesAt = $forecast->settlesAt();
         $after = $forecast->after12();
+        $inUse = $this->resource['in_use'] ?? null;
         $months = $this->resource['months'] ?? null;
 
         return [
@@ -47,6 +48,8 @@ final class PersonalDebtForecastResource extends JsonResource
             'settles_at' => $settlesAt === null ? null : $money($settlesAt),
             /** What is owed twelve months on, and the interest until then: what to go by for a card in use. */
             'after_12_months' => ['owed' => $money($after['owed']), 'interest' => $money($after['interest'])],
+            /** Only when a payment is tried: whether the debt is then a card in use, paid in full or with new purchases, for which the last payment and the interest say nothing. */
+            ...($inUse === null ? [] : ['in_use' => $inUse]),
             /** Only when a payment is tried: what is left after the payment of each month still to come, at most 600 of them. */
             ...($months === null ? [] : ['months' => array_map(fn (DebtMonth $month): array => [
                 'month' => MonthKey::format($month->month),

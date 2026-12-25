@@ -14,5 +14,6 @@ export type PersonalDebtForecastResource = {
   interest: MoneyResource | null;
   settles_at: MoneyResource | null;
   after_12_months: { owed: MoneyResource; interest: MoneyResource };
+  in_use?: boolean;
   months?: { month: string; left: MoneyResource }[];
 };

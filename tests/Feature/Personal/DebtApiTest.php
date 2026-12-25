@@ -318,8 +318,23 @@ it('compares a card in use by what is owed after a year', function (): void {
     debtCall($this->sam, 'POST', '/debts/'.$card->id.'/try', planBody(amount_minor: 100000, purchases_minor: 30000))->assertOk()
         ->assertJsonPath('data.now.after_12_months', ['owed' => kronor(925014), 'interest' => kronor(165014)])
         ->assertJsonPath('data.tried.after_12_months', ['owed' => kronor(263170), 'interest' => kronor(103170)])
-        ->assertJsonPath('data.months_earlier', null);
+        ->assertJsonPath('data.now.in_use', true)->assertJsonPath('data.tried.in_use', true)
+        ->assertJsonPath('data.months_earlier', null)->assertJsonPath('data.interest_less', null);
 });
+
+it('gives no difference when a card is in use with one of the two', function (array $now, array $tried, array $inUse): void {
+    $card = PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 1000000, plan: PersonalHome::plan(...$now), percent: '18');
+
+    // Both are paid off some time, so there are two last months and two sums of interest, but one of them is no last payment.
+    $answer = debtCall($this->sam, 'POST', '/debts/'.$card->id.'/try', planBody(...$tried))->assertOk()->json('data');
+
+    expect([$answer['now']['outcome'], $answer['tried']['outcome']])->toBe(['paid_off', 'paid_off'])
+        ->and([$answer['now']['in_use'], $answer['tried']['in_use']])->toBe($inUse)
+        ->and([$answer['months_earlier'], $answer['interest_less']])->toBe([null, null]);
+})->with([
+    'paid in full now' => [['minor' => 0, 'way' => PaymentWay::Full], ['amount_minor' => 50000, 'purchases_minor' => 0], [true, false]],
+    'paid in full when tried' => [['minor' => 50000], ['way' => 'full', 'purchases_minor' => 0], [false, true]],
+]);
 
 it('gets the forecast that the trial showed', function (DebtKind $kind, array $body): void {
     $debt = PersonalHome::debt($this->sam, kind: $kind);
@@ -339,8 +354,8 @@ it('gets the forecast that the trial showed', function (DebtKind $kind, array $b
     $used = $read();
 
     // December is already paid, so both are counted from January.
-    expect([...$before['forecast'], 'months' => $months($before['months'])])->toBe($try['now'])
-        ->and([...$used['forecast'], 'months' => $months($used['months'])])->toBe($try['tried'])
+    expect([...$before['forecast'], 'in_use' => $before['in_use'], 'months' => $months($before['months'])])->toBe($try['now'])
+        ->and([...$used['forecast'], 'in_use' => $used['in_use'], 'months' => $months($used['months'])])->toBe($try['tried'])
         ->and($try['tried'])->not->toBe($try['now'])
         ->and(array_column($used['plans'], 'from'))->toBe(['2026-12', $body['from']])
         ->and(array_column($used['rates'], 'from'))->toBe(['2026-12', '2027-04']);
@@ -402,6 +417,8 @@ it('answers 404 for the debt of someone else', function (string $method, string 
     // Someone else of the household shares all of it, which is no way to Sam's.
     PersonalHome::debt($this->home->robin);
     PersonalShares::set($this->home->robin, $this->kim, ShareLevel::All);
+    // And Sam shares all of it, but not with Kim.
+    PersonalShares::set($this->sam, $this->home->robin, ShareLevel::All);
     $body = match (true) {
         isset($body['{plan}']) => planBody(),
         isset($body['{loan}']) => loanBody(replaces_payment_id: '{id}'),

@@ -120,13 +120,21 @@ final readonly class DebtView
      */
     public function isInUse(): bool
     {
-        if (! $this->debt->kind->isCard() || $this->debt->ended_from instanceof CarbonImmutable || $this->forecast->outcome === DebtOutcome::Never) {
+        $last = $this->debt->plans->last();
+
+        return $last instanceof PersonalDebtPlan && self::isUsedOn($this->debt, $this->forecast, $last->way, $last->purchases_minor);
+    }
+
+    /**
+     * The same of a debt with a forecast, and the way and the new purchases of the last plan in it, stored or only tried.
+     */
+    public static function isUsedOn(PersonalDebt $debt, #[SensitiveParameter] DebtForecast $forecast, PaymentWay $way, #[SensitiveParameter] int $purchasesMinor): bool
+    {
+        if (! $debt->kind->isCard() || $debt->ended_from instanceof CarbonImmutable || $forecast->outcome === DebtOutcome::Never) {
             return false;
         }
 
-        $last = $this->debt->plans->last();
-
-        return $this->forecast->outcome !== DebtOutcome::PaidOff || $last?->way === PaymentWay::Full || $last?->purchases_minor > 0;
+        return $forecast->outcome !== DebtOutcome::PaidOff || $way === PaymentWay::Full || $purchasesMinor > 0;
     }
 
     /**

@@ -259,13 +259,17 @@ final readonly class DebtEditor
         $this->assertPlan($plan);
         $later = $this->plansReplacedBy($debt, $plan, replaceLater: true);
         $forecasts = DebtForecasts::for($debt->user);
+        $now = $forecasts->of($debt);
         $tried = $forecasts->tried($debt, $plan);
         $this->refuseIfLeftOwing($debt, $tried);
+        $last = $debt->plans()->reorder('valid_from', 'desc')->first();
 
         return new DebtTrial(
             $debt->currency,
-            $forecasts->of($debt),
+            $now,
             $tried,
+            $last instanceof PersonalDebtPlan && DebtView::isUsedOn($debt, $now, $last->way, $last->purchases_minor),
+            DebtView::isUsedOn($debt, $tried, $plan->way, $plan->purchasesMinor),
             array_values($later->map(fn (PersonalDebtPlan $plan): CarbonImmutable => $plan->valid_from)->all()),
         );
     }

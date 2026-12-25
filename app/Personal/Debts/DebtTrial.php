@@ -15,12 +15,16 @@ use SensitiveParameter;
 final readonly class DebtTrial
 {
     /**
+     * @param  bool  $nowInUse  whether it is a card in use as it is paid now, so that its last payment says nothing
+     * @param  bool  $triedInUse  the same as it was tried
      * @param  list<CarbonImmutable>  $replaces  the months of the later plans that go when this one is used
      */
     public function __construct(
         #[SensitiveParameter] public string $currency,
         #[SensitiveParameter] public DebtForecast $now,
         #[SensitiveParameter] public DebtForecast $tried,
+        public bool $nowInUse,
+        public bool $triedInUse,
         public array $replaces,
     ) {}
 
@@ -30,22 +34,29 @@ final readonly class DebtTrial
     }
 
     /**
-     * How many months earlier the last payment is, below zero when it is later; null unless both have one.
+     * How many months earlier the last payment is, below zero when it is later; null unless both have one, and when the debt
+     * is a card in use with either.
      */
     public function monthsEarlier(): ?int
     {
         [$now, $tried] = [$this->now->payoffMonth(), $this->tried->payoffMonth()];
 
-        return ! $now instanceof CarbonImmutable || ! $tried instanceof CarbonImmutable ? null : ($now->year - $tried->year) * 12 + $now->month - $tried->month;
+        return $this->isInUse() || ! $now instanceof CarbonImmutable || ! $tried instanceof CarbonImmutable ? null : ($now->year - $tried->year) * 12 + $now->month - $tried->month;
     }
 
     /**
-     * How much less the interest is, below zero when it is more; null unless both are paid off.
+     * How much less the interest is, below zero when it is more; null unless both are paid off, and when the debt is a
+     * card in use with either.
      */
     public function interestLess(): ?Money
     {
         [$now, $tried] = [$this->now->interest(), $this->tried->interest()];
 
-        return $now === null || $tried === null ? null : Money::of($now - $tried, $this->currency);
+        return $this->isInUse() || $now === null || $tried === null ? null : Money::of($now - $tried, $this->currency);
+    }
+
+    private function isInUse(): bool
+    {
+        return $this->nowInUse || $this->triedInUse;
     }
 }
