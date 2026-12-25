@@ -100,22 +100,25 @@ final readonly class MonthCalculator
     public function fetchRates(PersonalMonth $month): void
     {
         $counted = $month->lines->filter(fn (PersonalMonthLine $line): bool => $line->counts());
-        $currencies = $counted->map(fn (PersonalMonthLine $line): string => $line->effective()->currency)->all();
+        $amounts = $counted->map(fn (PersonalMonthLine $line): Money => $line->effective())->all();
         $withLine = $counted->pluck('personal_payment_id')->all();
+        $withDebtLine = $counted->where('due', true)->pluck('personal_debt_id')->all();
 
         foreach ($this->payments as $payment) {
             $price = in_array($payment->id, $withLine, true) ? null : $this->schedules[$payment->id]->coveringIn($month->month);
-            $currencies[] = $price?->amount->currency;
+            $amounts[] = $price?->amount;
         }
 
-        // Only a quarterly payment counts in a month without a line of it.
+        // Only a quarterly payment counts in a month without a line of it. What it then comes to takes a projection to know, so
+        // the rate is asked for though it may be nothing.
         foreach ($this->forecasts->debts() as $debt) {
-            $currencies[] = $debt->plans->contains('interval', PaymentInterval::Quarter) ? $debt->currency : null;
+            $mayCover = $debt->plans->contains('interval', PaymentInterval::Quarter) && ! in_array($debt->id, $withDebtLine, true);
+            $amounts[] = $mayCover ? Money::of(1, $debt->currency) : null;
         }
 
-        foreach (array_unique(array_filter($currencies)) as $currency) {
-            if ($currency !== $month->base_currency) {
-                $this->rates->convert(Money::zero($currency), $month->base_currency, $this->rateDay($month->month));
+        foreach (array_filter($amounts) as $amount) {
+            if (PersonalRates::isNeededFor($amount, $month->base_currency)) {
+                $this->rates->convert($amount, $month->base_currency, $this->rateDay($month->month));
             }
         }
     }
@@ -145,9 +148,8 @@ final readonly class MonthCalculator
             }
 
             $amount = $line->effective();
-            // An amount in the household's currency needs no rate.
-            $conversion = $amount->currency === $base ? null : $this->rates->convert($amount, $base, $day);
-            $counted = $amount->currency === $base ? $amount : $conversion?->converted;
+            $conversion = PersonalRates::isNeededFor($amount, $base) ? $this->rates->convert($amount, $base, $day) : null;
+            $counted = $this->rates->count($amount, $base, $day);
 
             $views[] = PersonalLineView::of($line, $counted, $conversion?->rate, $conversion?->rateDate, $this->lastPaymentOf($line), ...$this->debtOf($line, $first));
             $left[] = $this->signed($counted, $line->direction);
@@ -165,7 +167,7 @@ final readonly class MonthCalculator
             $price = isset($withLine[$payment->id]) ? null : $this->schedules[$payment->id]->coveringIn($first);
 
             if ($price instanceof PaymentPrice) {
-                $counted = $price->amount->currency === $base ? $price->amount : $this->rates->convert($price->amount, $base, $day)?->converted;
+                $counted = $this->rates->count($price->amount, $base, $day);
                 $spread[] = $this->signed($this->monthlyPart($counted, $price->interval), $payment->direction);
             }
         }
@@ -177,10 +179,8 @@ final readonly class MonthCalculator
 
             [$amount, $plan] = isset($withLine[$debt->id]) ? [null, null] : $this->forecasts->coveringIn($debt, $first) ?? [null, null];
 
-            // Nothing needs no rate.
-            if ($amount !== null && ! $amount->isZero()) {
-                $counted = $amount->currency === $base ? $amount : $this->rates->convert($amount, $base, $day)?->converted;
-                $spread[] = $this->monthlyPart($counted, $plan->interval)?->negate();
+            if ($amount !== null) {
+                $spread[] = $this->monthlyPart($this->rates->count($amount, $base, $day), $plan->interval)?->negate();
             }
         }
 

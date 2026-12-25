@@ -56,7 +56,7 @@ final class SharedPayments
             ];
 
             if ($view->nextMonth?->equalTo($month) === true) {
-                $counted = $price->amount->currency === $base ? $price->amount : $rates->convert($price->amount, $base, $month)?->converted;
+                $counted = $rates->count($price->amount, $base, $month);
                 $sum = $counted instanceof Money ? $sum?->plus($counted) : null;
             }
         }

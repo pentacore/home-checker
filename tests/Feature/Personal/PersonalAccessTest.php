@@ -229,6 +229,9 @@ it('has no sum when a rate is missing among the shared payments only', function 
     // Not due this month, so no rate is needed for it.
     pickedPayment($this->sam, 'Domän', 1000, '2026-03', PaymentInterval::Year, 'EUR');
 
+    // Nothing needs none either.
+    pickedPayment($this->sam, 'Prova gratis', 0, currency: 'EUR');
+
     expect(SharedPayments::of($this->sam)['sum']?->minor)->toBe(30000);
     Http::assertNothingSent();
 

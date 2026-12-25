@@ -35,6 +35,23 @@ final class PersonalRates
     }
 
     /**
+     * Whether an amount can only be counted in another currency at a rate: one in that currency already does not need it, and
+     * nothing is nothing in every currency.
+     */
+    public static function isNeededFor(#[SensitiveParameter] Money $amount, #[SensitiveParameter] string $to): bool
+    {
+        return $amount->currency !== $to && ! $amount->isZero();
+    }
+
+    /**
+     * What the amount counts in another currency at the rate of a day; null when it needs a rate that cannot be had.
+     */
+    public function count(#[SensitiveParameter] Money $amount, #[SensitiveParameter] string $to, CarbonImmutable $day): ?Money
+    {
+        return self::isNeededFor($amount, $to) ? $this->convert($amount, $to, $day)?->converted : Money::of($amount->minor, $to);
+    }
+
+    /**
      * The amount in another currency at the rate of a day; null when there is no rate, or when it comes to more than a line
      * may count for (`LineConverter::MAX_BASE_MINOR`).
      */

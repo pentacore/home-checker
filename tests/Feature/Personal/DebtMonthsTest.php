@@ -325,6 +325,28 @@ it('gives a dash when the rate of a foreign debt is missing', function (): void 
         ->and(takenFrom(debtMonthView('2027-01')))->toBe([0, 40000]);
 });
 
+it('needs no rate for a line of nothing', function (): void {
+    Http::fake(['*' => Http::response(status: 500)]);
+    PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 0, currency: 'EUR');
+    PersonalHome::debt($this->sam, plan: PersonalHome::plan(minor: 10000, interval: PaymentInterval::Quarter), currency: 'EUR');
+    PersonalHome::payment($this->sam, 'Prova gratis', 0, currency: 'EUR');
+    // Before the month is opened too, but for the payment of the loan.
+    expect(array_map(fn (PersonalLineView $line): ?int => $line->base?->minor, debtMonthView('2026-12')->lines))->toBe([0, 0, null]);
+    openDebtMonths('2026-12');
+    $this->months->setLine(debtLine('2026-12'), Money::zero('EUR'), null);
+
+    $view = debtMonthView('2026-12');
+    expect(takenFrom($view))->toBe([0, 0])
+        ->and(array_map(fn (PersonalLineView $line): array => [$line->base?->minor, $line->base?->currency, $line->rate, $line->rateDate], $view->lines))->toBe(array_fill(0, 3, [0, 'SEK', null, null]));
+
+    $sent = count(Http::recorded());
+    $this->months->close(storedDebtMonth('2026-12'), true);
+
+    expect(Http::recorded())->toHaveCount($sent)
+        ->and(storedDebtMonth('2026-12')->only(['status', 'left_minor', 'spread_minor']))->toBe(['status' => MonthStatus::Closed, 'left_minor' => 1904170, 'spread_minor' => 1904170])
+        ->and(storedDebtMonth('2026-12')->lines()->pluck('base_minor')->all())->toBe([0, 0, 0]);
+});
+
 it('fetches the rate of a debt before anything is locked', function (string $close): void {
     $outside = DB::transactionLevel();
     $levels = [];
@@ -672,12 +694,13 @@ it('refuses rows the database checks do not allow', function (array $values, str
         'the payment' => $gym->id,
         default => $value,
     }, $values);
-    $name = array_key_exists('debt_left_minor', $values) ? 'Gym' : 'Privatlån';
+    $name = array_key_exists('debt_left_minor', $values) || array_key_exists('due', $values) ? 'Gym' : 'Privatlån';
 
     expect(fn () => DB::transaction(fn () => DB::table('personal_month_lines')->where('name', $name)->update($values)))->toThrow(QueryException::class, $constraint);
 })->with([
     'both a payment and a debt' => [['personal_payment_id' => 'the payment'], 'personal_month_lines_payment_or_debt'],
     'what is left without a debt' => [['debt_left_minor' => 1], 'personal_month_lines_debt_left_only_with_debt'],
+    'neither of them, and not due' => [['personal_payment_id' => null, 'due' => false], 'personal_month_lines_own_is_due'],
 ]);
 
 it('has at most one line of a debt in a month', function (): void {
