@@ -168,7 +168,7 @@ it('names the month a use is paid in when that month is closed', function (): vo
         ->assertCreated();
 });
 
-it('keeps a reading for next month until that month is opened, and plans with it', function (string $how): void {
+it('keeps a reading for next month until that month is opened, and plans with it', function (string $how, bool $turnedOff): void {
     $this->electricity->update(['paid_month_after' => true]);
     UtilityReading::factory()->for($this->electricity, 'item')->totalling(100000)->create(['month' => '2026-12-01']);
     $this->withHeaders(usedBearer($this->sam, 'create'))->postJson('/api/v1/months', ['month' => '2026-12'])->assertCreated();
@@ -189,6 +189,10 @@ it('keeps a reading for next month until that month is opened, and plans with it
     expect(array_column($forecast, 'month'))->toBe(['2026-12', '2027-01', '2027-02'])
         ->and(array_map(fn (array $month): int => $month['totals']['total']['minor'], $forecast))->toBe([784550 + 100000, 784550 + 44400, 784550 + 72200]);
 
+    if ($turnedOff) {
+        $this->electricity->refresh()->update(['paid_month_after' => false]);
+    }
+
     $this->travelTo('2027-01-01 04:00:00');
 
     if ($how === 'by hand') {
@@ -200,9 +204,9 @@ it('keeps a reading for next month until that month is opened, and plans with it
     expect($lineOf('2027-01'))->toMatchArray([
         'actual' => ['minor' => 44400, 'currency' => 'SEK'],
         'base' => ['minor' => 44400, 'currency' => 'SEK'],
-        'used_month' => '2026-12-01',
+        'used_month' => $turnedOff ? '2027-01-01' : '2026-12-01',
     ]);
-})->with(['by hand', 'by the nightly job']);
+})->with(['by hand', 'by the nightly job'])->with(['still on' => false, 'turned off since' => true]);
 
 it('says on the lines of a month which month a utility was used in', function (): void {
     UtilityReading::factory()->for($this->electricity, 'item')->create(['month' => '2026-12-01']);

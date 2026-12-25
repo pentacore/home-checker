@@ -13,7 +13,6 @@ export type ChangeValue =
  */
 export type ChangeRow = {
     column: string;
-    label: string;
     before: ChangeValue | null;
     after: ChangeValue | null;
 };
@@ -136,7 +135,6 @@ export function changeRows(
 
     return columns.map((column) => ({
         column,
-        label: humanizeColumn(column),
         before: Object.hasOwn(before, column)
             ? valueOf(
                   column,

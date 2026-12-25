@@ -114,6 +114,7 @@ it('shows the usage of a utility paid the month after in the month it was used',
         '2026-10 yes yes yes',
         '2026-11 no yes yes',
     ])
+        ->assertScript("[...document.querySelectorAll('[data-testid^=\"utility-table-\"] thead th')].map((cell) => cell.innerText.trim())", ['Month', 'kWh (used)', 'Reading total (paid)', 'Closed amount (paid)'])
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
 });
 

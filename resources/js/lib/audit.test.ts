@@ -25,7 +25,6 @@ describe('changeRows', () => {
 
         expect(rows[0]).toEqual({
             column: 'amount_minor',
-            label: 'Amount minor',
             before: {
                 kind: 'money',
                 money: { minor: 784550, currency: 'SEK' },

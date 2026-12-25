@@ -36,6 +36,9 @@ const readingOf = (item: Item, month: string) =>
 const paidMonthAfter = (item: Item): boolean =>
     item.readings.some((reading) => reading.used_month !== reading.month);
 
+const quantityLabel = (item: Item): string =>
+    item.kind === 'electricity' ? t('kWh') : t('Quantity');
+
 /** What was used in a month: the kilowatt hours, or the quantity in the utility's unit. */
 const usedOf = (item: Item, month: string): string => {
     const reading = item.readings.find(
@@ -193,22 +196,32 @@ const seriesOf = (item: Item) => {
                                 class="px-3 py-2 text-right font-medium"
                             >
                                 {{
-                                    item.kind === 'electricity'
-                                        ? t('kWh')
-                                        : t('Quantity')
+                                    paidMonthAfter(item)
+                                        ? t(':quantity (used)', {
+                                              quantity: quantityLabel(item),
+                                          })
+                                        : quantityLabel(item)
                                 }}
                             </th>
                             <th
                                 scope="col"
                                 class="px-3 py-2 text-right font-medium"
                             >
-                                {{ t('Reading total') }}
+                                {{
+                                    paidMonthAfter(item)
+                                        ? t('Reading total (paid)')
+                                        : t('Reading total')
+                                }}
                             </th>
                             <th
                                 scope="col"
                                 class="px-3 py-2 text-right font-medium"
                             >
-                                {{ t('Closed amount') }}
+                                {{
+                                    paidMonthAfter(item)
+                                        ? t('Closed amount (paid)')
+                                        : t('Closed amount')
+                                }}
                             </th>
                         </tr>
                     </thead>
