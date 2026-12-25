@@ -42,7 +42,7 @@ final class UpdatePersonalMonthLineRequest extends FormRequest
         return [
             /** What was really paid, in minor units of `actual_currency`. Null takes it away, so that the planned amount counts again. Left out, it stays as it is. */
             'actual_minor' => ['sometimes', 'nullable', ...PersonalRules::amount()],
-            /** The currency of `actual_minor`, required with it: that of the line, or the household's base currency as on the bank statement, which needs no exchange rate. */
+            /** The currency of `actual_minor`, required with it: that of the line, or the household's base currency as on the bank statement, which needs no exchange rate. On the line of a debt only the debt's. */
             'actual_currency' => [Rule::prohibitedIf($this->input('actual_minor') === null), 'required_with:actual_minor', 'nullable', ...PersonalRules::currency()],
             /** The caller's own note on the line, for this month only. Null takes it away. Left out, it stays as it is. */
             'note' => ['sometimes', ...PersonalRules::comment()],

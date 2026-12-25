@@ -238,11 +238,7 @@ final readonly class DebtEditor
 
         return DB::transaction(function () use ($debt, $plan, $replaceLater): PersonalDebtPlan {
             $current = $this->lockDebt($debt->id);
-            $this->refuseBeforeStart($current, $plan->from);
-            $this->refuseUnlessFits($current->kind, $plan);
-            $from = $plan->from->toDateString();
-            $later = $replaceLater ? $current->plans()->where('valid_from', '>', $from)->get() : new Collection;
-            $this->refuseIfSettled($current, [$from, ...array_values($later->map(fn (PersonalDebtPlan $plan): string => $plan->valid_from->toDateString())->all())], whenPaid: true);
+            $later = $this->plansReplacedBy($current, $plan, $replaceLater);
 
             $current->plans()->whereKey($later->modelKeys())->delete();
             $stored = $this->putPlan($current, $plan);
@@ -250,6 +246,28 @@ final readonly class DebtEditor
 
             return $stored;
         });
+    }
+
+    /**
+     * What the forecast would be with a plan, beside what it is. It is refused for the same reasons as `setPlan()` with
+     * `$replaceLater`, which gives the forecast it shows as long as nothing else changes in between. Nothing is stored or locked.
+     *
+     * @throws PersonalChangeRefused as `setPlan()`
+     */
+    public function tryPlan(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan): DebtTrial
+    {
+        $this->assertPlan($plan);
+        $later = $this->plansReplacedBy($debt, $plan, replaceLater: true);
+        $forecasts = DebtForecasts::for($debt->user);
+        $tried = $forecasts->tried($debt, $plan);
+        $this->refuseIfLeftOwing($debt, $tried);
+
+        return new DebtTrial(
+            $debt->currency,
+            $forecasts->of($debt),
+            $tried,
+            array_values($later->map(fn (PersonalDebtPlan $plan): CarbonImmutable => $plan->valid_from)->all()),
+        );
     }
 
     /**
@@ -386,6 +404,24 @@ final readonly class DebtEditor
     }
 
     /**
+     * The later plans that go when a plan is set, none unless `$replaceLater`, the earliest first.
+     *
+     * @return Collection<int, PersonalDebtPlan>
+     *
+     * @throws PersonalChangeRefused when the plan cannot be set, or a later one cannot go
+     */
+    private function plansReplacedBy(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan, bool $replaceLater): Collection
+    {
+        $this->refuseBeforeStart($debt, $plan->from);
+        $this->refuseUnlessFits($debt->kind, $plan);
+        $from = $plan->from->toDateString();
+        $later = $replaceLater ? $debt->plans()->where('valid_from', '>', $from)->get() : new Collection;
+        $this->refuseIfSettled($debt, [$from, ...array_values($later->map(fn (PersonalDebtPlan $plan): string => $plan->valid_from->toDateString())->all())], whenPaid: true);
+
+        return $later;
+    }
+
+    /**
      * After a change of a balance, a rate or a plan: the lines follow, unless it leaves an ended card owing.
      *
      * @throws PersonalChangeRefused
@@ -403,7 +439,17 @@ final readonly class DebtEditor
      */
     private function refuseIfEndedOwing(PersonalDebt $debt): void
     {
-        throw_if($debt->ended_from instanceof CarbonImmutable && DebtForecasts::for($debt->user)->of($debt)->outcome !== DebtOutcome::PaidOff, PersonalChangeRefused::cardHasDebt());
+        if ($debt->ended_from instanceof CarbonImmutable) {
+            $this->refuseIfLeftOwing($debt, DebtForecasts::for($debt->user)->of($debt));
+        }
+    }
+
+    /**
+     * @throws PersonalChangeRefused when the debt is an ended card, and the forecast leaves something owed on it
+     */
+    private function refuseIfLeftOwing(PersonalDebt $debt, #[SensitiveParameter] DebtForecast $forecast): void
+    {
+        throw_if($debt->ended_from instanceof CarbonImmutable && $forecast->outcome !== DebtOutcome::PaidOff, PersonalChangeRefused::cardHasDebt());
     }
 
     /**

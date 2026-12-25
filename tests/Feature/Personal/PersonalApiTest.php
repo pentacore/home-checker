@@ -80,6 +80,7 @@ function usualAbility(RoutingRoute $route): string
 {
     return match (true) {
         Str::endsWith($route->uri(), ['/close', '/reopen']) => 'update',
+        Str::endsWith($route->uri(), '/try') => 'read',
         default => ['GET' => 'read', 'POST' => 'create', 'PATCH' => 'update', 'PUT' => 'update', 'DELETE' => 'delete'][$route->methods()[0]],
     };
 }
@@ -112,7 +113,7 @@ function sek(int $minor): array
 it('needs the personal ability besides the usual one on every personal route', function (): void {
     $routes = personalRoutes();
 
-    expect($routes)->toHaveCount(26);
+    expect($routes)->toHaveCount(41);
 
     foreach ($routes as $route) {
         [$method, $path, $usual, $name] = [$route->methods()[0], personalPath($route), usualAbility($route), (string) $route->getName()];
@@ -345,7 +346,7 @@ it('runs a month from start to close through the API', function (): void {
         ->assertJsonPath('data.left', sek(3000000 - 1095830 - 29900 - 11000))
         ->assertJsonPath('data.household_changed', false);
 
-    expect(array_keys($opened->json('data')))->toBe(['month', 'status', 'base_currency', 'pay', 'household', 'left', 'spread', 'household_changed', 'lines'])
+    expect(array_keys($opened->json('data')))->toBe(['month', 'status', 'base_currency', 'pay', 'household', 'left', 'spread', 'household_changed', 'lines', 'cards_without_purchases'])
         ->and($opened->json('data.lines.0'))->toBe([
             'id' => PersonalMonthLine::query()->where('name', 'Mobil')->sole()->id,
             'payment_id' => PersonalPayment::query()->where('name', 'Mobil')->sole()->id,
@@ -362,6 +363,9 @@ it('runs a month from start to close through the API', function (): void {
             'rate' => null,
             'rate_date' => null,
             'last_payment' => '2027-03',
+            'debt_id' => null,
+            'debt_left' => null,
+            'asks_for_bill' => false,
         ]);
 
     // Opening it again changes nothing.
@@ -777,5 +781,5 @@ it('has every personal operation as a tool', function (): void {
 
     expect(array_diff($names, array_keys(ToolMap::NAMES)))->toBe([])
         ->and(array_filter($names, fn (string $name): bool => ! str_starts_with(ToolMap::NAMES[$name] ?? '', 'homechecker_personal_')))->toBe([])
-        ->and($names)->toHaveCount(26);
+        ->and($names)->toHaveCount(41);
 });

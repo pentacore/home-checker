@@ -171,6 +171,11 @@ function householdParameters(Household $household, CostItem $item, User $sam, Us
         'price' => [$none],
         'pay' => [$none],
         'personalLine' => [$none],
+        'debt' => [$none],
+        'debtBalance' => [$none],
+        'debtRate' => [$none],
+        'debtPlan' => [$none],
+        'sharedDebt' => [$none],
     ];
 }
 
@@ -378,7 +383,8 @@ it('asks for every route, and gets an answer worth searching', function (): void
     expect(array_values(array_diff([...RouteAccess::CONTRIBUTOR, ...RouteAccess::MANAGER], $names)))->toBe([]);
 
     sharePicked($this->sam);
-    $walk = $this->walk->with(keepToOneself($this->sam));
+    // One's own debt is read by its id, and that of someone else by theirs.
+    $walk = $this->walk->with([...keepToOneself($this->sam), 'debt' => [PersonalHome::debt($this->alex)->id], 'sharedDebt' => [PersonalHome::debt($this->sam)->id]]);
     PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
     $answers = $walk->reads($this->alex);
     $asked = array_unique(array_column($answers, 'route'));

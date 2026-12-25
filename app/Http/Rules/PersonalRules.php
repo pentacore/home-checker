@@ -10,8 +10,8 @@ use App\Personal\PersonalLimits;
 use Closure;
 
 /**
- * What the requests about the personal page share: the limits that `PaymentEditor` and `PersonalMonthEditor` hold to, with a
- * text for each. None of the texts repeats the value.
+ * What the requests about the personal page share: the limits that `PaymentEditor`, `DebtEditor` and `PersonalMonthEditor`
+ * hold to, with a text for each. None of the texts repeats the value.
  */
 final class PersonalRules
 {
@@ -63,6 +63,26 @@ final class PersonalRules
                 $fail('validation.in')->translate(['attribute' => str_replace('_', ' ', $attribute)]);
             }
         };
+    }
+
+    /**
+     * The yearly interest of a debt: a percent string from 0 to 100 with up to four decimals.
+     *
+     * @return list<string>
+     */
+    public static function rate(): array
+    {
+        return MortgageRules::rate();
+    }
+
+    /**
+     * How much of a card's bill is paid: a percent string from 0 to 100 with up to two decimals.
+     *
+     * @return list<string>
+     */
+    public static function percent(): array
+    {
+        return MortgageRules::percent();
     }
 
     /**

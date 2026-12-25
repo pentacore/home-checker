@@ -23,4 +23,7 @@ export type PersonalLineResource = {
   rate: string | null;
   rate_date: string | null;
   last_payment: string | null;
+  debt_id: string | null;
+  debt_left: MoneyResource | null;
+  asks_for_bill: boolean;
 };

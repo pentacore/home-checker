@@ -21,7 +21,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalMonthResource extends JsonResource
 {
     /**
-     * @return array{month: string, status: 'planned'|'open'|'closed', base_currency: string, pay: array{planned: MoneyResource|null, actual: MoneyResource|null, source: PaySource}, household: array{state: HouseholdPartState, amount: MoneyResource|null, incomplete: bool, stored: bool, closed: bool}, left: MoneyResource|null, spread: MoneyResource|null, household_changed: bool, lines: list<PersonalLineResource>}
+     * @return array{month: string, status: 'planned'|'open'|'closed', base_currency: string, pay: array{planned: MoneyResource|null, actual: MoneyResource|null, source: PaySource}, household: array{state: HouseholdPartState, amount: MoneyResource|null, incomplete: bool, stored: bool, closed: bool}, left: MoneyResource|null, spread: MoneyResource|null, household_changed: bool, lines: list<PersonalLineResource>, cards_without_purchases: list<string>}
      */
     public function toArray(Request $request): array
     {
@@ -63,6 +63,8 @@ final class PersonalMonthResource extends JsonResource
             'household_changed' => $month->householdChanged,
             /** What falls due that month, and what was added to it or kept for what was typed on it. */
             'lines' => array_map(fn (PersonalLineView $line): PersonalLineResource => new PersonalLineResource($line), $month->lines),
+            /** The names of the cards that a month to come is counted without new purchases on: `left` and `spread` are then too high if they are used, so name the cards beside them. Empty for any other month. */
+            'cards_without_purchases' => $month->cardsWithoutPurchases,
         ];
     }
 }

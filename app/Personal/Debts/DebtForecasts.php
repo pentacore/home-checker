@@ -61,7 +61,36 @@ final class DebtForecasts
      */
     public function of(PersonalDebt $debt): DebtForecast
     {
-        return $this->forecasts[$debt->id] ??= DebtProjector::project($this->stored($debt)->terms($this->paid[$debt->id] ?? []), $this->now);
+        return $this->forecasts[$debt->id] ??= DebtProjector::project($this->termsOf($debt), $this->now);
+    }
+
+    /**
+     * The forecast as it would be with this plan in place of one from the same month and of every later one.
+     */
+    public function tried(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan): DebtForecast
+    {
+        return DebtProjector::project($this->termsOf($debt)->withPlan($plan, dropLater: true), $this->now);
+    }
+
+    /**
+     * The lowest payment that pays the debt off, as `DebtProjector::lowestPayment()`. It takes many projections.
+     */
+    public function lowestPayment(PersonalDebt $debt): ?Money
+    {
+        $minor = DebtProjector::lowestPayment($this->termsOf($debt), $this->now);
+
+        return $minor === null ? null : Money::of($minor, $debt->currency);
+    }
+
+    /**
+     * What a month counts of the debt: what was paid, else what is planned; null when there is nothing of it then.
+     */
+    public function countedIn(PersonalDebt $debt, CarbonImmutable $month): ?Money
+    {
+        // Not `paidMinor`, which is never more than what was owed.
+        $counted = $this->paid[$debt->id][$month->format('Y-m')] ?? $this->of($debt)->month($month)?->plannedMinor;
+
+        return $counted === null ? null : Money::of($counted, $debt->currency);
     }
 
     /**
@@ -82,15 +111,9 @@ final class DebtForecasts
     public function coveringIn(PersonalDebt $debt, CarbonImmutable $month): ?array
     {
         $row = $this->of($debt)->coveringIn($month);
+        $counted = $row instanceof DebtMonth ? $this->countedIn($debt, $row->month) : null;
 
-        if (! $row instanceof DebtMonth) {
-            return null;
-        }
-
-        // Not `paidMinor`, which is never more than what was owed.
-        $counted = $this->paid[$debt->id][$row->month->format('Y-m')] ?? $row->plannedMinor;
-
-        return [Money::of($counted, $debt->currency), $this->stored($debt)->planIn($row->month)];
+        return $row instanceof DebtMonth && $counted instanceof Money ? [$counted, $this->stored($debt)->planIn($row->month)] : null;
     }
 
     /**
@@ -106,6 +129,11 @@ final class DebtForecasts
         $last = array_last($forecast->rows());
 
         return $last instanceof DebtMonth && $month > $last->month && $forecast->outcome !== DebtOutcome::PaidOff;
+    }
+
+    private function termsOf(PersonalDebt $debt): DebtTerms
+    {
+        return $this->stored($debt)->terms($this->paid[$debt->id] ?? []);
     }
 
     private function stored(PersonalDebt $debt): PersonalDebt

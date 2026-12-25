@@ -37,6 +37,9 @@ const line = (changes: Partial<PersonalLine> = {}): PersonalLine => ({
     rate: null,
     rate_date: null,
     last_payment: null,
+    debt_id: null,
+    debt_left: null,
+    asks_for_bill: false,
     ...changes,
 });
 
@@ -56,6 +59,7 @@ const month = (changes: Partial<PersonalMonth> = {}): PersonalMonth => ({
     spread: sek(1874170),
     household_changed: false,
     lines: [line()],
+    cards_without_purchases: [],
     ...changes,
 });
 

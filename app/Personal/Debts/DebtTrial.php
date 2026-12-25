@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Personal\Debts;
+
+use App\Money\Money;
+use Carbon\CarbonImmutable;
+use SensitiveParameter;
+
+/**
+ * A debt with another way of paying from a month on, beside the way it is paid now. Nothing of it is stored. Both are counted
+ * from the first month without a payment.
+ */
+final readonly class DebtTrial
+{
+    /**
+     * @param  list<CarbonImmutable>  $replaces  the months of the later plans that go when this one is used
+     */
+    public function __construct(
+        #[SensitiveParameter] public string $currency,
+        #[SensitiveParameter] public DebtForecast $now,
+        #[SensitiveParameter] public DebtForecast $tried,
+        public array $replaces,
+    ) {}
+
+    public function countedFrom(): ?CarbonImmutable
+    {
+        return ($this->now->nextUnpaid() ?? $this->tried->nextUnpaid())?->month;
+    }
+
+    /**
+     * How many months earlier the last payment is, below zero when it is later; null unless both have one.
+     */
+    public function monthsEarlier(): ?int
+    {
+        [$now, $tried] = [$this->now->payoffMonth(), $this->tried->payoffMonth()];
+
+        return ! $now instanceof CarbonImmutable || ! $tried instanceof CarbonImmutable ? null : ($now->year - $tried->year) * 12 + $now->month - $tried->month;
+    }
+
+    /**
+     * How much less the interest is, below zero when it is more; null unless both are paid off.
+     */
+    public function interestLess(): ?Money
+    {
+        [$now, $tried] = [$this->now->interest(), $this->tried->interest()];
+
+        return $now === null || $tried === null ? null : Money::of($now - $tried, $this->currency);
+    }
+}

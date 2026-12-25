@@ -24,7 +24,7 @@ final class PersonalShareResource extends JsonResource
         return [
             'member_id' => $this->resource['member']->id,
             'name' => $this->resource['member']->name,
-            /** `none`, `picked` for the payments that have `shared` on, or `all` for the whole page. */
+            /** `none`, `picked` for the payments that have `shared` on and the payments of the debts that have, or `all` for the whole page. */
             'level' => $this->resource['level']->value ?? 'none',
         ];
     }

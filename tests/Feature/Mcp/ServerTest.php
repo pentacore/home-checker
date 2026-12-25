@@ -7,6 +7,7 @@ use App\Mcp\ToolCatalog;
 use App\Mcp\ToolMap;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\PersonalHome;
 
 beforeEach(function (): void {
     $this->user = User::factory()->inHousehold(Household::factory()->create())->create();
@@ -32,7 +33,8 @@ it('answers initialize with the server info and the instructions', function (): 
 
     expect($response->json('result.instructions'))->toContain('homechecker_<group>_<verb>')->toContain('403')
         ->toContain('one household of one or more people')
-        ->toContain('`personal`')->toContain('homechecker_personal_*')->toContain('private');
+        ->toContain('`personal`')->toContain('homechecker_personal_*')->toContain('private')
+        ->toContain("A balance is what is owed before that month's payment, without interest not yet paid")->toContain('stores nothing');
 });
 
 it('lists the tools without ever loading the api document generator', function (): void {
@@ -110,10 +112,32 @@ it('opens the personal tools only to a token with the personal ability, contribu
     expect(json_decode((string) $listed->json('result.content.0.text'), true)['data'][0]['name'])->toBe('Gym');
 });
 
+it('says what a balance is where one is entered or read, and that a try stores nothing', function (): void {
+    $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))->pluck('description', 'name');
+
+    foreach (['homechecker_personal_debts_create', 'homechecker_personal_debts_show', 'homechecker_personal_debt_balances_create', 'homechecker_personal_shared_debt'] as $tool) {
+        expect($tools[$tool])->toContain("what is owed before that month's payment")->toContain('without interest not yet paid');
+    }
+
+    expect($tools['homechecker_personal_debts_try'])->toContain('stores nothing');
+});
+
+it('tries a payment through mcp', function (): void {
+    $this->travelTo('2026-12-17 10:00:00');
+    $debt = PersonalHome::debt($this->user);
+    $headers = ['Authorization' => 'Bearer '.$this->user->createToken('t', ['read', 'personal'])->plainTextToken];
+    $body = ['from' => '2026-12', 'way' => 'same', 'amount_minor' => 150000, 'interval' => 'month', 'due_from' => '2026-12'];
+
+    $answer = $this->postJson('/mcp', rpc('tools/call', ['name' => 'homechecker_personal_debts_try', 'arguments' => ['debt' => $debt->id, 'body' => $body]]), $headers)->assertOk()->assertJsonPath('result.isError', false);
+
+    expect(json_decode((string) $answer->json('result.content.0.text'), true)['data']['months_earlier'])->toBe(8)
+        ->and($debt->plans()->sole()->amount_minor)->toBe(100000);
+});
+
 it('says in every personal tool that it is private and needs the personal ability', function (): void {
     $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))
         ->filter(fn (array $tool): bool => str_starts_with((string) $tool['name'], 'homechecker_personal_'));
 
-    expect($tools)->toHaveCount(26)
+    expect($tools)->toHaveCount(41)
         ->and($tools->reject(fn (array $tool): bool => str_contains((string) $tool['description'], '`personal` abilities') && str_contains(mb_strtolower((string) $tool['description']), 'private'))->pluck('name')->all())->toBe([]);
 });

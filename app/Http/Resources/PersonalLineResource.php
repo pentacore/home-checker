@@ -21,7 +21,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalLineResource extends JsonResource
 {
     /**
-     * @return array{id: string|null, payment_id: string|null, name: string, comment: string|null, note: string|null, direction: PaymentDirection, interval: PaymentInterval, planned: MoneyResource, actual: MoneyResource|null, due: bool, counts: bool, base: MoneyResource|null, rate: string|null, rate_date: string|null, last_payment: string|null}
+     * @return array{id: string|null, payment_id: string|null, name: string, comment: string|null, note: string|null, direction: PaymentDirection, interval: PaymentInterval, planned: MoneyResource, actual: MoneyResource|null, due: bool, counts: bool, base: MoneyResource|null, rate: string|null, rate_date: string|null, last_payment: string|null, debt_id: string|null, debt_left: MoneyResource|null, asks_for_bill: bool}
      */
     public function toArray(Request $request): array
     {
@@ -30,10 +30,10 @@ final class PersonalLineResource extends JsonResource
         return [
             /** The stored line; null in a month that is not opened. */
             'id' => $line->id,
-            /** The payment the line comes from; null for one that was added to the month by itself. */
+            /** The payment the line comes from; null for one that comes from a debt or was added to the month by itself. */
             'payment_id' => $line->paymentId,
             'name' => $line->name,
-            /** The payment's own comment. */
+            /** The comment of the payment or debt. */
             'comment' => $line->comment,
             /** The note on this month alone. */
             'note' => $line->note,
@@ -57,6 +57,12 @@ final class PersonalLineResource extends JsonResource
             'rate_date' => $line->rateDate?->toDateString(),
             /** The last month the payment falls due as `YYYY-MM`; null when it has no end, and in a closed month. */
             'last_payment' => $line->lastPayment instanceof CarbonImmutable ? MonthKey::format($line->lastPayment) : null,
+            /** The debt the line comes from; null for any other line. */
+            'debt_id' => $line->debtId,
+            /** What is owed on the debt after the payment, in its currency; null when that is not known, and for any other line. */
+            'debt_left' => $line->debtLeft instanceof Money ? MoneyResource::make($line->debtLeft) : null,
+            /** Whether the line is of a card without a balance for this month, so that it may count too little until the bill is entered as one. */
+            'asks_for_bill' => $line->asksForBill,
         ];
     }
 }

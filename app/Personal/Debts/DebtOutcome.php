@@ -8,10 +8,10 @@ namespace App\Personal\Debts;
  * Where a debt ends with the payments as they are. `Settles` and `Grows` are for a card with new purchases every month,
  * which never stays at zero.
  */
-enum DebtOutcome
+enum DebtOutcome: string
 {
-    case PaidOff;
-    case Never;
-    case Settles;
-    case Grows;
+    case PaidOff = 'paid_off';
+    case Never = 'never';
+    case Settles = 'settles';
+    case Grows = 'grows';
 }

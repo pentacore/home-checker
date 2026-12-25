@@ -65,7 +65,7 @@ const abilityLabels: Record<TokenAbility, () => string> = {
 /** The one ability that opens nothing by itself, and that nothing personal is reached without. */
 const personalHelp = computed(() =>
     t(
-        'Let the permissions above cover your personal page too, and what others share with you of theirs. Without it the token never sees it.',
+        'Let the permissions above cover your personal page too, with your debts, and what others share with you of theirs. Without it the token never sees it.',
     ),
 );
 

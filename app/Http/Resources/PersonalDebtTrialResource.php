@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources;
+
+use App\Costs\MonthKey;
+use App\Money\Money;
+use App\Personal\Debts\DebtForecast;
+use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\DebtTrial;
+use App\Personal\Debts\DebtView;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A debt paid as now and as it was tried, side by side.
+ *
+ * @property DebtTrial $resource
+ */
+final class PersonalDebtTrialResource extends JsonResource
+{
+    /**
+     * @return array{counted_from: string|null, now: PersonalDebtForecastResource, tried: PersonalDebtForecastResource, months_earlier: int|null, interest_less: MoneyResource|null, replaces: list<string>}
+     */
+    public function toArray(Request $request): array
+    {
+        $trial = $this->resource;
+        $from = $trial->countedFrom();
+        $less = $trial->interestLess();
+        $forecast = fn (DebtForecast $forecast): PersonalDebtForecastResource => PersonalDebtForecastResource::make([
+            'forecast' => $forecast,
+            'currency' => $trial->currency,
+            'months' => array_slice(array_values(array_filter($forecast->rows(), fn (DebtMonth $month): bool => $from instanceof CarbonImmutable && $month->month >= $from)), 0, DebtView::MAX_MONTHS),
+        ]);
+
+        return [
+            /** The first month without a payment as `YYYY-MM`, which both are counted from; null when there is none. */
+            'counted_from' => $from instanceof CarbonImmutable ? MonthKey::format($from) : null,
+            /** The forecast with the plans as they are stored. */
+            'now' => $forecast($trial->now),
+            /** The forecast with the plan that was tried. */
+            'tried' => $forecast($trial->tried),
+            /** How many months earlier the last payment is with the plan tried, below zero when it is later; null unless both are paid off. */
+            'months_earlier' => $trial->monthsEarlier(),
+            /** How much less the interest is with the plan tried, below zero when it is more; null unless both are paid off. */
+            'interest_less' => $less instanceof Money ? MoneyResource::make($less) : null,
+            /** The months (`YYYY-MM`) of the stored plans that start later, which must go for the forecast to hold: store the plan with `replace_later` set to true, and tell the owner first. */
+            'replaces' => array_map(MonthKey::format(...), $trial->replaces),
+        ];
+    }
+}

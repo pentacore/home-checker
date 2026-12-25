@@ -21,7 +21,7 @@ final class ShareController extends Controller
     /**
      * List Personal Shares
      *
-     * Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.
+     * Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments and debts that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.
      */
     #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
@@ -33,7 +33,7 @@ final class ShareController extends Controller
     /**
      * Update Personal Share
      *
-     * Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.
+     * Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('member', "The id of another member of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]

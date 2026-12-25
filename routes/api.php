@@ -33,6 +33,12 @@ use App\Http\Controllers\Api\MyContributionController;
 use App\Http\Controllers\Api\MyLedgerController;
 use App\Http\Controllers\Api\MyTransferController;
 use App\Http\Controllers\Api\Personal;
+use App\Http\Controllers\Api\Personal\DebtBalanceController;
+use App\Http\Controllers\Api\Personal\DebtController;
+use App\Http\Controllers\Api\Personal\DebtPaymentController;
+use App\Http\Controllers\Api\Personal\DebtPlanController;
+use App\Http\Controllers\Api\Personal\DebtRateController;
+use App\Http\Controllers\Api\Personal\DebtTrialController;
 use App\Http\Controllers\Api\Personal\PayController;
 use App\Http\Controllers\Api\Personal\PaymentController;
 use App\Http\Controllers\Api\Personal\PaymentPriceController;
@@ -61,7 +67,8 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
     Route::get('me/ledger/balances', [MyLedgerController::class, 'balances'])->middleware('ability:read')->name('my-ledger-balances.index');
 
     // The caller's own page, for contributors too, and what others share with them of theirs. `personal` is asked for first,
-    // besides the usual ability of each. The ids of payments, prices, pay and lines are UUIDs, which their bindings check.
+    // besides the usual ability of each. The ids of payments, debts, pay, lines and what belongs to them are
+    // UUIDs, which their bindings check.
     Route::prefix('me/personal')->middleware('ability:personal')->group(function (): void {
         Route::get('months', [Personal\MonthController::class, 'index'])->middleware('ability:read')->name('personal-months.index');
         Route::post('months', [Personal\MonthController::class, 'store'])->middleware('ability:create')->name('personal-months.store');
@@ -93,6 +100,10 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
             ->where('month', MonthKey::ROUTE_PATTERN)
             ->middleware('ability:delete')
             ->name('personal-month-lines.destroy');
+        Route::post('months/{month}/debt-payments', [DebtPaymentController::class, 'store'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:create')
+            ->name('personal-debt-payments.store');
         Route::get('coming', [Personal\MonthController::class, 'coming'])->middleware('ability:read')->name('personal-coming.index');
 
         Route::get('payments', [PaymentController::class, 'index'])->middleware('ability:read')->name('personal-payments.index');
@@ -109,6 +120,32 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
         Route::delete('payments/{payment}/prices/{price}', [PaymentPriceController::class, 'destroy'])
             ->middleware('ability:delete')
             ->name('personal-payment-prices.destroy');
+
+        Route::get('debts', [DebtController::class, 'index'])->middleware('ability:read')->name('personal-debts.index');
+        Route::post('debts', [DebtController::class, 'store'])->middleware('ability:create')->name('personal-debts.store');
+        Route::get('debts/{debt}', [DebtController::class, 'show'])->middleware('ability:read')->name('personal-debts.show');
+        Route::patch('debts/{debt}', [DebtController::class, 'update'])->middleware('ability:update')->name('personal-debts.update');
+        Route::delete('debts/{debt}', [DebtController::class, 'destroy'])->middleware('ability:delete')->name('personal-debts.destroy');
+        // A POST that only reads: the amounts it tries are in the body, never in an address that is logged.
+        Route::post('debts/{debt}/try', DebtTrialController::class)->middleware('ability:read')->name('personal-debts.try');
+        Route::post('debts/{debt}/balances', [DebtBalanceController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-balances.store');
+        Route::delete('debts/{debt}/balances/{debtBalance}', [DebtBalanceController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-balances.destroy');
+        Route::post('debts/{debt}/rates', [DebtRateController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-rates.store');
+        Route::delete('debts/{debt}/rates/{debtRate}', [DebtRateController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-rates.destroy');
+        Route::post('debts/{debt}/plans', [DebtPlanController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-plans.store');
+        Route::delete('debts/{debt}/plans/{debtPlan}', [DebtPlanController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-plans.destroy');
 
         Route::get('pay', [PayController::class, 'index'])->middleware('ability:read')->name('personal-pay.index');
         Route::post('pay', [PayController::class, 'store'])->middleware('ability:create')->name('personal-pay.store');
@@ -140,6 +177,14 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
             ->where('owner', '[0-9]{1,18}')
             ->middleware('ability:read')
             ->name('personal-shared.coming');
+        Route::get('shared/{owner}/debts', [SharedController::class, 'debts'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.debts');
+        Route::get('shared/{owner}/debts/{sharedDebt}', [SharedController::class, 'debt'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.debt');
     });
 
     Route::get('household', [HouseholdController::class, 'show'])->middleware('ability:read')->name('household.show');

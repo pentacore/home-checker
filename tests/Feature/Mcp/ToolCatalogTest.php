@@ -70,6 +70,7 @@ it('names the tools as the public contract says', function (): void {
         'personal-month-lines.store' => 'homechecker_personal_month_lines_create',
         'personal-month-lines.update' => 'homechecker_personal_month_lines_update',
         'personal-month-lines.destroy' => 'homechecker_personal_month_lines_delete',
+        'personal-debt-payments.store' => 'homechecker_personal_debt_payments_create',
         'personal-coming.index' => 'homechecker_personal_coming_list',
         'personal-payments.index' => 'homechecker_personal_payments_list',
         'personal-payments.store' => 'homechecker_personal_payments_create',
@@ -77,6 +78,18 @@ it('names the tools as the public contract says', function (): void {
         'personal-payments.destroy' => 'homechecker_personal_payments_delete',
         'personal-payment-prices.store' => 'homechecker_personal_payment_prices_create',
         'personal-payment-prices.destroy' => 'homechecker_personal_payment_prices_delete',
+        'personal-debts.index' => 'homechecker_personal_debts_list',
+        'personal-debts.store' => 'homechecker_personal_debts_create',
+        'personal-debts.show' => 'homechecker_personal_debts_show',
+        'personal-debts.update' => 'homechecker_personal_debts_update',
+        'personal-debts.destroy' => 'homechecker_personal_debts_delete',
+        'personal-debts.try' => 'homechecker_personal_debts_try',
+        'personal-debt-balances.store' => 'homechecker_personal_debt_balances_create',
+        'personal-debt-balances.destroy' => 'homechecker_personal_debt_balances_delete',
+        'personal-debt-rates.store' => 'homechecker_personal_debt_rates_create',
+        'personal-debt-rates.destroy' => 'homechecker_personal_debt_rates_delete',
+        'personal-debt-plans.store' => 'homechecker_personal_debt_plans_create',
+        'personal-debt-plans.destroy' => 'homechecker_personal_debt_plans_delete',
         'personal-pay.index' => 'homechecker_personal_pay_list',
         'personal-pay.store' => 'homechecker_personal_pay_create',
         'personal-pay.destroy' => 'homechecker_personal_pay_delete',
@@ -87,6 +100,8 @@ it('names the tools as the public contract says', function (): void {
         'personal-shared.months' => 'homechecker_personal_shared_months',
         'personal-shared.month' => 'homechecker_personal_shared_month',
         'personal-shared.coming' => 'homechecker_personal_shared_coming',
+        'personal-shared.debts' => 'homechecker_personal_shared_debts',
+        'personal-shared.debt' => 'homechecker_personal_shared_debt',
         'household.show' => 'homechecker_household_show',
         'household.update' => 'homechecker_household_update',
         'members.index' => 'homechecker_members_list',
@@ -224,12 +239,20 @@ it('marks the tools that can reach the exchange rate source or the AI provider a
         expect(generatedTool($name)['annotations']['openWorldHint'])->toBe(true, $name.' can call the rate source');
     }
 
-    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update'])
+    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update', 'personal-debt-payments.store'])
         ->and(generatedTool('homechecker_month_lines_delete')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_ledger_entries_delete')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_ledger_entries_list')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_invoice_imports_discard')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_invoice_imports_file')['annotations']['openWorldHint'])->toBe(false);
+});
+
+it('marks a try as a read, and a plan that can take the place of later ones as destructive', function (): void {
+    $hints = fn (string $name): array => array_slice(generatedTool($name)['annotations'], 0, 2);
+
+    expect($hints('homechecker_personal_debts_try'))->toBe(['readOnlyHint' => true, 'destructiveHint' => false])
+        ->and($hints('homechecker_personal_debt_plans_create'))->toBe(['readOnlyHint' => false, 'destructiveHint' => true])
+        ->and($hints('homechecker_personal_debt_rates_create'))->toBe(['readOnlyHint' => false, 'destructiveHint' => false]);
 });
 
 it('hints only routes that exist, and never one as both read-only and destructive', function (): void {

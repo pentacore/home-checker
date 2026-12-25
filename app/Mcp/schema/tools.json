@@ -3565,9 +3565,856 @@
         }
     },
     {
+        "name": "homechecker_personal_debt_balances_create",
+        "title": "Set Personal Debt Balance",
+        "description": "Set Personal Debt Balance. Sets what is owed on one of the caller's own debts in a `month` (`YYYY-MM`), such as the new bill of a card or what the bank says today: the forecast goes on from the latest balance. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A balance of the same month is replaced (200), else one is added (201). Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-debt-balances.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts/{debt}/balances",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "month": {
+                            "type": "string",
+                            "description": "The month the balance is for as `YYYY-MM`, from the first month of the debt on.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "balance_minor": {
+                            "type": "integer",
+                            "description": "What is owed before the payment of `month`, in minor units of the debt's currency: what the lender shows as the debt, without interest not yet paid. For a card the bill, which already holds its interest. 0 when nothing is owed any more.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "month",
+                        "balance_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "debt",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_balances_delete",
+        "title": "Delete Personal Debt Balance",
+        "description": "Delete Personal Debt Balance. Deletes a balance of one of the caller's own debts that was entered by mistake, so that the debt goes on from the one before it. The only one cannot be deleted (422): replace it, or delete the debt. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-debt-balances.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/debts/{debt}/balances/{debtBalance}",
+        "path": [
+            "debt",
+            "debtBalance"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "debtBalance": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of a balance of that debt.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "debt",
+                "debtBalance"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_payments_create",
+        "title": "Add Personal Debt Payment",
+        "description": "Add Personal Debt Payment. Adds an extra payment, already made, of one of the caller's own debts to an open month of theirs that it has no line in, `month` being `YYYY-MM`. All of it goes to the debt, in the debt's currency, and the forecast goes on from there. In a month where the debt has a line, enter the higher amount as what was really paid on that line instead (422 here). The answer is the line. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-debt-payments.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/months/{month}/debt-payments",
+        "path": [
+            "month"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "debt_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The id of one of the caller's own debts, which has no line in the month."
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "What was paid, in minor units of the debt's currency.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A note on the line.",
+                            "maxLength": 500
+                        }
+                    },
+                    "required": [
+                        "debt_id",
+                        "amount_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_plans_create",
+        "title": "Set Personal Debt Plan",
+        "description": "Set Personal Debt Plan. Sets how one of the caller's own debts is paid from a month on (`from`, `YYYY-MM`): the way, the amount and how often. Try it first to see what it does. A plan from the same month is replaced (200), else one is added (201); earlier ones stay. A later one stays too and takes over in its month, unless `replace_later` is true, which deletes every later one: with it the debt gets the forecast that a try of the same plan shows. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-debt-plans.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts/{debt}/plans",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "from": {
+                            "type": "string",
+                            "description": "The first month it is paid this way as `YYYY-MM`: from the first month of the debt on, and not one whose payment is entered or that is closed.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "way": {
+                            "type": "string",
+                            "description": "How it is paid: `same` for a fixed amount with interest and fee in it, `straight` for a fixed amortisation with them on top (not for a card), `full` for the whole bill of a card, `lowest` for a percent of the bill of a card, at least an amount.",
+                            "enum": [
+                                "same",
+                                "straight",
+                                "full",
+                                "lowest"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "In minor units of the debt's currency: each payment with `same`, the amortisation with `straight`, the least that is paid with `lowest`. Required but with `full`, which does not use it.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "lowest_percent": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "With `lowest` only, and then required: how much of the bill is paid, in percent as a string from `0` to `100` with up to two decimals, for example `3.5`.",
+                            "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                        },
+                        "interval": {
+                            "type": "string",
+                            "description": "How often it is paid: `month`, or `quarter` for a debt that is not a card.",
+                            "enum": [
+                                "month",
+                                "quarter"
+                            ]
+                        },
+                        "due_from": {
+                            "type": "string",
+                            "description": "The month of a payment as `YYYY-MM`, from which the later ones are counted, not before `from`. To keep the months of a quarterly payment, give the one already due next (`next_due` of the debt).",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "purchases_minor": {
+                            "type": "integer",
+                            "description": "In minor units of the debt's currency: the new purchases expected on the card each month. Required for a card, where 0 means that the forecast is counted without new purchases. Any other debt has none.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "replace_later": {
+                            "type": "boolean",
+                            "description": "Whether every plan that starts later goes too, so that this one applies from then on. Default false, which keeps them."
+                        }
+                    },
+                    "required": [
+                        "from",
+                        "way",
+                        "interval",
+                        "due_from"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "debt",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_plans_delete",
+        "title": "Delete Personal Debt Plan",
+        "description": "Delete Personal Debt Plan. Deletes a plan of one of the caller's own debts, so that the one before it applies from its month on. The first one cannot be deleted (422): replace it, or delete the debt. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-debt-plans.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/debts/{debt}/plans/{debtPlan}",
+        "path": [
+            "debt",
+            "debtPlan"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "debtPlan": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of a plan of that debt.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "debt",
+                "debtPlan"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_rates_create",
+        "title": "Set Personal Debt Rate",
+        "description": "Set Personal Debt Rate. Sets the yearly interest and the fee of each payment of one of the caller's own debts from a month on (`from`, `YYYY-MM`). It moves no payment and changes no amount that is paid. A rate from the same month is replaced (200), else one is added (201); earlier ones stay. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-debt-rates.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts/{debt}/rates",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "from": {
+                            "type": "string",
+                            "description": "The first month at this rate as `YYYY-MM`: from the first month of the debt on, and not one whose payment is entered or that is closed.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The yearly interest in percent as a string from `0` to `100` with up to four decimals, for example `12` or `6.25`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "fee_minor": {
+                            "type": "integer",
+                            "description": "The fee of each payment from then on, in minor units of the debt's currency; 0 for none.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "from",
+                        "percent",
+                        "fee_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "debt",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_rates_delete",
+        "title": "Delete Personal Debt Rate",
+        "description": "Delete Personal Debt Rate. Deletes a rate of one of the caller's own debts, so that the one before it applies from its month on. The first one cannot be deleted (422): replace it, or delete the debt. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-debt-rates.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/debts/{debt}/rates/{debtRate}",
+        "path": [
+            "debt",
+            "debtRate"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "debtRate": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of a rate of that debt.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "debt",
+                "debtRate"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_create",
+        "title": "Add Personal Debt",
+        "description": "Add Personal Debt. Adds a debt of the caller's own with its first balance, its yearly interest and fee, and how it is paid, all from `month` on. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. The open months from then on get a line for each payment due, so do not add the payment by itself too: give the id of one that is there already as `replaces_payment_id`. A person can have at most 50 debts. A debt of the household, such as the mortgage, does not belong here. It is private to the token's owner, unless `shared` is set and the owner shares picked payments with someone, or shares the whole page. The token needs the `create` and `personal` abilities.",
+        "route": "personal-debts.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "What the debt is, for example `Car loan`.",
+                            "maxLength": 100
+                        },
+                        "kind": {
+                            "type": "string",
+                            "description": "`card` for a credit card, `student` for a student loan, `instalment` for something paid by instalments, `loan` for any other. It cannot be changed afterwards.",
+                            "enum": [
+                                "card",
+                                "student",
+                                "instalment",
+                                "loan"
+                            ]
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals of every amount of the debt. It cannot be changed afterwards.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "month": {
+                            "type": "string",
+                            "description": "The month of the balance as `YYYY-MM`, where the rate and the plan start too: the current one, or the next when this month's payment is already made.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "balance_minor": {
+                            "type": "integer",
+                            "description": "What is owed before the payment of `month`, in minor units (öre, cent): what the lender shows as the debt, without interest not yet paid. For a card the bill, which already holds its interest.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The yearly interest in percent as a string from `0` to `100` with up to four decimals, for example `12` or `6.25`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "fee_minor": {
+                            "type": "integer",
+                            "description": "The fee of each payment, in minor units. Default 0.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "way": {
+                            "type": "string",
+                            "description": "How it is paid: `same` for a fixed amount with interest and fee in it, `straight` for a fixed amortisation with them on top (not for a card), `full` for the whole bill of a card, `lowest` for a percent of the bill of a card, at least an amount.",
+                            "enum": [
+                                "same",
+                                "straight",
+                                "full",
+                                "lowest"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "In minor units of the debt's currency: each payment with `same`, the amortisation with `straight`, the least that is paid with `lowest`. Required but with `full`, which does not use it.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "lowest_percent": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "With `lowest` only, and then required: how much of the bill is paid, in percent as a string from `0` to `100` with up to two decimals, for example `3.5`.",
+                            "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                        },
+                        "interval": {
+                            "type": "string",
+                            "description": "How often it is paid: `month`, or `quarter` for a debt that is not a card.",
+                            "enum": [
+                                "month",
+                                "quarter"
+                            ]
+                        },
+                        "due_from": {
+                            "type": "string",
+                            "description": "The month of the first payment as `YYYY-MM`, not before `month`; the later ones are counted from it.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "purchases_minor": {
+                            "type": "integer",
+                            "description": "In minor units of the debt's currency: the new purchases expected on the card each month. Required for a card, where 0 means that the forecast is counted without new purchases. Any other debt has none.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "comment": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "A comment, shown wherever the debt is.",
+                            "maxLength": 500
+                        },
+                        "shared": {
+                            "type": "boolean",
+                            "description": "Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without what is owed. Default false, and never true for a card."
+                        },
+                        "replaces_payment_id": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid",
+                            "description": "The id of one of the caller's own payments that this debt takes the place of, so that nothing is counted twice. It ends before `due_from`, or is deleted when nothing of it is left. It must be money out in the same currency."
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "kind",
+                        "currency",
+                        "month",
+                        "balance_minor",
+                        "percent",
+                        "way",
+                        "interval",
+                        "due_from"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_delete",
+        "title": "Delete Personal Debt",
+        "description": "Delete Personal Debt. Deletes one of the caller's own debts that was entered by mistake, with all that is entered about it and its lines in the open months. It is refused (422) when a line of it is in a closed month or has an actual amount or a note: a debt that is paid off stays, apart from the others. A payment it replaced does not come back. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-debts.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/debts/{debt}",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "debt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_list",
+        "title": "List Personal Debts",
+        "description": "List Personal Debts. Returns the caller's own debts, each with what is left, the next payment and a forecast, those that are paid off or ended apart, and what they come to: `total_left`, `total_this_month` and `debt_free_month`. A debt in `never` is never paid off with its present payment: name it, with its `lowest_payment`. A card with `without_purchases` is counted as if nothing new were bought on it: say so with its figures. A total of null is not known, because an exchange rate is missing: it is not zero. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-debts.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/debts",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_show",
+        "title": "Show Personal Debt",
+        "description": "Show Personal Debt. Returns one of the caller's own debts in full: what the list says of it, its balances, rates and plans, and `months`, the debt month by month with what is owed before and left after each payment. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A response lists at most 600 months: `from` (`YYYY-MM`) picks the first one, and `next_from` tells where the rest starts. The months to come are a forecast. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-debts.show",
+        "method": "GET",
+        "uri": "api/v1/me/personal/debts/{debt}",
+        "path": [
+            "debt"
+        ],
+        "query": [
+            "from"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month to list, `YYYY-MM`, 1900 to 2100; the first month of the debt when left out. The figures are of all of it all the same."
+                }
+            },
+            "required": [
+                "debt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_try",
+        "title": "Try Personal Debt Plan",
+        "description": "Try Personal Debt Plan. Tries another way of paying one of the caller's own debts from a month on (`from`, `YYYY-MM`), and stores nothing: no figure, month or line changes, and nobody else sees it. The answer has the forecast as it is (`now`) and with the plan (`tried`), both from the same month, with how many months earlier and how much less interest it is. For a card in use there is no last payment: compare what is owed after 12 months. To use it, store the same plan with `replace_later` set to true; `replaces` lists the later plans that go then, so tell the owner first. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-debts.try",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts/{debt}/try",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "from": {
+                            "type": "string",
+                            "description": "The first month it is paid this way as `YYYY-MM`: from the first month of the debt on, and not one whose payment is entered or that is closed.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "way": {
+                            "type": "string",
+                            "description": "How it is paid: `same` for a fixed amount with interest and fee in it, `straight` for a fixed amortisation with them on top (not for a card), `full` for the whole bill of a card, `lowest` for a percent of the bill of a card, at least an amount.",
+                            "enum": [
+                                "same",
+                                "straight",
+                                "full",
+                                "lowest"
+                            ]
+                        },
+                        "amount_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "In minor units of the debt's currency: each payment with `same`, the amortisation with `straight`, the least that is paid with `lowest`. Required but with `full`, which does not use it.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "lowest_percent": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "With `lowest` only, and then required: how much of the bill is paid, in percent as a string from `0` to `100` with up to two decimals, for example `3.5`.",
+                            "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                        },
+                        "interval": {
+                            "type": "string",
+                            "description": "How often it is paid: `month`, or `quarter` for a debt that is not a card.",
+                            "enum": [
+                                "month",
+                                "quarter"
+                            ]
+                        },
+                        "due_from": {
+                            "type": "string",
+                            "description": "The month of a payment as `YYYY-MM`, from which the later ones are counted, not before `from`. To keep the months of a quarterly payment, give the one already due next (`next_due` of the debt).",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "purchases_minor": {
+                            "type": "integer",
+                            "description": "In minor units of the debt's currency: the new purchases expected on the card each month. Required for a card, where 0 means that the forecast is counted without new purchases. Any other debt has none.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "from",
+                        "way",
+                        "interval",
+                        "due_from"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "debt",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_update",
+        "title": "Update Personal Debt",
+        "description": "Update Personal Debt. Changes the name, the comment or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment away or the card up again. A card can only be ended when nothing is owed on it. What is owed, the rate and the payment are changed with a new balance, rate or plan. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-debts.update",
+        "method": "PATCH",
+        "uri": "api/v1/me/personal/debts/{debt}",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "The new name.",
+                            "maxLength": 100
+                        },
+                        "comment": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The comment; null takes it away.",
+                            "maxLength": 500
+                        },
+                        "shared": {
+                            "type": "boolean",
+                            "description": "Whether those the caller shares picked payments with see the payment of this debt; refused as true for a card. Send it only to change it."
+                        },
+                        "ended_from": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "For a card only: the first month it is no longer used, as `YYYY-MM`, when nothing is owed on it by then; null takes the card up again.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "debt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_month_lines_create",
         "title": "Add Personal Month Line",
-        "description": "Add Personal Month Line. Adds a line to an open month of the caller's own, `month` being `YYYY-MM`, for something that is in that month only, such as a present: money out or in, in any currency. What comes back every month or year is a payment instead. The answer is the line; its `base` is null when no exchange rate can be had, and the month cannot be closed until it can. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "description": "Add Personal Month Line. Adds a line to an open month of the caller's own, `month` being `YYYY-MM`, for something that is in that month only, such as a present: money out or in, in any currency. What comes back every month or year is a payment instead, and an extra payment of a debt has a tool of its own. The answer is the line; its `base` is null when no exchange rate can be had, and the month cannot be closed until it can. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
         "route": "personal-month-lines.store",
         "method": "POST",
         "uri": "api/v1/me/personal/months/{month}/lines",
@@ -3647,7 +4494,7 @@
     {
         "name": "homechecker_personal_month_lines_delete",
         "title": "Delete Personal Month Line",
-        "description": "Delete Personal Month Line. Deletes a line of an open month of the caller's own, `month` being `YYYY-MM`: one that was added to the month by itself, or one that does not count, because its payment is not due that month any more and nothing was paid. Any other line belongs to a payment and is refused (422): enter what was really paid, 0 for nothing, or give the payment a last month. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "description": "Delete Personal Month Line. Deletes a line of an open month of the caller's own, `month` being `YYYY-MM`: one that was added to the month by itself, or one that does not count, because its payment is not due that month any more and nothing was paid, or an extra payment of a debt. Any other line belongs to a payment or a debt and is refused (422): enter what was really paid, 0 for nothing, or change the payment or debt. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
         "route": "personal-month-lines.destroy",
         "method": "DELETE",
         "uri": "api/v1/me/personal/months/{month}/lines/{personalLine}",
@@ -3692,7 +4539,7 @@
     {
         "name": "homechecker_personal_month_lines_update",
         "title": "Update Personal Month Line",
-        "description": "Update Personal Month Line. Sets what was really paid, the note, or both on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Month Line. Sets what was really paid, the note, or both on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. On the line of a debt it is only the debt's, and what is left of the debt follows, in later open months too. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-month-lines.update",
         "method": "PATCH",
         "uri": "api/v1/me/personal/months/{month}/lines/{personalLine}",
@@ -3737,7 +4584,7 @@
                                 "string",
                                 "null"
                             ],
-                            "description": "The currency of `actual_minor`, required with it: that of the line, or the household's base currency as on the bank statement, which needs no exchange rate.",
+                            "description": "The currency of `actual_minor`, required with it: that of the line, or the household's base currency as on the bank statement, which needs no exchange rate. On the line of a debt only the debt's.",
                             "pattern": "^[A-Z]{3}$"
                         },
                         "note": {
@@ -4482,9 +5329,96 @@
         }
     },
     {
+        "name": "homechecker_personal_shared_debt",
+        "title": "Show Shared Personal Debt",
+        "description": "Show Shared Personal Debt. Returns one debt of someone who shares their whole page with the caller, in full and as the owner sees it, without `shared`: its balances, rates and plans, and the debt month by month. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A response lists at most 600 months: `from` (`YYYY-MM`) picks the first one, and `next_from` tells where the rest starts. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.debt",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/debts/{sharedDebt}",
+        "path": [
+            "owner",
+            "sharedDebt"
+        ],
+        "query": [
+            "from"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "sharedDebt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of their debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month to list, `YYYY-MM`, 1900 to 2100; the first month of the debt when left out. The figures are of all of it all the same."
+                }
+            },
+            "required": [
+                "owner",
+                "sharedDebt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_debts",
+        "title": "List Shared Personal Debts",
+        "description": "List Shared Personal Debts. Returns the debts of someone who shares their whole page with the caller, as the owner sees them, without `shared`: each with what is left, the next payment and a forecast, and what they come to. A total of null is not known, not zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.debts",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/debts",
+        "path": [
+            "owner"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_shared_list",
         "title": "List Shared Personal Pages",
-        "description": "List Shared Personal Pages. Returns who shares something of their personal page with the caller, by id and name, with what can be asked for in `views`: `payments`, and `months` for their months and those to come. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "List Shared Personal Pages. Returns who shares something of their personal page with the caller, by id and name, with what can be asked for in `views`: `payments`, and `months` for the whole page: their months, those to come and their debts. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.index",
         "method": "GET",
         "uri": "api/v1/me/personal/shared",
@@ -4584,7 +5518,7 @@
     {
         "name": "homechecker_personal_shared_payments",
         "title": "List Shared Personal Payments",
-        "description": "List Shared Personal Payments. Returns the payments someone shares with the caller. With `payments` alone in `views` they are in `payments`, each with its amount, how often it is paid and the next and last payment, beside `sum`, what falls due this month, which is null when an exchange rate cannot be had. With `months` in `views` too they are listed as the owner's own, without `shared`. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "List Shared Personal Payments. Returns the payments someone shares with the caller, which may include that of a debt. With `payments` alone in `views` they are in `payments`, each with its amount, how often it is paid and the next and last payment, beside `sum`, what falls due this month, which is null when an exchange rate cannot be had. With `months` in `views` too they are listed as the owner's own, without `shared`, and the debts are listed by themselves. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.payments",
         "method": "GET",
         "uri": "api/v1/me/personal/shared/{owner}/payments",
@@ -4619,7 +5553,7 @@
     {
         "name": "homechecker_personal_shares_list",
         "title": "List Personal Shares",
-        "description": "List Personal Shares. Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "description": "List Personal Shares. Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments and debts that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
         "route": "personal-shares.index",
         "method": "GET",
         "uri": "api/v1/me/personal/shares",
@@ -4640,7 +5574,7 @@
     {
         "name": "homechecker_personal_shares_update",
         "title": "Update Personal Share",
-        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
         "route": "personal-shares.update",
         "method": "PUT",
         "uri": "api/v1/me/personal/shares/{member}",
@@ -4664,7 +5598,7 @@
                     "properties": {
                         "level": {
                             "type": "string",
-                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment and every comment and note.",
+                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on and the payments of the debts that have, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment, every debt with what is owed and every comment and note.",
                             "enum": [
                                 "none",
                                 "picked",

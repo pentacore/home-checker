@@ -25,7 +25,7 @@ final class SharedPageResource extends JsonResource
             /** The id to ask for what they share with. */
             'owner_id' => $this->resource['owner']->id,
             'name' => $this->resource['owner']->name,
-            /** What can be asked for: `payments`, and `months` for the months and those to come. */
+            /** What can be asked for: `payments`, and `months` for the whole page, which is the months, those to come and the debts. */
             'views' => $this->resource['level'] === ShareLevel::All ? ['months', 'payments'] : ['payments'],
         ];
     }

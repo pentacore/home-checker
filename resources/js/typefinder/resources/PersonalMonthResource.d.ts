@@ -18,4 +18,5 @@ export type PersonalMonthResource = {
   spread: MoneyResource | null;
   household_changed: boolean;
   lines: PersonalLineResource[];
+  cards_without_purchases: string[];
 };

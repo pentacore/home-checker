@@ -32,6 +32,7 @@ final class ToolMap
         'personal-month-lines.store' => 'homechecker_personal_month_lines_create',
         'personal-month-lines.update' => 'homechecker_personal_month_lines_update',
         'personal-month-lines.destroy' => 'homechecker_personal_month_lines_delete',
+        'personal-debt-payments.store' => 'homechecker_personal_debt_payments_create',
         'personal-coming.index' => 'homechecker_personal_coming_list',
         'personal-payments.index' => 'homechecker_personal_payments_list',
         'personal-payments.store' => 'homechecker_personal_payments_create',
@@ -39,6 +40,18 @@ final class ToolMap
         'personal-payments.destroy' => 'homechecker_personal_payments_delete',
         'personal-payment-prices.store' => 'homechecker_personal_payment_prices_create',
         'personal-payment-prices.destroy' => 'homechecker_personal_payment_prices_delete',
+        'personal-debts.index' => 'homechecker_personal_debts_list',
+        'personal-debts.store' => 'homechecker_personal_debts_create',
+        'personal-debts.show' => 'homechecker_personal_debts_show',
+        'personal-debts.update' => 'homechecker_personal_debts_update',
+        'personal-debts.destroy' => 'homechecker_personal_debts_delete',
+        'personal-debts.try' => 'homechecker_personal_debts_try',
+        'personal-debt-balances.store' => 'homechecker_personal_debt_balances_create',
+        'personal-debt-balances.destroy' => 'homechecker_personal_debt_balances_delete',
+        'personal-debt-rates.store' => 'homechecker_personal_debt_rates_create',
+        'personal-debt-rates.destroy' => 'homechecker_personal_debt_rates_delete',
+        'personal-debt-plans.store' => 'homechecker_personal_debt_plans_create',
+        'personal-debt-plans.destroy' => 'homechecker_personal_debt_plans_delete',
         'personal-pay.index' => 'homechecker_personal_pay_list',
         'personal-pay.store' => 'homechecker_personal_pay_create',
         'personal-pay.destroy' => 'homechecker_personal_pay_delete',
@@ -49,6 +62,8 @@ final class ToolMap
         'personal-shared.months' => 'homechecker_personal_shared_months',
         'personal-shared.month' => 'homechecker_personal_shared_month',
         'personal-shared.coming' => 'homechecker_personal_shared_coming',
+        'personal-shared.debts' => 'homechecker_personal_shared_debts',
+        'personal-shared.debt' => 'homechecker_personal_shared_debt',
         'household.show' => 'homechecker_household_show',
         'household.update' => 'homechecker_household_update',
         'members.index' => 'homechecker_members_list',
@@ -136,25 +151,23 @@ final class ToolMap
     ];
 
     /**
-     * Routes that change nothing although they are not GET: validations, dry runs and previews. None yet.
-     *
-     * A method and not a constant: an empty constant list makes every `in_array()` over it an error for phpstan.
+     * Routes that change nothing although they are not GET: validations, dry runs and previews, such as trying another payment of a debt.
      *
      * @return list<string>
      */
     public static function readOnly(): array
     {
-        return [];
+        return ['personal-debts.try'];
     }
 
     /**
-     * Routes that are not DELETE and can still delete or overwrite data the caller did not name: an import, a restore, a clear of every row. A DELETE route is destructive without being listed. Confirming an invoice overwrites the actual amount of a line and can reopen and close a month. A change of payer deletes what the old payer had planned to contribute later.
+     * Routes that are not DELETE and can still delete or overwrite data the caller did not name: an import, a restore, a clear of every row. A DELETE route is destructive without being listed. Confirming an invoice overwrites the actual amount of a line and can reopen and close a month. A change of payer deletes what the old payer had planned to contribute later, and a new plan of a debt, when asked to, every later one.
      *
      * @return list<string>
      */
     public static function destructive(): array
     {
-        return ['household.update', 'invoice-imports.confirm'];
+        return ['household.update', 'invoice-imports.confirm', 'personal-debt-plans.store'];
     }
 
     /**
@@ -164,6 +177,6 @@ final class ToolMap
      */
     public static function openWorld(): array
     {
-        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update'];
+        return ['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update', 'personal-debt-payments.store'];
     }
 }

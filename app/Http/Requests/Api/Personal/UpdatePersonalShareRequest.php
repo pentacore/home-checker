@@ -25,7 +25,7 @@ final class UpdatePersonalShareRequest extends FormRequest
     public function rules(): array
     {
         return [
-            /** `none` shares nothing. `picked` shares the payments that have `shared` on, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment and every comment and note. */
+            /** `none` shares nothing. `picked` shares the payments that have `shared` on and the payments of the debts that have, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment, every debt with what is owed and every comment and note. */
             'level' => ['required', 'string', Rule::in(['none', 'picked', 'all'])],
         ];
     }

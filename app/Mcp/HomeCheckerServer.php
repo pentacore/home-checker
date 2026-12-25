@@ -30,6 +30,8 @@ final class HomeCheckerServer extends Server
 
         The `homechecker_personal_*` tools need the ability `personal` as well. They are about the token owner's own payments, pay and months, and what others share with them of theirs. It is private: the rest of the household does not see it unless the owner shares it, so never put it in the household's costs, notes or ledger unless the owner asks for it. A figure of null there is not known yet; say so, and never count it as zero.
 
+        A personal debt (`homechecker_personal_debts_*`) goes by the balances, rates and plans entered on it. A balance is what is owed before that month's payment, without interest not yet paid; for a card it is the bill. Its payments are lines in the owner's months by themselves, so never add them as payments too. What is to come is a forecast at the rates entered: say so, name a debt that is never paid off, and say when a card is counted without new purchases. `homechecker_personal_debts_try` shows what another payment would do and stores nothing; only storing the plan changes it, so ask the owner first.
+
         A tool's schema lists the fields nested inside a `body` field by name only, and long field descriptions only up to their first part: read the resource `homechecker://schema/tools/{tool}` for the full schema of a tool's body.
         MARKDOWN;
 

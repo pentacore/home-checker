@@ -44,6 +44,10 @@ use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgageScenario;
 use App\Mortgage\Property;
 use App\Mortgage\PropertyValuation;
+use App\Personal\Debts\PersonalDebt;
+use App\Personal\Debts\PersonalDebtBalance;
+use App\Personal\Debts\PersonalDebtPlan;
+use App\Personal\Debts\PersonalDebtRate;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthLine;
 use App\Personal\PersonalPay;
@@ -259,10 +263,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // What is personal is looked up through the caller alone, never through the household: someone else's is a 404 for a
-        // manager too. A price is one of the payment and a line one of the month of the same route, which are bound before it.
+        // manager too. A price is one of the payment, a line one of the month, and a balance, rate or plan one of the debt of the
+        // same route, which are bound before it.
         // Their ids are UUIDs and their routes have no pattern: anything else is refused here, where the abilities have been
         // checked and the language is the caller's, and never reaches PostgreSQL, which would fail on it.
-        // An `{owner}` is no binding: `PersonalAccess` asks for what the route shows.
+        // An `{owner}` is no binding: `PersonalAccess` asks for what the route shows, and a `{sharedDebt}` is one of theirs.
         Route::bind('payment', function (string $id): PersonalPayment {
             $caller = request()->user();
             throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
@@ -282,6 +287,34 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
 
             return $caller->personalPays()->findOrFail($id);
+        });
+
+        Route::bind('debt', function (string $id): PersonalDebt {
+            $caller = request()->user();
+            throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $caller->personalDebts()->findOrFail($id);
+        });
+
+        Route::bind('debtBalance', function (string $id, RoutingRoute $route): PersonalDebtBalance {
+            $debt = $route->parameter('debt');
+            throw_unless($debt instanceof PersonalDebt && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $debt->balances()->findOrFail($id);
+        });
+
+        Route::bind('debtRate', function (string $id, RoutingRoute $route): PersonalDebtRate {
+            $debt = $route->parameter('debt');
+            throw_unless($debt instanceof PersonalDebt && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $debt->rates()->findOrFail($id);
+        });
+
+        Route::bind('debtPlan', function (string $id, RoutingRoute $route): PersonalDebtPlan {
+            $debt = $route->parameter('debt');
+            throw_unless($debt instanceof PersonalDebt && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $debt->plans()->findOrFail($id);
         });
 
         Route::bind('personalLine', function (string $id, RoutingRoute $route): PersonalMonthLine {
