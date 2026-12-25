@@ -27,6 +27,15 @@ const hasOthers = computed(() =>
     columns.value.some(({ lines }) => lines.length > 0),
 );
 
+/** The cards that are counted as if nothing more was bought with them. */
+const cards = computed(() =>
+    [
+        ...new Set(
+            props.months.flatMap((month) => month.cards_without_purchases),
+        ),
+    ].join(', '),
+);
+
 const reasonText = (reason: UnknownReason): string =>
     ({
         pay: t('No pay'),
@@ -118,7 +127,9 @@ const reasonText = (reason: UnknownReason): string =>
                             <ul class="space-y-2">
                                 <li
                                     v-for="(line, index) in column.lines"
-                                    :key="line.payment_id ?? index"
+                                    :key="
+                                        line.payment_id ?? line.debt_id ?? index
+                                    "
                                     class="ml-auto w-max max-w-44"
                                 >
                                     <p class="break-words">{{ line.name }}</p>
@@ -142,5 +153,16 @@ const reasonText = (reason: UnknownReason): string =>
                 </tbody>
             </table>
         </div>
+        <p
+            v-if="cards"
+            class="text-sm break-words text-muted-foreground"
+            data-testid="without-purchases"
+        >
+            {{
+                t('What is left is counted without new purchases on :names.', {
+                    names: cards,
+                })
+            }}
+        </p>
     </section>
 </template>

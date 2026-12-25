@@ -26,7 +26,8 @@ import { update as updateMonth } from '@/routes/personal-months';
 
 /**
  * What was really paid on a line of an open month, with a note, or the pay that really came when no line is given. Only what
- * changed is sent. An amount in another currency can be given in the household's too, as the bank statement has it.
+ * changed is sent. An amount in another currency can be given in the household's too, as the bank statement has it;
+ * not on a debt, where it changes what is left as well.
  */
 const props = defineProps<{
     month: PersonalMonth;
@@ -66,15 +67,32 @@ const actual = computed(() =>
 const currencies = computed(() => [
     ...new Set([
         ...(planned.value ? [planned.value.currency] : []),
-        props.month.base_currency,
+        ...(props.line?.debt_id ? [] : [props.month.base_currency]),
     ]),
 ]);
+
+/** The line of a debt that is not due this month: an extra payment, once it has an actual amount. */
+const isExtra = computed(() => props.line?.debt_id != null && !props.line.due);
+/** The line of a payment that is due comes back by itself, so only the others can go. */
+const canDelete = computed(
+    () =>
+        props.line !== null &&
+        (props.line.debt_id === null
+            ? props.line.payment_id === null || !props.line.counts
+            : isExtra.value),
+);
 
 /** What an empty actual amount means: the planned one counts, or nothing when the payment is not due this month. */
 const explanation = computed(() => {
     if (planned.value === null) {
         return t(
             'No pay is entered. The actual amount counts in this month only.',
+        );
+    }
+
+    if (isExtra.value && props.line?.counts) {
+        return t(
+            'An extra payment on the debt. Without an actual amount and a comment, the line goes away.',
         );
     }
 
@@ -267,9 +285,7 @@ function save(): void {
 
                 <DialogFooter class="gap-2 sm:justify-between">
                     <Button
-                        v-if="
-                            line && (line.payment_id === null || !line.counts)
-                        "
+                        v-if="line && canDelete"
                         type="button"
                         variant="outline"
                         data-testid="delete-line"

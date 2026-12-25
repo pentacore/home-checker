@@ -98,7 +98,10 @@ describe('AppSidebar', () => {
     const hrefs = (wrapper: ReturnType<typeof mountSections>) =>
         wrapper.findAll('a').map((link) => link.attributes('href'));
 
-    const personal = { title: 'Personal', items: ['My month', 'My payments'] };
+    const personal = {
+        title: 'Personal',
+        items: ['My month', 'My payments', 'My debts'],
+    };
 
     it('shows a contributor their own pages after home and the ledger', () => {
         user.role = 'contributor';
@@ -117,6 +120,7 @@ describe('AppSidebar', () => {
             '/ledger',
             '/personal/months',
             '/personal/payments',
+            '/personal/debts',
             '/settings/profile',
         ]);
     });
@@ -148,6 +152,7 @@ describe('AppSidebar', () => {
             expect(items).toEqual([
                 'My month',
                 'My payments',
+                'My debts',
                 'Shared with me',
             ]);
         }

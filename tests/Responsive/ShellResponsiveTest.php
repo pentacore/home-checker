@@ -49,7 +49,7 @@ it('fits the page inside a phone screen', function (string $url): void {
 const SIDEBAR_SECTIONS = [
     [null, ['Hem']],
     ['Hushåll', ['Månader', 'Kostnader', 'Förbrukning', 'Fakturor', 'Skuldboken']],
-    ['Personligt', ['Min månad', 'Mina betalningar']],
+    ['Personligt', ['Min månad', 'Mina betalningar', 'Mina skulder']],
     ['Planering', ['Prognos', 'Bolån']],
     ['Uppföljning', ['Statistik', 'Historik']],
     [null, ['Inställningar']],

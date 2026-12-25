@@ -25,6 +25,16 @@ const spread = computed(() => figure(props.month.spread));
 const reasons = computed(() => unknownReasons(props.month));
 const spreadReasons = computed(() => unknownSpreadReasons(props.month));
 
+/** The cards whose bill is not entered yet: until then their amount is a guess, or nothing. */
+const withoutBill = computed(() =>
+    props.month.status === 'closed'
+        ? ''
+        : props.month.lines
+              .filter((line) => line.asks_for_bill)
+              .map(({ name }) => name)
+              .join(', '),
+);
+
 const reasonText = (reason: UnknownReason): string =>
     ({
         pay: props.readOnly
@@ -82,6 +92,17 @@ const reasonText = (reason: UnknownReason): string =>
                 >
                     {{ t('My payments') }}
                 </Link>
+            </dd>
+            <dd
+                v-if="withoutBill"
+                class="text-sm break-words text-muted-foreground"
+                data-testid="without-bill"
+            >
+                {{
+                    t('The bill is not entered yet for :names.', {
+                        names: withoutBill,
+                    })
+                }}
             </dd>
         </div>
         <div class="space-y-1 text-sm">

@@ -8,6 +8,8 @@ import { useTranslate } from '@/composables/useTranslate';
 defineProps<{
     /** The start of the ids. */
     id: string;
+    /** What the amount is; "Amount" when none is given. */
+    label?: string;
     errors: { amount?: string; currency?: string };
 }>();
 
@@ -20,7 +22,7 @@ const { t } = useTranslate();
 <template>
     <div class="grid grid-cols-[1fr_6rem] gap-4">
         <div class="grid content-start gap-2">
-            <Label :for="`${id}-amount`">{{ t('Amount') }}</Label>
+            <Label :for="`${id}-amount`">{{ label ?? t('Amount') }}</Label>
             <Input
                 :id="`${id}-amount`"
                 v-model="amount"

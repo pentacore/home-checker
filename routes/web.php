@@ -68,6 +68,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         ->where('month', MonthKey::ROUTE_PATTERN)
         ->name('personal-pages.month');
     Route::get('personal/payments', [PersonalController::class, 'payments'])->name('personal-pages.payments');
+    Route::get('personal/debts', [PersonalController::class, 'debts'])->name('personal-pages.debts');
+    Route::get('personal/debts/{debt}', [PersonalController::class, 'debt'])->name('personal-pages.debt');
     Route::get('personal/shared', [PersonalController::class, 'shared'])->name('personal-pages.shared');
     Route::get('personal/shared/{owner}/payments', [PersonalController::class, 'sharedPayments'])
         ->where('owner', '[0-9]{1,18}')
@@ -75,6 +77,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('personal/shared/{owner}/months/{month?}', [PersonalController::class, 'sharedMonth'])
         ->where(['owner' => '[0-9]{1,18}', 'month' => MonthKey::ROUTE_PATTERN])
         ->name('personal-pages.shared-month');
+    Route::get('personal/shared/{owner}/debts', [PersonalController::class, 'sharedDebts'])
+        ->where('owner', '[0-9]{1,18}')
+        ->name('personal-pages.shared-debts');
+    Route::get('personal/shared/{owner}/debts/{sharedDebt}', [PersonalController::class, 'sharedDebt'])
+        ->where('owner', '[0-9]{1,18}')
+        ->name('personal-pages.shared-debt');
 });
 
 require __DIR__.'/settings.php';

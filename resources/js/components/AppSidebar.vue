@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     CalendarDays,
     ChartColumn,
+    CreditCard,
     FileText,
     HandCoins,
     History,
@@ -40,6 +41,7 @@ import { index as ledgerPages } from '@/routes/ledger-pages';
 import { index as monthPages } from '@/routes/month-pages';
 import { index as mortgagePages } from '@/routes/mortgage-pages';
 import {
+    debts as personalDebts,
     month as personalMonth,
     payments as personalPayments,
     shared as sharedPages,
@@ -79,6 +81,12 @@ const personal = computed<NavSection>(() => ({
             href: personalPayments(),
             icon: Repeat,
             matchPrefix: '/personal/payments',
+        },
+        {
+            title: 'My debts',
+            href: personalDebts(),
+            icon: CreditCard,
+            matchPrefix: '/personal/debts',
         },
         ...(page.props.sharedWithMe
             ? [

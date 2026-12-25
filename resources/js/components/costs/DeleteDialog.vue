@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { nextTick, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,6 +25,8 @@ const props = defineProps<{
     target: RouteDefinition<'delete'> | null;
     /** The word on the button; "Delete" when none is given. */
     confirmLabel?: string;
+    /** The page to go to afterwards, when it was the one being shown that was deleted. */
+    backTo?: RouteDefinition<'get'>;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -47,6 +49,19 @@ function remove(): void {
     void run(() => form.submit(target), {
         onSuccess: () => {
             open.value = false;
+
+            if (props.backTo !== undefined) {
+                router.visit(props.backTo, {
+                    replace: true,
+                    onSuccess: () =>
+                        void nextTick(() =>
+                            document.querySelector<HTMLElement>('h1')?.focus(),
+                        ),
+                });
+
+                return;
+            }
+
             router.reload({ onSuccess: () => emit('deleted') });
         },
     });

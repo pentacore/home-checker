@@ -1,0 +1,373 @@
+import { describe, expect, it, vi } from 'vite-plus/test';
+import {
+    balanceFromPayments,
+    curve,
+    dueSuggestion,
+    endSuggestion,
+    outcomeOf,
+    planInForce,
+    planText,
+    readPlan,
+    trialDifferences,
+    waysFor,
+} from '@/lib/debts';
+import type { Debt, DebtForecast, DebtPlan, DebtTrial } from '@/lib/debts';
+
+vi.mock('@inertiajs/vue3', () => ({
+    usePage: () => ({ props: { locale: 'en', translations: {} } }),
+}));
+
+/** The English text with its values in place, as `useTranslate` gives it without a translation. */
+const t = (key: string, values: Record<string, string | number> = {}): string =>
+    key.replace(/:(\w+)/g, (all, name: string) => String(values[name] ?? all));
+
+const sek = (minor: number) => ({ minor, currency: 'SEK' });
+
+/** With ordinary spaces, whatever Intl puts between a code and its number. */
+const plain = (text: string): string => text.replace(/\s/g, ' ');
+
+const forecast = (changes: Partial<DebtForecast> = {}): DebtForecast => ({
+    outcome: 'paid_off',
+    payoff_month: '2028-10',
+    payments: 23,
+    interest: sek(242696),
+    settles_at: null,
+    after_12_months: { owed: sek(985399), interest: sek(185399) },
+    ...changes,
+});
+
+const never = forecast({
+    outcome: 'never',
+    payoff_month: null,
+    payments: null,
+    interest: null,
+});
+
+const plan = (changes: Partial<DebtPlan> = {}): DebtPlan => ({
+    id: 'plan',
+    from: '2026-12',
+    way: 'same',
+    amount: sek(100000),
+    lowest_percent: null,
+    interval: 'month',
+    due_from: '2026-12',
+    purchases: sek(0),
+    ...changes,
+});
+
+const trial = (changes: Partial<DebtTrial> = {}): DebtTrial => ({
+    counted_from: '2026-12',
+    now: forecast({ in_use: false }),
+    tried: forecast({ in_use: false, payoff_month: '2028-02' }),
+    months_earlier: 8,
+    interest_less: sek(85293),
+    replaces: [],
+    ...changes,
+});
+
+const debt = (
+    changes: Partial<Pick<Debt, 'plans' | 'next_due' | 'balances'>> = {},
+) => ({
+    plans: [plan()],
+    next_due: '2026-12' as string | null,
+    balances: [{ id: 'balance', month: '2026-12', amount: sek(2000000) }],
+    ...changes,
+});
+
+describe('balanceFromPayments', () => {
+    it('is the payment less the fee, as many times as are left', () => {
+        // The sofa: 6 payments of 505, of which 5 is a fee.
+        expect(balanceFromPayments('6', 50500, 500)).toBe(300000);
+        expect(balanceFromPayments(' 1 ', 50500, 0)).toBe(50500);
+    });
+
+    it('is not known without a whole number, or when the fee takes all', () => {
+        for (const left of ['', '0', '-1', '1,5', '1.5', 'sex', '99999']) {
+            expect(balanceFromPayments(left, 50500, 500)).toBeNull();
+        }
+
+        expect(balanceFromPayments('6', 500, 500)).toBeNull();
+        expect(balanceFromPayments('6', null, 0)).toBeNull();
+        expect(
+            balanceFromPayments('9999', Number.MAX_SAFE_INTEGER, 0),
+        ).toBeNull();
+    });
+});
+
+describe('outcomeOf', () => {
+    it('says when it is paid off, and warns when it never is', () => {
+        expect(outcomeOf(t, forecast(), false)).toEqual({
+            text: 'paid off in October 2028',
+            warning: false,
+        });
+        expect(outcomeOf(t, never, false)).toEqual({
+            text: 'Never paid off with this payment',
+            warning: true,
+        });
+    });
+
+    it('gives no last month to a card in use', () => {
+        expect(outcomeOf(t, forecast(), true)).toEqual({
+            text: 'used on and on',
+            warning: false,
+        });
+    });
+
+    it('says what a bill settles at, also when that is not known', () => {
+        const settles = forecast({
+            outcome: 'settles',
+            settles_at: sek(925014),
+        });
+        const known = outcomeOf(t, settles, true);
+
+        expect(plain(known.text)).toBe('the bill settles at SEK 9,250.14');
+        expect(known.warning).toBe(false);
+        expect(outcomeOf(t, { ...settles, settles_at: null }, true).text).toBe(
+            'the bill keeps shrinking, but is never fully paid',
+        );
+    });
+
+    it('warns when the bill grows', () => {
+        expect(outcomeOf(t, forecast({ outcome: 'grows' }), true)).toEqual({
+            text: 'the bill grows with this payment',
+            warning: true,
+        });
+    });
+});
+
+describe('trialDifferences', () => {
+    const texts = (changes: Partial<DebtTrial>): string[] =>
+        trialDifferences(t, trial(changes)).map(plain);
+
+    it('compares the last month and the interest', () => {
+        expect(texts({})).toEqual([
+            '8 months sooner',
+            'SEK 852.93 less in interest',
+        ]);
+        expect(
+            texts({ months_earlier: -1, interest_less: sek(-1000) }),
+        ).toEqual(['1 month later', 'SEK 10.00 more in interest']);
+        expect(texts({ months_earlier: 0, interest_less: sek(0) })).toEqual([
+            'The same month',
+            'the same interest',
+        ]);
+    });
+
+    it('compares a card in use after a year', () => {
+        expect(
+            texts({
+                tried: forecast({
+                    in_use: true,
+                    after_12_months: {
+                        owed: sek(263170),
+                        interest: sek(103170),
+                    },
+                }),
+                months_earlier: null,
+                interest_less: null,
+            }),
+        ).toEqual([
+            'In 12 months: SEK 2,631.70 left instead of SEK 9,853.99',
+            'interest until then SEK 1,031.70 instead of SEK 1,853.99',
+        ]);
+    });
+
+    it('has nothing to add when only one of them is ever paid off', () => {
+        const unknown = { months_earlier: null, interest_less: null };
+
+        expect(texts({ ...unknown, now: never })).toEqual([]);
+        expect(texts({ ...unknown, tried: never })).toEqual([]);
+        expect(texts({ ...unknown, now: never, tried: never })).toHaveLength(2);
+    });
+});
+
+describe('planText', () => {
+    const text = (changes: Partial<DebtPlan>): string =>
+        plain(planText(t, plan(changes)));
+
+    it('says how it is paid', () => {
+        expect(text({})).toBe('SEK 1,000.00 a month');
+        expect(text({ interval: 'quarter' })).toBe('SEK 1,000.00 a quarter');
+        expect(text({ way: 'straight' })).toBe(
+            'SEK 1,000.00 a month plus interest and fee',
+        );
+        expect(text({ way: 'full', amount: sek(0) })).toBe('all of the bill');
+        expect(text({ way: 'lowest', lowest_percent: '3.50' })).toBe(
+            '3.5 % of the bill, at least SEK 1,000.00',
+        );
+    });
+
+    it('names the new purchases that are counted', () => {
+        expect(text({ way: 'full', purchases: sek(200000) })).toBe(
+            'all of the bill, with new purchases of SEK 2,000.00 a month',
+        );
+    });
+});
+
+describe('the months suggested', () => {
+    const quarterly = debt({
+        plans: [plan({ interval: 'quarter', due_from: '2026-11' })],
+        next_due: '2027-02',
+    });
+
+    it('keeps the months of a quarterly payment', () => {
+        expect(dueSuggestion(quarterly, '2026-12', 'quarter')).toBe('2027-02');
+        expect(dueSuggestion(quarterly, '2027-02', 'quarter')).toBe('2027-02');
+        expect(dueSuggestion(quarterly, '2027-03', 'quarter')).toBe('2027-05');
+        expect(dueSuggestion(quarterly, '2027-06', 'quarter')).toBe('2027-08');
+    });
+
+    it('starts at once when it becomes monthly, or was', () => {
+        expect(dueSuggestion(quarterly, '2026-12', 'month')).toBe('2026-12');
+        expect(dueSuggestion(debt(), '2027-03', 'month')).toBe('2027-03');
+        expect(dueSuggestion(debt(), '2027-03', 'quarter')).toBe('2027-03');
+        expect(
+            dueSuggestion(debt({ next_due: null }), '2027-03', 'month'),
+        ).toBe('2027-03');
+    });
+
+    it('waits for a first payment that is later', () => {
+        expect(
+            dueSuggestion(debt({ next_due: '2027-02' }), '2026-12', 'month'),
+        ).toBe('2027-02');
+    });
+
+    it('ends a card after its latest balance', () => {
+        const card = debt({
+            balances: [
+                { id: 'a', month: '2026-10', amount: sek(1) },
+                { id: 'b', month: '2026-12', amount: sek(0) },
+            ],
+        });
+
+        expect(endSuggestion(card)).toBe('2027-01');
+    });
+
+    it('goes by the payment that is in force', () => {
+        const [first, second] = [plan(), plan({ from: '2027-03' })];
+
+        expect(planInForce([first, second], '2027-02')).toBe(first);
+        expect(planInForce([first, second], '2027-03')).toBe(second);
+        expect(planInForce([first, second], '2026-01')).toBe(first);
+    });
+});
+
+describe('readPlan', () => {
+    const fields = {
+        way: 'same' as const,
+        amount: '1 500',
+        percent: '',
+        interval: 'month' as const,
+        dueFrom: '2027-01',
+        purchases: '',
+    };
+
+    it('sends only what the kind and the way have', () => {
+        expect(readPlan(t, 'loan', 'SEK', fields)).toEqual({
+            errors: {},
+            body: {
+                way: 'same',
+                amount_minor: 150000,
+                interval: 'month',
+                due_from: '2027-01',
+            },
+        });
+        expect(
+            readPlan(t, 'card', 'SEK', {
+                ...fields,
+                way: 'full',
+                amount: 'skräp',
+                purchases: '2000',
+            }).body,
+        ).toEqual({
+            way: 'full',
+            interval: 'month',
+            due_from: '2027-01',
+            purchases_minor: 200000,
+        });
+        expect(
+            readPlan(t, 'card', 'SEK', {
+                ...fields,
+                way: 'lowest',
+                percent: '3,5',
+                purchases: '0',
+            }).body,
+        ).toEqual({
+            way: 'lowest',
+            amount_minor: 150000,
+            lowest_percent: '3.5',
+            interval: 'month',
+            due_from: '2027-01',
+            purchases_minor: 0,
+        });
+    });
+
+    it('says beside each field what is missing', () => {
+        const read = readPlan(t, 'card', 'SEK', {
+            ...fields,
+            way: 'lowest',
+            amount: '',
+            percent: '3,555',
+            dueFrom: '',
+        });
+
+        expect(read.body).toBeNull();
+        expect(Object.keys(read.errors).sort()).toEqual([
+            'amount_minor',
+            'due_from',
+            'lowest_percent',
+            'purchases_minor',
+        ]);
+    });
+
+    it('has the ways of each kind', () => {
+        expect(waysFor('card')).toEqual(['full', 'lowest', 'same']);
+        expect(waysFor('instalment')).toEqual(['same', 'straight']);
+    });
+});
+
+describe('curve', () => {
+    const left = (count: number, from = 0) =>
+        Array.from({ length: count }, (_value, index) => ({
+            month: `${2027 + Math.floor((index + from) / 12)}-${String(((index + from) % 12) + 1).padStart(2, '0')}`,
+            left: sek(index),
+        }));
+
+    it('starts with what is owed before the first payment', () => {
+        const { lines, cutAt } = curve(
+            [{ name: 'now', open: false, months: left(2) }],
+            sek(2000000),
+        );
+
+        expect(cutAt).toBeNull();
+        expect(lines[0]?.points).toEqual([
+            { x: '2026-12', y: 2000000 },
+            { x: '2027-01', y: 0 },
+            { x: '2027-02', y: 1 },
+        ]);
+    });
+
+    it('cuts a debt without an end, so that it does not press the other flat', () => {
+        const long = curve(
+            [
+                { name: 'now', open: true, months: left(600) },
+                { name: 'tried', open: false, months: left(90) },
+            ],
+            sek(1),
+        );
+        const alone = curve(
+            [{ name: 'now', open: true, months: left(600) }],
+            sek(1),
+        );
+
+        expect(long.lines.map(({ points }) => points.length)).toEqual([61, 91]);
+        expect(long.cutAt).toBe('2031-12');
+        expect(alone.lines[0]?.points).toHaveLength(61);
+    });
+
+    it('has no line without months', () => {
+        expect(
+            curve([{ name: 'now', open: false, months: [] }], sek(1)).lines,
+        ).toEqual([]);
+    });
+});

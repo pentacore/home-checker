@@ -7,6 +7,8 @@ import DeleteDialog from '@/components/costs/DeleteDialog.vue';
 import MonthStatusBadge from '@/components/months/MonthStatusBadge.vue';
 import CloseDialog from '@/components/personal/CloseDialog.vue';
 import ComingMonths from '@/components/personal/ComingMonths.vue';
+import BalanceDialog from '@/components/personal/debts/BalanceDialog.vue';
+import ExtraPaymentDialog from '@/components/personal/debts/ExtraPaymentDialog.vue';
 import LineDialog from '@/components/personal/LineDialog.vue';
 import MonthFigures from '@/components/personal/MonthFigures.vue';
 import MonthLines from '@/components/personal/MonthLines.vue';
@@ -145,6 +147,15 @@ const removing = ref<PersonalLine | null>(null);
 function editLine(chosen: PersonalLine | null): void {
     line.value = chosen;
     lineOpen.value = true;
+}
+
+const extraOpen = ref(false);
+const billOpen = ref(false);
+const bill = ref<PersonalLine | null>(null);
+
+function enterBill(chosen: PersonalLine): void {
+    bill.value = chosen;
+    billOpen.value = true;
 }
 
 function removeLine(chosen: PersonalLine): void {
@@ -320,7 +331,9 @@ function removeLine(chosen: PersonalLine): void {
                 :editable="isOpen"
                 :read-only="readOnly"
                 @edit="editLine"
+                :owner-id="owner?.id ?? null"
                 @remove="removeLine"
+                @bill="enterBill"
             />
 
             <p
@@ -340,13 +353,23 @@ function removeLine(chosen: PersonalLine): void {
                 <ApiActionAlert :message="message" />
                 <div class="flex flex-wrap justify-between gap-2">
                     <template v-if="current.status === 'open'">
-                        <Button
-                            variant="outline"
-                            data-testid="add-line"
-                            @click="oneOffOpen = true"
-                        >
-                            {{ t('Add line') }}
-                        </Button>
+                        <div class="flex flex-wrap gap-2">
+                            <Button
+                                variant="outline"
+                                data-testid="add-line"
+                                @click="oneOffOpen = true"
+                            >
+                                {{ t('Add line') }}
+                            </Button>
+                            <Button
+                                v-if="extraDebts.length > 0"
+                                variant="outline"
+                                data-testid="add-extra"
+                                @click="extraOpen = true"
+                            >
+                                {{ t('Extra payment') }}
+                            </Button>
+                        </div>
                         <Button
                             :disabled="closeForm.processing"
                             data-testid="close-month"
@@ -389,6 +412,27 @@ function removeLine(chosen: PersonalLine): void {
                     :base-currency="current.base_currency"
                     @saved="clear"
                 />
+                <ExtraPaymentDialog
+                    v-model:open="extraOpen"
+                    :month="current.month"
+                    :debts="extraDebts"
+                    @saved="focusHeading"
+                />
+                <BalanceDialog
+                    v-model:open="billOpen"
+                    :debt="
+                        bill?.debt_id
+                            ? {
+                                  id: bill.debt_id,
+                                  name: bill.name,
+                                  currency: bill.planned.currency,
+                                  isCard: true,
+                              }
+                            : null
+                    "
+                    :suggested="current.month"
+                    @saved="focusHeading"
+                />
                 <CloseDialog
                     v-model:open="closeOpen"
                     :month="current"
@@ -402,11 +446,15 @@ function removeLine(chosen: PersonalLine): void {
                         })
                     "
                     :description="
-                        removing?.payment_id
+                        removing?.debt_id && removing.counts
                             ? t(
-                                  'Only the line in this month goes away. The payment stays on My payments.',
+                                  'The extra payment goes away, and the debt is counted without it.',
                               )
-                            : t('The line goes away for good.')
+                            : removing?.payment_id
+                              ? t(
+                                    'Only the line in this month goes away. The payment stays on My payments.',
+                                )
+                              : t('The line goes away for good.')
                     "
                     :target="
                         removing?.id

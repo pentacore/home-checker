@@ -1,0 +1,394 @@
+import type { ChartPoint } from '@/components/charts/chartData';
+import {
+    formatDecimal,
+    formatMoney,
+    formatMonth,
+} from '@/composables/useFormat';
+import type { MoneyAmount } from '@/composables/useFormat';
+import type { Translate } from '@/composables/useTranslate';
+import { isMonthKey } from '@/lib/costs';
+import { parseDecimalInput } from '@/lib/decimalInput';
+import { shiftMonth } from '@/lib/months';
+import { parseMoneyInput } from '@/lib/parseMoneyInput';
+import { plural } from '@/lib/plural';
+import type { DebtKind, PaymentWay } from '@/typefinder/enums';
+import type {
+    PersonalDebtForecastResource,
+    PersonalDebtResource,
+    PersonalDebtSummaryResource,
+    PersonalDebtTrialResource,
+} from '@/typefinder/resources';
+
+/*
+ * What the pages about debts say. The forecast itself is the server's alone: nothing here works out a payment, interest or
+ * a month to come.
+ */
+
+export type Debt = PersonalDebtResource;
+export type DebtSummary = PersonalDebtSummaryResource;
+export type DebtForecast = PersonalDebtForecastResource;
+export type DebtTrial = PersonalDebtTrialResource;
+export type DebtPlan = Debt['plans'][number];
+
+/** How often a debt can be paid. */
+export type DebtInterval = 'month' | 'quarter';
+
+/** The most decimals the API takes of a yearly rate, and of how much of a bill is paid. */
+export const RATE_LIMITS = { whole: 3, decimals: 4 };
+const PERCENT_LIMITS = { whole: 3, decimals: 2 };
+
+export const KINDS: DebtKind[] = ['card', 'student', 'instalment', 'loan'];
+
+export const kindLabel = (t: Translate, kind: DebtKind): string =>
+    ({
+        card: t('Credit card'),
+        student: t('Student loan'),
+        instalment: t('Instalment plan'),
+        loan: t('Other loan'),
+    })[kind];
+
+export const wayLabel = (t: Translate, way: PaymentWay): string =>
+    ({
+        same: t('The same sum'),
+        straight: t('Straight amortisation'),
+        full: t('The whole bill'),
+        lowest: t('The lowest amount'),
+    })[way];
+
+/** The ways a kind can be paid, the most likely first. */
+export const waysFor = (kind: DebtKind): PaymentWay[] =>
+    kind === 'card' ? ['full', 'lowest', 'same'] : ['same', 'straight'];
+
+/** An amount with how often it is paid. */
+export const amountText = (
+    t: Translate,
+    amount: MoneyAmount,
+    interval: string,
+): string =>
+    interval === 'quarter'
+        ? t(':amount a quarter', { amount: formatMoney(amount) })
+        : t(':amount a month', { amount: formatMoney(amount) });
+
+/** How a debt is paid, on one line. */
+export function planText(t: Translate, plan: DebtPlan): string {
+    const paid = {
+        same: () => amountText(t, plan.amount, plan.interval),
+        straight: () =>
+            t(':payment plus interest and fee', {
+                payment: amountText(t, plan.amount, plan.interval),
+            }),
+        full: () => t('all of the bill'),
+        lowest: () =>
+            t(':percent % of the bill, at least :amount', {
+                percent: formatDecimal(plan.lowest_percent ?? '0'),
+                amount: formatMoney(plan.amount),
+            }),
+    }[plan.way]();
+
+    return plan.purchases.minor > 0
+        ? t(':payment, with new purchases of :amount a month', {
+              payment: paid,
+              amount: formatMoney(plan.purchases),
+          })
+        : paid;
+}
+
+/** The text with a capital first, for where it stands by itself. */
+export const capitalised = (text: string): string =>
+    text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Where a debt goes, and whether that is something to warn about. */
+export function outcomeOf(
+    t: Translate,
+    forecast: DebtForecast,
+    inUse: boolean,
+): { text: string; warning: boolean } {
+    switch (forecast.outcome) {
+        case 'never':
+            return {
+                text: t('Never paid off with this payment'),
+                warning: true,
+            };
+        case 'grows':
+            return {
+                text: t('the bill grows with this payment'),
+                warning: true,
+            };
+        case 'settles':
+            return {
+                text:
+                    forecast.settles_at === null
+                        ? t('the bill keeps shrinking, but is never fully paid')
+                        : t('the bill settles at :amount', {
+                              amount: formatMoney(forecast.settles_at),
+                          }),
+                warning: false,
+            };
+        case 'paid_off':
+            return {
+                text:
+                    inUse || forecast.payoff_month === null
+                        ? t('used on and on')
+                        : t('paid off in :month', {
+                              month: formatMonth(forecast.payoff_month),
+                          }),
+                warning: false,
+            };
+    }
+}
+
+/** What the interest comes to until the last payment; null when there is none, or it says nothing. */
+export const interestText = (
+    t: Translate,
+    forecast: DebtForecast,
+    inUse: boolean,
+): string | null =>
+    forecast.interest === null || inUse
+        ? null
+        : t('interest :amount', { amount: formatMoney(forecast.interest) });
+
+/**
+ * How a payment that is tried differs from the present one, by what the server compared: the last month and the interest, or
+ * what is owed after a year where there is no last month to compare. Nothing when only one of them is ever paid off, which
+ * the outcomes say.
+ */
+export function trialDifferences(t: Translate, trial: DebtTrial): string[] {
+    const { now, tried, months_earlier: earlier, interest_less: less } = trial;
+
+    if (earlier !== null && less !== null) {
+        const count = Math.abs(earlier);
+        const amount = formatMoney({ ...less, minor: Math.abs(less.minor) });
+
+        return [
+            earlier === 0
+                ? t('The same month')
+                : earlier > 0
+                  ? plural(t, count, '1 month sooner', ':count months sooner')
+                  : plural(t, count, '1 month later', ':count months later'),
+            less.minor === 0
+                ? t('the same interest')
+                : less.minor > 0
+                  ? t(':amount less in interest', { amount })
+                  : t(':amount more in interest', { amount }),
+        ];
+    }
+
+    const isNever = [now, tried].map(({ outcome }) => outcome === 'never');
+
+    if (isNever[0] !== isNever[1]) {
+        return [];
+    }
+
+    return [
+        t('In 12 months: :tried left instead of :now', {
+            tried: formatMoney(tried.after_12_months.owed),
+            now: formatMoney(now.after_12_months.owed),
+        }),
+        t('interest until then :tried instead of :now', {
+            tried: formatMoney(tried.after_12_months.interest),
+            now: formatMoney(now.after_12_months.interest),
+        }),
+    ];
+}
+
+/**
+ * What is left of an instalment without interest, by the number of payments left: each less its fee. Null when that is not
+ * known, or no whole amount.
+ */
+export function balanceFromPayments(
+    left: string,
+    paymentMinor: number | null,
+    feeMinor: number | null,
+): number | null {
+    const count = /^\d{1,4}$/.test(left.trim()) ? Number(left.trim()) : 0;
+
+    if (
+        count === 0 ||
+        paymentMinor === null ||
+        feeMinor === null ||
+        paymentMinor <= feeMinor
+    ) {
+        return null;
+    }
+
+    const balance = count * (paymentMinor - feeMinor);
+
+    return Number.isSafeInteger(balance) ? balance : null;
+}
+
+/** The payment that is in force in a month: the latest that has started by then, else the first. */
+export const planInForce = (
+    plans: DebtPlan[],
+    month: string,
+): DebtPlan | undefined =>
+    plans.findLast(({ from }) => from <= month) ?? plans[0];
+
+/**
+ * The due month to suggest for a payment that starts in a month: the one already due next, so that a quarterly payment keeps
+ * its months. One that changes how often it is paid is due at once.
+ */
+export function dueSuggestion(
+    debt: Pick<Debt, 'plans' | 'next_due'>,
+    from: string,
+    interval: DebtInterval,
+): string {
+    const next = debt.next_due;
+
+    if (next === null || planInForce(debt.plans, from)?.interval !== interval) {
+        return from;
+    }
+
+    const step = interval === 'quarter' ? 3 : 1;
+    let due = next;
+
+    while (due < from) {
+        due = shiftMonth(due, step);
+    }
+
+    return due;
+}
+
+/** The month to suggest for ending a card: the one after its latest balance, the first it can be. */
+export const endSuggestion = (debt: Pick<Debt, 'balances'>): string =>
+    shiftMonth(debt.balances.at(-1)?.month ?? '', 1);
+
+/** How a debt is paid, as it is typed. */
+export type PlanInput = {
+    way: PaymentWay;
+    amount: string;
+    percent: string;
+    interval: DebtInterval;
+    dueFrom: string;
+    /** For a card: the new purchases expected each month. */
+    purchases: string;
+};
+
+export type PlanBody = {
+    way: PaymentWay;
+    amount_minor?: number;
+    lowest_percent?: string;
+    interval: DebtInterval;
+    due_from: string;
+    purchases_minor?: number;
+};
+
+/** What an amount field says when it cannot be read. */
+export const amountError = (t: Translate): string =>
+    t(
+        'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
+    );
+
+/** What a field for a yearly rate says when it cannot be read. */
+export const rateError = (t: Translate): string =>
+    t(
+        'Enter a percent like 12 or 6,25, from 0 to 100 with at most 4 decimals.',
+    );
+
+/**
+ * What is typed about the payment as the API takes it, with only the fields that the kind and the way have, or null with what
+ * is wrong, by the names the API has for the fields.
+ */
+export function readPlan(
+    t: Translate,
+    kind: DebtKind,
+    currency: string,
+    input: PlanInput,
+): { body: PlanBody | null; errors: Record<string, string> } {
+    const errors: Record<string, string> = {};
+    const amount = parseMoneyInput(input.amount, currency);
+    const percent = parseDecimalInput(input.percent, PERCENT_LIMITS);
+    const purchases = parseMoneyInput(input.purchases, currency);
+
+    if (input.way !== 'full' && amount === null) {
+        errors.amount_minor = amountError(t);
+    }
+
+    if (input.way === 'lowest' && percent === null) {
+        errors.lowest_percent = t(
+            'Enter a percent like 70 or 1,5, from 0 to 100 with at most 2 decimals.',
+        );
+    }
+
+    if (!isMonthKey(input.dueFrom)) {
+        errors.due_from = t('Choose a month.');
+    }
+
+    if (kind === 'card' && purchases === null) {
+        errors.purchases_minor = t(
+            'Enter an amount, or 0 to count without new purchases.',
+        );
+    }
+
+    if (Object.keys(errors).length > 0) {
+        return { body: null, errors };
+    }
+
+    return {
+        errors,
+        body: {
+            way: input.way,
+            ...(input.way === 'full' ? {} : { amount_minor: amount ?? 0 }),
+            ...(input.way === 'lowest' && percent !== null
+                ? { lowest_percent: percent }
+                : {}),
+            interval: input.interval,
+            due_from: input.dueFrom,
+            ...(kind === 'card' ? { purchases_minor: purchases ?? 0 } : {}),
+        },
+    };
+}
+
+/** The most months to show of a debt that has no end. */
+const OPEN_MONTHS = 60;
+
+/** One way of paying, month by month; `open` when it has no last payment. */
+type CurveInput = {
+    name: string;
+    color?: string;
+    open: boolean;
+    months: { month: string; left: MoneyAmount }[];
+};
+
+/**
+ * The lines of the curve: what is owed before the first payment, then what is left after each. A line without an end is cut
+ * after five years: what has grown for longer would press the other one flat. `cutAt` is the last month it shows, or null
+ * when nothing is cut.
+ */
+export function curve(
+    ways: CurveInput[],
+    owed: MoneyAmount,
+): {
+    lines: { name: string; color?: string; points: ChartPoint[] }[];
+    cutAt: string | null;
+} {
+    let cutAt: string | null = null;
+
+    const lines = ways.flatMap(({ name, color, open, months }) => {
+        const [first] = months;
+        const shown = open ? months.slice(0, OPEN_MONTHS) : months;
+
+        if (first === undefined) {
+            return [];
+        }
+
+        if (shown.length < months.length) {
+            cutAt = shown.at(-1)?.month ?? null;
+        }
+
+        return [
+            {
+                name,
+                ...(color === undefined ? {} : { color }),
+                points: [
+                    { x: shiftMonth(first.month, -1), y: owed.minor },
+                    ...shown.map(({ month, left }) => ({
+                        x: month,
+                        y: left.minor,
+                    })),
+                ],
+            },
+        ];
+    });
+
+    return { lines, cutAt };
+}

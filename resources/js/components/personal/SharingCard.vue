@@ -31,7 +31,7 @@ const props = defineProps<{
     shares: PersonalShareResource[];
     /** The payer's own part of the household is shown with the whole page too. */
     isPayer: boolean;
-    /** Whether any payment has "Show to others" on. */
+    /** Whether any payment, also of a debt, has "Show to others" on. */
     hasPicked: boolean;
 }>();
 
@@ -50,6 +50,7 @@ const included = computed(() => [
     t('Every month with what is left, and the coming ones.'),
     t('Your pay, also when it comes from your income in the household.'),
     t('Every payment and extra income, also those not shown to others.'),
+    t('Every debt, with what you owe, the interest and the payments.'),
     t('All comments.'),
     props.isPayer
         ? t(

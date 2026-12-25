@@ -50,8 +50,10 @@ const payNow = computed(
     () => props.pays.find(({ from }) => from <= props.currentMonth) ?? null,
 );
 
-const hasPicked = computed(() =>
-    props.payments.some((payment: Payment) => payment.shared),
+const hasPicked = computed(
+    () =>
+        props.sharesDebt ||
+        props.payments.some((payment: Payment) => payment.shared),
 );
 
 const payOpen = ref(false);

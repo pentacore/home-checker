@@ -11,6 +11,7 @@ import { UNKNOWN, figure, lacksRate } from '@/lib/personal';
 import type { PersonalLine, PersonalMonth } from '@/lib/personal';
 import { sortLines } from '@/lib/sorting';
 import { show as householdMonth } from '@/routes/month-pages';
+import { debt, sharedDebt } from '@/routes/personal-pages';
 
 /**
  * What comes in and what goes out of a month, a row each. The amount to the right is what the row counts in the household's
@@ -21,12 +22,16 @@ const props = defineProps<{
     /** Whether there is anything to change: never on the page of someone else. */
     editable: boolean;
     readOnly: boolean;
+    /** Whose page it is, when it is someone else's. */
+    ownerId: number | null;
 }>();
 
 const emit = defineEmits<{
     /** Null for the pay. */
     edit: [line: PersonalLine | null];
     remove: [line: PersonalLine];
+    /** The new bill of a card is to be entered. */
+    bill: [line: PersonalLine];
 }>();
 
 const { t } = useTranslate();
@@ -133,13 +138,15 @@ const householdRow = computed<Row | null>(() => {
 function amountsOf(line: PersonalLine): string[] {
     const { planned, actual, rate } = line;
     const foreign = planned.currency !== props.month.base_currency;
+    // An extra payment on a debt has nothing planned.
+    const isExtra = line.debt_id !== null && !line.due && line.counts;
     const paid =
         actual === null
             ? nothingPaid()
             : [t('actual: :amount', { amount: formatMoney(actual) })];
 
     return [
-        ...(foreign || actual !== null || !line.counts
+        ...(!isExtra && (foreign || actual !== null || !line.counts)
             ? [t('planned: :amount', { amount: formatMoney(planned) })]
             : []),
         ...paid,
@@ -156,7 +163,7 @@ function rowOf(line: PersonalLine, index: number): Row {
         warnings.push(t('An exchange rate is missing right now.'));
     } else if (!line.counts) {
         warnings.push(t('Not due this month, so it is not counted.'));
-    } else if (!line.due) {
+    } else if (!line.due && line.debt_id === null) {
         warnings.push(
             t('Not due this month, but the actual amount is counted.'),
         );
@@ -168,6 +175,11 @@ function rowOf(line: PersonalLine, index: number): Row {
         amount: figure(line.base).text,
         amounts: amountsOf(line),
         about: [
+            line.debt_id === null
+                ? ''
+                : line.due || !line.counts
+                  ? t('Debt')
+                  : t('Extra payment'),
             line.comment ?? '',
             line.last_payment === null || line.interval === 'once'
                 ? ''
@@ -182,6 +194,12 @@ function rowOf(line: PersonalLine, index: number): Row {
         kind: 'line',
     };
 }
+
+/** A debt has its own page, on the page of someone else too. */
+const debtOf = (id: string) =>
+    props.ownerId === null
+        ? debt({ debt: id })
+        : sharedDebt({ owner: props.ownerId, sharedDebt: id });
 
 /** The pay and the household are not among them: they stay on top. */
 const linesOf = (direction: PersonalLine['direction']): Row[] =>
@@ -243,7 +261,15 @@ const mayOpenHousehold = computed(
                             class="font-medium break-words"
                             :class="{ 'text-muted-foreground': row.muted }"
                         >
-                            {{ row.name }}
+                            <Link
+                                v-if="row.line?.debt_id"
+                                :href="debtOf(row.line.debt_id)"
+                                class="underline underline-offset-4"
+                                data-testid="debt-link"
+                            >
+                                {{ row.name }}
+                            </Link>
+                            <template v-else>{{ row.name }}</template>
                         </p>
                         <p
                             v-if="row.about.length > 0"
@@ -251,6 +277,19 @@ const mayOpenHousehold = computed(
                             data-testid="line-about"
                         >
                             {{ row.about.join(' · ') }}
+                        </p>
+                        <p
+                            v-if="
+                                row.line?.debt_left && !row.line.asks_for_bill
+                            "
+                            class="text-xs break-words text-muted-foreground"
+                            data-testid="debt-left"
+                        >
+                            {{
+                                t('left after the payment: :amount', {
+                                    amount: formatMoney(row.line.debt_left),
+                                })
+                            }}
                         </p>
                         <p
                             v-if="row.note"
@@ -278,6 +317,20 @@ const mayOpenHousehold = computed(
                                 {{ t('Show the month') }}
                             </Link>
                         </p>
+                        <Button
+                            v-if="
+                                row.line?.asks_for_bill &&
+                                !readOnly &&
+                                month.status !== 'closed'
+                            "
+                            variant="outline"
+                            size="sm"
+                            class="mt-1 h-auto min-h-8 py-1.5 text-left whitespace-normal"
+                            data-testid="new-bill"
+                            @click="emit('bill', row.line)"
+                        >
+                            {{ t('New bill? Enter what you owe') }}
+                        </Button>
                         <Button
                             v-if="editable && row.line && !row.line.counts"
                             variant="outline"

@@ -2,7 +2,12 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
-import { shared, sharedMonth, sharedPayments } from '@/routes/personal-pages';
+import {
+    shared,
+    sharedDebts,
+    sharedMonth,
+    sharedPayments,
+} from '@/routes/personal-pages';
 import type { PageProps } from '@/typefinder/pages';
 
 /** The people who share something with the person, with the way to it. */
@@ -60,6 +65,20 @@ const { t } = useTranslate();
                             :aria-label="`${person.name}: ${t('Payments')}`"
                         >
                             {{ t('Payments') }}
+                        </Link>
+                    </Button>
+                    <!-- The debts go with the whole page, as the months do. -->
+                    <Button
+                        v-if="person.views.includes('months')"
+                        variant="outline"
+                        size="sm"
+                        as-child
+                    >
+                        <Link
+                            :href="sharedDebts({ owner: person.owner_id })"
+                            :aria-label="`${person.name}: ${t('Debts')}`"
+                        >
+                            {{ t('Debts') }}
                         </Link>
                     </Button>
                 </div>

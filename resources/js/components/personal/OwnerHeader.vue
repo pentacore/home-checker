@@ -2,12 +2,16 @@
 import { Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
-import { sharedMonth, sharedPayments } from '@/routes/personal-pages';
+import {
+    sharedDebts,
+    sharedMonth,
+    sharedPayments,
+} from '@/routes/personal-pages';
 
-/** The top of the pages of someone who shares their whole page: whose they are, and the way between the two. */
+/** The top of the pages of someone who shares their whole page: whose they are, and the way between them. */
 defineProps<{
     owner: { id: number; name: string };
-    current: 'months' | 'payments';
+    current: 'months' | 'payments' | 'debts';
 }>();
 
 const { t } = useTranslate();
@@ -41,6 +45,18 @@ const { t } = useTranslate();
                     :aria-current="current === 'payments' ? 'page' : undefined"
                 >
                     {{ t('Payments') }}
+                </Link>
+            </Button>
+            <Button
+                size="sm"
+                :variant="current === 'debts' ? 'secondary' : 'ghost'"
+                as-child
+            >
+                <Link
+                    :href="sharedDebts({ owner: owner.id })"
+                    :aria-current="current === 'debts' ? 'page' : undefined"
+                >
+                    {{ t('Debts') }}
                 </Link>
             </Button>
         </nav>
