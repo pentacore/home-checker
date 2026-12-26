@@ -35,7 +35,7 @@ final readonly class ApiDispatcher
     /**
      * Sends the API request of `$tool` and returns the API's response.
      *
-     * The request runs through the HTTP kernel with the whole `api` middleware group. The authentication guards are forgotten before it, so the API resolves the caller from the request's own `Authorization` header and not from a user the guards remember from the MCP request or from an earlier call, and again after it, so no call leaves its user behind for the next one. Every change the call writes is audited as that tool's, under one call id, and the audit context is cleared again; afterwards the MCP request is the container's request again. Nothing here limits how long the request may take.
+     * The request runs through the HTTP kernel with the whole `api` middleware group. The authentication guards are forgotten before it, so the API resolves the caller from the request's own `Authorization` header and not from a user the guards remember from the MCP request or from an earlier call, and again after it, so no call leaves its user behind for the next one. Every change the call writes is audited as that tool's (`ToolMap::auditedAs()`), under one call id, and the audit context is cleared again; afterwards the MCP request is the container's request again. Nothing here limits how long the request may take.
      *
      * @param  Tool  $tool  One manifest entry.
      * @param  array<string, mixed>  $arguments  The tool call's arguments: path and query arguments by name, the JSON body as `body`.
@@ -58,7 +58,7 @@ final readonly class ApiDispatcher
         $this->ensureRequestReachesTool($tool, $path, $request);
 
         $this->auth->forgetGuards();
-        $this->audit->forTool($tool['name'], (string) Str::uuid());
+        $this->audit->forTool(ToolMap::auditedAs($tool['name']), (string) Str::uuid());
 
         try {
             return $this->kernel->handle($request);

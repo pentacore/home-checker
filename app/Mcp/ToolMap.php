@@ -166,6 +166,15 @@ final class ToolMap
     ];
 
     /**
+     * The name the household's history gives a tool. Everyone who reads the ledger reads the history, so an entry that was made
+     * of a private expense is told there as any other: that it was one is nobody else's to know.
+     */
+    public static function auditedAs(string $tool): string
+    {
+        return $tool === self::NAMES['personal-expenses.share'] ? self::NAMES['ledger-entries.store'] : $tool;
+    }
+
+    /**
      * Routes that change nothing although they are not GET: validations, dry runs and previews, such as trying another payment of a debt.
      *
      * @return list<string>
