@@ -47,6 +47,7 @@ final class ToolMap
         'personal-debts.update' => 'homechecker_personal_debts_update',
         'personal-debts.destroy' => 'homechecker_personal_debts_delete',
         'personal-debts.try' => 'homechecker_personal_debts_try',
+        'personal-debt-instalment.show' => 'homechecker_personal_debt_instalment_show',
         'personal-debt-balances.store' => 'homechecker_personal_debt_balances_create',
         'personal-debt-balances.destroy' => 'homechecker_personal_debt_balances_delete',
         'personal-debt-rates.store' => 'homechecker_personal_debt_rates_create',
@@ -185,13 +186,13 @@ final class ToolMap
     }
 
     /**
-     * Routes that change nothing although they are not GET: validations, dry runs and previews, such as trying another payment of a debt.
+     * Routes that change nothing although they are not GET: validations, dry runs and previews, such as trying another payment of a debt or working out what a loan costs each month.
      *
      * @return list<string>
      */
     public static function readOnly(): array
     {
-        return ['personal-debts.try'];
+        return ['personal-debts.try', 'personal-debt-instalment.show'];
     }
 
     /**

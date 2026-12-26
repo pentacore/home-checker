@@ -164,6 +164,240 @@ it('adds two loans that are paid together, and warns when the payment is below w
         ->and(PersonalDebt::query()->sole()->loans()->count())->toBe(2);
 })->with('loan screens');
 
+/** Opens the form for collected loans, and waits until the choice before it is gone. */
+function openCollectedForm(mixed $page): void
+{
+    openLoans($page, 'add-debt', '[data-testid="kind-collected"]');
+    openLoans($page, 'kind-collected', '#collected-name');
+    waitForLoans($page, "document.querySelectorAll('[role=\"dialog\"]').length === 1 && document.querySelector('[role=\"dialog\"]').contains(document.activeElement)");
+}
+
+/** Opens the dialog that works out a lowest amount, on top of the one that is open. */
+function openInstalment(mixed $page): void
+{
+    $page->click('[data-testid="work-out"]');
+    waitForInstalment($page);
+}
+
+/** Waits until the inner dialog is open with the cursor in its first field. */
+function waitForInstalment(mixed $page): void
+{
+    waitForLoans($page, "document.activeElement?.id.endsWith('-original')");
+}
+
+/** Waits until the inner dialog is gone, with the first one still there and the cursor back on the button. */
+function waitForForm(mixed $page): void
+{
+    waitForLoans($page, "document.querySelectorAll('[role=\"dialog\"]').length === 1 && document.activeElement?.dataset.testid === 'work-out'");
+}
+
+const CAN_USE = "document.querySelector('[data-testid=\"use-instalment\"]').disabled === false";
+
+/** Whether the innermost dialog is on the screen, with nothing wider than it. */
+const INSTALMENT_FITS = <<<'JS'
+    (() => {
+        const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1);
+        const box = dialog.getBoundingClientRect();
+
+        return box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight && dialog.scrollWidth <= dialog.clientWidth;
+    })()
+    JS;
+
+it('works out the lowest amount of a new loan and what is left of it', function (int $width, string $locale, string $scheme): void {
+    $sv = $locale === 'sv';
+    loansSignIn($this, $this->sam, $locale);
+    $visit = visit('/personal/debts');
+    $page = loansPage($scheme === 'dark' ? $visit->inDarkMode() : $visit, $width);
+    openCollectedForm($page);
+    $page->type('#collected-name', 'Samlingslånet')
+        ->type('#collected-loan-1-name', 'Lån A')
+        ->type('#collected-loan-1-percent', '12')
+        ->type('#collected-plan-amount', '1000');
+    openInstalment($page);
+
+    expect($page->value('#collected-loan-1-instalment-interest'))->toBe('12')
+        ->and(loansText($page, '[role="dialog"]:has([data-testid="instalment"]) h2'))->toBe($sv ? 'Räkna fram lägsta beloppet' : 'Work out the lowest amount')
+        ->and($page->script(CAN_USE))->toBeFalse();
+
+    $page->type('#collected-loan-1-instalment-original', '10 000')
+        ->type('#collected-loan-1-instalment-months', '24');
+    waitForLoansText($page, '[data-testid="monthly"]', $sv ? '470,73 kr per månad' : 'SEK 470.73 per month');
+    // What is left is not told until it is said how many payments are made.
+    expect($page->script("document.querySelector('[data-testid=\"left-to-pay\"]') === null"))->toBeTrue();
+
+    $page->type('#collected-loan-1-instalment-paid', '6');
+    waitForLoansText($page, '[data-testid="left-to-pay"]', $sv ? '7 719,27 kr' : 'SEK 7,719.27');
+    waitForLoans($page, CAN_USE);
+    loansShot($page, 'instalment-'.$scheme, $width, $locale);
+    expect($page->script(INSTALMENT_FITS))->toBeTrue()
+        ->and(loansText($page, '[data-testid="instalment"]'))->toBe($sv ? 'Lägsta belopp: 470,73 kr per månad Kvar att betala: 7 719,27 kr' : 'The lowest amount: SEK 470.73 per month Left to pay: SEK 7,719.27');
+
+    $page->click('[data-testid="use-instalment"]');
+    waitForForm($page);
+    loansShot($page, 'instalment-used-'.$scheme, $width, $locale);
+    expect($page->value('#collected-loan-1-name'))->toBe('Lån A')
+        ->and($page->value('#collected-loan-1-percent'))->toBe('12')
+        ->and($page->value('#collected-loan-1-minimum'))->toBe('470.73')
+        ->and($page->value('#collected-loan-1-balance'))->toBe('7719.27')
+        ->and($page->script(LOANS_FIT))->toBeTrue()
+        // Nothing is stored by using it.
+        ->and(PersonalDebt::query()->count())->toBe(0);
+
+    // It is a suggestion: the lender rounds up.
+    $page->clear('#collected-loan-1-minimum')->type('#collected-loan-1-minimum', '471');
+    saveLoans($page, 'save-collected');
+    waitForLoansText($page, 'main', 'Samlingslånet');
+    $loan = PersonalDebt::query()->sole()->loans()->sole();
+
+    expect($loan->terms()->sole()->minimum_minor)->toBe(47100)
+        ->and($loan->balances()->sole()->balance_minor)->toBe(771927);
+})->with('loan screens')->with(['light', 'dark']);
+
+it('leaves what is left to pay as it is when the payments made are not known, and the other loans', function (int $width): void {
+    $debt = PersonalHome::collected($this->sam);
+    loansSignIn($this, $this->sam, 'sv');
+    $page = loansPage(visit('/personal/debts/'.$debt->id), $width);
+    openLoans($page, 'add-loan', '#new-loan-1-name');
+    $page->type('#new-loan-1-balance', '5000')->type('#new-loan-1-minimum', '100')->click('[data-testid="another-loan"]');
+    waitForLoans($page, "document.activeElement?.id === 'new-loan-2-name'");
+    $page->type('#new-loan-2-balance', '8000');
+    $page->click('[data-testid="loan-row"]:nth-of-type(2) [data-testid="work-out"]');
+    waitForInstalment($page);
+    $page->type('#new-loan-2-instalment-original', '10000')->type('#new-loan-2-instalment-interest', '0')->type('#new-loan-2-instalment-months', '24');
+    waitForLoansText($page, '[data-testid="monthly"]', '416,67 kr per månad');
+    waitForLoans($page, CAN_USE);
+    $page->click('[data-testid="use-instalment"]');
+    waitForForm($page);
+
+    $values = array_map(fn (string $field): string => $page->value('#new-loan-'.$field), ['1-balance', '1-percent', '1-minimum', '2-balance', '2-percent', '2-minimum']);
+    expect($values)->toBe(['5000', '', '100', '8000', '0', '416.67']);
+})->with([375, 1280]);
+
+it('works out the lowest amount where the terms of a loan are changed, without what is left', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $debt = PersonalHome::collected($this->sam);
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts/'.$debt->id), $width);
+    loanAction($page, 'Lån A', 'loan-terms');
+    openInstalment($page);
+
+    expect($page->value('#terms-instalment-interest'))->toBe('14')
+        ->and($page->script("document.querySelector('#terms-instalment-paid, [data-testid=\"left-to-pay\"]') === null"))->toBeTrue();
+
+    $page->type('#terms-instalment-original', '10 000')->type('#terms-instalment-months', '24');
+    $page->clear('#terms-instalment-interest')->type('#terms-instalment-interest', $sv ? '12,0' : '12.0');
+    waitForLoansText($page, '[data-testid="monthly"]', $sv ? '470,73 kr per månad' : 'SEK 470.73 per month');
+    waitForLoans($page, CAN_USE);
+    loansShot($page, 'instalment-terms', $width, $locale);
+    expect($page->script(INSTALMENT_FITS))->toBeTrue();
+    $page->click('[data-testid="use-instalment"]');
+    waitForForm($page);
+    loansShot($page, 'terms-used', $width, $locale);
+
+    expect($page->value('#terms-percent'))->toBe($sv ? '12,0' : '12.0')
+        ->and($page->value('#terms-minimum'))->toBe('470.73')
+        ->and($debt->loans()->firstOrFail()->terms()->count())->toBe(1);
+
+    saveLoans($page, 'save-terms');
+    waitForLoansText($page, '[data-loan="Lån A"]', $sv ? '470,73 kr' : 'SEK 470.73');
+    expect($debt->loans()->firstOrFail()->terms()->sole()->only(['percent', 'minimum_minor']))->toBe(['percent' => '12.0000', 'minimum_minor' => 47073]);
+})->with('loan screens');
+
+it('works out a lowest amount by keyboard, and never sends the form behind', function (int $width): void {
+    loansSignIn($this, $this->sam, 'sv');
+    $page = loansPage(visit('/personal/debts'), $width);
+    openCollectedForm($page);
+    // All that the form behind needs but the lowest amount, so that it would be stored if it was sent.
+    $page->type('#collected-name', 'Samlingslånet')
+        ->type('#collected-loan-1-name', 'Lån A')
+        ->type('#collected-loan-1-balance', '7000')
+        ->type('#collected-loan-1-percent', '12')
+        ->type('#collected-plan-amount', '1000');
+    $page->keys('#collected-loan-1-minimum', 'Tab');
+    expect($page->script('document.activeElement.dataset.testid'))->toBe('work-out');
+
+    $page->keys('[data-testid="work-out"]', 'Enter');
+    waitForInstalment($page);
+    // Nothing to use yet, so Enter does nothing.
+    $page->type('#collected-loan-1-instalment-original', '10000');
+    $page->keys('#collected-loan-1-instalment-original', 'Enter');
+
+    expect($page->script("document.querySelectorAll('[role=\"dialog\"]').length"))->toBe(2);
+
+    $page->keys('#collected-loan-1-instalment-original', 'Escape');
+    waitForForm($page);
+    expect($page->value('#collected-loan-1-minimum'))->toBe('')
+        ->and($page->value('#collected-loan-1-balance'))->toBe('7000');
+
+    // It starts again with nothing of the last time but the interest.
+    $page->keys('[data-testid="work-out"]', 'Enter');
+    waitForInstalment($page);
+    expect($page->value('#collected-loan-1-instalment-original'))->toBe('');
+    $page->type('#collected-loan-1-instalment-original', '10000')->type('#collected-loan-1-instalment-months', '24');
+    waitForLoans($page, CAN_USE);
+    $page->keys('#collected-loan-1-instalment-months', 'Enter');
+    waitForForm($page);
+
+    expect($page->value('#collected-loan-1-minimum'))->toBe('470.73')
+        ->and($page->value('#collected-loan-1-balance'))->toBe('7000')
+        ->and(PersonalDebt::query()->count())->toBe(0);
+
+    // Now Escape closes the form itself.
+    $page->keys('[data-testid="work-out"]', 'Escape');
+    waitForLoans($page, "!document.querySelector('[role=\"dialog\"]')");
+})->with([375, 1280]);
+
+it('says what is wrong with what a lowest amount is worked out from, and goes on when it is right', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts'), $width);
+    openCollectedForm($page);
+    openInstalment($page);
+    $field = '#collected-loan-1-instalment-';
+    $invalid = fn (): array => $page->script("[...document.querySelectorAll('[role=\"dialog\"] [aria-invalid=\"true\"]')].map(({ id }) => id.replace('collected-loan-1-instalment-', ''))");
+
+    // Nothing is wrong with a field that is still empty.
+    $page->type($field.'original', '10000');
+    expect($invalid())->toBe([]);
+
+    $page->type($field.'interest', '12')->type($field.'months', '24')->type($field.'paid', '25');
+    waitForLoansText($page, $field.'paid-error', $sv ? 'Ange ett heltal från 0 till 24.' : 'Enter a whole number from 0 to 24.');
+    loansShot($page, 'instalment-wrong', $width, $locale);
+    expect($invalid())->toBe(['paid'])
+        ->and($page->script(CAN_USE))->toBeFalse()
+        ->and(loansText($page, '[data-testid="monthly"]'))->toBe('–')
+        ->and($page->script(INSTALMENT_FITS))->toBeTrue();
+
+    $page->clear($field.'paid')->type($field.'paid', '24');
+    waitForLoansText($page, '[data-testid="left-to-pay"]', $sv ? '0,00 kr' : 'SEK 0.00');
+    waitForLoans($page, CAN_USE);
+    expect($invalid())->toBe([]);
+
+    // From the moment something else is typed, the figures on the page are not what is used.
+    $isOff = $page->script(<<<'JS'
+        (async () => {
+            const input = document.querySelector('#collected-loan-1-instalment-months');
+            input.value = '36';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+
+            return document.querySelector('[data-testid="use-instalment"]').disabled;
+        })()
+        JS);
+    expect($isOff)->toBeTrue();
+    waitForLoansText($page, '[data-testid="monthly"]', $sv ? '332,14 kr' : 'SEK 332.14');
+
+    // Only the server knows this limit.
+    $page->clear($field.'interest')->type($field.'interest', '120');
+    waitForLoans($page, "document.querySelector('#collected-loan-1-instalment-interest').getAttribute('aria-invalid') === 'true'");
+    expect($invalid())->toBe(['interest'])
+        ->and($page->script(CAN_USE))->toBeFalse();
+
+    $page->clear($field.'interest')->type($field.'interest', $sv ? '6,2575' : '6.2575');
+    waitForLoansText($page, '[data-testid="monthly"]', $sv ? '305,39 kr' : 'SEK 305.39');
+    expect($invalid())->toBe([]);
+})->with('loan screens');
+
 it('says what is wrong in the field it is about, and keeps what was typed', function (int $width, string $locale): void {
     $sv = $locale === 'sv';
     loansSignIn($this, $this->sam, $locale);

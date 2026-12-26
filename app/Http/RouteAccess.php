@@ -58,6 +58,7 @@ final class RouteAccess
         'personal-debts.update',
         'personal-debts.destroy',
         'personal-debts.try',
+        'personal-debt-instalment.show',
         'personal-debt-balances.store',
         'personal-debt-balances.destroy',
         'personal-debt-rates.store',

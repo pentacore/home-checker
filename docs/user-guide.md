@@ -338,6 +338,8 @@ You choose how it is paid, every month:
 - **Fixed amount:** the same sum all the time, also when one of the loans is paid off. A loan's lowest amount can then be left out. If the sum is less than the lowest amounts together, the page warns you, but you can still use it.
 - **The lowest amount:** the lowest amounts of the loans that are left, so the payment falls when one is paid off. Every loan then needs a lowest amount.
 
+If the lender doesn't show a loan's lowest amount, choose **Work out** beside the field, when you add the loan or change its interest or lowest amount. Enter the original amount, the nominal interest (not the effective one) and the repayment time in months, all of it from the start. For 10 000 kr at 12 % and 24 months it is 470.73 kr a month. When you add a loan you can also enter how many payments are made: after 6 of them, 7 719.27 kr is left. **Use** fills in the fields, and you can change them before you save. The original amount, the time and the number of payments are not stored. The lender may round in another way or add fees.
+
 The payment is divided in this order, each step with the highest interest first:
 
 1. The month's interest of every loan.

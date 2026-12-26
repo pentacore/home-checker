@@ -5,6 +5,7 @@ import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
+import InstalmentDialog from '@/components/personal/debts/InstalmentDialog.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -22,6 +23,7 @@ import { RATE_LIMITS, amountError, inForce, rateError } from '@/lib/debts';
 import type { Debt } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { startOf } from '@/lib/loans';
+import type { UsedInstalment } from '@/lib/loans';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-loan-terms';
@@ -146,6 +148,12 @@ watch(from, (month) => {
     suggested.value = next;
 });
 
+/** Fills in what was worked out, as if it was typed. */
+function use(figures: UsedInstalment): void {
+    percent.value = figures.percent;
+    minimum.value = figures.minimum;
+}
+
 async function save(): Promise<void> {
     if (loan.value === null || form.processing) {
         return;
@@ -235,18 +243,26 @@ async function save(): Promise<void> {
                     inputmode="decimal"
                     :error="errorOf('percent')"
                 />
-                <TextField
-                    id="terms-minimum"
-                    v-model="minimum"
-                    :label="
-                        t('Lowest amount each month (:currency)', {
-                            currency: debt.currency,
-                        })
-                    "
-                    inputmode="decimal"
-                    :hint="t('0 if there is none.')"
-                    :error="errorOf('minimum_minor')"
-                />
+                <div class="grid min-w-0 gap-2">
+                    <TextField
+                        id="terms-minimum"
+                        v-model="minimum"
+                        :label="
+                            t('Lowest amount each month (:currency)', {
+                                currency: debt.currency,
+                            })
+                        "
+                        inputmode="decimal"
+                        :hint="t('0 if there is none.')"
+                        :error="errorOf('minimum_minor')"
+                    />
+                    <InstalmentDialog
+                        id="terms-instalment"
+                        :currency="debt.currency"
+                        :percent="percent"
+                        @use="use"
+                    />
+                </div>
                 <MonthField
                     id="terms-from"
                     v-model="from"

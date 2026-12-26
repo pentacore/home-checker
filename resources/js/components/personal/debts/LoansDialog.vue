@@ -183,6 +183,7 @@ async function save(): Promise<void> {
                     v-model="loans"
                     :errors="errors"
                     :max="MAX_LOANS - debt.loans.length"
+                    :currency="debt.currency"
                 />
 
                 <div class="space-y-2">

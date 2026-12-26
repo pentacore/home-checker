@@ -90,6 +90,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/payments/{payment}/prices`, `/prices/{price}` | `POST`; `DELETE` | Prices from a given month |
 | `/debts` | `GET`, `POST` | Your debts and what they come to; add one |
 | `/debts/{debt}` | `GET`, `PATCH`, `DELETE` | One debt month by month; change its name, comment or sharing, or end a card |
+| `/debts/instalment` | `POST` | Work out what a [loan](#collected-loans) costs each month. It stores nothing, so the token needs only `read` |
 | `/debts/{debt}/try` | `POST` | Try another payment. It stores nothing, so the token needs only `read` |
 | `/debts/{debt}/balances`, `/balances/{balance}` | `POST`; `DELETE` | What was owed before the payment of a month |
 | `/debts/{debt}/rates`, `/rates/{rate}` | `POST`; `DELETE` | Interest and fee from a given month |
@@ -143,6 +144,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 |---|---|
 | `POST /collected-debts` | `homechecker_personal_collected_debts_create` |
 | `POST /debts/{debt}/loans` | `homechecker_personal_debt_loans_create` |
+| `POST /debts/instalment` | `homechecker_personal_debt_instalment_show` |
 | `PATCH /debts/{debt}/loans/{loan}` | `homechecker_personal_debt_loans_update` |
 | `DELETE /debts/{debt}/loans/{loan}` | `homechecker_personal_debt_loans_delete` |
 | `POST /debts/{debt}/loan-balances` | `homechecker_personal_debt_loan_balances_create` |
@@ -154,6 +156,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 - They are a debt of the `kind` `collected`. Read, change, try, share and delete it as any other, but add it with `/collected-debts`: `/debts` refuses that kind.
 - `way` is `same`, with the `amount_minor` of all the loans together, or `minimum`. In `plans` and `try`, `interval` and `due_from` can be left out.
 - Its own `balances` and `rates` are empty, since the loans have them. `/loan-balances` takes several at once in `balances`, each with `loan_id` and `balance_minor`. All are stored, or none.
+- When the lender doesn't show a loan's lowest amount, `/debts/instalment` works it out from `original_minor`, `currency`, `percent` (the nominal yearly interest) and `months`, the whole time from the start, at most 600. `monthly` is the same amount every month, and `left` is what is owed after the number of payments in `paid`, 0 when it is left out. Nothing is stored. It is an estimate, so let the owner check it before you store it as `minimum_minor`.
 - To move debts into it, send their ids in `move_debt_ids`, and `came_with_move: true` on the loans that they become. A debt can't move when it is in another currency, is collected itself, has already moved, or has a balance, an actual amount, a closed line or a purchase marked with it in that month or later. A later rate or plan doesn't stop it.
 - Moving debts in, and replacing a payment with `replaces_payment_id`, need only the ability `create` (with `personal`), though they end what was there.
 - `DELETE .../moves/{month}` answers with the debt, or with 204 when it had no other loans and is gone.

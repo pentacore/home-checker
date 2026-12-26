@@ -49,6 +49,7 @@ use App\Http\Controllers\Api\Personal\DebtRateController;
 use App\Http\Controllers\Api\Personal\DebtTrialController;
 use App\Http\Controllers\Api\Personal\ExpenseController;
 use App\Http\Controllers\Api\Personal\ExpenseSharingController;
+use App\Http\Controllers\Api\Personal\LoanInstalmentController;
 use App\Http\Controllers\Api\Personal\OverviewController;
 use App\Http\Controllers\Api\Personal\PayController;
 use App\Http\Controllers\Api\Personal\PaymentController;
@@ -142,6 +143,8 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
         Route::get('debts/{debt}', [DebtController::class, 'show'])->middleware('ability:read')->name('personal-debts.show');
         Route::patch('debts/{debt}', [DebtController::class, 'update'])->middleware('ability:update')->name('personal-debts.update');
         Route::delete('debts/{debt}', [DebtController::class, 'destroy'])->middleware('ability:delete')->name('personal-debts.destroy');
+        // A POST that only reads, as the next: the amounts are in the body, never in an address that is logged.
+        Route::post('debts/instalment', LoanInstalmentController::class)->middleware('ability:read')->name('personal-debt-instalment.show');
         // A POST that only reads: the amounts it tries are in the body, never in an address that is logged.
         Route::post('debts/{debt}/try', DebtTrialController::class)->middleware('ability:read')->name('personal-debts.try');
         Route::post('debts/{debt}/balances', [DebtBalanceController::class, 'store'])

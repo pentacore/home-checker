@@ -53,6 +53,7 @@ export type { PersonalDebtsResource } from './PersonalDebtsResource';
 export type { PersonalExpenseResource } from './PersonalExpenseResource';
 export type { PersonalExpensesResource } from './PersonalExpensesResource';
 export type { PersonalLineResource } from './PersonalLineResource';
+export type { PersonalLoanInstalmentResource } from './PersonalLoanInstalmentResource';
 export type { PersonalMonthFiguresResource } from './PersonalMonthFiguresResource';
 export type { PersonalMonthResource } from './PersonalMonthResource';
 export type { PersonalMonthSummaryResource } from './PersonalMonthSummaryResource';

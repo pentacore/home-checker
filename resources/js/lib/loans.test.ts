@@ -6,6 +6,7 @@ import {
     minimumsOf,
     moveProblem,
     readBalances,
+    readInstalment,
     readLoans,
     sharesText,
 } from '@/lib/loans';
@@ -323,5 +324,57 @@ describe('loanDifferences', () => {
         );
         expect(text(null, '2028-10')).toBe('paid off in October 2028');
         expect(text('2029-11', null)).toBe('never paid off');
+    });
+});
+
+describe('readInstalment', () => {
+    const typed = (changes: Record<string, string> = {}) =>
+        readInstalment(t, 'SEK', {
+            original: '10 000',
+            percent: '12',
+            months: '24',
+            paid: '',
+            ...changes,
+        });
+
+    it('gives what is typed as the API takes it', () => {
+        expect(typed()).toEqual({
+            body: {
+                original_minor: 1000000,
+                currency: 'SEK',
+                percent: '12',
+                months: 24,
+            },
+            errors: {},
+        });
+        expect(typed({ percent: '6,25', paid: ' 0 ' }).body).toMatchObject({
+            percent: '6.25',
+            paid: 0,
+        });
+    });
+
+    it.each(['original', 'percent', 'months'])(
+        'waits for %s without calling it wrong',
+        (field) => {
+            expect(typed({ [field]: ' ' })).toEqual({ body: null, errors: {} });
+        },
+    );
+
+    it.each([
+        [{ original: '0' }, 'original_minor', 'Enter an amount above zero'],
+        [{ original: 'mycket' }, 'original_minor', 'Enter an amount like'],
+        [{ percent: '1,00001' }, 'percent', 'Enter a percent like'],
+        [{ months: '0' }, 'months', 'Enter a whole number from 1 to 600.'],
+        [{ months: '601' }, 'months', 'Enter a whole number from 1 to 600.'],
+        [{ months: '1,5' }, 'months', 'Enter a whole number from 1 to 600.'],
+        [{ paid: '25' }, 'paid', 'Enter a whole number from 0 to 24.'],
+        [{ paid: '-1' }, 'paid', 'Enter a whole number from 0 to 24.'],
+        [{ paid: 'x', months: '' }, 'paid', 'Enter a whole number.'],
+    ])('says what is wrong with %o', (changes, field, text) => {
+        const { body, errors } = typed(changes);
+
+        expect(body).toBeNull();
+        expect(Object.keys(errors)).toEqual([field]);
+        expect(errors[field]).toContain(text);
     });
 });

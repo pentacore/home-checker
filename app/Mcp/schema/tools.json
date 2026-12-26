@@ -3980,6 +3980,71 @@
         }
     },
     {
+        "name": "homechecker_personal_debt_instalment_show",
+        "title": "Work Out Personal Loan Instalment",
+        "description": "Work Out Personal Loan Instalment. Works out what a loan costs each month from its original amount, its nominal yearly interest and the whole time it is paid off in, for when the lender does not show the lowest amount, and stores nothing. The payment is the same every month. With `paid`, the number of payments made, `left` is what is owed after them. It is an estimate: the lender may round in another way or add fees, so say so, and let the owner check it before it is stored as the `minimum_minor` of a loan. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-debt-instalment.show",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts/instalment",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "original_minor": {
+                            "type": "integer",
+                            "description": "What was borrowed from the start, in minor units (öre, cent), above 0.",
+                            "minimum": 1,
+                            "maximum": 1000000000000
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals of the amounts.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The nominal yearly interest, not the effective one, in percent as a string from `0` to `100` with up to four decimals, for example `12` or `6.25`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "months": {
+                            "type": "integer",
+                            "description": "The whole time the loan is paid off in, from its first payment and not what is left of it, in months.",
+                            "minimum": 1,
+                            "maximum": 600
+                        },
+                        "paid": {
+                            "type": "integer",
+                            "description": "How many payments are made already, at most `months`. Default 0.",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "original_minor",
+                        "currency",
+                        "percent",
+                        "months"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_debt_loan_balances_create",
         "title": "Set Personal Debt Loan Balances",
         "description": "Set Personal Debt Loan Balances. Sets what is owed on some or all loans of one of the caller's own collected debts in a `month` (`YYYY-MM`), such as what the latest invoice says. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid. Each loan goes on from its latest balance, and a loan that is left out goes on as it was. All are stored, or none. 0 clears a loan, and more than 0 brings a cleared one back. Balances of the same month are replaced (200); when any is added the answer is 201. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
