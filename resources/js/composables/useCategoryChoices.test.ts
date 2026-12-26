@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { effectScope, ref } from 'vue';
-import { useCategoryChoices } from '@/composables/useCategoryChoices';
-import type { CategoryChoice } from '@/composables/useCategoryChoices';
+import type {
+    CategoryChoice,
+    useCategoryChoices as UseCategoryChoices,
+} from '@/composables/useCategoryChoices';
 
 type Answer = () => Promise<unknown>;
 
@@ -11,20 +13,46 @@ const server = vi.hoisted(() => ({
     answers: [] as unknown[],
     reload: (() => true) as () => boolean,
     reloads: 0,
+    /** The page shown, what was read again of it, and what was told there. */
+    component: 'personal/Categorise',
+    tab: 'overview',
+    only: [] as unknown[],
+    toasts: [] as string[],
+    /** Tells that a visit begins. */
+    visit: (() => undefined) as () => void,
+}));
+
+vi.mock('vue-sonner', () => ({
+    toast: {
+        error: (text: string) => server.toasts.push(`error: ${text}`),
+        warning: (text: string) => server.toasts.push(`warning: ${text}`),
+    },
 }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    usePage: () => ({ props: { locale: 'en', translations: {} } }),
+    usePage: () => ({
+        component: server.component,
+        props: { locale: 'en', translations: {}, tab: server.tab },
+    }),
     router: {
+        on: (_event: string, listen: (event: unknown) => void) => {
+            server.visit = () =>
+                listen({ detail: { visit: { async: false } } });
+
+            return () => undefined;
+        },
         reload: ({
+            only,
             onSuccess,
             onFinish,
         }: {
+            only?: string[];
             onSuccess?: () => void;
             onFinish?: () => void;
         }) => {
             server.reloads++;
+            server.only.push(only);
 
             if (server.reload()) {
                 onSuccess?.();
@@ -73,6 +101,9 @@ function later() {
     return { answer, come: (value: unknown) => come(value) };
 }
 
+/** What is chosen outlives the page, so each test starts from a module of its own. */
+let useCategoryChoices: typeof UseCategoryChoices;
+
 function page() {
     const rows = ref<CategoryChoice[]>(
         ['Gym', 'Loan'].map((name) => ({
@@ -103,7 +134,13 @@ const settled = (): Promise<unknown> =>
         setTimeout(resolve, 5);
     });
 
-beforeEach(() => {
+beforeEach(async () => {
+    vi.resetModules();
+    ({ useCategoryChoices } = await import('@/composables/useCategoryChoices'));
+    server.component = 'personal/Categorise';
+    server.tab = 'overview';
+    server.only = [];
+    server.toasts = [];
     server.sent = [];
     server.answers = [];
     server.reload = () => true;
@@ -280,23 +317,6 @@ describe('a choice that is not saved', () => {
         expect(stateOf('Gym')?.status).toBe('saved');
     });
 
-    it('leaves the props of another page alone when the page is left', async () => {
-        const first = later();
-        server.answers = [first.answer];
-        const scope = effectScope();
-        const all = scope.run(page) as ReturnType<typeof page>;
-        all.choose(all.row('Gym'), 2);
-        await settled();
-        all.choose(all.row('Gym'), 3);
-        scope.stop();
-        first.come({});
-        await settled();
-
-        // The last choice is saved all the same.
-        expect(server.sent.at(-1)).toEqual(['/Gym', 3]);
-        expect(all.row('Gym').category).toBe(1);
-    });
-
     it('tells of a row that is gone', async () => {
         server.answers = [refused];
         const all = page();
@@ -309,5 +329,163 @@ describe('a choice that is not saved', () => {
         await settled();
 
         expect(all.gone.value).toContain('Gym');
+    });
+});
+
+/** Whether the browser asks before the app is closed. */
+function asks(): boolean {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+
+    return event.defaultPrevented;
+}
+
+describe('a page that is left while a choice is being saved', () => {
+    function leaving(component = 'personal/Expenses') {
+        const first = later();
+        server.answers = [first.answer];
+        const scope = effectScope();
+        const all = scope.run(page) as ReturnType<typeof page>;
+
+        return {
+            ...all,
+            first,
+            leave: () => {
+                server.visit();
+                server.component = component;
+                scope.stop();
+            },
+        };
+    }
+
+    it('saves the last choice, and reads the page that is shown again', async () => {
+        const { row, choose, leave, first } = leaving();
+        choose(row('Gym'), 2);
+        await settled();
+        choose(row('Gym'), 3);
+        leave();
+        expect(server.reloads).toBe(0);
+        first.come({});
+        await settled();
+
+        expect(server.sent.at(-1)).toEqual(['/Gym', 3]);
+        // The props are those of another page by then.
+        expect(row('Gym').category).toBe(1);
+        expect(server.toasts).toEqual([]);
+        expect(server.reloads).toBe(1);
+    });
+
+    it('reads no page again that shows nothing of it, and of the statistics only the categories', async () => {
+        const dashboard = leaving('Dashboard');
+        dashboard.choose(dashboard.row('Gym'), 2);
+        await settled();
+        dashboard.leave();
+        dashboard.first.come({});
+        await settled();
+        expect(server.reloads).toBe(0);
+
+        server.component = 'personal/Categorise';
+        const statistics = leaving('statistics/Index');
+        await settled();
+        server.only = [];
+        server.tab = 'categories';
+        statistics.choose(statistics.row('Gym'), 3);
+        await settled();
+        statistics.leave();
+        statistics.first.come({});
+        await settled();
+        expect(server.only).toEqual([['categories', 'categoryNames']]);
+    });
+
+    it.each([
+        ['refused', undefined, 'error: The category of Gym was not saved.'],
+        ['lost', 'lost', 'warning: The category of Gym may have been saved.'],
+    ])(
+        'tells on the page that is shown when it is %s',
+        async (_, how, told) => {
+            const { row, choose, leave, first } = leaving();
+
+            if (how === 'lost') {
+                server.answers = [() => first.answer().then(lost)];
+            }
+
+            choose(row('Gym'), 2);
+            await settled();
+            leave();
+            first.come(undefined);
+            await settled();
+
+            expect(server.toasts).toEqual([told]);
+            expect(server.reloads).toBe(1);
+            expect(asks()).toBe(false);
+        },
+    );
+
+    it('goes on with it when the page is opened again', async () => {
+        const { row, choose, leave, first } = leaving();
+        choose(row('Gym'), 2);
+        await settled();
+        leave();
+        const back = page();
+        expect(back.shown(back.row('Gym'))).toBe(2);
+        expect(back.stateOf('Gym')?.status).toBe('saving');
+
+        // Chosen again there: the one that was on its way must not come after it.
+        back.choose(back.row('Gym'), 4);
+        first.come({});
+        await settled();
+
+        expect(server.sent).toEqual([
+            ['/Gym', 2],
+            ['/Gym', 4],
+        ]);
+        expect(back.row('Gym').category).toBe(4);
+        expect(back.stateOf('Gym')?.status).toBe('saved');
+        expect(server.toasts).toEqual([]);
+    });
+
+    it('reads the page again when it is opened after a choice, as history has what was there before', async () => {
+        const { row, choose, leave, first } = leaving('Dashboard');
+        choose(row('Gym'), 2);
+        await settled();
+        leave();
+        first.come({});
+        await settled();
+        const back = page();
+        // What the server took is shown before the page has been read.
+        expect(back.shown(back.row('Gym'))).toBe(2);
+        await settled();
+        expect(server.reloads).toBe(1);
+    });
+
+    it('reads the next page again when it may be older than what was saved', async () => {
+        const { row, choose, first } = leaving();
+        const scope = effectScope();
+        const all = scope.run(page) as ReturnType<typeof page>;
+        choose(row('Gym'), 2);
+        await settled();
+        server.visit();
+        // Saved after the visit began, before the page was left.
+        first.come({});
+        await settled();
+        expect(all.shown(all.row('Gym'))).toBe(2);
+        const before = server.reloads;
+        server.component = 'ledger/Index';
+        scope.stop();
+        await settled();
+        expect(server.reloads).toBe(before + 1);
+    });
+
+    it('asks before the app is closed while something is not saved, and only then', async () => {
+        const { row, choose, leave, first } = leaving();
+        expect(asks()).toBe(false);
+        choose(row('Gym'), 2);
+        await settled();
+        expect(asks()).toBe(true);
+        leave();
+        expect(asks()).toBe(true);
+        first.come({});
+        await settled();
+        expect(asks()).toBe(false);
     });
 });

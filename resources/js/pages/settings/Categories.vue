@@ -195,6 +195,14 @@ async function bringBack(category: CategoryResource): Promise<void> {
     }
 
     await readAgain();
+    await nextTick();
+
+    // The button is gone when the category is back, and lost the focus while it was waiting.
+    (
+        document.querySelector<HTMLElement>(
+            `[data-bring-back="${category.id}"]`,
+        ) ?? heading.value
+    )?.focus();
 }
 
 // Renaming and removing
@@ -206,6 +214,11 @@ function rename(category: CategoryResource): void {
     forget();
     renaming.value = category;
     renameOpen.value = true;
+}
+
+function hasRenamed(from: string, to: string): void {
+    told.value = t(':from is now called :to.', { from, to });
+    void readAgain();
 }
 
 const removeOpen = ref(false);
@@ -398,6 +411,7 @@ function hasRemoved(): void {
                         variant="outline"
                         size="sm"
                         :disabled="listForm.processing"
+                        :data-bring-back="category.id"
                         :aria-label="
                             t('Bring back :name', { name: category.name })
                         "
@@ -413,6 +427,7 @@ function hasRemoved(): void {
             v-model:open="renameOpen"
             :category="renaming"
             :name-length="nameLength"
+            @renamed="hasRenamed"
         />
         <DeleteDialog
             v-model:open="removeOpen"
@@ -424,6 +439,7 @@ function hasRemoved(): void {
             "
             :target="removing ? destroy({ category: removing.id }) : null"
             :confirm-label="t('Remove')"
+            :read-again="readAgain"
             @deleted="hasRemoved"
         />
     </section>

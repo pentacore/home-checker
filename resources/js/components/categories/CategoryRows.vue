@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, CircleAlert, LoaderCircle } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import CategorySelect from '@/components/CategorySelect.vue';
 import { Button } from '@/components/ui/button';
 import type { useCategoryChoices } from '@/composables/useCategoryChoices';
@@ -33,6 +33,15 @@ const shownRows = computed(() =>
         state: props.choices.stateOf(row.key),
     })),
 );
+
+/** The button is gone once it is used, so the focus goes on to the first of the rows that came. */
+function showAll(): void {
+    showsAll.value = true;
+    void nextTick(() =>
+        document.getElementById(shownRows.value[SHOWN]?.id ?? '')?.focus(),
+    );
+}
+
 const left = computed(
     () =>
         props.rows.filter((row) => props.choices.savedOf(row) === null).length,
@@ -107,7 +116,7 @@ const left = computed(
             variant="outline"
             size="sm"
             data-testid="show-all"
-            @click="showsAll = true"
+            @click="showAll"
         >
             {{ t('Show all :count', { count: rows.length }) }}
         </Button>

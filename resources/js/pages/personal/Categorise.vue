@@ -144,7 +144,7 @@ const { announcement, gone } = choices;
                 <p class="text-sm text-muted-foreground">
                     {{
                         t(
-                            'Private: only you see them, and anyone you share your whole page with.',
+                            'Private. Only you see which category you choose, and anyone who may see your expenses.',
                         )
                     }}
                 </p>

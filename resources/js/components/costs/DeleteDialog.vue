@@ -27,6 +27,8 @@ const props = defineProps<{
     confirmLabel?: string;
     /** The page to go to afterwards, when it was the one being shown that was deleted. */
     backTo?: RouteDefinition<'get'>;
+    /** How the page reads itself again, when it has a way of its own. */
+    readAgain?: () => Promise<void>;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -58,6 +60,12 @@ function remove(): void {
                             document.querySelector<HTMLElement>('h1')?.focus(),
                         ),
                 });
+
+                return;
+            }
+
+            if (props.readAgain !== undefined) {
+                void props.readAgain().then(() => emit('deleted'));
 
                 return;
             }

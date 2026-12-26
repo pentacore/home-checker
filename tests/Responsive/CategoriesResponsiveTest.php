@@ -129,8 +129,12 @@ function categoriesWatch(mixed $page, string $do = ''): void
             XMLHttpRequest.prototype.open = function (method, url, ...rest) {
                 this.changes = method.toUpperCase() !== 'GET';
 
-                if (this.changes && window.whatToDo === 'lose') {
+                if (this.changes) {
                     this.addEventListener('load', (event) => {
+                        if (window.whatToDo !== 'lose' && !window.loseHeld) {
+                            return;
+                        }
+
                         event.stopImmediatePropagation();
                         this.dispatchEvent(new ProgressEvent('error'));
                     });
@@ -257,6 +261,82 @@ it('puts back what is saved when a choice is refused, and says why', function (i
     expect($page->script("[...document.querySelectorAll('[role=\"option\"]')].map((option) => option.innerText.trim())"))->toBe(['Utan kategori', 'Boende', 'Mat', 'Hälsa', 'Nöjen', 'Abonnemang']);
 })->with([375, 1280]);
 
+it('finishes a choice when the page is left, and shows it on the next page and on the way back', function (): void {
+    $this->home->open();
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'));
+    categoriesWatch($page, 'hold');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    categoriesWait($page, 'window.sent.length === 1');
+    expect($page->script("(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })()"))->toBeTrue();
+
+    $page->click('main a[href$="/personal/expenses"]');
+    categoriesWait($page, "location.pathname === '/personal/expenses' && document.querySelector('[data-bar=\"uncategorised\"]')");
+    // What is typed there is kept when the page is read again.
+    $page->press('Lägg till utgift');
+    categoriesWait($page, "document.querySelector('#expense-what')");
+    $page->type('#expense-what', 'Lunch');
+    expect($this->gym->refresh()->category_id)->toBeNull();
+
+    $page->script('window.letGo()');
+    categoriesWait($page, "document.querySelector('[data-bar=\"{$this->categories['Hälsa']}\"]')");
+    expect($this->gym->refresh()->category_id)->toBe($this->categories['Hälsa'])
+        ->and($page->script("document.querySelector('#expense-what').value"))->toBe('Lunch')
+        ->and($page->script("document.querySelector('[data-sonner-toast]')"))->toBeNull()
+        ->and($page->script("(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })()"))->toBeFalse();
+
+    $page->script('window.history.back()');
+    categoriesWait($page, "location.pathname === '/personal/categories' && document.querySelector('[data-row=\"Gym\"] button')?.innerText.trim() === 'Hälsa'");
+    $page->wait(1);
+    expect(categoriesText($page, '[data-row="Gym"] button'))->toBe('Hälsa');
+});
+
+it('tells on the next page that a choice was not saved', function (int $width, string $do, string $told, ?string $saved): void {
+    $this->home->open();
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'), $width);
+    categoriesWatch($page, 'hold');
+    categoriesChoose($page, '[data-row="Tidning"] button', 'Transport');
+    categoriesWait($page, 'window.sent.length === 1');
+    $page->click('main a[href$="/personal/expenses"]');
+    categoriesWait($page, "location.pathname === '/personal/expenses' && document.querySelector('[data-bar]')");
+
+    if ($do === 'refuse') {
+        resolve(CategoryEditor::class)->remove(Category::query()->findOrFail($this->categories['Transport']));
+    } else {
+        $page->script('window.loseHeld = true');
+    }
+
+    $page->script('window.letGo()');
+    categoriesWait($page, "document.querySelector('[data-sonner-toast]')");
+    expect(categoriesText($page, '[data-sonner-toast]'))->toBe($told)
+        ->and($page->script("document.querySelector('[data-sonner-toast]').closest('[aria-live=\"polite\"]') !== null"))->toBeTrue()
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    $page->wait(1);
+    $page->screenshot(false, "categories-toast-{$do}-{$width}-sv");
+
+    $page->script('window.history.back()');
+    categoriesWait($page, "location.pathname === '/personal/categories' && document.querySelector('[data-row=\"Tidning\"] button')?.innerText.trim() === '{$saved}'");
+    $page->wait(1);
+    expect(categoriesText($page, '[data-row="Tidning"] button'))->toBe($saved);
+})->with([
+    [375, 'refuse', 'Kategorin för Tidning sparades inte.', 'Nöjen'],
+    [1280, 'refuse', 'Kategorin för Tidning sparades inte.', 'Nöjen'],
+    [375, 'lose', 'Kategorin för Tidning kan ha sparats.', 'Transport'],
+]);
+
+it('goes on from the first new row when all are shown', function (): void {
+    foreach (range(1, 25) as $number) {
+        PersonalHome::payment($this->sam, sprintf('Avtal %02d', $number), 10000);
+    }
+
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'));
+    $page->click('[data-testid="show-all"]');
+    categoriesWait($page, "document.querySelectorAll('[data-testid=\"own\"] section:first-of-type [data-row]').length === 27");
+    expect($page->script("document.activeElement.closest('[data-row]')?.dataset.row"))->toBe('Avtal 21');
+});
+
 it('says that a choice is saved when only the answer was lost', function (): void {
     categoriesSignIn($this, $this->sam);
     $page = categoriesPage(visit('/personal/categories'));
@@ -322,6 +402,7 @@ it('adds, renames, moves, removes and brings back a category', function (int $wi
     categoriesWait($page, "document.querySelector('#category-new-name-error').innerText.trim() !== ''");
     $page->clear('#category-new-name')->type('#category-new-name', 'Fritid')->click('[data-testid="save-name"]');
     categoriesWait($page, "!document.querySelector('[role=\"dialog\"]') && {$names}.includes('Fritid')");
+    expect(categoriesText($page, '[data-testid="told"]'))->toBe($sv ? 'Nöjen heter nu Fritid.' : 'Nöjen is now called Fritid.');
 
     $page->click('[data-category="Transport"] [data-testid="remove"]');
     categoriesWait($page, "document.querySelector('[data-testid=\"confirm-delete\"]')");
@@ -335,6 +416,8 @@ it('adds, renames, moves, removes and brings back a category', function (int $wi
 
     $page->click('[data-testid="removed"] [data-category="Transport"] button');
     categoriesWait($page, "{$names}.at(-1) === 'Transport'");
+    categoriesWait($page, "document.activeElement?.tagName === 'H2'");
+    expect(categoriesText($page, '[data-testid="told"]'))->toBe($sv ? 'Transport kan väljas igen.' : 'Transport can be chosen again.');
     $page->assertNoSmoke();
 })->with([[375, 'sv', 'light'], [1280, 'en', 'dark'], [375, 'en', 'dark'], [1280, 'sv', 'light']]);
 

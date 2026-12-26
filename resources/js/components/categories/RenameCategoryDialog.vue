@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, useHttp } from '@inertiajs/vue3';
+import { useHttp } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import InputError from '@/components/InputError.vue';
@@ -26,6 +26,9 @@ const props = defineProps<{
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
+
+/** What it was called, and what it is called now. The page reads itself again. */
+const emit = defineEmits<{ renamed: [from: string, to: string] }>();
 
 const { t } = useTranslate();
 const { message, run, clear } = useApiAction();
@@ -62,7 +65,7 @@ function save(): void {
         fields: ['name'],
         onSuccess: () => {
             open.value = false;
-            router.reload();
+            emit('renamed', category.name, form.name);
         },
     });
 }
