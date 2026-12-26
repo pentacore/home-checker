@@ -151,6 +151,17 @@ class PersonalDebt extends Model
     }
 
     /**
+     * Those of them that were owed before that month, and not as part of a debt that moved in: what the older balances of a
+     * collected debt are about. It has none without such a loan.
+     *
+     * @return Collection<int, DebtLoan>
+     */
+    public function loansWithOlder(): Collection
+    {
+        return $this->firstLoans()->reject(fn (DebtLoan $loan): bool => $loan->came_with_move || $loan->is_new);
+    }
+
+    /**
      * How the debt is paid in a month: the plan in force then, or the first one before it has started.
      */
     public function planIn(CarbonImmutable $month): PersonalDebtPlan
