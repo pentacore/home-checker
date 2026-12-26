@@ -47,13 +47,13 @@ final class PersonalDebtSummaryResource extends JsonResource
             ...($view->isOwn ? ['shared' => $debt->shared] : []),
             /** The first month a card is no longer used, as `YYYY-MM`; null while it is, and for any other debt. */
             'ended_from' => $month($debt->ended_from),
-            /** Set for a debt that is part of a collected one (`to_name`) from the month `from` on, as `YYYY-MM`, also when that month is still to come: from then on it makes no lines and owes nothing. Null for any other. `to_id` is only told to the owner. */
+            /** Set for a debt that is part of a collected one (`to_name`) from the month `from` on, as `YYYY-MM`, also when that month is still to come: from then on it makes no lines and `left` is 0. Before it, `left`, `counted_from` and `next_payment` are those of its last payment, though `is_over` is true, while the other debt already counts the loans it became with their first balances. So never add the two: use `total_left` of the list. Null for any other. `to_id` is only told to the owner. */
             'moved' => $movedTo instanceof PersonalDebt && $debt->moved_from instanceof CarbonImmutable ? [
                 ...($view->isOwn ? ['to_id' => $movedTo->id] : []),
                 'to_name' => $movedTo->name,
                 'from' => MonthKey::format($debt->moved_from),
             ] : null,
-            /** What is owed before the payment of `counted_from`, without interest not yet paid. For a card the bill, which holds its interest. For a collected debt the sum of its loans, where one that starts after `counted_from` counts with its first balance: then it is more than `owed` of that month. */
+            /** What is owed before the payment of `counted_from`, without interest not yet paid. For a card the bill, which holds its interest. For a collected debt the sum of its loans, where one that starts after `counted_from` counts with its first balance: then it is more than `owed` of that month. For a debt that moves, see `moved`. */
             'left' => MoneyResource::make($view->left()),
             /** The first month without a payment as `YYYY-MM`: the current one until its payment is entered or its month closed. What is still to come is counted from it. Null when there is no such month. */
             'counted_from' => $month($view->forecast->nextUnpaid()?->month),

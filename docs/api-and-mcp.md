@@ -152,7 +152,8 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 - They are a debt of the `kind` `collected`. Read, change, try, share and delete it as any other, but add it with `/collected-debts`: `/debts` refuses that kind.
 - `way` is `same`, with the `amount_minor` of all the loans together, or `minimum`. In `plans` and `try`, `interval` and `due_from` can be left out.
 - Its own `balances` and `rates` are empty, since the loans have them. `/loan-balances` takes several at once in `balances`, each with `loan_id` and `balance_minor`. All are stored, or none.
-- To move debts into it, send their ids in `move_debt_ids`, and `came_with_move: true` on the loans that they become. A debt can't move when it is in another currency, is collected itself, has already moved, or has something entered in that month or later.
+- To move debts into it, send their ids in `move_debt_ids`, and `came_with_move: true` on the loans that they become. A debt can't move when it is in another currency, is collected itself, has already moved, or has a balance, an actual amount, a closed line or a purchase marked with it in that month or later. A later rate or plan doesn't stop it.
+- Moving debts in, and replacing a payment with `replaces_payment_id`, need only the ability `create` (with `personal`), though they end what was there.
 - `DELETE .../moves/{month}` answers with the debt, or with 204 when it had no other loans and is gone.
 
 A debt tells more than before. Unless it says so below, the fields are there for every kind of debt. Nothing that was there has changed:
@@ -160,8 +161,8 @@ A debt tells more than before. Unless it says so below, the fields are there for
 | Field | What |
 |---|---|
 | `loans` | Each loan with `left`, `percent`, `minimum`, what it `gets` of the next payment, `payoff_month`, `is_cleared`, `balances` and `terms`. Empty for other kinds |
-| `minimums` | The lowest amounts together in the next month. A lower fixed payment is allowed, but say so. `null` for other kinds |
-| `moved` | Where the debt went, and from which month; else `null`. `left` is then 0, and it is counted in the other one: never add the two |
+| `minimums` | The lowest amounts together in the month in `counted_from`. A lower fixed payment is allowed, but say so. `null` for other kinds |
+| `moved` | Where the debt went, and from which month (`from`); else `null`. `left` is 0 from that month. Before it, `is_over` is already true, but `left`, `counted_from` and `next_payment` are those of its last payment, while the other debt already counts the loans it became with their first balances. Never add the two: use `total_left` |
 | `moves` | The debts that moved here by month, with the ids of the loans that came with them. Only for the owner, as is `came_with_move` of a loan |
 | `months[].loans`, `months[].overpaid` | The part of each loan in the month, and what was paid beyond all that was owed. Only for collected loans |
 
