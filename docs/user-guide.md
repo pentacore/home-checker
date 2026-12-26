@@ -307,11 +307,27 @@ For a card used on and on, the page compares the bill in 12 months and the inter
 
 - **New balance:** when the lender's figure differs, or a new bill comes. The forecast goes on from the latest one.
 - **New interest** and **New payment** apply from a month you choose. Neither changes the other, and earlier months stay.
-- **What was really paid** is entered on the debt's line in My month, in the currency of the debt. What is left follows. 0 means that nothing was paid.
-- **Extra payment** in My month is for a month when no payment is due. All of it goes to the debt. In a month with a payment due, enter a higher actual amount instead.
+- **What was paid in** a month is a button on each debt in My debts and on the page of the debt. The debt's line in My month opens the same choices. See [Say what you paid](#say-what-you-paid).
+- **Extra payment** in My month is for a month when no payment is due. All of it goes to the debt. In a month with a payment due, choose another amount for that payment instead.
 - **Credit cards:** say what you expect to buy each month. With 0 the forecast and the coming months are *counted without new purchases*, so what is left each month looks better than it is if you use the card. When a new bill comes, enter it from the card's line in My month.
 - **End the card** when you no longer use it, from a month when nothing is owed. If you have entered purchases on it, enter the last bill first: a purchase that no bill covers is never taken from what is left. If something is still owed after all, because you paid less than planned, the page warns you. Enter a new balance, or take the card up again.
 - Other debts move to **Paid off** by themselves. You can delete a debt added by mistake, as long as it isn't in a closed month and you haven't entered an amount or a comment on a line of it.
+
+#### Say what you paid
+
+Choose how much you paid. What is left after the payment is shown before you save, and nothing is stored until then.
+
+- **As planned** stores the planned amount as really paid, so the debt goes on to the next month.
+- **The lowest amounts** is for [collected loans](#collected-loans): what the loans' lowest amounts come to that month. It isn't there while a loan that owes something has no lowest amount.
+- **The whole debt** is what is owed with the month's interest and fee. On a card it is **The whole bill**.
+- **No payment** means that nothing was paid.
+- **Another amount** is one you type, in the currency of the debt.
+
+Two choices with the same amount are shown once. For the loan of 20 000 kr at 12 % above, the whole debt is 20 200 kr in December 2026: 200 kr is the interest of the month.
+
+In a month when no payment is due, what you pay is an extra payment, and there is no **As planned**. The interest so far isn't in **The whole debt** then. It is paid with the next payment, so that one can be interest and fee alone.
+
+You can choose any open month that the debt is in, and the present one comes first. If the present month isn't opened or is closed, and there is no other to choose, the page of the debt says so with a link to My month. **Take away the amount entered** goes back to the plan. An extra payment without a comment then goes away.
 
 #### Collected loans
 
@@ -354,7 +370,7 @@ That is 37 payments with 11 520.39 kr in interest. With 2 500 kr a month it is 2
 
 A new month opens by itself during the night, once you have started. If one was missed you can open it by hand.
 
-**In an open month** you can enter what you really paid or were paid, write a comment, add an [expense](#expenses), and add money that comes in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt.
+**In an open month** you can enter what you really paid or were paid, write a comment, add an [expense](#expenses), and add money that comes in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt. There you [choose what you paid](#say-what-you-paid).
 
 A [debt](#debts) has a line in each month a payment is due, with what is left after it. The line follows the debt until you enter an actual amount or close the month. A card that isn't ended has a line in every month you open, also when nothing is owed.
 

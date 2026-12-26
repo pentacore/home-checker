@@ -281,6 +281,34 @@ final readonly class PersonalMonthEditor
     }
 
     /**
+     * Sets what is given of what was really paid on a debt in the month, and of the note, whether or not the debt has a line
+     * there: its line is changed as `setLine()` does, and without one an amount is added as `addDebtPayment()` does. Null takes
+     * either away. Without a line and an amount there is nothing to change, and a note alone is not kept.
+     *
+     * @param  array{amount?: Money|null, note?: string|null}  $changes
+     *
+     * @throws PersonalChangeRefused when the amount is not in the currency of the debt, or the debt is not owed then or has moved
+     * @throws ModelNotFoundException when the debt is gone by now, or is not that of the month's owner
+     */
+    public function payDebt(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] array $changes): void
+    {
+        DB::transaction(function () use ($month, $debt, $changes): void {
+            $current = $this->lockOpenMonth($month->id);
+            $stored = $current->user->personalDebts()->findOrFail($debt->id);
+            // Looked for once all is locked: another request may have added it or taken it away.
+            $line = $current->lines()->where('personal_debt_id', $stored->id)->first();
+            $amount = array_key_exists('amount', $changes) ? $changes['amount'] : $line?->actual;
+            $note = array_key_exists('note', $changes) ? $changes['note'] : $line?->note;
+
+            if ($line instanceof PersonalMonthLine) {
+                $this->setLine($line, $amount, $note);
+            } elseif ($amount instanceof Money) {
+                $this->addDebtPayment($current, $stored, $amount, $note);
+            }
+        });
+    }
+
+    /**
      * Removes a line that was added to the month by itself, or one that does not count: its payment is not due that month any
      * more, and nothing was paid. An extra payment of a debt goes too, and the forecast with it.
      *

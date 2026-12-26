@@ -80,6 +80,21 @@ it('shows a debt with its forecast', function (): void {
         ->where('owner', null));
 });
 
+it('says whether the present month is open, only to the owner', function (): void {
+    $debt = PersonalHome::debt($this->sam);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+    $shown = fn (?string $status) => $this->actingAs($this->sam)->get('/personal/debts/'.$debt->id)->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page->where('presentMonth', $status)->has('debt.data.payable', $status === 'open' ? 1 : 0));
+
+    $shown(null);
+    $month = resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
+    $shown('open');
+    $this->actingAs($this->kim)->get("/personal/shared/{$this->sam->id}/debts/{$debt->id}")->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page->where('presentMonth', null)->missing('debt.data.payable'));
+    resolve(PersonalMonthEditor::class)->close($month, true);
+    $shown('closed');
+});
+
 it('shows a debt with its loans', function (): void {
     $debt = PersonalHome::collected($this->sam);
     PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);

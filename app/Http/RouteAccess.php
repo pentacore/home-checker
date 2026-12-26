@@ -44,6 +44,7 @@ final class RouteAccess
         'personal-month-lines.update',
         'personal-month-lines.destroy',
         'personal-debt-payments.store',
+        'personal-debt-paid.update',
         'personal-coming.index',
         'personal-payments.index',
         'personal-payments.store',

@@ -250,11 +250,13 @@ final class PersonalController extends Controller
 
     /**
      * One of the caller's own debts, month by month. `movable` is as for the list, and empty for a debt that is not made of loans.
+     * `presentMonth` is whether the present month is open or closed: null when it is not opened, and for someone else's debt.
      */
     #[TypefinderPage(
         component: 'personal/Debt',
         props: [
             'debt' => PersonalDebtResource::class,
+            'presentMonth' => MonthStatus::class.'|null',
             'movable' => 'list<array{id: string, name: string, currency: string, from: string}>',
             'categories' => 'list<'.CategoryResource::class.'>',
             'currentMonth' => 'string',
@@ -401,6 +403,7 @@ final class PersonalController extends Controller
 
         return Inertia::render('personal/Debt', [
             'debt' => PersonalDebtResource::make($view),
+            'presentMonth' => $share instanceof PersonalShare ? null : $owner->personalMonths()->where('month', CarbonImmutable::now()->startOfMonth()->toDateString())->first()?->status,
             'movable' => $share instanceof PersonalShare || $view->debt->kind !== DebtKind::Collected ? [] : $this->movable($this->viewsOf($owner)),
             'categories' => $categories,
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),

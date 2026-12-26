@@ -8,6 +8,7 @@ import type { DebtKind, PaymentInterval, PaymentWay } from '../enums';
 import type { MoneyResource } from './MoneyResource';
 import type { PersonalDebtForecastResource } from './PersonalDebtForecastResource';
 import type { PersonalDebtLoanResource } from './PersonalDebtLoanResource';
+import type { PersonalDebtPayableResource } from './PersonalDebtPayableResource';
 
 export type PersonalDebtResource = {
   id: string;
@@ -28,6 +29,7 @@ export type PersonalDebtResource = {
   without_purchases: boolean;
   lowest_payment: MoneyResource | null;
   forecast: PersonalDebtForecastResource;
+  payable?: PersonalDebtPayableResource[];
   category_id?: number | null;
   balances: { id: string; month: string; amount: MoneyResource }[];
   rates: { id: string; from: string; percent: string; fee: MoneyResource }[];

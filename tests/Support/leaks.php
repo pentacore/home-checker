@@ -184,14 +184,23 @@ const UNPICKED = [
     ...DEBTS,
 ];
 
-/** What a debt has only for the owner, so that a move can be undone. */
-const OWN_FIELDS = ['to_id', 'came_with_move', 'loan_ids'];
+/** What a debt has only for the owner: what undoes a move, and what can be entered as paid. */
+const OWN_FIELDS = ['to_id', 'came_with_move', 'loan_ids', 'payable', 'debt_payable'];
 
 /** What a debt has, and a payment has not. */
 const DEBT_FIELDS = ['kind', 'loans', 'minimums'];
 
-/** What not even the whole page shows: the pay before the first month. */
-const OWN_ONLY = [3141759];
+/**
+ * What not even the whole page shows: the pay before the first month, and what pays all of a debt in December, which is what is
+ * owed with the interest and the fee. The bill of Skuggkortet is all of it, and is shown.
+ *
+ *   Orgellånet        43 176,29 + 264,52 + 119,27 = 43 560,08
+ *   Smygbåten         89 123,47 + 392,42 + 141,53 = 89 657,42
+ *   Fakturaknippet    31 957,60 + 144,68 + 120,01 = 32 222,29
+ *   Skrivbordslådan   9 108,90 + 80,79 + 16,12 = 9 205,81
+ *   Ballongturen      11 583,61 + 124,98 + 117,23 = 11 825,82
+ */
+const OWN_ONLY = [3141759, 4356008, 8965742, 3222229, 920581, 1182582];
 
 /** What a month takes of each payment that is not monthly is counted and never shown, to Sam either. */
 const NEVER_SHOWN = [61596, 45268, 108411];

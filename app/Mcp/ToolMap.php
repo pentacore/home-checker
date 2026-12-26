@@ -33,6 +33,7 @@ final class ToolMap
         'personal-month-lines.update' => 'homechecker_personal_month_lines_update',
         'personal-month-lines.destroy' => 'homechecker_personal_month_lines_delete',
         'personal-debt-payments.store' => 'homechecker_personal_debt_payments_create',
+        'personal-debt-paid.update' => 'homechecker_personal_debt_paid_update',
         'personal-coming.index' => 'homechecker_personal_coming_list',
         'personal-payments.index' => 'homechecker_personal_payments_list',
         'personal-payments.store' => 'homechecker_personal_payments_create',

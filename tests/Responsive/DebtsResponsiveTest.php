@@ -13,6 +13,7 @@ use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentInterval;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
+use App\Personal\PersonalMonthLine;
 use App\Personal\PersonalPayment;
 use App\Personal\PersonalShares;
 use App\Personal\ShareLevel;
@@ -933,4 +934,241 @@ it('can be read in the dark', function (int $width): void {
     debtsShot($page, 'dark', $width);
 
     expect($page->script("document.documentElement.classList.contains('dark')"))->toBeTrue();
+})->with([375, 1280]);
+
+/** The choices of what was paid, each with its amount, as they are read. */
+function paidRows(mixed $page): array
+{
+    return $page->script("[...document.querySelectorAll('[data-testid=\"paid-choices\"] label')].map((row) => row.innerText.replace(/\\s+/g, ' ').trim())");
+}
+
+/** What is entered as paid on a debt in a month: the amount and the comment, or null without a line. */
+function paidStored(PersonalDebt $debt, string $month = '2026-12'): ?array
+{
+    $line = PersonalMonthLine::query()->where('personal_debt_id', $debt->id)->whereRelation('month', 'month', $month.'-01')->first();
+
+    return $line === null ? null : [$line->actual_minor, $line->note];
+}
+
+it('chooses in the list what was paid, with an own amount that is wrong first', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
+    resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit('/personal/debts'), $width);
+    debtsShot($page, 'paid-button', $width, $locale);
+    expect(debtsText($page, '[data-testid="pay-debt"]'))->toBe($sv ? 'Betalt i december' : 'What was paid in December')
+        ->and($page->script("document.querySelector('[data-testid=\"pay-debt\"]').getAttribute('aria-label')"))->toContain('Billånet')
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+    // The button is above the link that covers the row, and the rest of the row still leads to the debt.
+    $page->click('[data-testid="pay-debt"]');
+    waitForDebtsText($page, '[role="dialog"]', 'Billånet');
+    expect($page->script('location.pathname'))->toBe('/personal/debts')
+        ->and(paidRows($page))->toBe($sv
+            ? ['Som planerat 1 000,00 kr', 'Hela skulden 12 120,00 kr', 'Inget 0,00 kr', 'Annat belopp']
+            : ['As planned SEK 1,000.00', 'The whole debt SEK 12,120.00', 'No payment SEK 0.00', 'Another amount'])
+        ->and($page->script("document.querySelector('[data-testid=\"paid-planned\"]').checked"))->toBeTrue()
+        ->and(debtsText($page, '[data-testid="paid-left"]'))->toBe($sv ? 'Kvar efter betalningen: 11 120,00 kr' : 'Left after the payment: SEK 11,120.00')
+        ->and($page->script("document.querySelectorAll('#paid-month, [data-testid=\"clear-paid\"], [data-testid=\"delete-line\"]').length"))->toBe(0)
+        ->and($page->script(DEBT_DIALOG_FITS))->toBeTrue();
+    debtsShot($page, 'paid', $width, $locale);
+
+    $page->click('[data-testid="paid-own"]');
+    $page->type('#paid-amount', '12,345');
+    $page->type('#paid-note', 'Halva');
+    $page->click('[data-testid="save-paid"]');
+    waitForDebts($page, "document.querySelector('#paid-amount').getAttribute('aria-invalid') === 'true'");
+    debtsShot($page, 'paid-error', $width, $locale);
+    expect($page->script("[document.querySelector('#paid-amount').value, document.querySelector('#paid-note').value]"))->toBe(['12,345', 'Halva'])
+        ->and(debtsText($page, '#paid-amount-error'))->toContain($sv ? 'Ange ett belopp' : 'Enter an amount')
+        ->and(debtsText($page, '[data-testid="paid-left"]'))->toBe('')
+        ->and($page->script(DEBT_DIALOG_FITS))->toBeTrue()
+        // Nothing is stored by choosing, nor by what cannot be read.
+        ->and(paidStored($debt))->toBe([null, null]);
+
+    // An error of the server keeps what is typed too.
+    $page->fill('#paid-amount', '99999999999');
+    $page->click('[data-testid="save-paid"]');
+    waitForDebts($page, "!['', ".json_encode($sv ? 'Ange ett belopp som 12 500 eller 12500,50, med högst så många decimaler som valutan har.' : 'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.')."].includes(document.querySelector('#paid-amount-error')?.innerText.trim() ?? '')");
+    expect($page->script("[document.querySelector('#paid-amount').value, document.querySelector('#paid-note').value, document.querySelector('[data-testid=\"paid-own\"]').checked]"))->toBe(['99999999999', 'Halva', true]);
+
+    $page->fill('#paid-amount', '500');
+    expect(debtsText($page, '[data-testid="paid-left"]'))->toContain($sv ? '11 620,00 kr' : 'SEK 11,620.00');
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-debt="Billånet"]', $sv ? 'kvar 11 620,00 kr' : 'SEK 11,620.00 left');
+    expect(paidStored($debt))->toBe([50000, 'Halva']);
+
+    // It is chosen from the start now, and can be taken away.
+    $page->click('[data-testid="pay-debt"]');
+    waitForDebts($page, "document.querySelector('#paid-amount')");
+    debtsShot($page, 'paid-entered', $width, $locale);
+    expect($page->script("[document.querySelector('[data-testid=\"paid-own\"]').checked, document.querySelector('#paid-amount').value, document.querySelector('#paid-note').value]"))->toBe([true, '500.00', 'Halva'])
+        ->and(debtsText($page, '[data-testid="clear-paid"]'))->toBe($sv ? 'Ta bort det angivna beloppet' : 'Take away the amount entered');
+    saveDebt($page, 'clear-paid');
+    waitForDebtsText($page, '[data-debt="Billånet"]', $sv ? 'kvar 12 000,00 kr' : 'SEK 12,000.00 left');
+    expect(paidStored($debt))->toBe([null, 'Halva']);
+})->with('debt screens');
+
+it('pays all of a debt from its page, and goes back to another month', function (int $width): void {
+    $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
+    $months = resolve(PersonalMonthEditor::class);
+    $months->open($this->sam, PersonalHome::month('2026-12'));
+    $this->travelTo('2027-01-17 10:00:00');
+    $months->open($this->sam, PersonalHome::month('2027-01'));
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    expect(debtsText($page, '[data-testid="pay-debt"]'))->toBe('Betalt i januari')
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+    debtsShot($page, 'paid-page', $width);
+
+    $page->click('[data-testid="pay-debt"]');
+    waitForDebts($page, "document.querySelector('#paid-month')");
+    expect(debtsText($page, '#paid-month'))->toBe('januari 2027');
+    chooseDebt($page, '#paid-month', 'december 2026');
+    expect(paidRows($page)[1])->toBe('Hela skulden 12 120,00 kr');
+    $page->click('[data-testid="paid-nothing"]');
+    debtsShot($page, 'paid-month', $width);
+    expect(debtsText($page, '[data-testid="paid-left"]'))->toBe('Kvar efter betalningen: 12 120,00 kr')
+        ->and($page->script(DEBT_DIALOG_FITS))->toBeTrue();
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-testid="left"]', '12 120,00 kr');
+    expect(paidStored($debt))->toBe([0, null])
+        ->and(paidStored($debt, '2027-01'))->toBe([null, null]);
+
+    $page->click('[data-testid="pay-debt"]');
+    waitForDebts($page, "document.querySelector('[data-testid=\"paid-all\"]')");
+    $page->click('[data-testid="paid-all"]');
+    expect(debtsText($page, '[data-testid="paid-left"]'))->toBe('Kvar efter betalningen: 0,00 kr');
+    saveDebt($page, 'save-paid');
+    waitForDebts($page, "document.querySelector('[data-testid=\"last-paid\"]')");
+    // 12 120 and the interest on it, 121,20.
+    expect(paidStored($debt, '2027-01'))->toBe([1224120, null])
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+})->with([375, 1280]);
+
+it('chooses what was paid with the keyboard alone', function (int $width): void {
+    $debt = PersonalHome::collected($this->sam, from: '2026-12');
+    resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit('/personal/debts'), $width);
+
+    $page->keys('[data-testid="pay-debt"]', 'Enter');
+    waitForDebts($page, "document.activeElement?.dataset.testid === 'paid-planned'");
+    expect(paidRows($page))->toBe(['Som planerat 1 800,00 kr', 'Lägsta beloppen 1 300,00 kr', 'Hela skulden 55 579,17 kr', 'Inget 0,00 kr', 'Annat belopp'])
+        // A group with a name, for those who hear it.
+        ->and($page->script("document.querySelector('[data-testid=\"paid-choices\"]').tagName"))->toBe('FIELDSET')
+        ->and(debtsText($page, '[data-testid="paid-choices"] legend'))->toBe('Hur mycket betalade du?')
+        ->and($page->script("document.querySelector('[data-testid=\"paid-left\"]').getAttribute('aria-live')"))->toBe('polite');
+    debtsShot($page, 'paid-collected', $width);
+
+    $page->keys('[data-testid="paid-planned"]', 'ArrowDown');
+    waitForDebts($page, "document.activeElement?.dataset.testid === 'paid-lowest' && document.activeElement.checked");
+    $page->keys('[data-testid="paid-lowest"]', 'Enter');
+    waitForDebts($page, "!document.querySelector('[role=\"dialog\"]')");
+    waitForDebts($page, "document.activeElement?.dataset.testid === 'pay-debt'");
+
+    expect(paidStored($debt))->toBe([130000, null]);
+})->with([375, 1280]);
+
+it('says the whole bill of a card, and that the interest of a debt that is not due waits', function (int $width): void {
+    $card = PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 1000000, plan: PersonalHome::plan(minor: 50000), percent: '18');
+    $loan = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000, plan: PersonalHome::plan('2026-12', 300000, PaymentInterval::Quarter, '2027-01'));
+    resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit('/personal/debts')->inDarkMode(), $width);
+
+    $page->click('[data-debt="Kreditkort"] [data-testid="pay-debt"]');
+    waitForDebtsText($page, '[role="dialog"]', 'Kreditkort');
+    $page->click('[data-testid="paid-all"]');
+    debtsShot($page, 'paid-card-dark', $width);
+    expect(paidRows($page))->toBe(['Som planerat 500,00 kr', 'Hela fakturan 10 000,00 kr', 'Inget 0,00 kr', 'Annat belopp'])
+        ->and(debtsText($page, '[role="dialog"]'))->not->toContain('Räntan hittills');
+    saveDebt($page, 'save-paid');
+
+    $page->click('[data-debt="Billånet"] [data-testid="pay-debt"]');
+    waitForDebtsText($page, '[role="dialog"]', 'Billånet');
+    // Nothing is planned, so an own amount is the first choice and there is no plan to follow.
+    expect(paidRows($page))->toBe(['Hela skulden 12 000,00 kr Räntan hittills betalas vid nästa betalning', 'Inget 0,00 kr', 'Annat belopp'])
+        ->and($page->script("document.querySelector('[data-testid=\"paid-own\"]').checked"))->toBeTrue();
+    $page->click('[data-testid="paid-all"]');
+    debtsShot($page, 'paid-quarter-dark', $width);
+    expect($page->script(DEBT_DIALOG_FITS))->toBeTrue();
+    saveDebt($page, 'save-paid');
+    waitForDebts($page, "!document.querySelector('[data-debt=\"Billånet\"]')?.innerText.replace(/\\s+/g, ' ').includes('12 000,00')");
+
+    expect(paidStored($card))->toBe([1000000, null])
+        ->and(paidStored($loan))->toBe([1200000, null]);
+})->with([375, 1280]);
+
+it('chooses what was paid in the month, with the comment and the way to take the line away', function (int $width): void {
+    $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
+    $card = PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 1000000, plan: PersonalHome::plan(minor: 50000), percent: '18');
+    $quarter = PersonalHome::debt($this->sam, 'Lån A', balance: 600000, plan: PersonalHome::plan('2026-12', 300000, PaymentInterval::Quarter, '2027-01'));
+    $months = resolve(PersonalMonthEditor::class);
+    $month = $months->open($this->sam, PersonalHome::month('2026-12'));
+    $months->addDebtPayment($month, $quarter, Money::of(100000, 'SEK'), 'Extra');
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit('/personal/months'), $width);
+
+    $page->click('[data-line="Billånet"] [data-testid="edit-line"]');
+    waitForDebts($page, "document.querySelector('[data-testid=\"paid-all\"]')");
+    // The line of a payment that is due comes back by itself, so it cannot be taken away.
+    expect($page->script("document.querySelectorAll('[data-testid=\"delete-line\"], #personal-actual').length"))->toBe(0);
+    $page->click('[data-testid="paid-all"]');
+    $page->type('#paid-note', 'Klart');
+    debtsShot($page, 'paid-in-month', $width);
+    expect($page->script(DEBT_DIALOG_FITS))->toBeTrue();
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-line="Billånet"] [data-testid="line-amount"]', '12 120,00');
+    expect(paidStored($debt))->toBe([1212000, 'Klart']);
+
+    $page->click('[data-line="Kreditkort"] [data-testid="edit-line"]');
+    waitForDebtsText($page, '[role="dialog"]', 'Hela fakturan');
+    $page->keys('[role="dialog"]', 'Escape');
+    waitForDebts($page, "!document.querySelector('[role=\"dialog\"]')");
+
+    // Only the comment of an extra payment is changed, then the line goes.
+    $page->click('[data-line="Lån A"] [data-testid="edit-line"]');
+    waitForDebts($page, "document.querySelector('[data-testid=\"delete-line\"]')");
+    $page->fill('#paid-note', 'Skatteåterbäring');
+    debtsShot($page, 'paid-extra-in-month', $width);
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-line="Lån A"]', 'Skatteåterbäring');
+    expect(paidStored($quarter))->toBe([100000, 'Skatteåterbäring'])
+        ->and(paidStored($card))->toBe([null, null]);
+    $page->click('[data-line="Lån A"] [data-testid="edit-line"]');
+    $page->click('[data-testid="delete-line"]');
+    waitForDebts($page, "document.querySelector('[data-testid=\"confirm-delete\"]') && document.querySelectorAll('[role=\"dialog\"]').length === 1");
+    $page->click('[data-testid="confirm-delete"]');
+    waitForDebts($page, "!document.querySelector('[data-line=\"Lån A\"]')");
+    expect(paidStored($quarter))->toBeNull();
+})->with([375, 1280]);
+
+it('says why nothing can be chosen, and shows a reader no way to', function (int $width): void {
+    $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
+    resolve(PersonalShares::class)->set($this->sam, $this->kim, ShareLevel::All);
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit('/personal/debts'), $width);
+    expect($page->script("document.querySelectorAll('[data-testid=\"pay-debt\"]').length"))->toBe(0);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    debtsShot($page, 'paid-not-opened', $width);
+    expect(debtsText($page, '[data-testid="no-open-month"]'))->toBe('Månaden är inte öppnad. Gå till Min månad')
+        ->and($page->script("document.querySelector('[data-testid=\"no-open-month\"] a').getAttribute('href')"))->toContain('/personal/months')
+        ->and($page->script("document.querySelectorAll('[data-testid=\"pay-debt\"]').length"))->toBe(0)
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+    $months = resolve(PersonalMonthEditor::class);
+    $months->close($months->open($this->sam, PersonalHome::month('2026-12')), true);
+
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    expect(debtsText($page, '[data-testid="no-open-month"]'))->toBe('Månaden är stängd. Öppna den igen för att ändra vad som betalades. Gå till Min månad');
+
+    $months->reopen(PersonalMonth::query()->sole());
+    debtsSignIn($this, $this->kim);
+
+    foreach (['debts', "debts/{$debt->id}"] as $path) {
+        $page = debtsPage(visit("/personal/shared/{$this->sam->id}/{$path}"), $width);
+        expect($page->script("document.querySelectorAll('[data-testid=\"pay-debt\"], [data-testid=\"no-open-month\"]').length"))->toBe(0);
+    }
 })->with([375, 1280]);

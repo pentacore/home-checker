@@ -5,19 +5,28 @@ import {
     dueSuggestion,
     endedOwingText,
     endSuggestion,
+    monthBeside,
     outcomeOf,
     owedAtStart,
+    paidChoices,
     planInForce,
     planText,
     readPlan,
     replaceProblem,
     paidText,
     rateInForce,
+    startingChoice,
     trialDifferences,
     wayLabel,
     waysFor,
 } from '@/lib/debts';
-import type { Debt, DebtForecast, DebtPlan, DebtTrial } from '@/lib/debts';
+import type {
+    Debt,
+    DebtForecast,
+    DebtPayable,
+    DebtPlan,
+    DebtTrial,
+} from '@/lib/debts';
 
 vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ props: { locale: 'en', translations: {} } }),
@@ -573,5 +582,68 @@ describe('curve', () => {
         expect(
             curve([{ name: 'now', open: false, months: [] }], sek(1)).lines,
         ).toEqual([]);
+    });
+});
+
+describe('what was paid', () => {
+    const payable = (changes: Partial<DebtPayable> = {}): DebtPayable => ({
+        month: '2026-12',
+        due: true,
+        note: null,
+        planned: sek(100000),
+        actual: null,
+        all: sek(1212000),
+        lowest: null,
+        interest_waits: false,
+        ...changes,
+    });
+    const amounts = (of: DebtPayable) =>
+        paidChoices(of).map(({ choice, minor }) => [choice, minor]);
+
+    it('has the plan, the lowest amounts, all of it and nothing', () => {
+        expect(amounts(payable({ lowest: sek(80000) }))).toEqual([
+            ['planned', 100000],
+            ['lowest', 80000],
+            ['all', 1212000],
+            ['nothing', 0],
+        ]);
+    });
+
+    it('has two with the same amount once', () => {
+        expect(
+            amounts(payable({ lowest: sek(100000), all: sek(100000) })),
+        ).toEqual([
+            ['planned', 100000],
+            ['nothing', 0],
+        ]);
+        // A card with no bill.
+        expect(amounts(payable({ planned: sek(0), all: sek(0) }))).toEqual([
+            ['planned', 0],
+        ]);
+    });
+
+    it('has no plan in a month without a payment, and does not call nothing the whole debt', () => {
+        const extra = { due: false, planned: sek(0) };
+
+        expect(amounts(payable(extra))).toEqual([
+            ['all', 1212000],
+            ['nothing', 0],
+        ]);
+        expect(amounts(payable({ ...extra, all: sek(0) }))).toEqual([
+            ['nothing', 0],
+        ]);
+    });
+
+    it('starts with what is entered, or else the plan or an own amount', () => {
+        expect(startingChoice(payable())).toBe('planned');
+        expect(startingChoice(payable({ due: false }))).toBe('own');
+        expect(startingChoice(payable({ actual: sek(1212000) }))).toBe('all');
+        expect(startingChoice(payable({ actual: sek(0) }))).toBe('nothing');
+        expect(startingChoice(payable({ actual: sek(5) }))).toBe('own');
+    });
+
+    it('names the year of a month only when it is another one', () => {
+        expect(monthBeside('2026-12', '2026-01')).toBe('December');
+        expect(monthBeside('2026-12', '2027-01')).toBe('December 2026');
     });
 });

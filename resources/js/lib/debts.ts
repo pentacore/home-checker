@@ -3,6 +3,7 @@ import {
     formatDecimal,
     formatMoney,
     formatMonth,
+    formatMonthName,
 } from '@/composables/useFormat';
 import type { MoneyAmount } from '@/composables/useFormat';
 import type { Translate } from '@/composables/useTranslate';
@@ -14,6 +15,7 @@ import { plural } from '@/lib/plural';
 import type { DebtKind, PaymentWay } from '@/typefinder/enums';
 import type {
     PersonalDebtForecastResource,
+    PersonalDebtPayableResource,
     PersonalDebtResource,
     PersonalDebtSummaryResource,
     PersonalDebtTrialResource,
@@ -552,4 +554,75 @@ export function curve(
     });
 
     return { lines, openTo, longTo };
+}
+
+/** What can be chosen as paid on a debt in an open month. */
+export type DebtPayable = PersonalDebtPayableResource;
+
+/** A month as a button names it: with its year only when that is not the present one. */
+export const monthBeside = (month: string, currentMonth: string): string =>
+    month.slice(0, 4) === currentMonth.slice(0, 4)
+        ? formatMonthName(month)
+        : formatMonth(month);
+
+/** The debt the dialog for what was paid is about. */
+export type PaidDebt = {
+    id: string;
+    name: string;
+    currency: string;
+    isCard: boolean;
+    /** The open months to choose among, the one to start with first. */
+    payable: DebtPayable[];
+};
+
+/** A debt of the signed-in person as that dialog takes it. */
+export const paidDebt = (debt: DebtSummary): PaidDebt => ({
+    id: debt.id,
+    name: debt.name,
+    currency: debt.currency,
+    isCard: debt.kind === 'card',
+    payable: debt.payable ?? [],
+});
+
+export type PaidChoice = 'planned' | 'lowest' | 'all' | 'nothing' | 'own';
+
+/**
+ * The amounts to choose among as paid in a month; an own amount is always there besides them. Two with the same amount are
+ * there once, as the first of them.
+ */
+export function paidChoices(
+    payable: DebtPayable,
+): { choice: PaidChoice; minor: number }[] {
+    const choices: { choice: PaidChoice; minor: number }[] = [
+        ...(payable.due
+            ? [{ choice: 'planned' as const, minor: payable.planned.minor }]
+            : []),
+        ...(payable.lowest
+            ? [{ choice: 'lowest' as const, minor: payable.lowest.minor }]
+            : []),
+        // Nothing at all is not called the whole debt.
+        ...(payable.all.minor > 0
+            ? [{ choice: 'all' as const, minor: payable.all.minor }]
+            : []),
+        { choice: 'nothing', minor: 0 },
+    ];
+
+    return choices.filter(
+        ({ minor }, index) =>
+            choices.findIndex((other) => other.minor === minor) === index,
+    );
+}
+
+/** What is chosen from the start: what is entered now, or else the plan, or an own amount when nothing is planned. */
+export function startingChoice(payable: DebtPayable): PaidChoice {
+    const { actual } = payable;
+
+    if (actual === null) {
+        return payable.due ? 'planned' : 'own';
+    }
+
+    return (
+        paidChoices(payable).find(({ minor }) => minor === actual.minor)
+            ?.choice ?? 'own'
+    );
 }

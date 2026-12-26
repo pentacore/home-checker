@@ -9,6 +9,7 @@ import CloseDialog from '@/components/personal/CloseDialog.vue';
 import ComingMonths from '@/components/personal/ComingMonths.vue';
 import BalanceDialog from '@/components/personal/debts/BalanceDialog.vue';
 import ExtraPaymentDialog from '@/components/personal/debts/ExtraPaymentDialog.vue';
+import PaidDialog from '@/components/personal/debts/PaidDialog.vue';
 import ExpenseDialog from '@/components/personal/expenses/ExpenseDialog.vue';
 import SavedExpense from '@/components/personal/expenses/SavedExpense.vue';
 import LineDialog from '@/components/personal/LineDialog.vue';
@@ -25,6 +26,7 @@ import {
     formatMonthName,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import type { PaidDebt } from '@/lib/debts';
 import { worthTelling } from '@/lib/expenses';
 import type { SavedPurchase } from '@/lib/expenses';
 import { householdCanChange, monthsBeside, spendingOf } from '@/lib/personal';
@@ -81,6 +83,16 @@ const reopenForm = useHttp({});
 function focusHeading(): void {
     clear();
     void nextTick(() => heading.value?.focus());
+}
+
+/** An extra payment whose amount was taken away has no line any more, and no button. */
+function focusIfLost(): void {
+    clear();
+    void nextTick(() => {
+        if (document.activeElement === document.body) {
+            heading.value?.focus();
+        }
+    });
 }
 
 /** Shows the page as it is after a change that turned it into another one. */
@@ -164,8 +176,32 @@ const removing = ref<PersonalLine | null>(null);
 
 function editLine(chosen: PersonalLine | null): void {
     line.value = chosen;
-    lineOpen.value = true;
+
+    // A line that is left for its comment alone, once the debt has moved, has nothing to choose.
+    if (paid.value === null) {
+        lineOpen.value = true;
+    } else {
+        paidOpen.value = true;
+    }
 }
+
+const paidOpen = ref(false);
+/** The debt whose line is chosen, when something can be entered as paid on it this month. */
+const paid = computed((): PaidDebt | null => {
+    const { debt_id: id, debt_payable: payable } = line.value ?? {};
+
+    return line.value !== null &&
+        id &&
+        payable?.some(({ month }) => month === current.value?.month)
+        ? {
+              id,
+              name: line.value.name,
+              currency: line.value.planned.currency,
+              isCard: props.cards.some((card) => card.id === id),
+              payable,
+          }
+        : null;
+});
 
 const expenseOpen = ref(false);
 const saved = ref<SavedPurchase[]>([]);
@@ -187,6 +223,7 @@ function enterBill(chosen: PersonalLine): void {
 
 function removeLine(chosen: PersonalLine): void {
     lineOpen.value = false;
+    paidOpen.value = false;
     removing.value = chosen;
     removeOpen.value = true;
 }
@@ -505,6 +542,14 @@ function removeLine(chosen: PersonalLine): void {
                     :categories="categories"
                     @saved="clear"
                     @remove="removeLine"
+                />
+                <PaidDialog
+                    v-model:open="paidOpen"
+                    :debt="paid"
+                    :start-month="current.month"
+                    :removable-in="line?.due === false ? current.month : null"
+                    @saved="focusIfLost"
+                    @remove="line && removeLine(line)"
                 />
                 <OneOffDialog
                     v-model:open="oneOffOpen"

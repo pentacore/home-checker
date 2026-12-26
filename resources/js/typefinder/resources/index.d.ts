@@ -45,6 +45,7 @@ export type { OwnTransferResource } from './OwnTransferResource';
 export type { PartyResource } from './PartyResource';
 export type { PersonalDebtForecastResource } from './PersonalDebtForecastResource';
 export type { PersonalDebtLoanResource } from './PersonalDebtLoanResource';
+export type { PersonalDebtPayableResource } from './PersonalDebtPayableResource';
 export type { PersonalDebtResource } from './PersonalDebtResource';
 export type { PersonalDebtSummaryResource } from './PersonalDebtSummaryResource';
 export type { PersonalDebtTrialResource } from './PersonalDebtTrialResource';

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Money\Money;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\DebtPayable;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
 use App\Personal\Expenses\SpendingOfMonth;
@@ -145,7 +146,7 @@ final readonly class MonthCalculator
         foreach ($lines as $line) {
             if (! $line->counts()) {
                 // Shown for its note alone: the figures are what they would be without it.
-                $views[] = PersonalLineView::of($line, null, null, null, $this->lastPaymentOf($line), ...$this->debtOf($line, $first));
+                $views[] = PersonalLineView::of($line, null, null, null, $this->lastPaymentOf($line), ...$this->debtOf($line, $month));
 
                 continue;
             }
@@ -154,7 +155,7 @@ final readonly class MonthCalculator
             $conversion = PersonalRates::isNeededFor($amount, $base) ? $this->rates->convert($amount, $base, $day) : null;
             $counted = $this->rates->count($amount, $base, $day);
 
-            $views[] = PersonalLineView::of($line, $counted, $conversion?->rate, $conversion?->rateDate, $this->lastPaymentOf($line), ...$this->debtOf($line, $first));
+            $views[] = PersonalLineView::of($line, $counted, $conversion?->rate, $conversion?->rateDate, $this->lastPaymentOf($line), ...$this->debtOf($line, $month));
             $left[] = $this->signed($counted, $line->direction);
             $spread[] = $this->signed($this->monthlyPart($counted, $line->interval), $line->direction);
             $hasMoney = $hasMoney || ($line->direction === PaymentDirection::In && ! $amount->isZero());
@@ -248,12 +249,14 @@ final readonly class MonthCalculator
     }
 
     /**
-     * What a line tells of its debt: what is left after the payment, and whether the bill of a card is missing.
+     * What a line tells of its debt: what is left after the payment, whether the bill of a card is missing, and what can be chosen
+     * as paid while the month is open.
      *
-     * @return array{debtLeft?: Money|null, asksForBill?: bool}
+     * @return array{debtLeft?: Money|null, asksForBill?: bool, debtPayable?: list<DebtPayable>|null}
      */
-    private function debtOf(PersonalMonthLine $line, CarbonImmutable $first): array
+    private function debtOf(PersonalMonthLine $line, PersonalMonth $month): array
     {
+        $first = $month->month;
         $debt = $line->personal_debt_id === null ? null : array_find($this->forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->id === $line->personal_debt_id);
 
         if ($debt === null) {
@@ -267,6 +270,7 @@ final readonly class MonthCalculator
             'debtLeft' => $row instanceof DebtMonth ? Money::of($row->leftMinor, $debt->currency) : null,
             // Nobody has the bill of a month to come, and an ended card has no month.
             'asksForBill' => $row instanceof DebtMonth && $debt->kind->isCard() && ! $hasBill && ! $first->isFuture(),
+            'debtPayable' => $month->status === MonthStatus::Open ? $this->forecasts->payable($debt) : null,
         ];
     }
 

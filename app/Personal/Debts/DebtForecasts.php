@@ -7,6 +7,7 @@ namespace App\Personal\Debts;
 use App\Costs\MonthStatus;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthLine;
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
@@ -29,26 +30,44 @@ final class DebtForecasts
     /**
      * @param  list<PersonalDebt>  $debts
      * @param  array<string, array<string, int>>  $paid  by debt id and month (`Y-m`)
+     * @param  list<CarbonImmutable>  $openMonths  the present one first, then the latest
+     * @param  array<string, array<string, PersonalMonthLine>>  $openLines  those of the open months, by debt id and month (`Y-m`)
      */
     private function __construct(
         #[SensitiveParameter] private readonly array $debts,
         #[SensitiveParameter] private readonly array $paid,
+        #[SensitiveParameter] private readonly array $openMonths,
+        #[SensitiveParameter] private readonly array $openLines,
         private readonly CarbonImmutable $now,
     ) {}
 
     public static function for(User $owner): self
     {
         $debts = $owner->personalDebts()->with(['balances', 'rates', 'plans', 'loans.balances', 'loans.terms'])->orderBy('id')->get();
-        $lines = PersonalMonthLine::query()->whereIn('personal_debt_id', $debts->modelKeys())->with('month')->get();
+        $lines = PersonalMonthLine::query()->whereIn('personal_debt_id', $debts->modelKeys())->get();
+        // Read after the lines, so that the month of each is among them.
+        $months = $owner->personalMonths()->orderByDesc('month')->get()->keyBy('id');
+        $now = CarbonImmutable::now();
         $paid = [];
+        $openLines = [];
 
         foreach ($lines as $line) {
-            if ($line->actual_minor !== null || $line->month->status === MonthStatus::Closed) {
-                $paid[$line->personal_debt_id ?? ''][$line->month->month->format('Y-m')] = $line->counts() ? $line->effective()->minor : 0;
+            $month = $months[$line->personal_month_id];
+            $key = $month->month->format('Y-m');
+
+            if ($line->actual_minor !== null || $month->status === MonthStatus::Closed) {
+                $paid[$line->personal_debt_id ?? ''][$key] = $line->counts() ? $line->effective()->minor : 0;
+            }
+
+            if ($month->status === MonthStatus::Open) {
+                $openLines[$line->personal_debt_id ?? ''][$key] = $line;
             }
         }
 
-        return new self(array_values($debts->all()), $paid, CarbonImmutable::now());
+        $open = $months->where('status', MonthStatus::Open)->map(fn (PersonalMonth $month): CarbonImmutable => $month->month);
+        [$present, $others] = $open->partition(fn (CarbonImmutable $month): bool => $month->isSameMonth($now));
+
+        return new self(array_values($debts->all()), $paid, [...$present->values(), ...$others->values()], $openLines, $now);
     }
 
     /**
@@ -147,6 +166,41 @@ final class DebtForecasts
     }
 
     /**
+     * What can be chosen as paid on the debt in each open month in which there is anything of it, the present month first and
+     * then the latest.
+     *
+     * @return list<DebtPayable>
+     */
+    public function payable(PersonalDebt $debt): array
+    {
+        $payable = [];
+
+        foreach ($this->openMonths as $month) {
+            $row = $this->of($debt)->month($month);
+
+            if (! $row instanceof DebtMonth) {
+                continue;
+            }
+
+            $line = $this->openLines[$debt->id][$month->format('Y-m')] ?? null;
+            $isDue = $this->lineIn($debt, $month) instanceof DebtMonth;
+            $payable[] = new DebtPayable(
+                $month,
+                $isDue,
+                $line?->note,
+                $row->plannedMinor,
+                $line?->actual_minor,
+                // The interest and fee of a card come after the payment, on the next bill.
+                $debt->kind->isCard() ? $row->owedMinor : $row->owedMinor + $row->interestMinor + $row->feeMinor,
+                $this->lowestIn($debt, $month),
+                ! $isDue && $row->owedMinor > 0 && $this->hasInterestIn($debt, $month),
+            );
+        }
+
+        return $payable;
+    }
+
+    /**
      * The month of the debt when it makes a line then: a payment is due, or it is a card in use, whatever is owed on it.
      */
     public function lineIn(PersonalDebt $debt, CarbonImmutable $month): ?DebtMonth
@@ -183,6 +237,42 @@ final class DebtForecasts
         $last = array_last($forecast->rows());
 
         return $last instanceof DebtMonth && $month > $last->month && $forecast->outcome !== DebtOutcome::PaidOff;
+    }
+
+    /**
+     * What the minimums of a collected debt come to in a month, none more than its loan with the interest; null for any other,
+     * and while a loan that owes something has none.
+     */
+    private function lowestIn(PersonalDebt $debt, CarbonImmutable $month): ?int
+    {
+        if (! $this->isCollected($debt)) {
+            return null;
+        }
+
+        $lowest = 0;
+
+        foreach ($this->stored($debt)->loans as $loan) {
+            $row = $this->loans($debt)->loanIn($loan->id, $month);
+
+            if ($row instanceof LoanMonth) {
+                $minimum = $loan->termsIn($month)->toLoanRate()->minimumMinor;
+
+                if ($minimum === 0) {
+                    return null;
+                }
+
+                $lowest += min($minimum, $row->owedMinor + $row->interestMinor);
+            }
+        }
+
+        return $lowest;
+    }
+
+    private function hasInterestIn(PersonalDebt $debt, CarbonImmutable $month): bool
+    {
+        $rate = $this->stored($debt)->rates->last(fn (PersonalDebtRate $rate): bool => $rate->valid_from <= $month);
+
+        return $rate instanceof PersonalDebtRate && bccomp(DebtMath::decimal($rate->percent), '0', 4) === 1;
     }
 
     private function termsOf(PersonalDebt $debt): DebtTerms

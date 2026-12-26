@@ -140,6 +140,10 @@ it('runs a debt from start to paid off through the API', function (): void {
                 'settles_at' => null,
                 'after_12_months' => ['owed' => kronor(985399), 'interest' => kronor(185399)],
             ],
+            'payable' => [[
+                'month' => '2026-12', 'due' => true, 'note' => null, 'planned' => kronor(100000), 'actual' => null, 'all' => kronor(2020000),
+                'lowest' => null, 'interest_waits' => false,
+            ]],
             'category_id' => null,
             'balances' => [['id' => $debt->balances->sole()->id, 'month' => '2026-12', 'amount' => kronor(2000000)]],
             'rates' => [['id' => $debt->rates->sole()->id, 'from' => '2026-12', 'percent' => '12.0000', 'fee' => kronor(0)]],
@@ -460,6 +464,7 @@ it('answers 404 for the debt of someone else', function (string $method, string 
     'debt, a new balance' => ['POST', '/debts/{id}/balances', ['month' => '2026-12', 'balance_minor' => 1]],
     'debt, a new rate' => ['POST', '/debts/{id}/rates', ['from' => '2026-12', 'percent' => '1', 'fee_minor' => 0]],
     'debt, a new plan' => ['POST', '/debts/{id}/plans', ['{plan}' => true]],
+    'debt, what was paid' => ['PUT', '/months/2026-12/debts/{id}/paid', ['amount_minor' => 1]],
     'debt, an extra payment' => ['POST', '/months/2026-12/debt-payments', ['debt_id' => '{id}', 'amount_minor' => 1]],
     'balance' => ['DELETE', '/debts/{own}/balances/{id}', []],
     'rate' => ['DELETE', '/debts/{own}/rates/{id}', []],
@@ -557,8 +562,8 @@ it('shows the debts of a whole page as the owner sees them', function (): void {
     }
 
     foreach (['/debts', '/debts/'.$debt->id, '/debts/'.$debt->id.'?from=2027-03'] as $path) {
-        // All but whether others see it, which would tell what the owner shares with them, and what moved into it.
-        $own = str_replace(['"shared":false,', '"moves":[],'], '', (string) debtCall($this->sam, 'GET', $path)->assertOk()->getContent());
+        // All but whether others see it, which would tell what the owner shares with them, what moved into it and what can be entered as paid.
+        $own = preg_replace('/"payable":\[.*?\],(?="category_id")/', '', str_replace(['"shared":false,', '"moves":[],'], '', (string) debtCall($this->sam, 'GET', $path)->assertOk()->getContent()));
 
         expect(debtCall($this->kim, 'GET', '/shared/'.$this->sam->id.$path)->assertOk()->getContent())->toBe($own);
     }
@@ -601,6 +606,7 @@ it('changes nothing on a debt that is only shared', function (): void {
         ['POST', '/debts/'.$debt->id.'/plans', planBody()],
         ['DELETE', '/debts/'.$debt->id.'/plans/'.$debt->plans()->sole()->id, []],
         ['POST', '/months/2026-12/debt-payments', ['debt_id' => $debt->id, 'amount_minor' => 1]],
+        ['PUT', '/months/2026-12/debts/'.$debt->id.'/paid', ['amount_minor' => 1]],
         ['PATCH', '/months/2026-12/lines/'.$line->id, ['note' => 'x']],
     ] as [$method, $path, $body]) {
         debtCall($this->kim, $method, $path, $body)->assertNotFound();

@@ -179,7 +179,7 @@ final readonly class PersonalMonthView
             baseCurrency: $this->baseCurrency,
             pay: $this->pay,
             household: $this->household,
-            lines: $lines,
+            lines: array_map(fn (PersonalLineView $line): PersonalLineView => $line->forReader(), $lines),
             left: $left,
             spread: $spread,
             householdChanged: $this->householdChanged,

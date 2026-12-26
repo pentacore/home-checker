@@ -8,6 +8,7 @@ use App\Costs\MonthKey;
 use App\Money\Money;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\DebtPayable;
 use App\Personal\Debts\DebtView;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentInterval;
@@ -23,7 +24,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtSummaryResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, moved: array{to_id?: string, to_name: string, from: string}|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, minimums: MoneyResource|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, category_id?: int|null}
+     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, moved: array{to_id?: string, to_name: string, from: string}|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, minimums: MoneyResource|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, payable?: list<PersonalDebtPayableResource>, category_id?: int|null}
      */
     public function toArray(Request $request): array
     {
@@ -47,7 +48,7 @@ final class PersonalDebtSummaryResource extends JsonResource
             ...($view->isOwn ? ['shared' => $debt->shared] : []),
             /** The first month a card is no longer used, as `YYYY-MM`; null while it is, and for any other debt. */
             'ended_from' => $month($debt->ended_from),
-            /** Set for a debt that is part of a collected one (`to_name`) from the month `from` on, as `YYYY-MM`, also when that month is still to come: from then on it makes no lines and `left` is 0. Before it, `left`, `counted_from` and `next_payment` are those of its last payment, though `is_over` is true, while the other debt already counts the loans it became with their first balances. So never add the two: use `total_left` of the list. Null for any other. `to_id` is only told to the owner. */
+            /** Set for a debt that is part of a collected one (`to_name`) from the month `from` on, as `YYYY-MM`, also when that month is still to come: from then on it makes no lines and `left` is 0. Before it, `left`, `counted_from` and `next_payment` are those of its next payment, or 0 and null once the last one is made, though `is_over` is true, while the other debt already counts the loans it became with their first balances. So never add the two: use `total_left` of the list. Null for any other. `to_id` is only told to the owner. */
             'moved' => $movedTo instanceof PersonalDebt && $debt->moved_from instanceof CarbonImmutable ? [
                 ...($view->isOwn ? ['to_id' => $movedTo->id] : []),
                 'to_name' => $movedTo->name,
@@ -78,6 +79,8 @@ final class PersonalDebtSummaryResource extends JsonResource
             'lowest_payment' => $lowest instanceof Money ? MoneyResource::make($lowest) : null,
             /** A forecast at the rates and fees that are entered, not a promise. */
             'forecast' => PersonalDebtForecastResource::make(['forecast' => $view->forecast, 'currency' => $debt->currency]),
+            /** The open months in which something can be entered as paid on it, the current one first and then the latest, each with the amounts to choose from. No month from that of its move on is among them. Empty when there is none. Only told to the owner. */
+            ...($view->isOwn ? ['payable' => array_map(fn (DebtPayable $payable): PersonalDebtPayableResource => PersonalDebtPayableResource::make(['payable' => $payable, 'currency' => $debt->currency]), $view->payable())] : []),
             /** What its payments go to, one of the household's categories; null for none. Left out for someone who does not see the owner's expenses. */
             ...($view->tellsCategory ? ['category_id' => $debt->category_id] : []),
         ];
