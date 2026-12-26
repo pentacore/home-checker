@@ -244,10 +244,12 @@ final readonly class DebtEditor
      * `$replaceLater`, which gives the forecast it shows as long as nothing else changes in between. Nothing is stored or locked.
      *
      * @throws PersonalChangeRefused as `setPlan()`, and when the debt has moved, whatever the month
+     * @throws ModelNotFoundException when the debt is gone by now
      */
     public function tryPlan(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan): DebtTrial
     {
         DebtChanges::assertPlan($plan);
+        $debt = PersonalDebt::query()->findOrFail($debt->id);
         throw_if($debt->isMoved(), PersonalChangeRefused::debtIsMoved());
         $later = $this->plansReplacedBy($debt, $plan, replaceLater: true);
         $forecasts = DebtForecasts::for($debt->user);
@@ -343,7 +345,9 @@ final readonly class DebtEditor
      */
     private function refuseWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from): void
     {
-        throw_if($debt->kind === DebtKind::Collected && DebtForecasts::for($debt->user)->loansWithoutMinimum($debt, $from) !== [], PersonalChangeRefused::loanNeedsMinimum());
+        if ($debt->kind === DebtKind::Collected) {
+            $this->changes->refuseWithoutMinimum($debt, $from, before: []);
+        }
     }
 
     private function putBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance): PersonalDebtBalance

@@ -25,6 +25,7 @@ use App\Personal\Exceptions\PersonalChangeRefused;
 use App\Personal\Expenses\CardMarks;
 use App\Personal\Expenses\ExpenseDraft;
 use App\Personal\Expenses\ExpenseEditor;
+use App\Personal\PaymentInterval;
 use App\Personal\PersonalLineView;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
@@ -162,6 +163,59 @@ it('counts it once in what is left', function (string $from, int $thisMonth, str
     'moved this month' => ['2027-01', 180000, '2030-01'],
     'moved next month after this payment' => ['2027-02', 120000, '2030-02'],
 ]);
+
+it('counts a loan that starts later in what is left of the debt it is added to', function (string $from, bool $moves, bool $paid, int $left): void {
+    $debt = PersonalHome::debt($this->sam);
+    $collected = PersonalHome::collected($this->sam);
+    openMoveMonths('2027-01');
+    $this->months->setLine(moveLine($debt, '2027-01'), Money::of(100000, 'SEK'), null);
+
+    if ($paid) {
+        $this->months->setLine(moveLine($collected, '2027-01'), Money::of(180000, 'SEK'), null);
+    }
+
+    $lefts = fn (): array => [DebtView::find($this->sam, $collected->id)->left()->minor, DebtOverview::of($this->sam)->left?->minor];
+    $before = $paid ? 5377917 : 5500000;
+    // Privatlån owes 18 392 after January's payment.
+    expect($lefts())->toBe([$before, $before + 1839200]);
+
+    $this->loans->add($collected, PersonalHome::month($from), [PersonalHome::loan('Lån C', 1910000, cameWithMove: $moves)], $moves ? [$debt] : []);
+
+    expect($lefts())->toBe([$left, $left + ($moves ? 0 : 1839200)]);
+})->with([
+    'a debt that moves next month' => ['2027-02', true],
+    'a debt that moves later' => ['2027-04', true],
+    'a new loan next month' => ['2027-02', false],
+])->with([
+    'before the payment of this month' => [false, 7410000],
+    'after the payment of this month' => [true, 7287917],
+]);
+
+it('counts each loan of a new debt that starts next month once', function (): void {
+    $collected = PersonalHome::collected($this->sam, from: '2027-02');
+    $this->loans->add($collected, PersonalHome::month('2027-03'), [PersonalHome::loan('Lån C', 1910000)]);
+
+    expect(DebtView::find($this->sam, $collected->id)->left()->minor)->toBe(7410000);
+
+    // A later balance of a loan that has started is no new loan.
+    $this->loans->setBalances($collected, PersonalHome::month('2027-03'), [$collected->loans()->firstOrFail()->id => Money::of(100, 'SEK')]);
+    expect(DebtView::find($this->sam, $collected->id)->left()->minor)->toBe(7410000);
+});
+
+it('spreads the last payment of a quarterly debt over its quarter when it moves in the middle', function (): void {
+    $debt = PersonalHome::debt($this->sam, plan: PersonalHome::plan('2026-12', 300000, PaymentInterval::Quarter, '2027-01'));
+    openMoveMonths('2027-01', '2027-02');
+    $this->months->setLine(moveLine($debt, '2027-01'), Money::of(300000, 'SEK'), null);
+    collectedFrom('2027-02', $debt);
+    [$march, $april] = PersonalMonths::coming($this->sam);
+    $figures = fn (PersonalMonthView $view): array => [$view->left?->minor, $view->spread?->minor];
+
+    expect($figures(PersonalMonths::showOrFail($this->sam, PersonalHome::month('2027-01'))))->toBe([1904170 - 300000, 1904170 - 100000])
+        // The payment of January is one of 1 000 in each of its three months, beside the 1 800 of the collected debt.
+        ->and($figures(PersonalMonths::showOrFail($this->sam, PersonalHome::month('2027-02'))))->toBe([1904170 - 180000, 1904170 - 180000 - 100000])
+        ->and($figures($march))->toBe([1904170 - 180000, 1904170 - 180000 - 100000])
+        ->and($figures($april))->toBe([1904170 - 180000, 1904170 - 180000]);
+});
 
 it('is over from when the move is entered, whatever this month has left to pay', function (): void {
     $debt = PersonalHome::debt($this->sam);
@@ -342,7 +396,7 @@ it('refuses changes from the month of the move', function (Closure $change): voi
     collectedFrom('2027-03', $card);
     $before = moveRows();
 
-    expect(fn () => $change($card->refresh()))->toThrow(PersonalChangeRefused::class, DEBT_IS_MOVED)
+    expect(fn () => $change($card))->toThrow(PersonalChangeRefused::class, DEBT_IS_MOVED)
         ->and(moveRows())->toBe($before);
 })->with([
     'balance' => [fn (PersonalDebt $debt) => test()->debts->setBalance($debt, PersonalHome::month('2027-03'), Money::of(1, 'SEK'))],

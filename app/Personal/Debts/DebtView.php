@@ -54,12 +54,15 @@ final readonly class DebtView
     }
 
     /**
-     * What is owed before the first payment still to come, without interest not yet paid.
+     * What is owed before the first payment still to come, without interest not yet paid. A loan of a collected debt that starts
+     * after that month counts with its first balance, as a debt entered to start later does.
      */
     public function left(): Money
     {
+        $next = $this->forecast->nextUnpaid();
+
         // With no month to come it is what the last one left, as on a card that ended with something owed.
-        return $this->money($this->forecast->nextUnpaid()->owedMinor ?? $this->forecast->after12()['owed']);
+        return $this->money($next instanceof DebtMonth ? $next->owedMinor + $this->startingAfter($next->month) : $this->forecast->after12()['owed']);
     }
 
     /**
@@ -185,6 +188,16 @@ final readonly class DebtView
     public function money(#[SensitiveParameter] int $minor): Money
     {
         return Money::of($minor, $this->debt->currency);
+    }
+
+    /**
+     * The first balances of the loans that start after a month; 0 for a debt that has no loans.
+     */
+    private function startingAfter(CarbonImmutable $month): int
+    {
+        $later = $this->debt->loans->filter(fn (DebtLoan $loan): bool => $loan->startsFrom() > $month);
+
+        return array_sum($later->map(fn (DebtLoan $loan): int => $loan->balances->firstOrFail()->balance_minor)->all());
     }
 
     private function hasEnded(): bool
