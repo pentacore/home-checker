@@ -37,6 +37,8 @@ export type ExpenseFormOptions = {
     parties: PartyResource[] | null;
     /** The ids of the other members who read all of the ledger. */
     ledgerReaders: number[];
+    /** The months (`YYYY-MM`) opened before the ledger counted, where a shared expense is in no figure. */
+    uncountedMonths: string[];
     suggestions: Suggestion[];
     baseCurrency: string;
     today: string;
@@ -164,6 +166,21 @@ export function useExpenseForm(
             chosenCard.value = chosen;
         },
     });
+    /** The month of a shared expense when the ledger does not count in it, or null. */
+    const uncountedMonth = computed(() => {
+        const month = day.value.slice(0, 7);
+
+        return isShared.value && props.uncountedMonths.includes(month)
+            ? month
+            : null;
+    });
+    /** Whether what is left rises when it is saved: the own expense is in it, unless a card paid, and the shared one is not. */
+    const raisesLeft = computed(
+        () =>
+            uncountedMonth.value !== null &&
+            props.expense !== null &&
+            props.expense.card === null,
+    );
     const isAhead = computed(() => day.value > props.today);
     const seenBy = computed(() =>
         whoSees(
@@ -570,6 +587,8 @@ export function useExpenseForm(
         becomesShared,
         offeredCards,
         isAhead,
+        uncountedMonth,
+        raisesLeft,
         seenBy,
         busy,
         savedText,

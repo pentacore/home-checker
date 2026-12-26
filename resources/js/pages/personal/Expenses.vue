@@ -28,8 +28,8 @@ import {
     chosenKey,
     comparedWith,
     differenceText,
+    inNoRow,
     missingNotes,
-    paidForOthers,
     rowKey,
     rowName,
     rowsWith,
@@ -120,11 +120,36 @@ const notes = computed(() => missingNotes(t, current.value));
 const monthName = computed(() => formatMonthName(props.month));
 
 /** Whether there is something to list although nothing of it counts. A reader is only told what is the owner's. */
-const hasPaidForOthers = computed(
+const hasUncounted = computed(
     () =>
-        !props.readOnly &&
-        paidForOthers(props.expenses.data.shared, null).length > 0,
+        !props.readOnly && inNoRow(props.expenses.data.shared, null).length > 0,
 );
+
+/** Why the shared expenses are in no figure, in a month opened before the ledger counted. */
+const uncountedText = computed(() => {
+    const at = { month: monthName.value };
+
+    if (props.expenses.data.counts_ledger !== false) {
+        return null;
+    }
+
+    if (props.readOnly) {
+        return t(
+            'The ledger does not count in :month: shared expenses, loans and repayments are not in the figures.',
+            at,
+        );
+    }
+
+    return props.month < props.currentMonth
+        ? t(
+              'The ledger does not count in :month. Shared expenses are shown here, but are not in the figures.',
+              at,
+          )
+        : t(
+              'The ledger counts from the next month you open. Shared expenses are shown here but do not count in :month.',
+              at,
+          );
+});
 
 /** The heading of the list, which also says what a choice did. */
 const listTitle = computed(() =>
@@ -317,6 +342,13 @@ function remove(expense: PersonalExpenseResource): void {
                 >
                     {{ note }}
                 </p>
+                <p
+                    v-if="uncountedText"
+                    class="text-sm break-words text-muted-foreground"
+                    data-testid="ledger-not-counted"
+                >
+                    {{ uncountedText }}
+                </p>
             </div>
             <KvarExplanation :month="current" />
         </section>
@@ -355,7 +387,7 @@ function remove(expense: PersonalExpenseResource): void {
                 </CategoryBars>
                 <p v-else class="text-sm text-muted-foreground">
                     {{
-                        hasPaidForOthers
+                        hasUncounted
                             ? t('Nothing in :month counts as yours.', {
                                   month: monthName,
                               })
@@ -390,7 +422,7 @@ function remove(expense: PersonalExpenseResource): void {
         </div>
 
         <section
-            v-if="rows.length > 0 || hasPaidForOthers"
+            v-if="rows.length > 0 || hasUncounted"
             class="max-w-4xl space-y-3"
         >
             <h2 class="text-base font-medium break-words">
@@ -434,6 +466,7 @@ function remove(expense: PersonalExpenseResource): void {
                 :cards="cards"
                 :parties="parties"
                 :ledger-readers="ledgerReaders"
+                :uncounted-months="uncountedMonths"
                 :suggestions="suggestions"
                 :base-currency="baseCurrency"
                 :today="today"

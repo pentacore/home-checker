@@ -373,15 +373,17 @@ export type ListedEntry = {
 };
 
 /**
- * The shared expenses someone paid without a share of their own. They are in no row, as nothing of them counts as the
- * person's, but the money went out, perhaps by a card.
+ * The shared expenses that are in no row, as nothing of them counts in the month: what someone paid without a share of their
+ * own, where the money went out all the same, perhaps by a card, and all of them in a month opened before the ledger counted.
  */
-export const paidForOthers = (
+export const inNoRow = (
     shared: PersonalSharedExpenseResource[],
     chosen: string | null,
 ): ListedEntry[] =>
     shared
-        .filter(({ paid, share }) => paid && share.minor === 0)
+        .filter(
+            ({ paid, share, counts }) => !counts || (paid && share.minor === 0),
+        )
         .map((each) => ({
             row: {
                 kind:
@@ -403,7 +405,7 @@ export const paidForOthers = (
 
 /**
  * What a month is made of, or one row of it, the latest day first and what has no day last. With the shared expenses of the
- * person's own page, also what they paid for others.
+ * person's own page, also those that are in no row.
  */
 export const allEntries = (
     month: MonthOverview,
@@ -416,7 +418,7 @@ export const allEntries = (
             .flatMap((row) =>
                 (row.entries ?? []).map((entry) => ({ row, entry })),
             ),
-        ...paidForOthers(shared, chosen),
+        ...inNoRow(shared, chosen),
     ].toSorted((a, b) => (b.entry.day ?? '').localeCompare(a.entry.day ?? ''));
 
 /** An expense that was written down: what it says, and its day. */

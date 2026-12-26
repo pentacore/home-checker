@@ -16,4 +16,5 @@ export type PersonalSharedExpenseResource = {
   total: MoneyResource | null;
   card: { id: string; name: string } | null;
   upcoming: boolean;
+  counts: boolean;
 };

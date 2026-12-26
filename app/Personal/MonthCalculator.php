@@ -212,6 +212,7 @@ final readonly class MonthCalculator
             onCard: Money::of($spending->onCardMinor, $base),
             ledgerChange: null,
             alone: $spending->alone,
+            countsLedger: $month->counts_ledger,
             cardsWithoutPurchases: $this->cardsWithoutPurchases($first),
             unknownDebts: $unknownDebts,
         );

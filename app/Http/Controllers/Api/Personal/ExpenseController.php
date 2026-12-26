@@ -29,14 +29,14 @@ final class ExpenseController extends Controller
     /**
      * List Personal Expenses
      *
-     * Returns what the caller spent in a month, the present one unless `month` (`YYYY-MM`) says another: their own `expenses`, and apart from them the `shared` ones, which are the expenses in the household's ledger that they paid or have a share of. Amounts are integers in minor units (öre, cent). `card` names the card that paid, and `upcoming` says that the day has not come. Loans and repayments are not here, nor the fixed payments, the debts or the household's costs: the overview has all but the first two by category. It is private to the token's owner. The token needs the `read` and `personal` abilities.
+     * Returns what the caller spent in a month, the present one unless `month` (`YYYY-MM`) says another: their own `expenses`, and apart from them the `shared` ones, which are the expenses in the household's ledger that they paid or have a share of. Amounts are integers in minor units (öre, cent). `card` names the card that paid, and `upcoming` says that the day has not come. In a month with `counts_ledger` false, which was opened before the ledger counted, the shared ones are listed with `counts` false and are in no figure of the caller's. Loans and repayments are not here, nor the fixed payments, the debts or the household's costs: the overview has all but the first two by category. It is private to the token's owner. The token needs the `read` and `personal` abilities.
      */
     #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
     #[ResponseDoc(422, 'The month is not a `YYYY-MM`, or more than 12 months ahead.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function index(ShowPersonalExpensesRequest $request): PersonalExpensesResource
     {
-        return PersonalExpensesResource::make(ExpenseList::in($request->user(), $request->month()));
+        return PersonalExpensesResource::make(ExpenseList::in($request->user(), $request->month(), isOwn: true));
     }
 
     /**

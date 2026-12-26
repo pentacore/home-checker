@@ -20,7 +20,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class SharedMonthResource extends JsonResource
 {
     /**
-     * @return array{month: string, status: 'planned'|'open'|'closed', base_currency: string, pay: array{planned: MoneyResource|null, actual: MoneyResource|null, source: PaySource}, household: array{state: HouseholdPartState, amount: MoneyResource|null, incomplete: bool, stored: bool, closed: bool}, left: MoneyResource|null, spread: MoneyResource|null, household_changed: bool, lines: list<PersonalLineResource>, cards_without_purchases: list<string>, left_before_expenses: bool, expenses?: MoneyResource|null, upcoming?: MoneyResource, on_card?: MoneyResource, moves?: MoneyResource|null, moves_out?: MoneyResource|null, ledger?: MoneyResource|null}
+     * @return array{month: string, status: 'planned'|'open'|'closed', base_currency: string, pay: array{planned: MoneyResource|null, actual: MoneyResource|null, source: PaySource}, household: array{state: HouseholdPartState, amount: MoneyResource|null, incomplete: bool, stored: bool, closed: bool}, left: MoneyResource|null, spread: MoneyResource|null, household_changed: bool, lines: list<PersonalLineResource>, cards_without_purchases: list<string>, left_before_expenses: bool, expenses?: MoneyResource|null, upcoming?: MoneyResource, on_card?: MoneyResource, counts_ledger?: bool, moves?: MoneyResource|null, moves_out?: MoneyResource|null, ledger?: MoneyResource|null}
      */
     public function toArray(Request $request): array
     {
@@ -39,6 +39,8 @@ final class SharedMonthResource extends JsonResource
                 'upcoming' => MoneyResource::make($month->upcoming),
                 /** What was paid by card, of the same purchases as `expenses`, and neither in it nor in `left`. Only there when the owner shares it. */
                 'on_card' => MoneyResource::make($month->onCard),
+                /** Whether the ledger counts in the month. False in one that was opened before the ledger counted: shared expenses, loans and repayments are then in no figure of it, so say so beside them. Only there when the owner shares it. */
+                'counts_ledger' => $month->countsLedger,
             ] : []),
             ...($shared->includesExpenses && ! $shared->hidesLedger ? [
                 /** What the ledger says the owner lent and paid back, above zero for money in. Null in a month that was closed before it counted, and 0 in one that was opened before that. Only for a manager. */

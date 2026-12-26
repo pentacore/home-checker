@@ -101,6 +101,7 @@ final readonly class PersonalOverview
             running: self::isRunning($month),
             explanation: null,
             sharesUnknown: false,
+            countsLedger: $spending->countsLedger,
         );
     }
 
@@ -156,6 +157,7 @@ final readonly class PersonalOverview
             running: self::isRunning($view->month),
             explanation: $missing === [] && ! $seen instanceof SeenEntries ? self::explain($view, $spending, $part, $linesOut, $billsLeftOut) : null,
             sharesUnknown: $part->sharesUnknown,
+            countsLedger: $spending->countsLedger,
         );
     }
 

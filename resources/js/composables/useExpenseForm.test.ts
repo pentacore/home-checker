@@ -107,6 +107,7 @@ function opened(options: Partial<ExpenseFormOptions> = {}) {
         cards,
         parties: [party(1, 'Sam'), party(2, 'Alex')],
         ledgerReaders: [2],
+        uncountedMonths: ['2026-12'],
         suggestions: [],
         baseCurrency: 'SEK',
         today: '2026-12-17',
@@ -135,6 +136,35 @@ beforeEach(() => {
     server.answers = [];
     server.reloads = 0;
     document.cookie = 'sign_in_mark=sam';
+});
+
+describe('a month where the ledger does not count', () => {
+    it('is told of when the expense is shared, by its day', () => {
+        const { form } = typed();
+
+        expect(form.uncountedMonth.value).toBeNull();
+        form.isShared.value = true;
+        expect(form.uncountedMonth.value).toBe('2026-12');
+        form.day.value = '2027-01-02';
+        expect(form.uncountedMonth.value).toBeNull();
+    });
+
+    it('raises what is left only when an own expense is in it', () => {
+        const raises = (one: PersonalExpenseResource | null): boolean => {
+            const { form } = opened({ expense: one });
+
+            form.isShared.value = true;
+
+            return form.raisesLeft.value;
+        };
+
+        expect(raises(null)).toBe(false);
+        expect(raises(expense())).toBe(true);
+        // What a card paid is not in it.
+        expect(raises(expense({ card: { id: 'card', name: 'Kortet' } }))).toBe(
+            false,
+        );
+    });
 });
 
 describe('the card', () => {

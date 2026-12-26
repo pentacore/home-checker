@@ -806,6 +806,11 @@ it('answers someone else the same whatever Sam has that is not shared with them'
     // The owner alone is told that the ledger has changed since a month was closed.
     expect(fieldsIn($with, ['ledger_change']))->toBe([]);
 
+    if (! $includes) {
+        // Whether the ledger counts says that there are expenses.
+        expect(fieldsIn($with, ['counts_ledger', 'counts']))->toBe([]);
+    }
+
     if (! $viewer->isManager()) {
         // Nothing of an entry they have no part in, nor the figures from which one could be worked out.
         expect(leaks($with, ['Middagen utan Kim', 71834]))->toBe([])

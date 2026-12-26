@@ -19,8 +19,8 @@ use SensitiveParameter;
  * What one person spent in any number of months: their own expenses and the ledger, as both were stored when `for()` read them.
  * The queries are the same few however many months, expenses and entries there are. Nothing is written, locked or fetched.
  *
- * A month opened before the ledger counted (`PersonalMonth::$counts_ledger`) has nothing of the ledger: a dinner or a
- * repayment may have been entered there as a line. A month that is not stored has it.
+ * A month opened before the ledger counted (`PersonalMonth::$counts_ledger`) counts nothing of the ledger: a dinner or a
+ * repayment may have been entered there as a line. Its shared expenses are given apart. A month that is not stored counts it.
  */
 final readonly class MonthSpending
 {
@@ -84,10 +84,12 @@ final readonly class MonthSpending
         throw_if($month < $this->from || $month > $this->to, InvalidArgumentException::class, 'The month was not read.');
 
         $key = $month->format('Y-m');
-        $entries = isset($this->withoutLedger[$key]) ? [] : $this->entries[$key] ?? [];
+        $countsLedger = ! isset($this->withoutLedger[$key]);
+        $entries = $this->entries[$key] ?? [];
         $own = $this->expenses[$key] ?? [];
-        $shared = array_values(array_filter($entries, fn (MemberEntry $entry): bool => $entry->kind === EntryKind::Expense));
-        $moves = array_values(array_filter($entries, fn (MemberEntry $entry): bool => $entry->kind !== EntryKind::Expense));
+        $expenses = array_values(array_filter($entries, fn (MemberEntry $entry): bool => $entry->kind === EntryKind::Expense));
+        $shared = $countsLedger ? $expenses : [];
+        $moves = $countsLedger ? array_values(array_filter($entries, fn (MemberEntry $entry): bool => $entry->kind !== EntryKind::Expense)) : [];
         $alone = $this->sum(array_map(fn (PersonalExpense $expense): array => [$expense->spent_on, $expense->base_minor, $expense->personal_debt_id !== null], $own));
         $paid = $this->sum(array_map(fn (MemberEntry $entry): array => [$entry->occurredOn, $entry->paidByMember ? $entry->totalMinor : 0, isset($this->cards[$entry->id])], $shared));
 
@@ -101,7 +103,9 @@ final readonly class MonthSpending
             $alone->upcomingMinor + $paid->upcomingMinor,
             $alone->onCardMinor + $paid->onCardMinor,
             $alone,
-            array_intersect_key($this->cards, array_fill_keys(array_map(fn (MemberEntry $entry): int => $entry->id, $shared), true)),
+            array_intersect_key($this->cards, array_fill_keys(array_map(fn (MemberEntry $entry): int => $entry->id, $expenses), true)),
+            $countsLedger,
+            $countsLedger ? [] : $expenses,
         );
     }
 

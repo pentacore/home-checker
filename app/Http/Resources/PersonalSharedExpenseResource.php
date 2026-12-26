@@ -18,7 +18,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalSharedExpenseResource extends JsonResource
 {
     /**
-     * @return array{id: int, occurred_on: string, description: string, category_id: int|null, paid: bool, share: MoneyResource, total: MoneyResource|null, card: array{id: string, name: string}|null, upcoming: bool}
+     * @return array{id: int, occurred_on: string, description: string, category_id: int|null, paid: bool, share: MoneyResource, total: MoneyResource|null, card: array{id: string, name: string}|null, upcoming: bool, counts: bool}
      */
     public function toArray(Request $request): array
     {
@@ -43,6 +43,8 @@ final class PersonalSharedExpenseResource extends JsonResource
             'card' => $card instanceof PersonalDebt ? ['id' => $card->id, 'name' => $card->name] : null,
             /** Whether its day has not come. */
             'upcoming' => $entry->occurredOn > CarbonImmutable::today(),
+            /** Whether it counts in its month. False when the month was opened before the ledger counted: it is then in no total, no category and not in what is left, so never add it to them. */
+            'counts' => $this->resource->counts,
         ];
     }
 }

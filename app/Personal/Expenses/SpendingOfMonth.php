@@ -16,6 +16,9 @@ use SensitiveParameter;
  * in it but in `onCardMinor`, since it leaves with the bill. `upcomingMinor` is the part of `expensesMinor` whose day has not
  * come. `movesMinor` is what was lent and paid back, above zero for money in, and
  * `movesOutMinor` the part of it that went out. `alone` is the same of the own expenses, without anything of the ledger.
+ *
+ * `countsLedger` is false in a month opened before the ledger counted. `shared` and `moves` are then empty, and `uncounted` has the
+ * shared expenses there are in the month all the same: they are in no sum, and only for the owner to be shown.
  */
 final readonly class SpendingOfMonth
 {
@@ -23,7 +26,8 @@ final readonly class SpendingOfMonth
      * @param  list<PersonalExpense>  $own
      * @param  list<MemberEntry>  $shared  Every expense they paid or have a share of, also what someone else paid.
      * @param  list<MemberEntry>  $moves  Loans and repayments.
-     * @param  array<int, PersonalDebt>  $cards  The person's cards that paid something shared, by the id of the entry.
+     * @param  array<int, PersonalDebt>  $cards  The person's cards that paid something shared, by the id of the entry, uncounted ones too.
+     * @param  list<MemberEntry>  $uncounted
      */
     public function __construct(
         #[SensitiveParameter] public array $own,
@@ -36,6 +40,8 @@ final readonly class SpendingOfMonth
         #[SensitiveParameter] public int $onCardMinor,
         public Spent $alone,
         #[SensitiveParameter] public array $cards,
+        public bool $countsLedger = true,
+        #[SensitiveParameter] public array $uncounted = [],
     ) {}
 
     public static function nothing(): self

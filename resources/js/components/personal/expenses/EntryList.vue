@@ -3,7 +3,11 @@ import { CreditCard, Pencil } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatDayShort, formatMoney } from '@/composables/useFormat';
+import {
+    formatDayShort,
+    formatMoney,
+    formatMonthName,
+} from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { allEntries, rowKey, rowName } from '@/lib/expenses';
 import type { Category, ListedEntry, MonthOverview } from '@/lib/expenses';
@@ -15,8 +19,9 @@ import type {
 
 /**
  * What a month is made of, or one category of it. The amount is what counts there: of a shared expense one's own share, and of
- * a card's bill what is not purchases that are entered already. What was paid wholly for others is there too, as zero: its card
- * is set here.
+ * a card's bill what is not purchases that are entered already. What was paid wholly for others is there too, as zero, and
+ * so are the shared expenses of a month where the ledger does not count, marked and with the share that is not counted: their
+ * card is set here.
  */
 const props = defineProps<{
     month: MonthOverview;
@@ -62,6 +67,13 @@ function facts({ row, entry }: ListedEntry): string[] {
     const card = expense?.card ?? part?.card;
 
     return [
+        ...(part?.counts === false
+            ? [
+                  t('does not count in :month', {
+                      month: formatMonthName(props.month.month),
+                  }),
+              ]
+            : []),
         ...(props.chosen === null && row.kind !== 'household'
             ? [rowName(t, row, props.categories)]
             : []),
@@ -196,7 +208,12 @@ const drawn = computed(() =>
                     </p>
                 </div>
                 <span
-                    class="shrink-0 py-1 font-medium whitespace-nowrap tabular-nums"
+                    class="shrink-0 py-1 whitespace-nowrap tabular-nums"
+                    :class="
+                        part?.counts === false
+                            ? 'text-muted-foreground'
+                            : 'font-medium'
+                    "
                 >
                     {{ formatMoney(entry.amount) }}
                 </span>

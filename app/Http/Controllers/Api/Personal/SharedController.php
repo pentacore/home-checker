@@ -138,7 +138,7 @@ final class SharedController extends Controller
     /**
      * List Shared Personal Expenses
      *
-     * Returns what someone who shares their whole page and what they spend with the caller spent in a month, the present one unless `month` (`YYYY-MM`) says another: their own `expenses`, and apart from them the `shared` ones of the household's ledger. Amounts are integers in minor units (öre, cent). A manager gets every ledger entry the owner has a part in. A contributor gets those they have a part in themselves, and the owner's shares of the rest as one sum, `ledger`. It is there when `views` has `expenses`. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.
+     * Returns what someone who shares their whole page and what they spend with the caller spent in a month, the present one unless `month` (`YYYY-MM`) says another: their own `expenses`, and apart from them the `shared` ones of the household's ledger. Amounts are integers in minor units (öre, cent). A manager gets every ledger entry the owner has a part in. A contributor gets those they have a part in themselves, and the owner's shares of the rest as one sum, `ledger`. There is nothing of the ledger in a month with `counts_ledger` false, which the owner opened before it counted. It is there when `views` has `expenses`. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.
      */
     #[PathParameter('owner', 'The `owner_id` of someone who shares with the caller.', type: 'integer', example: 1)]
     #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]

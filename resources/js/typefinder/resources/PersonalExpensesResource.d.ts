@@ -13,5 +13,6 @@ export type PersonalExpensesResource = {
   base_currency: string;
   expenses: PersonalExpenseResource[];
   shared: PersonalSharedExpenseResource[];
+  counts_ledger: boolean | null;
   ledger?: MoneyResource;
 };

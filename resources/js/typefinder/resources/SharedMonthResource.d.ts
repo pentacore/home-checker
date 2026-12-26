@@ -23,6 +23,7 @@ export type SharedMonthResource = {
   expenses?: MoneyResource | null;
   upcoming?: MoneyResource;
   on_card?: MoneyResource;
+  counts_ledger?: boolean;
   moves?: MoneyResource | null;
   moves_out?: MoneyResource | null;
   ledger?: MoneyResource | null;

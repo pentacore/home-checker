@@ -20,7 +20,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalMonthResource extends JsonResource
 {
     /**
-     * @return array{month: string, status: 'planned'|'open'|'closed', base_currency: string, pay: array{planned: MoneyResource|null, actual: MoneyResource|null, source: PaySource}, household: array{state: HouseholdPartState, amount: MoneyResource|null, incomplete: bool, stored: bool, closed: bool}, left: MoneyResource|null, spread: MoneyResource|null, household_changed: bool, lines: list<PersonalLineResource>, cards_without_purchases: list<string>, expenses: MoneyResource|null, upcoming: MoneyResource, on_card: MoneyResource, moves: MoneyResource|null, moves_out: MoneyResource|null, ledger_change: MoneyResource|null}
+     * @return array{month: string, status: 'planned'|'open'|'closed', base_currency: string, pay: array{planned: MoneyResource|null, actual: MoneyResource|null, source: PaySource}, household: array{state: HouseholdPartState, amount: MoneyResource|null, incomplete: bool, stored: bool, closed: bool}, left: MoneyResource|null, spread: MoneyResource|null, household_changed: bool, lines: list<PersonalLineResource>, cards_without_purchases: list<string>, expenses: MoneyResource|null, upcoming: MoneyResource, on_card: MoneyResource, moves: MoneyResource|null, moves_out: MoneyResource|null, ledger_change: MoneyResource|null, counts_ledger: bool}
      */
     public function toArray(Request $request): array
     {
@@ -41,6 +41,8 @@ final class PersonalMonthResource extends JsonResource
             'moves_out' => $money($month->movesOut),
             /** What `left` would differ by if a closed month counted the ledger as it is today; null when that is nothing. */
             'ledger_change' => $money($month->ledgerChange),
+            /** Whether the ledger counts in the month. False in one that was opened before the ledger counted: shared expenses, loans and repayments are then in no figure of it, so say so beside them. */
+            'counts_ledger' => $month->countsLedger,
         ];
     }
 }

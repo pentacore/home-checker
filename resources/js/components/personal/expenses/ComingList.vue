@@ -2,7 +2,11 @@
 import { Pencil } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
-import { formatDate, formatMoney } from '@/composables/useFormat';
+import {
+    formatDate,
+    formatMoney,
+    formatMonthName,
+} from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { categoryName } from '@/lib/expenses';
 import type { Category } from '@/lib/expenses';
@@ -34,6 +38,7 @@ const purchases = computed(() =>
                     ? t('paid with :card', { card: expense.card.name })
                     : '',
             ],
+            counts: true,
             expense: expense as PersonalExpenseResource | null,
         })),
         ...props.coming.shared.map((entry) => ({
@@ -42,12 +47,18 @@ const purchases = computed(() =>
             name: entry.description,
             amount: entry.share,
             about: [
+                entry.counts
+                    ? ''
+                    : t('does not count in :month', {
+                          month: formatMonthName(entry.occurred_on),
+                      }),
                 categoryName(props.categories, entry.category_id),
                 t('your share, the ledger'),
                 entry.card
                     ? t('paid with :card', { card: entry.card.name })
                     : '',
             ],
+            counts: entry.counts,
             expense: null,
         })),
     ]
@@ -77,7 +88,10 @@ const purchases = computed(() =>
                 </p>
             </div>
             <span
-                class="shrink-0 py-1 font-medium whitespace-nowrap tabular-nums"
+                class="shrink-0 py-1 whitespace-nowrap tabular-nums"
+                :class="
+                    purchase.counts ? 'font-medium' : 'text-muted-foreground'
+                "
             >
                 {{ formatMoney(purchase.amount) }}
             </span>

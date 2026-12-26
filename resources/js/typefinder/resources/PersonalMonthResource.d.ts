@@ -25,4 +25,5 @@ export type PersonalMonthResource = {
   moves: MoneyResource | null;
   moves_out: MoneyResource | null;
   ledger_change: MoneyResource | null;
+  counts_ledger: boolean;
 };

@@ -38,6 +38,7 @@ use App\Personal\PaymentDirection;
 use App\Personal\PersonalAccess;
 use App\Personal\PersonalCategory;
 use App\Personal\PersonalLineView;
+use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonths;
 use App\Personal\PersonalMonthView;
 use App\Personal\PersonalPaymentView;
@@ -64,7 +65,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 final class PersonalController extends Controller
 {
     /** What `expenseForm()` gives, for someone who may only look. */
-    private const array NO_FORM = ['cards' => [], 'parties' => null, 'ledgerReaders' => [], 'suggestions' => []];
+    private const array NO_FORM = ['cards' => [], 'parties' => null, 'ledgerReaders' => [], 'uncountedMonths' => [], 'suggestions' => []];
 
     /**
      * A month of the caller's own, the current one when none is given. `month` is null until they have started, and then
@@ -83,6 +84,7 @@ final class PersonalController extends Controller
             'cards' => 'list<array{id: string, name: string, from: string, until: string|null}>',
             'parties' => 'list<'.PartyResource::class.'>|null',
             'ledgerReaders' => 'list<int>',
+            'uncountedMonths' => 'list<string>',
             'suggestions' => 'list<array{description: string, category_id: int}>',
             'today' => 'string',
             'currentMonth' => 'string',
@@ -115,6 +117,7 @@ final class PersonalController extends Controller
             'cards' => 'list<array{id: string, name: string, from: string, until: string|null}>',
             'parties' => 'list<'.PartyResource::class.'>|null',
             'ledgerReaders' => 'list<int>',
+            'uncountedMonths' => 'list<string>',
             'suggestions' => 'list<array{description: string, category_id: int}>',
             'samePurchases' => 'list<array{expense_id: string, entry_id: int}>',
             'unanswered' => 'list<array{member_id: int, name: string}>',
@@ -132,7 +135,7 @@ final class PersonalController extends Controller
         $owner = $request->user();
         $asked = $this->monthOfExpenses($month);
 
-        return $this->expensesOf($request, $asked, PersonalOverview::of($owner, $asked), ExpenseList::in($owner, $asked), [
+        return $this->expensesOf($request, $asked, PersonalOverview::of($owner, $asked), ExpenseList::in($owner, $asked, isOwn: true), [
             'coming' => $asked->isSameMonth(CarbonImmutable::now()) ? PersonalExpensesResource::make(ExpenseList::coming($owner)) : null,
             'categories' => $this->categories($request),
             ...$this->expenseForm($request),
@@ -504,10 +507,11 @@ final class PersonalController extends Controller
 
     /**
      * What the form for an expense needs besides the categories: the caller's cards with the months they are in use, who can
-     * have a part in a shared one, which others read all of the ledger, and the category that was last used for each text.
+     * have a part in a shared one, which others read all of the ledger, the months opened before the ledger counted (`YYYY-MM`),
+     * where a shared one counts for nothing, and the category that was last used for each text.
      * `parties` is null for whoever cannot write in the ledger.
      *
-     * @return array{cards: list<array{id: string, name: string, from: string, until: string|null}>, parties: array<mixed>|null, ledgerReaders: list<int>, suggestions: list<array{description: string, category_id: int}>}
+     * @return array{cards: list<array{id: string, name: string, from: string, until: string|null}>, parties: array<mixed>|null, ledgerReaders: list<int>, uncountedMonths: list<string>, suggestions: list<array{description: string, category_id: int}>}
      */
     private function expenseForm(Request $request): array
     {
@@ -529,6 +533,8 @@ final class PersonalController extends Controller
                 ? array_values($household->members()->whereNull('deactivated_at')->whereKeyNot($user->id)->orderBy('id')->get()
                     ->filter(fn (User $member): bool => $member->isManager())->map(fn (User $member): int => $member->id)->all())
                 : [],
+            'uncountedMonths' => array_values($user->personalMonths()->where('counts_ledger', false)->orderBy('month')->get(['month'])
+                ->map(fn (PersonalMonth $month): string => MonthKey::format($month->month))->all()),
             'suggestions' => CategorySuggestions::for($user),
         ];
     }

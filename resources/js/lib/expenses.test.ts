@@ -10,7 +10,7 @@ import {
     kindOf,
     missingNotes,
     monthSeries,
-    paidForOthers,
+    inNoRow,
     percentText,
     rowKey,
     rowName,
@@ -49,6 +49,7 @@ const month = (changes: Partial<MonthOverview> = {}): MonthOverview => ({
     incomplete: false,
     without_figure: [],
     shares_unknown: false,
+    counts_ledger: true,
     explanation: null,
     rows: [],
     ...changes,
@@ -326,7 +327,7 @@ describe('rowsWith', () => {
     });
 });
 
-describe('paidForOthers', () => {
+describe('inNoRow', () => {
     const entry = (changes: Partial<PersonalSharedExpenseResource> = {}) => ({
         id: 5,
         occurred_on: '2026-10-09',
@@ -337,6 +338,7 @@ describe('paidForOthers', () => {
         total: sek(60000),
         card: null,
         upcoming: false,
+        counts: true,
         ...changes,
     });
     const shared = [
@@ -346,16 +348,32 @@ describe('paidForOthers', () => {
         entry({ id: 8, paid: false, total: null }),
     ];
     const idsOf = (chosen: string | null) =>
-        paidForOthers(shared, chosen).map(({ entry: { id } }) => id);
+        inNoRow(shared, chosen).map(({ entry: { id } }) => id);
 
     it('gives what one paid without a share of it', () => {
         expect(idsOf(null)).toEqual([5, 6]);
-        expect(paidForOthers(shared, null)[0]?.entry).toMatchObject({
+        expect(inNoRow(shared, null)[0]?.entry).toMatchObject({
             day: '2026-10-09',
             name: 'Biljett',
             amount: sek(0),
             source: 'ledger',
         });
+    });
+
+    it('gives every one of a month where the ledger does not count, and says so', () => {
+        const uncounted = [
+            entry({ share: sek(100), counts: false }),
+            entry({ id: 9, paid: false, share: sek(200), counts: false }),
+        ];
+
+        expect(
+            inNoRow([...uncounted, shared[2]!], null).map(
+                ({ entry: { id, amount } }) => [id, amount.minor],
+            ),
+        ).toEqual([
+            [5, 100],
+            [9, 200],
+        ]);
     });
 
     it('goes by the category that is chosen', () => {

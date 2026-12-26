@@ -19,7 +19,11 @@ import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMoney, formatMonth } from '@/composables/useFormat';
+import {
+    formatMoney,
+    formatMonth,
+    formatMonthName,
+} from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { worthTelling } from '@/lib/expenses';
 import type { SavedPurchase } from '@/lib/expenses';
@@ -374,7 +378,29 @@ function removeLine(chosen: PersonalLine): void {
                 </AlertDescription>
             </Alert>
 
-            <MonthFigures :month="current" :read-only="readOnly" />
+            <div class="space-y-3">
+                <MonthFigures :month="current" :read-only="readOnly" />
+                <p
+                    v-if="
+                        'counts_ledger' in current &&
+                        current.counts_ledger === false
+                    "
+                    class="text-sm break-words text-muted-foreground"
+                    data-testid="ledger-not-counted"
+                >
+                    {{
+                        readOnly || current.month < currentMonth
+                            ? t(
+                                  'The ledger does not count in :month: shared expenses, loans and repayments are not in the figures.',
+                                  { month: formatMonthName(current.month) },
+                              )
+                            : t(
+                                  'The ledger counts from the next month you open. Shared expenses, loans and repayments do not count in :month.',
+                                  { month: formatMonthName(current.month) },
+                              )
+                    }}
+                </p>
+            </div>
 
             <p
                 v-if="!readOnly && current.status === 'planned'"
@@ -493,6 +519,7 @@ function removeLine(chosen: PersonalLine): void {
                     :cards="cards"
                     :parties="parties"
                     :ledger-readers="ledgerReaders"
+                    :uncounted-months="uncountedMonths"
                     :suggestions="suggestions"
                     :base-currency="baseCurrency"
                     :today="today"

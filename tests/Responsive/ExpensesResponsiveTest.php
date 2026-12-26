@@ -583,6 +583,71 @@ it('lists what was paid wholly for someone else, with its card, and counts nothi
     expect($page->script("document.querySelectorAll('[data-entry=\"Middag\"]').length"))->toBe(0);
 })->with('sizes and languages');
 
+it('says that the ledger does not count in a month opened before the upgrade, and lists what is shared', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $this->home->entry($this->sam, day: '2026-12-12', card: $this->home->card(), categoryId: $this->categories['Mat']);
+    $this->home->entry($this->alex, 40000, '2026-12-28');
+    $this->home->open();
+    // Nothing else is in the month, so that there would be nothing to tell of but these.
+    $this->home->household->costItems()->delete();
+    PersonalMonth::query()->toBase()->update(['counts_ledger' => false]);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
+    $fits = fn (mixed $page): mixed => expect($page->script(EXPENSES_FITS))->toBeTrue();
+
+    expensesSignIn($this, $this->sam, $locale);
+    $page = expensesPage(visit('/personal/expenses'), $width);
+    expensesShot($page, "uncounted-{$width}-{$locale}");
+    expect(expensesText($page, '[data-testid="ledger-not-counted"]'))->toBe($sv
+        ? 'Skuldboken räknas från nästa månad du öppnar. Gemensamma utgifter syns här men räknas inte i december.'
+        : 'The ledger counts from the next month you open. Shared expenses are shown here but do not count in December.')
+        ->and(expensesText($page, '[data-entry="Middag"]'))->toContain($sv ? 'räknas inte i december' : 'does not count in December')
+        ->and(expensesText($page))->not->toContain($sv ? 'Inget är uppskrivet i december' : 'Nothing is entered in December')
+        ->and($page->script('document.querySelectorAll(\'[data-testid="entries"] [data-entry="Middag"]\').length'))->toBe(2)
+        ->and($page->script("document.querySelectorAll('[data-bar=\"{$this->categories['Mat']}\"]').length"))->toBe(0)
+        ->and(expensesText($page, '[data-testid="coming-expenses"]'))->toContain($sv ? 'räknas inte i december' : 'does not count in December');
+    $fits($page);
+
+    // The form says it before it is saved, and a month that is opened later counts.
+    expensesOpenForm($page);
+    expect($page->script("document.querySelector('[data-testid=\"not-counted\"]')"))->toBeNull();
+    $page->type('#expense-amount', '600')->type('#expense-what', 'Bio');
+    $page->click('[data-testid="save-expense"]');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-entry=\"Bio\"] [data-testid=\"edit-expense\"]')");
+    $page->click('[data-entry="Bio"] [data-testid="edit-expense"]');
+    expensesWait($page, "document.querySelector('[data-testid=\"is-shared\"]')");
+    $page->click('[data-testid="is-shared"]');
+    expensesWait($page, "document.querySelector('[data-testid=\"not-counted\"]')");
+    expensesShot($page, "uncounted-form-{$width}-{$locale}");
+    expect(expensesText($page, '[data-testid="not-counted"]'))->toContain($sv ? 'Skuldboken räknas inte i december' : 'The ledger does not count in December')
+        ->toContain($sv ? 'Kvar stiger' : 'what is left rises')
+        ->and($page->script(EXPENSES_DIALOG_FITS))->toBeTrue();
+    expensesDay($page, '2027-01-05');
+    expensesWait($page, "!document.querySelector('[data-testid=\"not-counted\"]') && document.querySelector('[data-testid=\"ahead\"]')");
+
+    $page = expensesPage(visit('/personal/months'), $width);
+    expensesShot($page, "uncounted-month-{$width}-{$locale}");
+    expect(expensesText($page, '[data-testid="ledger-not-counted"]'))->toBe($sv
+        ? 'Skuldboken räknas från nästa månad du öppnar. Gemensamma utgifter, lån och återbetalningar räknas inte i december.'
+        : 'The ledger counts from the next month you open. Shared expenses, loans and repayments do not count in December.');
+    $fits($page);
+
+    // A month that counts says nothing.
+    $page = expensesPage(visit('/personal/expenses/2027-01'), $width);
+    expect($page->script("document.querySelector('[data-testid=\"ledger-not-counted\"]')"))->toBeNull();
+
+    // Someone it is shared with is told why the figures lack it, and is shown no more than before.
+    expensesSignIn($this, $this->alex, $locale);
+
+    foreach (['expenses', 'months'] as $path) {
+        $page = expensesPage(visit("/personal/shared/{$this->sam->id}/{$path}"), $width);
+        expect(expensesText($page, '[data-testid="ledger-not-counted"]'))->toBe($sv
+            ? 'Skuldboken räknas inte i december: gemensamma utgifter, lån och återbetalningar är inte med i siffrorna.'
+            : 'The ledger does not count in December: shared expenses, loans and repayments are not in the figures.')
+            ->and($page->script("document.querySelectorAll('[data-entry=\"Middag\"]').length"))->toBe(0);
+        $fits($page);
+    }
+})->with('sizes and languages');
+
 it('tells of an expense of another month also after one more could be added', function (int $width): void {
     expensesSignIn($this, $this->sam);
     $page = expensesPage(visit('/personal/expenses'), $width);

@@ -38,5 +38,6 @@ final readonly class OverviewMonth
         public bool $running,
         #[SensitiveParameter] public ?Explanation $explanation,
         public bool $sharesUnknown,
+        public bool $countsLedger,
     ) {}
 }

@@ -30,6 +30,8 @@ use SensitiveParameter;
  * is what the two would add to what is left if they were counted today, less what they did; null when that is nothing. `onCard`
  * is that of today.
  *
+ * `countsLedger` is false in a month opened before the ledger counted: nothing of it is then in any figure.
+ *
  * `alone` is what the own expenses come to without the ledger, as they are stored now: they cannot change in a closed month. It is
  * for `forContributor()`, and nobody is shown it by itself.
  */
@@ -58,6 +60,7 @@ final readonly class PersonalMonthView
         #[SensitiveParameter] public Money $onCard,
         #[SensitiveParameter] public ?Money $ledgerChange,
         public Spent $alone,
+        public bool $countsLedger,
         #[SensitiveParameter] public array $cardsWithoutPurchases = [],
         #[SensitiveParameter] public array $unknownDebts = [],
     ) {}
@@ -102,6 +105,7 @@ final readonly class PersonalMonthView
             onCard: Money::of($spending->onCardMinor, $month->base_currency),
             ledgerChange: self::ledgerChange($month, $spending),
             alone: $spending->alone,
+            countsLedger: $month->counts_ledger,
         );
     }
 
@@ -186,6 +190,7 @@ final readonly class PersonalMonthView
             onCard: $onCard,
             ledgerChange: null,
             alone: Spent::nothing(),
+            countsLedger: $this->countsLedger,
             cardsWithoutPurchases: $this->cardsWithoutPurchases,
         );
     }

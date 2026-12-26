@@ -20,6 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useExpenseForm } from '@/composables/useExpenseForm';
+import { formatMonthName } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { TEXT_LENGTH } from '@/lib/expenses';
 import type { Card, Category, SavedPurchase, Suggestion } from '@/lib/expenses';
@@ -46,6 +47,8 @@ const props = defineProps<{
     parties: PartyResource[] | null;
     /** The ids of the other members who read all of the ledger. */
     ledgerReaders: number[];
+    /** The months (`YYYY-MM`) opened before the ledger counted. */
+    uncountedMonths: string[];
     suggestions: Suggestion[];
     baseCurrency: string;
     today: string;
@@ -79,6 +82,8 @@ const {
     becomesShared,
     offeredCards,
     isAhead,
+    uncountedMonth,
+    raisesLeft,
     seenBy,
     busy,
     savedText,
@@ -282,7 +287,7 @@ const title = computed(() => {
                             :error="errorOf('spent_on', 'occurred_on')"
                         />
                         <p
-                            v-if="isAhead"
+                            v-if="isAhead && uncountedMonth === null"
                             class="text-xs text-muted-foreground"
                             data-testid="ahead"
                         >
@@ -349,6 +354,29 @@ const title = computed(() => {
                                               'It is written in the ledger of the household.',
                                           )
                                 }}
+                            </p>
+                            <p
+                                v-if="uncountedMonth"
+                                class="text-sm break-words text-amber-700 dark:text-amber-300"
+                                data-testid="not-counted"
+                            >
+                                {{
+                                    t(
+                                        'The ledger does not count in :month, so it is in no figure there. It counts in the balance between you.',
+                                        {
+                                            month: formatMonthName(
+                                                uncountedMonth,
+                                            ),
+                                        },
+                                    )
+                                }}
+                                <template v-if="raisesLeft">
+                                    {{
+                                        t(
+                                            'As your own it is in what you have left, but not as a shared one, so what is left rises.',
+                                        )
+                                    }}
+                                </template>
                             </p>
                             <p
                                 v-if="becomesShared"
