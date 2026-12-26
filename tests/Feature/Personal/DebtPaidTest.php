@@ -289,6 +289,48 @@ it('refuses an amount where nothing is owed, also on a line that is left for its
     expect($line())->toBeNull();
 });
 
+it('refuses a new amount on a line where nothing is owed, by its id too', function (): void {
+    $debt = carLoan();
+    openPaidMonths('2026-12', '2027-01');
+    $this->months->payDebt(paidMonth('2027-01'), $debt, ['note' => 'Fråga banken']);
+    putPaid($debt->id, ['amount_minor' => 1212000])->assertOk();
+    $line = paidLine($debt, '2027-01') ?? throw new LogicException;
+    $stored = fn (): ?array => paidLine($debt, '2027-01')?->only(['actual_minor', 'note']);
+    $token = $this->sam->createToken('t', ['read', 'update', 'personal'])->plainTextToken;
+    resolve('auth')->forgetGuards();
+    $patch = fn (array $body): TestResponse => $this->patchJson("/api/v1/me/personal/months/2027-01/lines/{$line->id}", $body, ['Authorization' => 'Bearer '.$token]);
+    $refused = PersonalChangeRefused::outsideDebt()->getMessage();
+
+    foreach ([7654321, 0] as $minor) {
+        $patch(['actual_minor' => $minor, 'actual_currency' => 'SEK', 'note' => 'Ny'])->assertUnprocessable()->assertExactJson(['message' => $refused, 'errors' => ['actual_minor' => [$refused]]]);
+    }
+
+    expect($stored())->toBe(['actual_minor' => null, 'note' => 'Fråga banken'])
+        ->and(fn () => $this->months->setLine($line, Money::of(1, 'SEK'), null))->toThrow(PersonalChangeRefused::class, $refused);
+
+    $patch(['actual_minor' => null, 'actual_currency' => null, 'note' => 'Klart'])->assertOk();
+    expect($stored())->toBe(['actual_minor' => null, 'note' => 'Klart']);
+    $patch(['note' => null])->assertOk();
+    expect($stored())->toBeNull();
+});
+
+it('keeps an amount that was entered before the debt was paid off earlier', function (): void {
+    $debt = carLoan();
+    openPaidMonths('2026-12', '2027-01');
+    putPaid($debt->id, ['amount_minor' => 50000], '2027-01')->assertOk();
+    putPaid($debt->id, ['amount_minor' => 1212000])->assertOk();
+
+    $line = paidLine($debt, '2027-01') ?? throw new LogicException;
+
+    $this->months->changeLine($line, ['actual' => Money::of(50000, 'SEK'), 'note' => 'För mycket']);
+    $this->months->changeLine($line, ['note' => 'Får tillbaka']);
+    expect(paidLine($debt, '2027-01')?->only(['actual_minor', 'note']))->toBe(['actual_minor' => 50000, 'note' => 'Får tillbaka'])
+        ->and(fn () => $this->months->changeLine($line, ['actual' => Money::of(50001, 'SEK')]))->toThrow(PersonalChangeRefused::class);
+
+    $this->months->changeLine($line, ['actual' => null, 'note' => null]);
+    expect(paidLine($debt, '2027-01'))->toBeNull();
+});
+
 it('goes back to the plan', function (): void {
     $debt = carLoan();
     openPaidMonths('2026-12');

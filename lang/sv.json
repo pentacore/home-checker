@@ -974,6 +974,7 @@
     "Nothing is entered in :month.": "Inget är uppskrivet i :month.",
     "Nothing is owed on the card right now.": "Inget är kvar att betala på kortet just nu.",
     "Nothing is owed on the card right now. Enter the next bill as a new balance.": "Inget är kvar att betala på kortet just nu. Skriv in nästa faktura som ett nytt saldo.",
+    "Nothing is owed on the debt this month, so no new amount can be entered. Without a comment, the line goes away.": "Inget är kvar att betala på skulden den här månaden, så inget nytt belopp kan anges. Utan kommentar försvinner raden.",
     "nothing left to pay": "inget kvar att betala",
     "nothing more is due": "inget mer förfaller",
     "Nothing to show yet": "Inget att visa än",

@@ -312,11 +312,12 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
-     * A debt is projected from its first month, and a card up to the month it is ended.
+     * A debt is projected from its first month, and a card up to the month it is ended. On a line of a month it is about the
+     * actual amount.
      */
-    public static function outsideDebt(): self
+    public static function outsideDebt(bool $isOnLine = false): self
     {
-        return new self(__('The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.'));
+        return new self(__('The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.'), $isOnLine ? 'actual_minor' : null);
     }
 
     /**
