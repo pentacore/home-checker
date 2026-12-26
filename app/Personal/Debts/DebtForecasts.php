@@ -27,6 +27,9 @@ final class DebtForecasts
     /** @var array<string, CollectedForecast> by the id of a collected debt */
     private array $loans = [];
 
+    /** @var array<string, list<DebtPayable>> by debt id */
+    private array $payable = [];
+
     /**
      * @param  list<PersonalDebt>  $debts
      * @param  array<string, array<string, int>>  $paid  by debt id and month (`Y-m`)
@@ -173,31 +176,7 @@ final class DebtForecasts
      */
     public function payable(PersonalDebt $debt): array
     {
-        $payable = [];
-
-        foreach ($this->openMonths as $month) {
-            $row = $this->of($debt)->month($month);
-
-            if (! $row instanceof DebtMonth) {
-                continue;
-            }
-
-            $line = $this->openLines[$debt->id][$month->format('Y-m')] ?? null;
-            $isDue = $this->lineIn($debt, $month) instanceof DebtMonth;
-            $payable[] = new DebtPayable(
-                $month,
-                $isDue,
-                $line?->note,
-                $row->plannedMinor,
-                $line?->actual_minor,
-                // The interest and fee of a card come after the payment, on the next bill.
-                $debt->kind->isCard() ? $row->owedMinor : $row->owedMinor + $row->interestMinor + $row->feeMinor,
-                $this->lowestIn($debt, $month),
-                ! $isDue && $row->owedMinor > 0 && $this->hasInterestIn($debt, $month),
-            );
-        }
-
-        return $payable;
+        return $this->payable[$debt->id] ??= $this->payableOf($debt);
     }
 
     /**
@@ -237,6 +216,38 @@ final class DebtForecasts
         $last = array_last($forecast->rows());
 
         return $last instanceof DebtMonth && $month > $last->month && $forecast->outcome !== DebtOutcome::PaidOff;
+    }
+
+    /**
+     * @return list<DebtPayable>
+     */
+    private function payableOf(PersonalDebt $debt): array
+    {
+        $payable = [];
+
+        foreach ($this->openMonths as $month) {
+            $row = $this->of($debt)->month($month);
+
+            if (! $row instanceof DebtMonth) {
+                continue;
+            }
+
+            $line = $this->openLines[$debt->id][$month->format('Y-m')] ?? null;
+            $isDue = $this->lineIn($debt, $month) instanceof DebtMonth;
+            $payable[] = new DebtPayable(
+                $month,
+                $isDue,
+                $line?->note,
+                $row->plannedMinor,
+                $line?->actual_minor,
+                // The interest and fee of a card come after the payment, on the next bill.
+                $debt->kind->isCard() ? $row->owedMinor : $row->owedMinor + $row->interestMinor + $row->feeMinor,
+                $this->lowestIn($debt, $month),
+                ! $isDue && $row->owedMinor > 0 && $this->hasInterestIn($debt, $month),
+            );
+        }
+
+        return $payable;
     }
 
     /**

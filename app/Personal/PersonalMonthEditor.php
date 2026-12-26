@@ -267,10 +267,8 @@ final readonly class PersonalMonthEditor
         return DB::transaction(function () use ($month, $debt, $amount, $note): PersonalMonthLine {
             $current = $this->lockOpenMonth($month->id);
             $stored = $current->user->personalDebts()->findOrFail($debt->id);
-            throw_if($amount->currency !== $stored->currency, PersonalChangeRefused::wrongCurrency(ofDebt: true));
-            throw_if($stored->isMovedIn($current->month), PersonalChangeRefused::debtIsMoved());
+            $this->assertTakesPayment($current, $stored, $amount);
             throw_if($current->lines()->where('personal_debt_id', $stored->id)->exists(), PersonalChangeRefused::debtHasLine());
-            throw_unless(DebtForecasts::for($current->user)->of($stored)->month($current->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt());
 
             $line = new PersonalMonthLine(['actual' => $amount, 'note' => $note, 'sort_order' => $current->nextSortOrder()])->asExtraPayment($stored);
             $current->lines()->save($line);
@@ -301,6 +299,11 @@ final readonly class PersonalMonthEditor
             $note = array_key_exists('note', $changes) ? $changes['note'] : $line?->note;
 
             if ($line instanceof PersonalMonthLine) {
+                // A line can be left for its comment in a month with nothing of the debt.
+                if (($changes['amount'] ?? null) instanceof Money) {
+                    $this->assertTakesPayment($current, $stored, $changes['amount']);
+                }
+
                 $this->setLine($line, $amount, $note);
             } elseif ($amount instanceof Money) {
                 $this->addDebtPayment($current, $stored, $amount, $note);
@@ -328,6 +331,18 @@ final readonly class PersonalMonthEditor
                 $this->sync->debt($debt);
             }
         });
+    }
+
+    /**
+     * Whether something can be paid on the debt in the month at all.
+     *
+     * @throws PersonalChangeRefused when the amount is in another currency, or the debt has moved or is not owed then
+     */
+    private function assertTakesPayment(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] Money $amount): void
+    {
+        throw_if($amount->currency !== $debt->currency, PersonalChangeRefused::wrongCurrency(ofDebt: true));
+        throw_if($debt->isMovedIn($month->month), PersonalChangeRefused::debtIsMoved());
+        throw_unless(DebtForecasts::for($month->user)->of($debt)->month($month->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt());
     }
 
     /**

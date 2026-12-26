@@ -20,6 +20,7 @@ import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
+import { useFocusIfLost } from '@/composables/useFocusIfLost';
 import {
     formatMoney,
     formatMonth,
@@ -85,14 +86,12 @@ function focusHeading(): void {
     void nextTick(() => heading.value?.focus());
 }
 
+const focusIfLost = useFocusIfLost(heading);
+
 /** An extra payment whose amount was taken away has no line any more, and no button. */
-function focusIfLost(): void {
+function showPaid(): void {
     clear();
-    void nextTick(() => {
-        if (document.activeElement === document.body) {
-            heading.value?.focus();
-        }
-    });
+    focusIfLost();
 }
 
 /** Shows the page as it is after a change that turned it into another one. */
@@ -177,7 +176,7 @@ const removing = ref<PersonalLine | null>(null);
 function editLine(chosen: PersonalLine | null): void {
     line.value = chosen;
 
-    // A line that is left for its comment alone, once the debt has moved, has nothing to choose.
+    // A line that is left for its comment alone, once the debt has moved or is paid off before the month, has nothing to choose.
     if (paid.value === null) {
         lineOpen.value = true;
     } else {
@@ -547,8 +546,9 @@ function removeLine(chosen: PersonalLine): void {
                     v-model:open="paidOpen"
                     :debt="paid"
                     :start-month="current.month"
+                    unchosen
                     :removable-in="line?.due === false ? current.month : null"
-                    @saved="focusIfLost"
+                    @saved="showPaid"
                     @remove="line && removeLine(line)"
                 />
                 <OneOffDialog

@@ -370,7 +370,7 @@ That is 37 payments with 11 520.39 kr in interest. With 2 500 kr a month it is 2
 
 A new month opens by itself during the night, once you have started. If one was missed you can open it by hand.
 
-**In an open month** you can enter what you really paid or were paid, write a comment, add an [expense](#expenses), and add money that comes in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt. There you [choose what you paid](#say-what-you-paid).
+**In an open month** you can enter what you really paid or were paid, write a comment, add an [expense](#expenses), and add money that comes in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt. There you [choose what you paid](#say-what-you-paid), or only write a comment: nothing is chosen for you until an amount is stored, and a comment alone stores none.
 
 A [debt](#debts) has a line in each month a payment is due, with what is left after it. The line follows the debt until you enter an actual amount or close the month. A card that isn't ended has a line in every month you open, also when nothing is owed.
 

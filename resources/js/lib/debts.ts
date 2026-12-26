@@ -597,10 +597,10 @@ export function paidChoices(
         ...(payable.due
             ? [{ choice: 'planned' as const, minor: payable.planned.minor }]
             : []),
-        ...(payable.lowest
+        // Nothing at all is called neither the lowest amounts nor the whole debt.
+        ...(payable.lowest && payable.lowest.minor > 0
             ? [{ choice: 'lowest' as const, minor: payable.lowest.minor }]
             : []),
-        // Nothing at all is not called the whole debt.
         ...(payable.all.minor > 0
             ? [{ choice: 'all' as const, minor: payable.all.minor }]
             : []),

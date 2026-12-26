@@ -22,6 +22,7 @@ import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
+import { useFocusIfLost } from '@/composables/useFocusIfLost';
 import {
     formatDecimal,
     formatMoney,
@@ -260,13 +261,7 @@ const { message, run } = useApiAction();
 const focusHeading = (): void => void nextTick(() => heading.value?.focus());
 
 /** The button for what was paid is gone when no month with the debt in it is open any more. */
-function focusIfLost(): void {
-    void nextTick(() => {
-        if (document.activeElement === document.body) {
-            heading.value?.focus();
-        }
-    });
-}
+const focusIfLost = useFocusIfLost(heading);
 
 function resume(): void {
     if (resumeForm.processing) {
