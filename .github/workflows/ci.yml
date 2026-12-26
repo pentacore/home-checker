@@ -121,10 +121,17 @@ jobs:
       - name: Frontend unit tests
         run: pnpm run test:js
 
+  # The two test jobs are split over several runners with Pest's `--shard`, whole test files at a time. Pest balances the shards
+  # by the times in tests/.pest/, and a file without a time there still runs, in one of them. docs/development.md says how the
+  # times are refreshed. The length of the list in `shard` is the number of shards.
   pest:
-    name: Pest (unit and feature)
+    name: Pest (unit and feature, ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       pgsql:
         image: postgres:18-alpine
@@ -168,12 +175,16 @@ jobs:
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE testing'
 
       - name: Run Pest
-        run: php artisan test --compact --parallel --exclude-testsuite=Responsive
+        run: php artisan test --compact --parallel --exclude-testsuite=Responsive --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   responsive:
-    name: Pest (responsive, in a browser)
+    name: Pest (responsive, in a browser, ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       pgsql:
         image: postgres:18-alpine
@@ -238,13 +249,13 @@ jobs:
           DB_DATABASE: testing_responsive
         run: |
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'CREATE DATABASE testing_responsive'
-          vendor/bin/pest --compact --testsuite=Responsive
+          vendor/bin/pest --compact --testsuite=Responsive --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload browser failure screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-screenshots
+          name: browser-screenshots-${{ matrix.shard }}
           path: tests/Browser/Screenshots
           if-no-files-found: ignore
 
@@ -312,7 +323,8 @@ jobs:
       - name: Smoke test
         run: docker/production/smoke-test.sh home-checker:ci
 
-  # One required check for branch protection: it passes only when every job above did.
+  # One required check for branch protection: it passes only when every job above did. A job with shards counts as one here,
+  # and is a success only when every shard was.
   ci:
     name: ci
     if: always()
