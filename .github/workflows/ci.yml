@@ -2,7 +2,8 @@ name: ci
 
 # What `composer test` and `composer test:responsive` run locally, plus the dependency audit and the production image: built,
 # started role by role and smoke-tested on every change, and published to GHCR from main and from version tags once all of it
-# is green. Nothing here deploys: running the image is the operator's step (docker/production/compose.yaml, DECISIONS.md).
+# is green. A release's tag only builds, smoke-tests and publishes the image: its code was tested on main. Nothing here
+# deploys: running the image is the operator's step (docker/production/compose.yaml, DECISIONS.md).
 
 on:
   push:
@@ -40,8 +41,34 @@ env:
   QUEUE_CONNECTION: sync
 
 jobs:
+  # A release commit adds the changelog to a commit that `ci` passed on, so its tag doesn't run the same tests again. Only for
+  # a version tag, and only when the script can prove it; for everything else `tested` is empty or false, and all of it runs.
+  tested:
+    name: Is this release tested already?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.release.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          fetch-depth: 2
+
+      - name: Compare the release with the commit that was tested
+        id: release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-is-tested.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   checks:
     name: Lint, static analysis, types and JS tests
+    needs: [tested]
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -126,6 +153,8 @@ jobs:
   # times are refreshed. The length of the list in `shard` is the number of shards.
   pest:
     name: Pest (unit and feature, ${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: [tested]
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -179,6 +208,8 @@ jobs:
 
   responsive:
     name: Pest (responsive, in a browser, ${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: [tested]
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -261,6 +292,8 @@ jobs:
 
   audit:
     name: Dependency audit
+    needs: [tested]
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -324,23 +357,33 @@ jobs:
         run: docker/production/smoke-test.sh home-checker:ci
 
   # One required check for branch protection: it passes only when every job above did. A job with shards counts as one here,
-  # and is a success only when every shard was.
+  # and is a success only when every shard was. The jobs that a tested release leaves out may be skipped then, and only then.
   ci:
     name: ci
     if: always()
-    needs: [checks, pest, responsive, audit, image]
+    needs: [tested, checks, pest, responsive, audit, image]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo '${{ toJSON(needs) }}' | jq -e 'all(.[]; .result == "success")' > /dev/null \
+          jq -e '
+            (.tested.outputs.tested == "true") as $tested
+            | all(to_entries[];
+                .value.result == "success"
+                or ($tested and .value.result == "skipped" and (.key | IN("checks", "pest", "responsive", "audit"))))
+          ' <<< "$NEEDS" > /dev/null \
             || { echo '::error::a job failed, was cancelled or was skipped'; exit 1; }
 
   # Publishes the image that was just tested: main as `main`, a version tag as its semver tags and `latest`, every one also by
   # its short commit. Pull requests never publish, and a run started by hand or by release.yml only from a version tag.
   publish:
     name: Publish the image to GHCR
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v'))
+    # The result of `ci` is asked for by name: without it, the jobs a tested release skips would skip this one too.
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success'
+      && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v'))) }}
     needs: [ci]
     runs-on: ubuntu-latest
     timeout-minutes: 30
