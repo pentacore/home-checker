@@ -270,6 +270,57 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * It was a debt before, which the history already has.
+     */
+    public static function loanCameWithMoveIsNotNew(): self
+    {
+        return new self(__('The loan was part of a debt that was moved here, so it cannot be new.'), 'is_new');
+    }
+
+    /**
+     * What is new was not owed before. Said both when older balances are entered and when a debt or a loan that has them is
+     * marked as new.
+     */
+    public static function newDebtHasOlder(bool $isMarked = false): self
+    {
+        return new self($isMarked
+            ? __('Older balances are entered, so it cannot be a new debt. Remove them first.')
+            : __('The debt is marked as new, so it has no older balances. Change that first.'), $isMarked ? 'is_new' : 'balances');
+    }
+
+    /**
+     * From its first month the debt has balances that count.
+     */
+    public static function olderNotBefore(): self
+    {
+        return new self(__('An older balance must be from a month before the first month of the debt.'), 'balances');
+    }
+
+    /**
+     * Enough for a history, and few enough to show it all.
+     */
+    public static function olderTooFarBack(): self
+    {
+        return new self(__('An older balance can be from at most 10 years back.'), 'balances');
+    }
+
+    /**
+     * What was owed before is entered on the debts that moved, and would be counted twice here.
+     */
+    public static function nothingOlderHere(): self
+    {
+        return new self(__('Everything this debt began with was moved here from other debts. Enter older balances on those.'), 'balances');
+    }
+
+    /**
+     * A bill tells what was bought on a card, and a first balance is all new or all old. Which it was is not told.
+     */
+    public static function borrowedNotHere(): self
+    {
+        return new self(__('New borrowing cannot be entered on a card, with the first balance or as more than the balance.'), 'borrowed_minor');
+    }
+
+    /**
      * The kind of a debt decides how it can be paid, how often, and whether purchases are added to it.
      */
     public static function wayDoesNotFit(): self

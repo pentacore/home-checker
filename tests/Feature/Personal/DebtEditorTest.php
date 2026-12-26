@@ -42,6 +42,8 @@ use App\Personal\Debts\LoanDraft;
 use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\LoanRate;
 use App\Personal\Debts\LoanTerms;
+use App\Personal\Debts\OlderBalance;
+use App\Personal\Debts\OlderBalances;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
@@ -813,5 +815,5 @@ it('marks every text and amount in the signatures as sensitive', function (strin
     DebtEditor::class, DebtDraft::class, DebtRate::class, DebtPlan::class, DebtTerms::class, DebtMonth::class, DebtPayable::class, DebtForecast::class, DebtForecasts::class, DebtProjector::class,
     PersonalDebt::class, PersonalDebtBalance::class, PersonalDebtRate::class, PersonalDebtPlan::class,
     DebtChanges::class, DebtMoves::class, LoanEditor::class, LoanDraft::class, CollectedDraft::class, LoanRate::class, LoanTerms::class, CollectedTerms::class, CollectedForecast::class, CollectedProjector::class,
-    DebtLoan::class, DebtLoanBalance::class, DebtLoanTerms::class,
+    DebtLoan::class, DebtLoanBalance::class, DebtLoanTerms::class, OlderBalance::class, OlderBalances::class,
 ]);

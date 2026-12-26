@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One of the loans of a collected debt, with its balances and terms in the currency of the debt. `position` is the order they
- * were added in. `came_with_move` tells that it was a debt of its own before, which moved in when the loan started.
+ * were added in. `came_with_move` tells that it was a debt of its own before, which moved in when the loan started, and
+ * `is_new` that it was taken in its first month, and not only followed from then. It is never both.
  *
  * It is private, so it is not `Audited`, as the debt. Only `LoanEditor` writes it.
  *
@@ -27,13 +28,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property int $position
  * @property bool $came_with_move
+ * @property bool $is_new
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Collection<int, DebtLoanBalance> $balances
  * @property-read Collection<int, DebtLoanTerms> $terms
  */
 #[Table('personal_debt_loans')]
-#[Fillable(['name', 'position', 'came_with_move'])]
+#[Fillable(['name', 'position', 'came_with_move', 'is_new'])]
 #[UseFactory(DebtLoanFactory::class)]
 class DebtLoan extends Model
 {
@@ -102,6 +104,7 @@ class DebtLoan extends Model
         return [
             'position' => 'integer',
             'came_with_move' => 'boolean',
+            'is_new' => 'boolean',
         ];
     }
 }

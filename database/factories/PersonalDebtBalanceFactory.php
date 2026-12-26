@@ -26,6 +26,7 @@ class PersonalDebtBalanceFactory extends Factory
             'personal_debt_id' => PersonalDebt::factory(),
             'month' => '2026-12-01',
             'balance_minor' => 2000000,
+            'borrowed_minor' => 0,
         ];
     }
 }

@@ -16,6 +16,7 @@ export type DebtLoan = {
   came_with_move: boolean;
   created_at: string | null;
   updated_at: string | null;
+  is_new: boolean;
   debt?: PersonalDebt | null;
   balances?: DebtLoanBalance[];
   terms?: DebtLoanTerms[];
@@ -25,10 +26,12 @@ export type DebtLoanCreate = {
   name: string;
   position: number;
   came_with_move?: boolean;
+  is_new?: boolean;
 };
 
 export type DebtLoanUpdate = {
   name?: string;
   position?: number;
   came_with_move?: boolean;
+  is_new?: boolean;
 };

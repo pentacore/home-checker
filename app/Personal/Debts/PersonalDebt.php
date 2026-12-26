@@ -25,6 +25,8 @@ use SensitiveParameter;
  * A debt of the kind `Collected` has loans in place of balances and rates of its own. One that became part of such a debt has
  * that one as `movedTo`, from the first day of the month `moved_from`.
  *
+ * `is_new` tells that it was taken in its first month, and not only followed from then; those of a collected debt are its loans.
+ *
  * It is private, so it is not `Audited`: the trail is the household's. Only `DebtEditor` and `LoanEditor` write it.
  *
  * @property string $id
@@ -36,6 +38,7 @@ use SensitiveParameter;
  * @property bool $shared
  * @property CarbonImmutable|null $ended_from
  * @property int|null $category_id
+ * @property bool $is_new
  * @property string|null $moved_to_id
  * @property CarbonImmutable|null $moved_from
  * @property CarbonImmutable|null $created_at
@@ -44,8 +47,9 @@ use SensitiveParameter;
  * @property-read Collection<int, PersonalDebtRate> $rates
  * @property-read Collection<int, PersonalDebtPlan> $plans
  * @property-read Collection<int, DebtLoan> $loans
+ * @property-read Collection<int, OlderBalance> $olderBalances
  */
-#[Fillable(['name', 'kind', 'currency', 'comment', 'shared', 'ended_from', 'category_id', 'moved_to_id', 'moved_from'])]
+#[Fillable(['name', 'kind', 'currency', 'comment', 'shared', 'ended_from', 'category_id', 'moved_to_id', 'moved_from', 'is_new'])]
 #[UseFactory(PersonalDebtFactory::class)]
 class PersonalDebt extends Model
 {
@@ -135,6 +139,18 @@ class PersonalDebt extends Model
     }
 
     /**
+     * The loans a collected debt began with: those that start in its first month.
+     *
+     * @return Collection<int, DebtLoan>
+     */
+    public function firstLoans(): Collection
+    {
+        $first = $this->startsFrom();
+
+        return $this->loans->loadMissing('terms')->filter(fn (DebtLoan $loan): bool => $loan->startsFrom()->equalTo($first));
+    }
+
+    /**
      * How the debt is paid in a month: the plan in force then, or the first one before it has started.
      */
     public function planIn(CarbonImmutable $month): PersonalDebtPlan
@@ -179,6 +195,16 @@ class PersonalDebt extends Model
     }
 
     /**
+     * What was owed before the debt was followed, which only its history shows.
+     *
+     * @return HasMany<OlderBalance, $this>
+     */
+    public function olderBalances(): HasMany
+    {
+        return $this->hasMany(OlderBalance::class)->orderBy('month');
+    }
+
+    /**
      * @return HasMany<PersonalDebtRate, $this>
      */
     public function rates(): HasMany
@@ -205,6 +231,7 @@ class PersonalDebt extends Model
             'ended_from' => 'immutable_date',
             'category_id' => 'integer',
             'moved_from' => 'immutable_date',
+            'is_new' => 'boolean',
         ];
     }
 }
