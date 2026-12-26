@@ -600,13 +600,18 @@ it('ends a debt before the month it moves', function (): void {
     expect([$stored->isCardInUseIn(CarbonImmutable::parse('2027-02-28')), $stored->isCardInUseIn(CarbonImmutable::parse('2027-03-01'))])->toBe([true, false]);
 });
 
-it('takes no loan that came with a move yet', function (): void {
+it('takes a loan that came with a move only with the debt that moves', function (): void {
     $marked = new LoanDraft('Lån C', Money::of(100, 'SEK'), '1', 0, cameWithMove: true);
     $debt = PersonalHome::collected($this->sam);
+    $moves = [PersonalHome::debt($this->sam)];
+    $before = loanRows();
+    $refused = 'Choose both the debts that move here and which of the loans came from them.';
 
-    expect(fn (): PersonalDebt => PersonalHome::collected($this->sam, [$marked]))->toThrow(LogicException::class)
-        ->and(fn () => $this->loans->add($debt, PersonalHome::month('2027-02'), [$marked]))->toThrow(LogicException::class)
-        ->and($debt->loans()->count())->toBe(2);
+    expect(fn (): PersonalDebt => PersonalHome::collected($this->sam, [$marked]))->toThrow(PersonalChangeRefused::class, $refused)
+        ->and(fn () => $this->loans->add($debt, PersonalHome::month('2027-02'), [$marked]))->toThrow(PersonalChangeRefused::class, $refused)
+        ->and(fn (): PersonalDebt => PersonalHome::collected($this->sam, moves: $moves))->toThrow(PersonalChangeRefused::class, $refused)
+        ->and(fn () => $this->loans->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan('Lån C')], $moves))->toThrow(PersonalChangeRefused::class, $refused)
+        ->and(loanRows())->toEqual($before);
 });
 
 it('refuses loans that together are more than can be counted', function (Closure $write): void {

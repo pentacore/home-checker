@@ -372,7 +372,9 @@ it('ends a debt before the month it moves', function (DebtTerms $terms): void {
         ->and($forecast->payoffMonth())->toBeNull()
         ->and($forecast->interest())->toBeNull()
         ->and($forecast->payments())->toBeNull()
-        ->and($forecast->settlesAt())->toBeNull();
+        ->and($forecast->settlesAt())->toBeNull()
+        // It is the other debt that owes it.
+        ->and($forecast->after12()['owed'])->toBe(0);
 })->with([
     'a loan' => fn (): DebtTerms => loanTerms([debtPlan(100000)]),
     'a quarterly loan' => fn (): DebtTerms => loanTerms([quarterlyPlan('2027-02')]),

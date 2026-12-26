@@ -68,6 +68,14 @@ final class DebtForecasts
     }
 
     /**
+     * The forecast of a debt that is not collected as it would be if its move was undone.
+     */
+    public function withoutMove(PersonalDebt $debt): DebtForecast
+    {
+        return DebtProjector::project($this->termsOf($debt)->withoutMove(), $this->now);
+    }
+
+    /**
      * The forecast of a collected debt with that of each of its loans; `of()` is the whole of it.
      */
     public function loans(PersonalDebt $debt): CollectedForecast

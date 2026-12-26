@@ -98,10 +98,15 @@ final readonly class DebtView
 
     /**
      * Whether nothing more is to be paid: a card once it has ended, and any other debt once its last payment is in a month that
-     * has passed, or a balance of 0 was entered. An ended card that owes something is not.
+     * has passed, or a balance of 0 was entered. An ended card that owes something is not. One that moves into another is from
+     * when that is entered, as the other one is counted with all that is owed.
      */
     public function isOver(): bool
     {
+        if ($this->debt->isMoved()) {
+            return true;
+        }
+
         if ($this->forecast->outcome !== DebtOutcome::PaidOff) {
             return false;
         }
@@ -118,6 +123,7 @@ final readonly class DebtView
 
     /**
      * Whether it is a card that is used on and on: in the end paid in full or with new purchases, so that it has no last payment.
+     * One that moves into another debt is not.
      */
     public function isInUse(): bool
     {
@@ -131,7 +137,7 @@ final readonly class DebtView
      */
     public static function isUsedOn(PersonalDebt $debt, #[SensitiveParameter] DebtForecast $forecast, PaymentWay $way, #[SensitiveParameter] int $purchasesMinor): bool
     {
-        if (! $debt->kind->isCard() || $debt->ended_from instanceof CarbonImmutable || $forecast->outcome === DebtOutcome::Never) {
+        if (! $debt->kind->isCard() || $debt->ended_from instanceof CarbonImmutable || $debt->isMoved() || $forecast->outcome === DebtOutcome::Never) {
             return false;
         }
 
@@ -145,7 +151,7 @@ final readonly class DebtView
     {
         $now = $this->debt->planIn($this->month)->valid_from;
 
-        return $this->debt->kind->isCard() && ! $this->hasEnded()
+        return $this->debt->kind->isCard() && ! $this->hasEnded() && ! $this->debt->isMoved()
             && $this->debt->plans->contains(fn (PersonalDebtPlan $plan): bool => $plan->valid_from >= $now && $plan->purchases_minor === 0);
     }
 

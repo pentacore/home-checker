@@ -12,6 +12,7 @@ use App\Households\HouseholdPartState;
 use App\Ledger\MemberEntry;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\Expenses\CardPurchases;
 use App\Personal\Expenses\MonthSpending;
 use App\Personal\Expenses\SpendingOfMonth;
@@ -72,7 +73,7 @@ final readonly class PersonalOverview
             $from = $last->subMonths(self::MONTHS - 1);
             // What a bill covers takes every payment since the first purchase to know.
             $views = PersonalMonths::between($owner, $from->min(CardPurchases::firstMonth($purchases) ?? $from), $last, $parts, $spending);
-            $bills = CardBills::of($purchases, $views);
+            $bills = CardBills::of($purchases, $views, self::moves($owner));
         }
 
         $baseCurrency = $owner->householdOrFail()->base_currency;
@@ -84,6 +85,18 @@ final readonly class PersonalOverview
             $months,
             array_keys($months),
         ), $baseCurrency, $seen instanceof SeenEntries);
+    }
+
+    /**
+     * The debts that became part of another, with that one and the first month (`Y-m`).
+     *
+     * @return array<string, array{to: string, from: string}> by the id of the debt
+     */
+    private static function moves(User $owner): array
+    {
+        return $owner->personalDebts()->whereNotNull('moved_to_id')->get(['id', 'moved_to_id', 'moved_from'])
+            ->mapWithKeys(fn (PersonalDebt $debt): array => [$debt->id => ['to' => (string) $debt->moved_to_id, 'from' => (string) $debt->moved_from?->format('Y-m')]])
+            ->all();
     }
 
     /**

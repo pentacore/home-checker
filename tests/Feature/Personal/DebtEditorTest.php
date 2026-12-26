@@ -31,6 +31,7 @@ use App\Personal\Debts\DebtLoan;
 use App\Personal\Debts\DebtLoanBalance;
 use App\Personal\Debts\DebtLoanTerms;
 use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\DebtMoves;
 use App\Personal\Debts\DebtOutcome;
 use App\Personal\Debts\DebtPlan;
 use App\Personal\Debts\DebtProjector;
@@ -809,6 +810,6 @@ it('marks every text and amount in the signatures as sensitive', function (strin
 })->with([
     DebtEditor::class, DebtDraft::class, DebtRate::class, DebtPlan::class, DebtTerms::class, DebtMonth::class, DebtForecast::class, DebtForecasts::class, DebtProjector::class,
     PersonalDebt::class, PersonalDebtBalance::class, PersonalDebtRate::class, PersonalDebtPlan::class,
-    DebtChanges::class, LoanEditor::class, LoanDraft::class, CollectedDraft::class, LoanRate::class, LoanTerms::class, CollectedTerms::class, CollectedForecast::class, CollectedProjector::class,
+    DebtChanges::class, DebtMoves::class, LoanEditor::class, LoanDraft::class, CollectedDraft::class, LoanRate::class, LoanTerms::class, CollectedTerms::class, CollectedForecast::class, CollectedProjector::class,
     DebtLoan::class, DebtLoanBalance::class, DebtLoanTerms::class,
 ]);

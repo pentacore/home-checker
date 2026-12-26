@@ -19,6 +19,7 @@ use App\Ledger\LedgerEntry;
 use App\Models\User;
 use App\Money\Money;
 use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Expenses\ExpenseEditor;
@@ -229,6 +230,98 @@ it('goes by every payment since the first purchase, and by each card alone', fun
 
     expect(overviewTerms($june))->toBe(['out' => 730000, 'billsLeftOut' => 110000])
         ->and(overviewRows($june))->toBe(['Boende' => 600000, 'Skulder' => 20000]);
+});
+
+it('lets the purchases on a card follow it into collected loans', function (): void {
+    $card = $this->home->card();
+    $this->home->open();
+    inCategory($this->home->expense(200000, '2026-12-05', card: $card), 'Kläder');
+    $this->travelTo('2027-02-17 10:00:00');
+    payOverviewDebt($card, '2027-01', 150000);
+    $collected = PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], from: '2027-02', moves: [$card]);
+    payOverviewDebt($collected, '2027-02', 150000);
+
+    $months = OverviewRule::read($this->sam, '2027-03')->months;
+    [$december, $january, $february, $march] = array_slice($months, -4);
+
+    expect(overviewRows($december))->toBe(['Boende' => 600000, 'Kläder' => 200000])
+        ->and(overviewRows($january))->toBe(['Boende' => 600000])
+        ->and(overviewTerms($january))->toBe(['out' => 750000, 'billsLeftOut' => 150000])
+        ->and(overviewRows($february))->toBe(['Boende' => 600000, 'Skulder' => 100000])
+        ->and(overviewTerms($february))->toBe(['out' => 750000, 'billsLeftOut' => 50000])
+        ->and(overviewRows($march))->toBe(['Boende' => 600000, 'Skulder' => 180000]);
+
+    $payment = array_find($february->rows, fn (OverviewRow $row): bool => $row->categoryId === $this->categories['Skulder'])->entries[0];
+    expect([$payment->id, $payment->amount->minor, $payment->covered?->minor])->toBe([$collected->id, 100000, 50000]);
+});
+
+it('adds up what waits on two cards that move into one debt', function (): void {
+    [$one, $other] = [$this->home->card(), $this->home->card(name: 'Annat kort')];
+    $this->home->open();
+    $this->home->expense(200000, '2026-12-05', card: $one);
+    $this->travelTo('2027-03-17 10:00:00');
+    // There before the cards moved: what is paid on it then covers none of their purchases.
+    $collected = PersonalHome::collected($this->sam, from: '2027-01');
+    payOverviewDebt($one, '2027-01', 150000);
+    payOverviewDebt($collected, '2027-01', 180000);
+    $this->home->entry($this->sam, 190000, '2027-01-12', card: $other);
+    resolve(LoanEditor::class)->add($collected, PersonalHome::month('2027-02'), [PersonalHome::loan('Lån C', cameWithMove: true)], [$one, $other]);
+    payOverviewDebt($collected, '2027-02', 180000);
+    payOverviewDebt($collected, '2027-03', 180000);
+
+    [$january, $february, $march] = array_slice(OverviewRule::read($this->sam, '2027-03')->months, -3);
+
+    // 500 and 1 900 wait: 1 800 of it is covered in February, and 600 in March.
+    expect(overviewTerms($january)['billsLeftOut'])->toBe(150000)
+        ->and(overviewRows($january)['Skulder'])->toBe(180000)
+        ->and(overviewTerms($february)['billsLeftOut'])->toBe(180000)
+        ->and(overviewRows($february))->not->toHaveKey('Skulder')
+        ->and(overviewTerms($march)['billsLeftOut'])->toBe(60000)
+        ->and(overviewRows($march)['Skulder'])->toBe(120000);
+});
+
+it('does not know what a moved card leaves waiting when a payment before the move is unknown', function (int $january, array $expected): void {
+    Http::fake(['*' => Http::response('', 404)]);
+
+    foreach (['2026-12-05', '2027-02-01', '2027-03-01', '2027-04-01'] as $day) {
+        PersonalHome::euro($day, '10');
+    }
+
+    $card = PersonalHome::debt($this->sam, 'Kortet', DebtKind::Card, 0, '2026-01', PersonalHome::plan('2026-01', 0, way: PaymentWay::Full), currency: 'EUR');
+    startedIn($this->sam, '2026-12');
+    $this->home->expense(1500, '2026-12-05', currency: 'EUR', card: $card);
+    $this->travelTo('2027-04-17 10:00:00');
+    payOverviewDebt($card, '2027-01', $january);
+    $collected = PersonalHome::collected($this->sam, [PersonalHome::loan(currency: 'EUR', cameWithMove: true)], from: '2027-02', currency: 'EUR', moves: [$card]);
+
+    foreach (['2027-02', '2027-03', '2027-04'] as $month) {
+        payOverviewDebt($collected, $month, 1000);
+    }
+
+    $overview = OverviewRule::read($this->sam, '2027-04');
+    expect(array_filter(overviewMissing($overview), fn (array $missing): bool => $missing !== [Missing::BeforeStart]))->toBe($expected)
+        // Whatever January was, 150 is covered by then.
+        ->and(overviewTerms(array_last($overview->months)))->toBe(['out' => 610000]);
+})->with([
+    'a rate is missing' => [500, ['2027-01' => [Missing::Rate], '2027-02' => [Missing::Rate], '2027-03' => [Missing::Rate]]],
+    'nothing was paid, which needs no rate' => [0, []],
+]);
+
+it('asks once for all moves', function (): void {
+    $this->home->open();
+    $moves = function (): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        OverviewRule::read($this->sam);
+        DB::disableQueryLog();
+
+        return [count(DB::getQueryLog()), count(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, '"moved_to_id" is not null')))];
+    };
+    PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], from: '2026-12', moves: [$this->home->card()]);
+    $one = $moves();
+    PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], from: '2026-12', moves: [$this->home->card(), $this->home->card()]);
+
+    expect($one[1])->toBe(1)->and($moves())->toBe($one);
 });
 
 it('makes nothing of loans and repayments', function (): void {

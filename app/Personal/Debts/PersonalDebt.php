@@ -119,6 +119,22 @@ class PersonalDebt extends Model
     }
 
     /**
+     * Whether it is, or will be, part of a collected debt.
+     */
+    public function isMoved(): bool
+    {
+        return $this->moved_from instanceof CarbonImmutable;
+    }
+
+    /**
+     * Whether it is part of a collected debt in the month, so that nothing of its own is entered or paid then.
+     */
+    public function isMovedIn(CarbonImmutable $month): bool
+    {
+        return $this->moved_from instanceof CarbonImmutable && $month >= $this->moved_from;
+    }
+
+    /**
      * How the debt is paid in a month: the plan in force then, or the first one before it has started.
      */
     public function planIn(CarbonImmutable $month): PersonalDebtPlan

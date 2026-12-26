@@ -21,6 +21,27 @@ final class CardCover
      */
     public static function of(#[SensitiveParameter] array $purchases, #[SensitiveParameter] array $payments): array
     {
+        return self::run($purchases, $payments)[0];
+    }
+
+    /**
+     * What is not covered after the last month, purchases made in it included. Give both as to `of()`.
+     *
+     * @param  array<string, int>  $purchases  by month (`Y-m`)
+     * @param  array<string, int>  $payments  by month (`Y-m`)
+     */
+    public static function waiting(#[SensitiveParameter] array $purchases, #[SensitiveParameter] array $payments): int
+    {
+        return self::run($purchases, $payments)[1];
+    }
+
+    /**
+     * @param  array<string, int>  $purchases
+     * @param  array<string, int>  $payments
+     * @return array{array<string, int>, int} the covered part of each payment, and what is still waiting
+     */
+    private static function run(#[SensitiveParameter] array $purchases, #[SensitiveParameter] array $payments): array
+    {
         $months = array_keys($purchases + $payments);
         sort($months, SORT_STRING);
         $waiting = 0;
@@ -35,6 +56,6 @@ final class CardCover
             $waiting += $purchases[$month] ?? 0;
         }
 
-        return $covered;
+        return [$covered, $waiting];
     }
 }

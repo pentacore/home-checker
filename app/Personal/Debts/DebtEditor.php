@@ -9,13 +9,11 @@ use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use App\Personal\Expenses\CardMark;
-use App\Personal\Expenses\PersonalExpense;
 use App\Personal\OpenMonthSync;
 use App\Personal\PersonalCategory;
 use App\Personal\PersonalLimits;
 use App\Personal\PersonalPayment;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -28,8 +26,9 @@ use SensitiveParameter;
  *
  * Each change is one transaction that first locks the owner's row in `users`, and then goes by the rows as they are stored,
  * never by the model it was given. The lines of the open months follow in the same transaction (`OpenMonthSync`). It writes
- * and locks nothing of the household. Nothing is changed from a month that is settled, and no change leaves an ended card
- * owing: only what was really paid can do that. Whatever is refused leaves nothing behind.
+ * and locks nothing of the household. Nothing is changed from a month that is settled, or from the one the debt moved into
+ * another (`DebtMoves`), and no change leaves an ended card owing: only what was really paid can do that. Whatever is refused
+ * leaves nothing behind.
  *
  * A text, amount, percent or month the tables are not for is the caller's mistake, stopped here and not by the database,
  * whose own log repeats the row. Every text and amount in a signature is a `SensitiveParameter`, so that the stack
@@ -40,7 +39,7 @@ final readonly class DebtEditor
     /** The most debts a person may have. The text of `PersonalChangeRefused::tooManyDebts()` has the same number. */
     public const int MAX_DEBTS = 50;
 
-    public function __construct(private DebtChanges $changes, private OpenMonthSync $sync) {}
+    public function __construct(private DebtChanges $changes, private DebtMoves $moves, private OpenMonthSync $sync) {}
 
     /**
      * Adds a debt with its first balance, rate and plan. Its kind and currency never change. A payment it replaces ends before
@@ -75,7 +74,7 @@ final readonly class DebtEditor
      *
      * @param  array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null, category_id?: int|null}  $changes
      *
-     * @throws PersonalChangeRefused when a card would be shared, or cannot be ended from the month, or the category cannot be chosen
+     * @throws PersonalChangeRefused when a card would be shared, or cannot be ended from the month or has moved, or the category cannot be chosen
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function change(PersonalDebt $debt, #[SensitiveParameter] array $changes): void
@@ -88,6 +87,7 @@ final readonly class DebtEditor
 
         DB::transaction(function () use ($debt, $changes, $endedFrom): void {
             $current = $this->changes->lock($debt->id);
+            throw_if(array_key_exists('ended_from', $changes) && $current->isMoved(), PersonalChangeRefused::debtIsMoved());
             $name = $changes['name'] ?? $current->name;
             $comment = array_key_exists('comment', $changes) ? $changes['comment'] : $current->comment;
             $shared = $changes['shared'] ?? $current->shared;
@@ -243,11 +243,12 @@ final readonly class DebtEditor
      * What the forecast would be with a plan, beside what it is. It is refused for the same reasons as `setPlan()` with
      * `$replaceLater`, which gives the forecast it shows as long as nothing else changes in between. Nothing is stored or locked.
      *
-     * @throws PersonalChangeRefused as `setPlan()`
+     * @throws PersonalChangeRefused as `setPlan()`, and when the debt has moved, whatever the month
      */
     public function tryPlan(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan): DebtTrial
     {
         DebtChanges::assertPlan($plan);
+        throw_if($debt->isMoved(), PersonalChangeRefused::debtIsMoved());
         $later = $this->plansReplacedBy($debt, $plan, replaceLater: true);
         $forecasts = DebtForecasts::for($debt->user);
         $loans = $debt->kind === DebtKind::Collected ? $forecasts->triedLoans($debt, $plan) : null;
@@ -310,18 +311,20 @@ final readonly class DebtEditor
 
     /**
      * Deletes a debt entered by mistake, with all that is entered about it and its lines in the open months. A mark that does not
-     * count goes with its card.
+     * count goes with its card. Debts that moved into it are brought back.
      *
-     * @throws PersonalChangeRefused when a line of it is in a closed month, or has an actual amount or a note, or a purchase is marked with the card
+     * @throws PersonalChangeRefused when a line of it is in a closed month, or has an actual amount or a note, a purchase is marked with the card, or the debt has moved
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function delete(PersonalDebt $debt): void
     {
         DB::transaction(function () use ($debt): void {
             $current = $this->changes->lock($debt->id);
+            throw_if($current->isMoved(), PersonalChangeRefused::debtIsMoved());
             $this->sync->removeDebt($current);
-            throw_if($this->hasPurchase($current), PersonalChangeRefused::cardHasPurchases());
+            throw_if($this->changes->hasPurchase($current), PersonalChangeRefused::cardHasPurchases());
 
+            $this->moves->releaseAll($current);
             CardMark::query()->where('personal_debt_id', $current->id)->delete();
             $current->delete();
         });
@@ -363,23 +366,7 @@ final readonly class DebtEditor
     {
         throw_unless($debt->kind->isCard(), PersonalChangeRefused::onlyCardsEnd());
         throw_if($debt->balances()->where('month', '>=', $from->toDateString())->exists(), PersonalChangeRefused::outsideDebt());
-        throw_if($this->hasPurchase($debt, $from), PersonalChangeRefused::cardEndsBeforePurchase());
-    }
-
-    /**
-     * Whether the card has paid an own expense or something in the ledger, from a month on or at all. A mark that someone
-     * else's change of the entry made count for nothing is none.
-     */
-    private function hasPurchase(PersonalDebt $card, ?CarbonImmutable $from = null): bool
-    {
-        $day = $from?->toDateString();
-        $own = PersonalExpense::query()->where('personal_debt_id', $card->id)->when($day, fn (Builder $expenses): Builder => $expenses->where('spent_on', '>=', $day));
-
-        return $own->exists()
-            || CardMark::query()->where('personal_debt_id', $card->id)
-                ->whereHas('entry', fn (Builder $entries): Builder => $entries->when($day, fn (Builder $entries): Builder => $entries->where('occurred_on', '>=', $day)))
-                ->with(['entry', 'card.rates'])->get()
-                ->contains(fn (CardMark $mark): bool => $mark->counts());
+        throw_if($this->changes->hasPurchase($debt, $from), PersonalChangeRefused::cardEndsBeforePurchase());
     }
 
     /**

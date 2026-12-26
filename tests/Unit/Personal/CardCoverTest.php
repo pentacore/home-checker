@@ -16,6 +16,17 @@ it('covers purchases by what is paid from the month after them', function (array
     'nothing at all' => [[], [], []],
 ]);
 
+it('tells what waits after the last month', function (array $purchases, array $payments, int $waiting): void {
+    expect(CardCover::waiting($purchases, $payments))->toBe($waiting);
+})->with([
+    'a bill paid in part' => [['2026-12' => 200000], ['2027-01' => 150000], 50000],
+    'a bill paid in full' => [['2026-12' => 200000], ['2027-01' => 250000], 0],
+    'bought in the month of the payment' => [['2027-01' => 70000], ['2027-01' => 150000], 70000],
+    'bought after the last payment' => [['2026-12' => 200000, '2027-03' => 30000], ['2027-01' => 150000], 80000],
+    'no payments' => [['2026-12' => 200000], [], 200000],
+    'nothing at all' => [[], [], 0],
+]);
+
 it('never covers more than was paid or bought before', function (): void {
     $seed = random_int(1, PHP_INT_MAX);
     mt_srand($seed);
@@ -36,7 +47,9 @@ it('never covers more than was paid or bought before', function (): void {
         }
 
         $covered = CardCover::of($purchases, $payments);
-        expect(array_keys($covered))->toBe(array_keys($payments), 'Seed '.$seed);
+        expect(array_keys($covered))->toBe(array_keys($payments), 'Seed '.$seed)
+            // What is not covered waits.
+            ->and(array_sum($covered) + CardCover::waiting($purchases, $payments))->toBe(array_sum($purchases), 'Seed '.$seed);
         $sum = 0;
 
         foreach ($covered as $month => $minor) {

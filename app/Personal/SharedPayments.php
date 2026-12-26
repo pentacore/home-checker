@@ -91,8 +91,8 @@ final class SharedPayments
 
         foreach ($forecasts->debts() as $debt) {
             $view = $debt->shared ? DebtView::of($forecasts, $debt) : null;
-            // None is left when an extra payment has just cleared the debt.
-            $next = $view?->isOver() === false ? $view->plannedPayment() : null;
+            // None is left when an extra payment has just cleared the debt. One that moves is still paid until then.
+            $next = $view?->isOver() === false || ($view instanceof DebtView && $debt->isMoved()) ? $view->plannedPayment() : null;
 
             if ($next instanceof DebtMonth) {
                 $debts[$debt->id] = [

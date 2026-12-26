@@ -14,7 +14,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use LogicException;
 use SensitiveParameter;
 
 /**
@@ -28,16 +27,19 @@ final readonly class LoanEditor
     /** The most loans a debt may have. The text of `PersonalChangeRefused::tooManyLoans()` has the same number. */
     public const int MAX_LOANS = 20;
 
-    public function __construct(private DebtChanges $changes) {}
+    public function __construct(private DebtChanges $changes, private DebtMoves $moves) {}
 
     /**
-     * Adds a collected debt with its first loans and plan. A payment it replaces ends before the first payment of the debt.
+     * Adds a collected debt with its first loans and plan. A payment it replaces ends before the first payment of the debt, and
+     * so do the debts that move into it.
+     *
+     * @param  list<PersonalDebt>  $moves  the debts that the loans marked `cameWithMove` were before; none when none is
      *
      * @throws CurrencyMismatch when a loan is not in the currency of the debt
-     * @throws PersonalChangeRefused when there are too many debts or loans, the plan or the category does not fit, a loan lacks a minimum, or the payment cannot be replaced
-     * @throws ModelNotFoundException when the person or the payment is gone by now
+     * @throws PersonalChangeRefused when there are too many debts or loans, the plan or the category does not fit, a loan lacks a minimum, the payment cannot be replaced, or a debt cannot move or lacks a loan
+     * @throws ModelNotFoundException when the person, the payment or a debt that moves is gone by now
      */
-    public function create(User $owner, #[SensitiveParameter] CollectedDraft $draft, ?PersonalPayment $replaces = null): PersonalDebt
+    public function create(User $owner, #[SensitiveParameter] CollectedDraft $draft, ?PersonalPayment $replaces = null, #[SensitiveParameter] array $moves = []): PersonalDebt
     {
         PersonalLimits::assertTexts($draft->name, $draft->comment);
         PersonalLimits::assertMonth($draft->month);
@@ -45,12 +47,14 @@ final readonly class LoanEditor
         throw_unless($draft->plan->from->equalTo($draft->month), InvalidArgumentException::class, 'The first plan starts in the month of the balances.');
         $this->assertLoans($draft->loans);
         $this->assertCurrency($draft->currency, $draft->loans);
+        $this->refuseUnlessMarked($draft->loans, $moves);
 
-        return DB::transaction(function () use ($owner, $draft, $replaces): PersonalDebt {
+        return DB::transaction(function () use ($owner, $draft, $replaces, $moves): PersonalDebt {
             $debt = $this->changes->create($owner, $draft, DebtKind::Collected, $draft->currency);
             $this->putLoans($debt, $draft->month, $draft->loans);
+            $this->moves->move($debt, $draft->month, $moves);
             $this->assertCountable($debt, $draft->month);
-            $this->refuseWithoutMinimum($debt, $draft->month, before: []);
+            $this->changes->refuseWithoutMinimum($debt, $draft->month, before: []);
             $this->changes->start($debt, $draft->plan->dueFrom, $replaces);
 
             return $debt;
@@ -58,31 +62,34 @@ final readonly class LoanEditor
     }
 
     /**
-     * Adds loans from a month on, after those there are.
+     * Adds loans from a month on, after those there are, and moves the debts that some of them were before.
      *
      * @param  non-empty-list<LoanDraft>  $loans
+     * @param  list<PersonalDebt>  $moves  as in `create()`
      * @return list<DebtLoan>
      *
      * @throws CurrencyMismatch when a loan is not in the currency of the debt
-     * @throws PersonalChangeRefused when the debt is not collected or gets too many loans, the month is before it or its line is closed, or a loan would lack a minimum
-     * @throws ModelNotFoundException when the debt is gone by now
+     * @throws PersonalChangeRefused when the debt is not collected or gets too many loans, the month is before it or its line is closed, a loan would lack a minimum, or a debt cannot move or lacks a loan
+     * @throws ModelNotFoundException when the debt, or one that moves, is gone by now
      */
-    public function add(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $loans): array
+    public function add(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $loans, #[SensitiveParameter] array $moves = []): array
     {
         $month = $month->startOfMonth();
         PersonalLimits::assertMonth($month);
         $this->assertLoans($loans);
+        $this->refuseUnlessMarked($loans, $moves);
 
-        return DB::transaction(function () use ($debt, $month, $loans): array {
+        return DB::transaction(function () use ($debt, $month, $loans, $moves): array {
             $current = $this->collected($this->changes->lock($debt->id));
             $this->assertCurrency($current->currency, $loans);
             $this->changes->refuseBeforeStart($current, $month, 'month');
             $this->changes->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
 
-            $before = $this->withoutMinimum($current, $month);
+            $before = $this->changes->withoutMinimum($current, $month);
             $added = $this->putLoans($current, $month, $loans);
+            $this->moves->move($current, $month, $moves);
             $this->assertCountable($current, $month);
-            $this->refuseWithoutMinimum($current, $month, $before);
+            $this->changes->refuseWithoutMinimum($current, $month, $before);
             $this->changes->follow($current);
 
             return $added;
@@ -106,7 +113,7 @@ final readonly class LoanEditor
     /**
      * Deletes a loan entered by mistake, with its balances and terms.
      *
-     * @throws PersonalChangeRefused when it is the only one, the debt has a line that is closed or paid in its first month or later, or another loan would lack a minimum
+     * @throws PersonalChangeRefused when it is the only one, or the only one that came with a move, the debt has a line that is closed or paid in its first month or later, or another loan would lack a minimum
      * @throws ModelNotFoundException when the loan is gone by now
      */
     public function remove(DebtLoan $loan): void
@@ -114,13 +121,14 @@ final readonly class LoanEditor
         DB::transaction(function () use ($loan): void {
             $current = $this->changes->lockOf('loans', $loan->id);
             $stored = $current->loans()->findOrFail($loan->id);
+            throw_if($stored->came_with_move && count($this->moves->loansFrom($current, $stored->startsFrom())) === 1, PersonalChangeRefused::loanCameWithMove());
             throw_if($current->loans()->count() === 1, PersonalChangeRefused::onlyLoan());
             $this->changes->refuseIfSettledSince($current, $stored->startsFrom(), PersonalChangeRefused::loanIsPaid());
 
             // Its minimum may have paid interest of the others.
-            $before = $this->withoutMinimum($current, $stored->startsFrom());
+            $before = $this->changes->withoutMinimum($current, $stored->startsFrom());
             $stored->delete();
-            $this->refuseWithoutMinimum($current, $stored->startsFrom(), $before);
+            $this->changes->refuseWithoutMinimum($current, $stored->startsFrom(), $before);
             $this->changes->follow($current);
         });
     }
@@ -141,9 +149,9 @@ final readonly class LoanEditor
             $this->changes->refuseBeforeStart($stored, $terms->from, 'from');
             $this->changes->refuseIfSettled($current, [$terms->from->toDateString()], whenPaid: true);
 
-            $before = $this->withoutMinimum($current, $terms->from, $stored);
+            $before = $this->changes->withoutMinimum($current, $terms->from, $stored);
             $put = $this->putTerms($stored, $terms);
-            $this->refuseWithoutMinimum($current, $terms->from, $before);
+            $this->changes->refuseWithoutMinimum($current, $terms->from, $before);
             $this->changes->follow($current);
 
             return $put;
@@ -165,9 +173,9 @@ final readonly class LoanEditor
             throw_if($loan->terms()->firstOrFail()->is($stored), PersonalChangeRefused::onlyEntry());
             $this->changes->refuseIfSettled($current, [$stored->valid_from->toDateString()], whenPaid: true);
 
-            $before = $this->withoutMinimum($current, $stored->valid_from, $loan);
+            $before = $this->changes->withoutMinimum($current, $stored->valid_from, $loan);
             $stored->delete();
-            $this->refuseWithoutMinimum($current, $stored->valid_from, $before);
+            $this->changes->refuseWithoutMinimum($current, $stored->valid_from, $before);
             $this->changes->follow($current);
         });
     }
@@ -192,7 +200,7 @@ final readonly class LoanEditor
             $current = $this->collected($this->changes->lock($debt->id));
             $this->changes->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
             $loans = $current->loans()->with('terms')->get()->keyBy('id');
-            $before = $this->withoutMinimum($current, $month, ...array_values($loans->only(array_keys($balances))->all()));
+            $before = $this->changes->withoutMinimum($current, $month, ...array_values($loans->only(array_keys($balances))->all()));
 
             foreach ($balances as $id => $balance) {
                 $loan = $loans->get($id) ?? throw new ModelNotFoundException()->setModel(DebtLoan::class);
@@ -202,7 +210,7 @@ final readonly class LoanEditor
             }
 
             $this->assertCountable($current, $month);
-            $this->refuseWithoutMinimum($current, $month, $before);
+            $this->changes->refuseWithoutMinimum($current, $month, $before);
             $this->changes->follow($current);
         });
     }
@@ -222,10 +230,10 @@ final readonly class LoanEditor
             throw_if($loan->balances()->firstOrFail()->is($stored), PersonalChangeRefused::onlyEntry());
             $this->changes->refuseIfSettled($current, [$stored->month->toDateString()], whenPaid: false);
 
-            $before = $this->withoutMinimum($current, $stored->month, $loan);
+            $before = $this->changes->withoutMinimum($current, $stored->month, $loan);
             $stored->delete();
             $this->assertCountable($current, $stored->month);
-            $this->refuseWithoutMinimum($current, $stored->month, $before);
+            $this->changes->refuseWithoutMinimum($current, $stored->month, $before);
             $this->changes->follow($current);
         });
     }
@@ -255,7 +263,7 @@ final readonly class LoanEditor
         $loans = [];
 
         foreach ($drafts as $draft) {
-            $loan = $debt->loans()->create(['name' => $draft->name, 'position' => $position++, 'came_with_move' => false]);
+            $loan = $debt->loans()->create(['name' => $draft->name, 'position' => $position++, 'came_with_move' => $draft->cameWithMove]);
             $this->putBalance($loan, $month, $draft->balance);
             $this->putTerms($loan, new LoanRate($month, $draft->percent, $draft->minimumMinor));
             $loans[] = $loan;
@@ -275,31 +283,6 @@ final readonly class LoanEditor
             ['valid_from' => $terms->from->toDateString()],
             ['percent' => $terms->percent, 'minimum_minor' => $terms->minimumMinor],
         );
-    }
-
-    /**
-     * The loans that owe something, from the month on, that the minimums never pay: asked before a change, which is not refused
-     * for them. So loans that lack a minimum can get theirs one at a time. Those that are changed are left out, to be judged.
-     *
-     * @return list<string> their ids
-     */
-    private function withoutMinimum(PersonalDebt $debt, CarbonImmutable $from, DebtLoan ...$changed): array
-    {
-        $ids = array_map(fn (DebtLoan $loan): string => $loan->id, $changed);
-
-        return array_values(array_diff(DebtForecasts::for($debt->user)->loansWithoutMinimum($debt, $from), $ids));
-    }
-
-    /**
-     * After a change. The loans share one payment, so a change of one can leave another owing when the minimums take over.
-     *
-     * @param  list<string>  $before  what `withoutMinimum()` gave before it
-     *
-     * @throws PersonalChangeRefused when any other loan lacks a minimum
-     */
-    private function refuseWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from, #[SensitiveParameter] array $before): void
-    {
-        throw_if(array_diff($this->withoutMinimum($debt, $from), $before) !== [], PersonalChangeRefused::loanNeedsMinimum());
     }
 
     /**
@@ -348,12 +331,24 @@ final readonly class LoanEditor
         throw_if($loans === [], InvalidArgumentException::class, 'A collected debt needs a loan.');
 
         foreach ($loans as $loan) {
-            // A mark without the debt that moves would be a loan that cannot be told from a new one.
-            throw_if($loan->cameWithMove, LogicException::class, 'Debts cannot be moved into a collected one yet.');
             PersonalLimits::assertTexts($loan->name, null);
             PersonalLimits::assertAmount($loan->balance);
             $this->assertPercentAndMinimum($loan->percent, $loan->minimumMinor);
         }
+    }
+
+    /**
+     * A mark without a debt that moves would be a loan that cannot be told from a new one, and a debt without a loan would be
+     * gone.
+     *
+     * @param  list<LoanDraft>  $loans
+     * @param  list<PersonalDebt>  $moves
+     *
+     * @throws PersonalChangeRefused
+     */
+    private function refuseUnlessMarked(#[SensitiveParameter] array $loans, #[SensitiveParameter] array $moves): void
+    {
+        throw_if(array_any($loans, fn (LoanDraft $loan): bool => $loan->cameWithMove) === ($moves === []), PersonalChangeRefused::moveNeedsLoan());
     }
 
     private function assertTerms(#[SensitiveParameter] LoanRate $terms): void

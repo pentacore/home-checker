@@ -39,6 +39,14 @@ final readonly class DebtTerms
     }
 
     /**
+     * The same debt as if it had never moved.
+     */
+    public function withoutMove(): self
+    {
+        return new self($this->kind, $this->currency, $this->balances, $this->rates, $this->plans, $this->paid, $this->endedFrom);
+    }
+
+    /**
      * The same debt with this plan, which replaces one from the same month, and with `$dropLater` every later one too.
      */
     public function withPlan(#[SensitiveParameter] DebtPlan $plan, bool $dropLater): self

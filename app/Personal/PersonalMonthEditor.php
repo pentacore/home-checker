@@ -167,7 +167,7 @@ final readonly class PersonalMonthEditor
      * payment or debt again, and goes if that is not due that month any more and there is no note. What is paid on a debt changes
      * its lines in the other open months too.
      *
-     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or not in that of the debt
+     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or not in that of the debt, or the debt has moved by then
      */
     public function setLine(PersonalMonthLine $line, #[SensitiveParameter] ?Money $actual, #[SensitiveParameter] ?string $note): void
     {
@@ -180,6 +180,9 @@ final readonly class PersonalMonthEditor
             $debt = $current->debt;
             $currencies = $debt instanceof PersonalDebt ? [$debt->currency] : [$current->currency, $month->base_currency];
             throw_if($actual instanceof Money && ! in_array($actual->currency, $currencies, true), PersonalChangeRefused::wrongCurrency(ofDebt: $debt instanceof PersonalDebt));
+
+            // A line kept for its note when the debt moved: what is paid then is paid on the other debt.
+            throw_if($actual instanceof Money && $debt?->isMovedIn($month->month) === true, PersonalChangeRefused::debtIsMoved());
 
             $current->update(['actual' => $actual, 'note' => $note]);
 
@@ -253,7 +256,7 @@ final readonly class PersonalMonthEditor
      * Adds an extra payment of a debt in a month it has no line in. It counts in full in both figures, and the forecast goes on
      * from it.
      *
-     * @throws PersonalChangeRefused when the debt has a line in the month, is not owed then, or is in another currency
+     * @throws PersonalChangeRefused when the debt has a line in the month, is not owed then or has moved, or is in another currency
      * @throws ModelNotFoundException when the debt is gone by now, or is not that of the month's owner
      */
     public function addDebtPayment(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] Money $amount, #[SensitiveParameter] ?string $note): PersonalMonthLine
@@ -265,6 +268,7 @@ final readonly class PersonalMonthEditor
             $current = $this->lockOpenMonth($month->id);
             $stored = $current->user->personalDebts()->findOrFail($debt->id);
             throw_if($amount->currency !== $stored->currency, PersonalChangeRefused::wrongCurrency(ofDebt: true));
+            throw_if($stored->isMovedIn($current->month), PersonalChangeRefused::debtIsMoved());
             throw_if($current->lines()->where('personal_debt_id', $stored->id)->exists(), PersonalChangeRefused::debtHasLine());
             throw_unless(DebtForecasts::for($current->user)->of($stored)->month($current->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt());
 

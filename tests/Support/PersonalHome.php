@@ -117,8 +117,9 @@ final readonly class PersonalHome
      * 15 000 at 9 % with a minimum of 400, from January 2027, paid with 1 800 a month, unless said.
      *
      * @param  non-empty-list<LoanDraft>|null  $loans
+     * @param  list<PersonalDebt>  $moves  that move into it
      */
-    public static function collected(User $owner, ?array $loans = null, ?DebtPlan $plan = null, string $from = '2027-01', string $name = 'Samlingslånet', string $currency = 'SEK', ?PersonalPayment $replaces = null): PersonalDebt
+    public static function collected(User $owner, ?array $loans = null, ?DebtPlan $plan = null, string $from = '2027-01', string $name = 'Samlingslånet', string $currency = 'SEK', ?PersonalPayment $replaces = null, array $moves = []): PersonalDebt
     {
         return resolve(LoanEditor::class)->create($owner, new CollectedDraft(
             $name,
@@ -128,12 +129,12 @@ final readonly class PersonalHome
             $plan ?? self::plan($from, 180000),
             null,
             false,
-        ), $replaces);
+        ), $replaces, $moves);
     }
 
-    public static function loan(string $name = 'Lån A', int $balance = 4000000, string $percent = '14', int $minimum = 90000, string $currency = 'SEK'): LoanDraft
+    public static function loan(string $name = 'Lån A', int $balance = 4000000, string $percent = '14', int $minimum = 90000, string $currency = 'SEK', bool $cameWithMove = false): LoanDraft
     {
-        return new LoanDraft($name, Money::of($balance, $currency), $percent, $minimum);
+        return new LoanDraft($name, Money::of($balance, $currency), $percent, $minimum, $cameWithMove);
     }
 
     public static function pay(User $owner, int $minor, string $from = '2026-01'): void

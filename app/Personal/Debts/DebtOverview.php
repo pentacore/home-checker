@@ -13,8 +13,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use SensitiveParameter;
 
 /**
- * All debts of one person and what they come to. A card that is ended, and any other debt that is paid off, is apart from the
- * others.
+ * All debts of one person and what they come to. A card that is ended, a debt that moved into another, and any other that is
+ * paid off, is apart from the others.
  *
  * The sums are in the household's currency at the rates of today, and null when one of them is missing. It does not ask who is
  * looking: that is for whoever calls it.

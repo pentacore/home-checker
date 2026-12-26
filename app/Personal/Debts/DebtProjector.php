@@ -168,7 +168,8 @@ final class DebtProjector
             $rows,
             $intervals,
             $outcome,
-            $owed,
+            // What a moved debt owed is owed by the loans that took its place.
+            $outcome === DebtOutcome::Moved ? 0 : $owed,
             $outcome === DebtOutcome::Settles && $owed === $before ? $owed : null,
             $terms->paid,
             $now,

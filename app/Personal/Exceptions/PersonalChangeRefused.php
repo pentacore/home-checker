@@ -220,6 +220,47 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * What is entered, paid or bought on it from the month on would be counted beside the loans that take its place. Which debt
+     * it is, and which of these it was, is not told.
+     */
+    public static function debtCannotMove(): self
+    {
+        return new self(__('A debt cannot be moved if it is in another currency, is made of loans itself or has already been moved. From the month of the move it must have no line that is closed or paid, no balance and no purchase marked with it.'));
+    }
+
+    /**
+     * What a debt owed goes on in a loan, and a loan that came with a move was a debt before.
+     */
+    public static function moveNeedsLoan(): self
+    {
+        return new self(__('Choose both the debts that move here and which of the loans came from them.'));
+    }
+
+    /**
+     * What was paid on the loans was not paid on the debts that would come back.
+     */
+    public static function moveIsPaid(): self
+    {
+        return new self(__('The debt has a line that is closed or already paid in the month of the move or later, so the move cannot be undone.'));
+    }
+
+    /**
+     * From then on it is part of another debt.
+     */
+    public static function debtIsMoved(): self
+    {
+        return new self(__('The debt has been moved to another one, so it cannot be changed from the month of the move. Undo the move first, or choose an earlier month.'));
+    }
+
+    /**
+     * The debts that moved would be left without a loan.
+     */
+    public static function loanCameWithMove(): self
+    {
+        return new self(__('It is the last loan that came from a debt that was moved here. Undo the move instead.'));
+    }
+
+    /**
      * The kind of a debt decides how it can be paid, how often, and whether purchases are added to it.
      */
     public static function wayDoesNotFit(): self

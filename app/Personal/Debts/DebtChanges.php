@@ -7,6 +7,8 @@ namespace App\Personal\Debts;
 use App\Costs\MonthStatus;
 use App\Models\User;
 use App\Personal\Exceptions\PersonalChangeRefused;
+use App\Personal\Expenses\CardMark;
+use App\Personal\Expenses\PersonalExpense;
 use App\Personal\OpenMonthSync;
 use App\Personal\OwnerLock;
 use App\Personal\PaymentEditor;
@@ -139,7 +141,8 @@ final readonly class DebtChanges
     }
 
     /**
-     * What a closed month has frozen does not change, and what was paid was paid by the plan and rate of its month.
+     * What a closed month has frozen does not change, and what was paid was paid by the plan and rate of its month. From the
+     * month a debt moved it is another one that is paid.
      *
      * @param  list<string>  $months  first days of the months something starts or stops applying from
      * @param  bool  $whenPaid  whether an actual amount settles the month too
@@ -148,6 +151,7 @@ final readonly class DebtChanges
      */
     public function refuseIfSettled(PersonalDebt $debt, #[SensitiveParameter] array $months, bool $whenPaid): void
     {
+        throw_if(array_any($months, fn (string $month): bool => $debt->isMovedIn(CarbonImmutable::parse($month))), PersonalChangeRefused::debtIsMoved());
         throw_if($this->settled($debt, $whenPaid)->whereHas('month', fn (Builder $query): Builder => $query->whereIn('month', $months))->exists(), PersonalChangeRefused::monthIsSettled());
     }
 
@@ -175,7 +179,8 @@ final readonly class DebtChanges
     }
 
     /**
-     * By what was paid as well as what is planned, as it is stored now.
+     * By what was paid as well as what is planned, as it is stored now. A card that moved is judged as if it had not, since the
+     * move can be undone.
      *
      * @param  PersonalChangeRefused  $refusal  what to say of it
      *
@@ -184,7 +189,7 @@ final readonly class DebtChanges
     public function refuseIfEndedOwing(PersonalDebt $debt, PersonalChangeRefused $refusal): void
     {
         if ($debt->ended_from instanceof CarbonImmutable) {
-            $this->refuseIfLeftOwing($debt, DebtForecasts::for($debt->user)->of($debt), $refusal);
+            $this->refuseIfLeftOwing($debt, DebtForecasts::for($debt->user)->withoutMove($debt), $refusal);
         }
     }
 
@@ -196,6 +201,47 @@ final readonly class DebtChanges
     public function refuseIfLeftOwing(PersonalDebt $debt, #[SensitiveParameter] DebtForecast $forecast, PersonalChangeRefused $refusal): void
     {
         throw_if($debt->ended_from instanceof CarbonImmutable && $forecast->outcome !== DebtOutcome::PaidOff, $refusal);
+    }
+
+    /**
+     * The loans that owe something, from the month on, that the minimums never pay: asked before a change, which is not refused
+     * for them. So loans that lack a minimum can get theirs one at a time. Those that are changed are left out, to be judged.
+     *
+     * @return list<string> their ids
+     */
+    public function withoutMinimum(PersonalDebt $debt, CarbonImmutable $from, DebtLoan ...$changed): array
+    {
+        $ids = array_map(fn (DebtLoan $loan): string => $loan->id, $changed);
+
+        return array_values(array_diff(DebtForecasts::for($debt->user)->loansWithoutMinimum($debt, $from), $ids));
+    }
+
+    /**
+     * After a change. The loans share one payment, so a change of one can leave another owing when the minimums take over.
+     *
+     * @param  list<string>  $before  what `withoutMinimum()` gave before it
+     *
+     * @throws PersonalChangeRefused when any other loan lacks a minimum
+     */
+    public function refuseWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from, #[SensitiveParameter] array $before): void
+    {
+        throw_if(array_diff($this->withoutMinimum($debt, $from), $before) !== [], PersonalChangeRefused::loanNeedsMinimum());
+    }
+
+    /**
+     * Whether the card has paid an own expense or something in the ledger, from a month on or at all. A mark that someone
+     * else's change of the entry made count for nothing is none.
+     */
+    public function hasPurchase(PersonalDebt $card, ?CarbonImmutable $from = null): bool
+    {
+        $day = $from?->toDateString();
+        $own = PersonalExpense::query()->where('personal_debt_id', $card->id)->when($day, fn (Builder $expenses): Builder => $expenses->where('spent_on', '>=', $day));
+
+        return $own->exists()
+            || CardMark::query()->where('personal_debt_id', $card->id)
+                ->whereHas('entry', fn (Builder $entries): Builder => $entries->when($day, fn (Builder $entries): Builder => $entries->where('occurred_on', '>=', $day)))
+                ->with(['entry', 'card.rates'])->get()
+                ->contains(fn (CardMark $mark): bool => $mark->counts());
     }
 
     public static function assertPlan(#[SensitiveParameter] DebtPlan $plan): void
