@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Audit\Audited;
-use App\Categories\Category;
 use App\Costs\Events\CostRulesChanged;
 use App\Households\Household;
 use App\Invoices\SupplierMatch;
@@ -163,14 +162,6 @@ class CostItem extends Model
     public function mortgage(): BelongsTo
     {
         return $this->belongsTo(Mortgage::class);
-    }
-
-    /**
-     * @return BelongsTo<Category, $this>
-     */
-    public function category(): BelongsTo
-    {
-        return $this->belongsTo(Category::class);
     }
 
     /**

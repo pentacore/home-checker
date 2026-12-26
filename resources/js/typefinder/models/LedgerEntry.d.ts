@@ -4,7 +4,6 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { Category } from './Category';
 import type { EntryKind, PartyType } from '../enums';
 import type { Household } from './Household';
 import type { LedgerShare } from './LedgerShare';
@@ -28,7 +27,6 @@ export type LedgerEntry = {
   updated_at: string | null;
   category_id: number | null;
   household?: Household | null;
-  category?: Category | null;
   shares?: LedgerShare[];
 };
 

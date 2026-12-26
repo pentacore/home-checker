@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Costs;
 
 use App\Audit\Audited;
-use App\Categories\Category;
 use App\Invoices\InvoiceImport;
 use App\Money\Money;
 use Carbon\CarbonImmutable;
@@ -143,14 +142,6 @@ class CostMonthLine extends Model
     public function month(): BelongsTo
     {
         return $this->belongsTo(CostMonth::class, 'cost_month_id');
-    }
-
-    /**
-     * @return BelongsTo<Category, $this>
-     */
-    public function category(): BelongsTo
-    {
-        return $this->belongsTo(Category::class);
     }
 
     /**

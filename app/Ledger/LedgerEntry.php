@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Ledger;
 
 use App\Audit\Audited;
-use App\Categories\Category;
 use App\Households\Household;
 use App\Money\AsMoney;
 use App\Money\Money;
@@ -75,14 +74,6 @@ class LedgerEntry extends Model
     public function household(): BelongsTo
     {
         return $this->belongsTo(Household::class);
-    }
-
-    /**
-     * @return BelongsTo<Category, $this>
-     */
-    public function category(): BelongsTo
-    {
-        return $this->belongsTo(Category::class);
     }
 
     /**

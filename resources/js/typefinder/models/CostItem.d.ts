@@ -4,7 +4,6 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-import type { Category } from './Category';
 import type { CostGroup } from './CostGroup';
 import type { CostItemVersion } from './CostItemVersion';
 import type { CostMonthLine } from './CostMonthLine';
@@ -30,7 +29,6 @@ export type CostItem = {
   category_id: number | null;
   household?: Household | null;
   mortgage?: Mortgage | null;
-  category?: Category | null;
   group?: CostGroup | null;
   versions?: CostItemVersion[];
   readings?: UtilityReading[];
