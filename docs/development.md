@@ -63,7 +63,7 @@ vendor/bin/sail pnpm exec playwright install chromium
 vendor/bin/sail composer test:responsive
 ```
 
-`tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails. The page it searches for has payments, a debt that is shown to others, one that isn't, a card, collected loans that are shown and some that aren't, a debt that has moved, expenses and shared expenses. It also compares whole answers with and without what is private, so a count, an order or a sum that gives something away fails too. It does not search what a new query parameter changes, the answers to requests that send something, or headers and redirects, so test those where you add them. If you add a figure or a text to a personal page, add it there, with a value that occurs nowhere else.
+The leak tests, `tests/Feature/Personal/Leak*Test.php` with what they share in `tests/Support/leaks.php`, ask for every page, API route and reading MCP tool as someone else, and search the answers for what is on a personal page. They go by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails. The page they search for has payments, a debt that is shown to others, one that isn't, a card, collected loans that are shown and some that aren't, a debt that has moved, expenses and shared expenses. They also compare whole answers with and without what is private, so a count, an order or a sum that gives something away fails too. They do not search what a new query parameter changes, the answers to requests that send something, or headers and redirects, so test those where you add them. If you add a figure or a text to a personal page, add it there, with a value that occurs nowhere else.
 
 Give each text that must be missing an assertion of its own: `->not->toContain('a')->not->toContain('b')`. Pest lets `->not->toContain('a', 'b')` pass when only one of them is there, so `tests/Unit/NegatedAssertionsTest.php` refuses it.
 
@@ -72,6 +72,15 @@ To run one file:
 ```bash
 vendor/bin/sail artisan test tests/Feature/Invoices/InvoiceConfirmApiTest.php
 ```
+
+CI splits both runs over several runners with Pest's `--shard`, and balances them by how long each test class took: `tests/.pest/shards.json` for the unit and feature tests, `tests/.pest/shards-responsive.json` for the browser tests. A class that is missing there still runs, but the shard's log says that the file is out of date. Refresh the file and commit it when you add, rename or remove test files, when a log says so, or when the shards take very different times:
+
+```bash
+vendor/bin/sail pest --parallel --exclude-testsuite=Responsive --update-shards
+vendor/bin/sail composer test:responsive -- --update-shards
+```
+
+Run all of the suite, since the file keeps only the classes that ran. Pest writes it only when every test passes. `artisan test --parallel` doesn't know `--update-shards`, so the first command calls Pest itself. A test file is never divided, so the slowest one decides how short a run can be: split it before you add a shard. The number of shards is the list `shard` of each job in `.github/workflows/ci.yml`.
 
 To fix formatting:
 
@@ -129,6 +138,6 @@ On `main`, a passing run publishes the `main` image. After that, [semantic-relea
 | A `BREAKING CHANGE:` footer | Major, `1.2.3` → `2.0.0` |
 | `docs:`, `chore:`, `test:`, `ci:`, `refactor:` | None |
 
-A release updates `CHANGELOG.md`, creates the tag and the GitHub release, and publishes the versioned image. Don't edit the changelog or create tags by hand.
+A release updates `CHANGELOG.md`, creates the tag and the GitHub release, and publishes the versioned image. The run on the tag doesn't repeat the tests: the release commit adds only the changelog to a commit that passed on `main`. If `.github/scripts/release-is-tested.sh` can't prove that, they run there too. Don't edit the changelog or create tags by hand.
 
 The release job needs the secret `RELEASE_DISPATCH_PAT` in the GitHub environment of the same name. It is a fine-grained token from an administrator, limited to this repository, with read and write access to Contents and Actions. Releases stop when it expires.
