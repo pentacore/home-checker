@@ -335,6 +335,20 @@ it('refuses a change that leaves another loan without a minimum', function (Loan
     ],
 ]);
 
+it('refuses to remove a loan whose minimum pays the interest of others', function (): void {
+    // A minimum above the interest covers what the minimum of Lån A lacks of its own.
+    $debt = PersonalHome::collected($this->sam, [PersonalHome::loan(balance: 1000000, percent: '24', minimum: 10000), PersonalHome::loan('Lån B', 500000, '0', 100000)], minimumsFrom());
+    $this->debts->setPlan($debt, PersonalHome::plan('2027-07', 640000), replaceLater: false);
+    $this->debts->setPlan($debt, minimumsFrom('2027-09'), replaceLater: false);
+    // Cleared in August, before the minimums take over again.
+    $this->loans->add($debt, PersonalHome::month('2027-07'), [PersonalHome::loan('Lån C', 200000, '0', 0)]);
+    expect(DebtForecasts::for($this->sam)->of($debt)->outcome)->toBe(DebtOutcome::PaidOff);
+    $rows = loanRows();
+
+    expect(fn () => $this->loans->remove(loanNamed($debt, 'Lån B')))->toThrow(PersonalChangeRefused::class, NEEDS_MINIMUM)
+        ->and(loanRows())->toEqual($rows);
+});
+
 it('allows it when the loan without one is cleared', function (): void {
     $debt = PersonalHome::collected($this->sam, [PersonalHome::loan(), PersonalHome::loan('Lån B', 1500000, '9', 0)]);
     $this->loans->setBalances($debt, PersonalHome::month('2027-02'), [loanNamed($debt, 'Lån B')->id => Money::zero('SEK')]);
@@ -644,7 +658,8 @@ it('refuses values the columns are not for without repeating them', function (Cl
     }
 
     expect($caught)->toBeInstanceOf(InvalidArgumentException::class)
-        ->and($caught?->getMessage())->not->toContain('Hemlig', '1000000000001', '77')
+        // One at a time: given together, only all of them would fail.
+        ->and($caught?->getMessage())->not->toContain('Hemlig')->not->toContain('1000000000001')->not->toContain('77')
         ->and(loanRows())->toEqual($before);
 })->with([
     'a long name of a loan' => [fn (): PersonalDebt => PersonalHome::collected(test()->sam, [PersonalHome::loan('Hemlig'.str_repeat('ö', 95))])],
@@ -810,7 +825,11 @@ it('keeps the texts and amounts of a failed change out of the log', function (st
     $debt = PersonalHome::collected($this->sam);
     $loan = loanNamed($debt);
     // The write itself fails in the database, as it would for a reason nobody foresaw.
-    DB::statement("ALTER TABLE {$table} ADD CONSTRAINT takes_nothing CHECK (false) NOT VALID");
+    // By a trigger, as the message of a check repeats the row.
+    DB::unprepared(<<<SQL
+        CREATE FUNCTION takes_nothing() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN RAISE EXCEPTION 'Nothing is taken.'; END \$\$;
+        CREATE TRIGGER takes_nothing BEFORE INSERT OR UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION takes_nothing();
+        SQL);
     $caught = null;
 
     $log = loggedDuring(function () use ($write, $debt, $loan, &$caught): void {
@@ -822,8 +841,11 @@ it('keeps the texts and amounts of a failed change out of the log', function (st
         }
     });
 
-    expect($log)->toContain("LoanEditor->{$method}(Object(App\\", 'Object(SensitiveParameterValue)')
-        ->not->toContain('Hemlig', '7654321', '77.77');
+    expect($log)->toContain('Nothing is taken.', "LoanEditor->{$method}(Object(App\\", 'Object(SensitiveParameterValue)')
+        // One at a time: given together, only all of them would fail.
+        ->not->toContain('Hemlig')
+        ->not->toContain('7654321')
+        ->not->toContain('77.77');
 
     $arguments = collect($caught?->getTrace())
         ->filter(fn (array $frame): bool => str_starts_with($frame['class'] ?? '', 'App\\Personal\\'))
