@@ -12,6 +12,7 @@ use App\Households\Household;
 use App\Households\MemberLinks;
 use App\Households\MemberManager;
 use App\Http\Controllers\Web\PersonalController;
+use App\Http\Controllers\Web\StatisticsController;
 use App\Http\RouteAccess;
 use App\Ledger\EntryKind;
 use App\Ledger\EntryRecorder;
@@ -56,6 +57,7 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\AnswerWalk;
@@ -203,7 +205,7 @@ beforeEach(function (): void {
         'personal-overview.show' => $spending,
         'personal-shared.expenses' => $spending,
         'personal-shared.overview' => $spending,
-        'statistics-pages.index' => array_map(fn (string $tab): array => ['tab' => $tab], ['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest']),
+        'statistics-pages.index' => array_map(fn (string $tab): array => ['tab' => $tab], StatisticsController::TABS),
         'statistics.changes' => [['since' => '2026-11']],
         'mortgage-projection.compare' => [['scenarios' => MortgageScenario::query()->orderBy('id')->pluck('id')->all()]],
     ]);
@@ -586,7 +588,7 @@ it('asks for every route, and gets an answer worth searching', function (): void
     sharePicked($this->sam);
     // One's own debt is read by its id, and that of someone else by theirs.
     $walk = $this->walk->with([...keepToOneself($this->sam), 'debt' => [PersonalHome::debt($this->alex)->id]]);
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     $answers = $walk->reads($this->alex);
     $asked = array_unique(array_column($answers, 'route'));
     $answered = array_column(array_filter($answers, fn (array $answer): bool => $answer['status'] === 200), 'route');
@@ -640,7 +642,7 @@ it('gives someone else only what is shared with them', function (string $viewer)
     $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...$own, ...$ids, ...$part];
 
     // Nothing is shared: also when it is with someone else.
-    PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->robin, ShareLevel::All, true);
     expect(leaks([...$walk->reads($viewer), ...$walk->writes($viewer)], $secrets))->toBe([], 'with no sharing');
 
     // Picked payments: on the two routes for them, and nothing else there.
@@ -652,7 +654,7 @@ it('gives someone else only what is shared with them', function (string $viewer)
 
     // The whole page: all that the owner sees of it, on the routes about the owner.
     $whole = [...PICKED, ...UNPICKED, ...$ids, ...$part];
-    PersonalShares::set($this->sam, $viewer, ShareLevel::All);
+    PersonalShares::set($this->sam, $viewer, ShareLevel::All, true);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
     expect(leaks($answers, $secrets, $whole))->toBe([], 'with the whole page')
         ->and(foundBy($answers, $whole))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $whole));
@@ -700,7 +702,7 @@ it('gives nothing personal to a token without the ability for it', function (arr
     DB::beginTransaction();
     sharePicked($this->sam);
     $ids = [...keepToOneself($this->sam), ...spendAlone($this->sam)];
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$ids['expense'], ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
     $with = [$read($this->sam, $ids), $read($this->alex, $ids)];
     DB::rollBack();
@@ -725,7 +727,7 @@ it('gives nothing to someone who was deactivated, or is of another household', f
     ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
     $walk = $this->walk->with([...keepToOneself($this->sam), ...$spent = spendAlone($this->sam)]);
     $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$spent['expense'], PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
 
     // With their session and with a token: they get in nowhere, also after they were shared with.
     resolve(MemberManager::class)->deactivate($this->sam, $this->alex, PersonalHome::month('2026-12'));
@@ -782,7 +784,7 @@ it('answers someone else the same whatever Sam has that is not shared with them'
 
     if (! $level instanceof ShareLevel) {
         sharePicked($this->sam);
-        PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
+        PersonalShares::set($this->sam, $this->robin, ShareLevel::All, true);
     }
 
     $ids = [...$ids, ...$level === ShareLevel::All ? [] : keepToOneself($this->sam), ...spendAlone($this->sam)];
@@ -830,7 +832,10 @@ it('leaves everything of the household as it was when someone uses their page', 
         // The personal pages of Sam are what changes.
         return array_filter($answers, fn (string $label): bool => ! str_contains($label, 'personal') || ! str_starts_with($label, 'sam'), ARRAY_FILTER_USE_KEY);
     };
-    $rows = fn (): array => array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), ['audits', 'member_notices', 'cost_months', 'cost_month_lines', 'cost_month_members', 'ledger_entries', 'ledger_shares', 'categories']);
+    // Every table there is but those of the personal pages, and those the walk itself writes in.
+    $tables = array_values(array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table): bool => ! str_starts_with($table, 'personal_') && ! in_array($table, ['sessions', 'cache', 'cache_locks'], true)));
+    $rows = fn (): array => array_combine($tables, array_map(fn (string $table): array => DB::table($table)->get()->map(fn (stdClass $row): string => json_encode($row, JSON_THROW_ON_ERROR))->sort()->values()->all(), $tables));
+    expect($tables)->toContain('audits', 'member_notices', 'cost_months', 'cost_month_lines', 'cost_month_members', 'ledger_entries', 'ledger_shares', 'categories');
     ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
     [$before, $stored] = [$household(), $rows()];
 

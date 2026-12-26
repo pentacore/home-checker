@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Api\TokenAbility;
 use App\Invoices\InvoiceImport;
 use App\Mcp\ToolManifest;
 use App\Models\User;
@@ -58,9 +59,9 @@ final class AnswerWalk
     /**
      * @param  array<string, list<int|string>>  $parameters  The values of each parameter, or of `route name:parameter`.
      * @param  array<string, list<array<string, mixed>>>  $queries  The queries a route is asked with, by its name, when one without a query does not show everything or is refused.
-     * @param  list<string>  $abilities  Those of the tokens it asks the API and the MCP server with.
+     * @param  list<string>|null  $abilities  Those of the tokens it asks the API and the MCP server with; null for every one there is.
      */
-    public function __construct(private readonly TestCase $test, private readonly array $parameters, private readonly array $queries, private readonly array $abilities = ['read', 'create', 'update', 'delete', 'personal']) {}
+    public function __construct(private readonly TestCase $test, private readonly array $parameters, private readonly array $queries, private readonly ?array $abilities = null) {}
 
     /**
      * The same walk with other values of these parameters.
@@ -83,7 +84,7 @@ final class AnswerWalk
         $walk = $this->with([]);
 
         foreach ($viewers as $viewer) {
-            $walk->tokens[$viewer->id] ??= $viewer->createToken('t', $this->abilities)->plainTextToken;
+            $walk->tokens[$viewer->id] ??= $viewer->createToken('t', $this->abilities ?? array_column(TokenAbility::cases(), 'value'))->plainTextToken;
         }
 
         return $walk;
@@ -249,7 +250,7 @@ final class AnswerWalk
     private function call(User $viewer, string $method, string $address, array $body = []): TestResponse
     {
         $this->startOver();
-        $this->tokens[$viewer->id] ??= $viewer->createToken('t', $this->abilities)->plainTextToken;
+        $this->tokens[$viewer->id] ??= $viewer->createToken('t', $this->abilities ?? array_column(TokenAbility::cases(), 'value'))->plainTextToken;
 
         return $this->test->json($method, $address, $body, ['Authorization' => 'Bearer '.$this->tokens[$viewer->id]]);
     }
