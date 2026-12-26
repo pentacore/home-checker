@@ -37,8 +37,9 @@ const model = defineModel<string>({ required: true });
             :disabled="disabled"
             autocomplete="off"
             :aria-invalid="error ? 'true' : undefined"
+            :aria-describedby="error ? `${id}-error` : undefined"
         />
         <p v-if="hint" class="text-xs text-muted-foreground">{{ hint }}</p>
-        <InputError :message="error" />
+        <InputError :id="`${id}-error`" :message="error" />
     </div>
 </template>

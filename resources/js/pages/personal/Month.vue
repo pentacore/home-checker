@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { worthTelling } from '@/lib/expenses';
+import type { SavedPurchase } from '@/lib/expenses';
 import { householdCanChange, monthsBeside, spendingOf } from '@/lib/personal';
 import type { PersonalLine } from '@/lib/personal';
 import { destroy } from '@/routes/personal-month-lines';
@@ -160,11 +162,11 @@ function editLine(chosen: PersonalLine | null): void {
 }
 
 const expenseOpen = ref(false);
-const saved = ref<{ text: string; day: string } | null>(null);
+const saved = ref<SavedPurchase[]>([]);
 
 function addExpense(): void {
     clear();
-    saved.value = null;
+    saved.value = [];
     expenseOpen.value = true;
 }
 
@@ -409,7 +411,10 @@ function removeLine(chosen: PersonalLine): void {
 
             <div v-if="!readOnly" class="space-y-3">
                 <ApiActionAlert :message="message" />
-                <SavedExpense :purchase="saved" :month="current.month" />
+                <SavedExpense
+                    :purchases="worthTelling(saved, current.month)"
+                    :month="current.month"
+                />
                 <div class="flex flex-wrap justify-between gap-2">
                     <template v-if="current.status === 'open'">
                         <div class="flex flex-wrap gap-2">

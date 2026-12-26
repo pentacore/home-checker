@@ -5,8 +5,10 @@ declare(strict_types=1);
 use App\Categories\Category;
 use App\Categories\DefaultCategories;
 use App\Ledger\EntryKind;
+use App\Ledger\EntryRecorder;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
+use App\Personal\Expenses\CardMark;
 use App\Personal\Expenses\PersonalExpense;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalShare;
@@ -126,6 +128,69 @@ function expensesLoseCards(mixed $page): void
         JS);
 }
 
+/** Sets a day as one does who types it. */
+function expensesDay(mixed $page, string $day): void
+{
+    $page->script("(() => { const day = document.querySelector('#expense-day'); day.value = '{$day}'; day.dispatchEvent(new Event('input', { bubbles: true })); })()");
+}
+
+/**
+ * Lets the requests whose address matches through to the server, and spoils the answer: it is lost on the way, or has nothing
+ * in it.
+ */
+function expensesSpoilAnswers(mixed $page, string $method, string $pattern, bool $lost): void
+{
+    $lost = json_encode($lost, JSON_THROW_ON_ERROR);
+    $page->script(<<<JS
+        (() => {
+            const open = XMLHttpRequest.prototype.open;
+            window.spoilAnswers = true;
+            XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                if (window.spoilAnswers && method.toUpperCase() === '{$method}' && /{$pattern}/.test(String(url))) {
+                    // Set before the listeners of the page, so it is the first to hear of the answer.
+                    this.addEventListener('load', (event) => {
+                        if ({$lost}) {
+                            event.stopImmediatePropagation();
+                            this.dispatchEvent(new ProgressEvent('error'));
+                        } else {
+                            for (const name of ['response', 'responseText']) {
+                                Object.defineProperty(this, name, { value: '{}' });
+                            }
+                        }
+                    });
+                }
+
+                return open.call(this, method, url, ...rest);
+            };
+        })()
+        JS);
+}
+
+/** Holds the requests that change who sees what, until `window.letGo()`. */
+function expensesHoldShares(mixed $page): void
+{
+    $page->script(<<<'JS'
+        (() => {
+            const { open, send } = XMLHttpRequest.prototype;
+            const held = [];
+            window.letGo = () => held.splice(0).forEach((go) => go());
+            window.heldCount = () => held.length;
+            XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                this.isHeld = method.toUpperCase() === 'PUT' && /personal\/shares\//.test(String(url));
+
+                return open.call(this, method, url, ...rest);
+            };
+            XMLHttpRequest.prototype.send = function (body) {
+                if (this.isHeld) {
+                    held.push(() => send.call(this, body));
+                } else {
+                    send.call(this, body);
+                }
+            };
+        })()
+        JS);
+}
+
 it('shows where the money went, and one category when it is chosen', function (int $width, string $locale): void {
     expensesExample($this);
     $sv = $locale === 'sv';
@@ -151,7 +216,9 @@ it('shows where the money went, and one category when it is chosen', function (i
     expect($page->script("document.querySelector('{$mat}').getAttribute('aria-pressed')"))->toBe('true')
         ->and($page->script("document.activeElement === document.querySelector('{$mat}')"))->toBeTrue()
         ->and(expensesText($page, '[data-testid="list-title"]'))->toBe($sv ? 'Mat i december: 3 500,00 kr' : 'Mat in December: SEK 3,500.00')
-        ->and($page->script("document.querySelector('[data-testid=\"list-title\"]').getAttribute('role')"))->toBe('status')
+        // What a choice did is told, by something in the heading, which stays one.
+        ->and($page->script("document.querySelector('h2 [data-testid=\"list-title\"]').getAttribute('role')"))->toBe('status')
+        ->and($page->script("document.querySelectorAll('h2[role]').length"))->toBe(0)
         ->and($page->script("[...document.querySelectorAll('[data-entry]')].map((entry) => entry.dataset.entry)"))->toEqualCanonicalizing(['Veckohandling', 'Middag'])
         ->and(expensesText($page, '[data-entry="Middag"]'))->toContain($sv ? 'din del, Skuldboken' : 'your share, the ledger')->toContain('300')
         ->and($page->script(EXPENSES_FITS))->toBeTrue();
@@ -172,9 +239,15 @@ it('keeps the chosen category in the address, in another month too', function ()
     expensesWait($page, "location.pathname.endsWith('/2026-11')");
     expensesWait($page, "document.querySelector('[data-testid=\"month-name\"]').innerText.includes('november')");
 
-    // Nothing went to it, which is said rather than that the choice goes away.
+    // Only the expenses are known of the month before the first, so that nothing is there is not the same as zero.
     expect($page->script('location.search'))->toBe('?category='.$this->categories['Nöjen'])
-        ->and(expensesText($page, '[data-testid="list-title"]'))->toBe('Nöjen i november: 0,00 kr');
+        ->and(expensesText($page, '[data-testid="list-title"]'))->toBe('Nöjen i november: –')
+        ->and(expensesText($page, '[data-bar="'.$this->categories['Nöjen'].'"]'))->toBe('Nöjen –');
+    expensesShot($page, 'chosen-unknown-375');
+
+    // In a month that is known it is.
+    $page = expensesPage(visit('/personal/expenses?category='.$this->categories['Hälsa']));
+    expect(expensesText($page, '[data-testid="list-title"]'))->toBe('Hälsa i december: 0,00 kr');
 });
 
 it('adds up from what left the money to the total, to the last öre', function (int $width): void {
@@ -308,6 +381,11 @@ it('says at the field what is wrong, from the page and from the server', functio
     expensesWait($page, "document.activeElement.id === 'expense-amount'");
     expect(expensesText($page, '[role="dialog"]'))->toContain('Ange ett belopp')->toContain('Ange vad det gällde.');
 
+    foreach (['expense-amount' => 'Ange ett belopp', 'expense-what' => 'Ange vad det gällde.'] as $id => $error) {
+        expect($page->script("document.querySelector('#{$id}').getAttribute('aria-invalid')"))->toBe('true')
+            ->and($page->script("document.getElementById(document.querySelector('#{$id}').getAttribute('aria-describedby')).innerText"))->toContain($error);
+    }
+
     // Further ahead than the server takes.
     $page->type('#expense-amount', '100')->type('#expense-what', 'Resa');
     $page->script("(() => { const day = document.querySelector('#expense-day'); day.value = '2028-06-01'; day.dispatchEvent(new Event('input', { bubbles: true })); })()");
@@ -316,6 +394,8 @@ it('says at the field what is wrong, from the page and from the server', functio
     expensesShot($page, "form-errors-{$width}");
 
     expect(PersonalExpense::query()->count())->toBe(0)
+        ->and($page->script("document.querySelector('#expense-day').getAttribute('aria-invalid')"))->toBe('true')
+        ->and($page->script("document.getElementById(document.querySelector('#expense-day').getAttribute('aria-describedby')).innerText.trim()"))->not->toBe('')
         ->and($page->script("document.querySelector('#expense-day').closest('.grid').querySelector('p.text-red-600, [class*=\"red\"], [class*=\"destructive\"]') !== null"))->toBeTrue();
 })->with([375, 1280]);
 
@@ -372,6 +452,150 @@ it('never enters a shared expense twice when its card was not saved', function (
     expensesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-entry=\"Middag\"]')?.innerText.includes('Kortet')");
 
     expect(LedgerEntry::query()->count())->toBe(1);
+})->with([375, 1280]);
+
+it('keeps the chosen card while the day or the payer is something else for a moment', function (int $width): void {
+    $card = $this->home->card();
+    $this->home->expense(20000, '2026-12-05', 'Bio', card: $card);
+
+    expensesSignIn($this, $this->sam);
+    $page = expensesPage(visit('/personal/expenses'), $width);
+
+    // One there is already.
+    $page->click('[data-entry="Bio"] [data-testid="edit-expense"]');
+    expensesWait($page, "document.querySelector('#expense-card')?.innerText.includes('Kortet')");
+    expensesDay($page, '');
+    expensesWait($page, "!document.querySelector('#expense-card')");
+    expensesDay($page, '2026-12-06');
+    expensesWait($page, "document.querySelector('#expense-card')?.innerText.includes('Kortet')");
+    $page->click('[data-testid="save-expense"]');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]')");
+    $bio = PersonalExpense::query()->sole();
+    expect($bio->personal_debt_id)->toBe($card->id)->and($bio->spent_on->toDateString())->toBe('2026-12-06');
+
+    // A new one.
+    expensesOpenForm($page);
+    $page->type('#expense-amount', '600')->type('#expense-what', 'Middag');
+    $page->click('#expense-card');
+    $page->click('[role="option"]:has-text("Kortet")');
+    $page->click('[data-testid="is-shared"]');
+
+    foreach (['Alex' => false, 'Sam' => true] as $payer => $offered) {
+        $page->click('#expense-payer');
+        $page->click('[role="option"]:has-text("'.$payer.'")');
+        expensesWait($page, "(document.querySelector('#expense-card')?.innerText.includes('Kortet') ?? false) === ".json_encode($offered, JSON_THROW_ON_ERROR));
+    }
+
+    $page->click('[data-testid="save-expense"]');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-entry=\"Middag\"]')?.innerText.includes('Kortet')");
+})->with([375, 1280]);
+
+it('saves the rate that is shown when the currency is changed', function (): void {
+    $this->home->expense(1000, '2026-12-05', 'Bio', 'EUR', '11.48');
+
+    expensesSignIn($this, $this->sam);
+    $page = expensesPage(visit('/personal/expenses'));
+    $page->click('[data-entry="Bio"] [data-testid="edit-expense"]');
+    expensesWait($page, "document.querySelector('#expense-rate')?.value === '11.48'");
+    $page->type('#expense-currency', 'USD');
+    expect($page->script("document.querySelector('#expense-rate').value"))->toBe('11.48');
+    $page->click('[data-testid="save-expense"]');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]')");
+
+    $bio = PersonalExpense::query()->sole();
+    expect([$bio->currency, (float) $bio->rate, $bio->rate_overridden, $bio->base_minor])->toBe(['USD', 11.48, true, 11480]);
+});
+
+it('says that it may have been saved when no answer came, and shows it in the list', function (bool $shared, int $width, string $locale): void {
+    expensesSignIn($this, $this->sam, $locale);
+    $page = expensesPage(visit('/personal/expenses'), $width);
+    expensesSpoilAnswers($page, 'POST', $shared ? 'ledger\\/entries' : 'personal\\/expenses', lost: true);
+    expensesOpenForm($page);
+    $page->type('#expense-amount', '600')->type('#expense-what', 'Middag');
+
+    if ($shared) {
+        $page->click('[data-testid="is-shared"]');
+    }
+
+    $page->click('[data-testid="save-expense"]');
+    expensesWait($page, "document.querySelector('[role=\"dialog\"] [data-testid=\"api-action-alert\"]')");
+    // It was saved, and the page behind the form has it.
+    expensesWait($page, "document.querySelector('[data-entry=\"Middag\"]')");
+    expensesShot($page, 'lost-'.($shared ? 'shared' : 'own')."-{$width}-{$locale}");
+
+    expect(expensesText($page, '[data-testid="api-action-alert"]'))->toContain($locale === 'sv' ? 'Den kan ha sparats. Titta i listan innan du sparar igen.' : 'It may have been saved. Look in the list before you save again.')
+        ->and($page->script("document.querySelector('#expense-what').value"))->toBe('Middag')
+        ->and($page->script("document.querySelector('[data-testid=\"save-expense\"]').disabled"))->toBeFalse()
+        ->and($shared ? LedgerEntry::query()->count() : PersonalExpense::query()->count())->toBe(1);
+})->with(['own' => false, 'shared' => true])->with([[375, 'sv'], [1280, 'en']]);
+
+it('says that the card was not saved when the answer does not say which entry it is', function (int $width): void {
+    $this->home->card();
+
+    expensesSignIn($this, $this->sam);
+    $page = expensesPage(visit('/personal/expenses'), $width);
+    expensesSpoilAnswers($page, 'POST', 'ledger\\/entries', lost: false);
+    expensesOpenForm($page);
+    $page->type('#expense-amount', '600')->type('#expense-what', 'Middag');
+    $page->click('[data-testid="is-shared"]');
+    $page->click('#expense-card');
+    $page->click('[role="option"]:has-text("Kortet")');
+    $page->click('[data-testid="save-expense"]');
+    expensesWait($page, "document.activeElement.dataset.testid === 'leave-card'");
+    expensesShot($page, "card-unknown-{$width}");
+
+    expect(expensesText($page, '[data-testid="card-pending"]'))->toContain('Kortet kunde inte sparas')
+        ->and($page->script("document.querySelectorAll('[data-testid=\"retry-card\"], [data-testid=\"expense-form\"]').length"))->toBe(0);
+
+    $page->click('[data-testid="leave-card"]');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-entry=\"Middag\"] [data-testid=\"mark-entry\"]')");
+    expect(LedgerEntry::query()->count())->toBe(1);
+})->with([375, 1280]);
+
+it('lists what was paid wholly for someone else, with its card, and counts nothing of it', function (int $width, string $locale): void {
+    $card = $this->home->card();
+    $input = [...$this->home->input($this->sam, categoryId: $this->categories['Nöjen']), 'parts' => [['party' => SpendingHome::party($this->alex)]]];
+    $entry = resolve(EntryRecorder::class)->record($this->home->household, $this->alex, $input);
+    $this->home->open();
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    $sv = $locale === 'sv';
+
+    expensesSignIn($this, $this->sam, $locale);
+    $page = expensesPage(visit('/personal/expenses'), $width);
+    $row = '[data-entry="Middag"]';
+    expect(expensesText($page, $row))->toContain($sv ? '600,00 kr totalt, betalt för andra' : 'SEK 600.00 in all, paid for others')
+        ->toContain($sv ? '0,00 kr' : 'SEK 0.00')
+        ->and($page->script("document.querySelectorAll('[data-bar=\"{$this->categories['Nöjen']}\"]').length"))->toBe(0)
+        ->and($page->script(EXPENSES_FITS))->toBeTrue();
+
+    $page->click($row.' [data-testid="mark-entry"]');
+    expensesWait($page, "document.querySelector('#entry-card')");
+    $page->click('#entry-card');
+    $page->click('[role="option"]:has-text("Kortet")');
+    $page->click('[data-testid="save-card"]');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-entry=\"Middag\"]').innerText.includes('Kortet')");
+    expensesShot($page, "for-others-{$width}-{$locale}");
+    expect(CardMark::query()->sole()->only(['ledger_entry_id', 'personal_debt_id']))->toBe(['ledger_entry_id' => $entry->id, 'personal_debt_id' => $card->id]);
+
+    // Someone it is shared with gets what they did.
+    expensesSignIn($this, $this->alex, $locale);
+    $page = expensesPage(visit("/personal/shared/{$this->sam->id}/expenses"), $width);
+    expect($page->script("document.querySelectorAll('[data-entry=\"Middag\"]').length"))->toBe(0);
+})->with('sizes and languages');
+
+it('tells of an expense of another month also after one more could be added', function (int $width): void {
+    expensesSignIn($this, $this->sam);
+    $page = expensesPage(visit('/personal/expenses'), $width);
+    expensesOpenForm($page);
+    $page->type('#expense-amount', '99')->type('#expense-what', 'Bok');
+    expensesDay($page, '2027-01-05');
+    $page->click('[data-testid="save-and-more"]');
+    expensesWait($page, "document.querySelector('[data-testid=\"saved-one\"]').innerText !== ''");
+    expensesWait($page, "document.activeElement.id === 'expense-amount'");
+    $page->keys('#expense-amount', 'Escape');
+    expensesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-testid=\"saved\"] a')");
+    expensesShot($page, "saved-elsewhere-{$width}");
+    expect(expensesText($page, '[data-testid="saved"]'))->toContain('Bok')->toContain('januari 2027');
 })->with([375, 1280]);
 
 it('changes, shares and removes an expense', function (int $width): void {
@@ -483,8 +707,42 @@ it('does not turn on a sharing that was ended elsewhere', function (): void {
     $page->click('[data-ask="Kim"] [data-testid="answer-yes"]');
     expensesWait($page, "!document.querySelector('[data-ask=\"Kim\"]')");
 
-    expect(PersonalShare::query()->count())->toBe(0);
+    expect(PersonalShare::query()->count())->toBe(0)
+        ->and(expensesText($page, '[data-testid="api-action-alert"]'))->toContain('Du delar inte hela sidan med medlemmen längre');
 });
+
+it('sends one thing at a time about the sharing', function (int $width): void {
+    foreach ([$this->alex, $this->kim] as $reader) {
+        PersonalShares::set($this->sam, $reader, ShareLevel::All);
+    }
+
+    PersonalShare::query()->where('recipient_id', $this->kim->id)->update(['includes_expenses' => null]);
+
+    expensesSignIn($this, $this->sam);
+    $page = expensesPage(visit('/personal/payments'), $width);
+    $controls = '[data-testid="sharing"] [role="combobox"], [data-testid="sharing"] [role="checkbox"], [data-ask] button';
+    $free = "[...document.querySelectorAll('{$controls}')].filter((control) => !control.disabled).length";
+    expect($page->script($free))->toBe(5);
+    expensesHoldShares($page);
+
+    // While the question is being answered.
+    $page->click('[data-ask="Kim"] [data-testid="answer-yes"]');
+    expensesWait($page, 'window.heldCount() === 1');
+    expect($page->script($free))->toBe(0);
+    expensesShot($page, "sharing-busy-{$width}");
+    $page->script('window.letGo()');
+    expensesWait($page, "!document.querySelector('[data-ask]') && document.querySelector('#share-expenses-{$this->kim->id}:not([disabled])')");
+
+    // And while a sharing is ended.
+    $page->click('#share-'.$this->kim->id);
+    $page->click('[role="option"]:has-text("Ingenting")');
+    expensesWait($page, 'window.heldCount() === 1');
+    expect($page->script($free))->toBe(0);
+    $page->script('window.letGo()');
+    expensesWait($page, "!document.querySelector('#share-expenses-{$this->kim->id}') && {$free} === 3");
+
+    expect(PersonalShare::query()->sole()->recipient_id)->toBe($this->alex->id);
+})->with([375, 1280]);
 
 it('has the expenses, the ledger and the way to more in the month', function (int $width, string $locale): void {
     expensesExample($this);

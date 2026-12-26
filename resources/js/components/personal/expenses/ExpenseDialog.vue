@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { router, useHttp, usePage } from '@inertiajs/vue3';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import CategorySelect from '@/components/CategorySelect.vue';
 import InputError from '@/components/InputError.vue';
@@ -20,25 +19,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useApiAction } from '@/composables/useApiAction';
-import { formatMoney } from '@/composables/useFormat';
-import { useShareSplit } from '@/composables/useShareSplit';
+import { useExpenseForm } from '@/composables/useExpenseForm';
 import { useTranslate } from '@/composables/useTranslate';
-import { parseDecimalInput } from '@/lib/decimalInput';
-import {
-    TEXT_LENGTH,
-    suggestedCategory,
-    usableCards,
-    whoSees,
-} from '@/lib/expenses';
-import type { Card, Category, Suggestion } from '@/lib/expenses';
-import { parsePartyKey, partiesFor, partyKey } from '@/lib/ledger';
-import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
-import { currencyCode } from '@/lib/personal';
+import { TEXT_LENGTH } from '@/lib/expenses';
+import type { Card, Category, SavedPurchase, Suggestion } from '@/lib/expenses';
+import { partyKey } from '@/lib/ledger';
 import { showFieldError } from '@/lib/showFieldError';
-import { store as storeEntry } from '@/routes/ledger-entries';
-import { update as updateCard } from '@/routes/personal-card-marks';
-import { share, store, update } from '@/routes/personal-expenses';
 import type {
     PartyResource,
     PersonalExpenseResource,
@@ -70,340 +56,42 @@ const props = defineProps<{
 const open = defineModel<boolean>('open', { required: true });
 
 const emit = defineEmits<{
-    /** What was written down, after the page was read again. */
-    saved: [purchase: { text: string; day: string }];
+    /** What was written down since it was opened, once it is closed. */
+    saved: [purchases: SavedPurchase[]];
     remove: [expense: PersonalExpenseResource];
 }>();
 
 const { t } = useTranslate();
-const { message, run, clear } = useApiAction();
-const page = usePage();
+const {
+    amountText,
+    currencyText,
+    rateText,
+    description,
+    day,
+    category,
+    isShared,
+    payerKey,
+    card,
+    code,
+    foreign,
+    people,
+    split,
+    becomesShared,
+    offeredCards,
+    isAhead,
+    seenBy,
+    busy,
+    savedText,
+    pending,
+    message,
+    errorOf,
+    chooseCategory,
+    setOpen,
+    save,
+    retryCard,
+} = useExpenseForm(props, open, (purchases) => emit('saved', purchases));
 
-const amountText = ref('');
-const currencyText = ref('');
-const rateText = ref('');
-const description = ref('');
-const day = ref('');
-const category = ref<number | null>(null);
-/** What the category is as long as no text suggests another and nobody has chosen one. */
-const startCategory = ref<number | null>(null);
-const categoryTouched = ref(false);
-const isShared = ref(false);
-const payerKey = ref('');
-const card = ref<string | null>(null);
-
-const localErrors = ref<Record<string, string>>({});
 const formElement = ref<HTMLFormElement | null>(null);
-
-/** Set at once, before any request: a second press or Enter must find it. */
-const busy = ref(false);
-/** What was saved last while the dialog stays open for more. */
-const savedText = ref('');
-/** The entry that is in the ledger, but whose card is not saved. */
-const pending = ref<{ entry: number; text: string; day: string } | null>(null);
-
-let body: Record<string, unknown> = {};
-const form = useHttp({}).transform(() => body);
-
-const errorOf = (...fields: string[]): string | undefined =>
-    fields
-        .map(
-            (field) =>
-                localErrors.value[field] ??
-                (form.errors as Record<string, string | undefined>)[field],
-        )
-        .find((text) => text);
-
-const me = computed(() => `member:${page.props.auth.user?.id}`);
-const code = computed(() => currencyText.value.trim().toUpperCase());
-const currency = computed(() => currencyCode(currencyText.value));
-const foreign = computed(
-    () => currency.value !== null && currency.value !== props.baseCurrency,
-);
-const totalMinor = computed(() =>
-    parseMoneyInput(amountText.value, code.value),
-);
-
-const people = computed(() => partiesFor('expense', props.parties ?? [], null));
-const split = useShareSplit({ choices: people, payerKey, totalMinor, code });
-
-/** Whether an own expense is about to leave the private page. */
-const becomesShared = computed(() => props.expense !== null && isShared.value);
-const paidMyself = computed(
-    () => !isShared.value || payerKey.value === me.value,
-);
-const offeredCards = computed(() =>
-    paidMyself.value ? usableCards(props.cards, day.value) : [],
-);
-const isAhead = computed(() => day.value > props.today);
-const seenBy = computed(() =>
-    whoSees(
-        props.parties ?? [],
-        props.ledgerReaders,
-        page.props.auth.user?.id ?? 0,
-        [...split.holders.value, payerKey.value],
-    ),
-);
-
-/**
- * A new purchase, on the same day and in the same category when it is one after another. The rest starts over, above all that
- * it is only one's own: what is shared is chosen each time, as it cannot be taken back.
- */
-function startNew(sameDay?: string, sameCategory: number | null = null): void {
-    currencyText.value = props.baseCurrency;
-    isShared.value = false;
-    payerKey.value = me.value;
-    card.value = null;
-    split.startEqual(props.parties ?? []);
-    day.value = sameDay ?? props.today;
-    startCategory.value = sameCategory;
-    category.value = sameCategory;
-    categoryTouched.value = false;
-    amountText.value = '';
-    rateText.value = '';
-    description.value = '';
-    localErrors.value = {};
-    form.clearErrors();
-}
-
-/** A decimal string without the zeros at its end. */
-const withoutZeros = (decimal: string): string =>
-    decimal.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-
-function startEdit(expense: PersonalExpenseResource): void {
-    day.value = expense.spent_on;
-    description.value = expense.description;
-    amountText.value = moneyInputValue(
-        expense.total.minor,
-        expense.total.currency,
-    );
-    currencyText.value = expense.total.currency;
-    rateText.value =
-        expense.rate_overridden && expense.rate
-            ? withoutZeros(expense.rate)
-            : '';
-    category.value = expense.category_id;
-    // What is there already is not changed by a suggestion.
-    categoryTouched.value = true;
-    card.value = expense.card?.id ?? null;
-    localErrors.value = {};
-    form.clearErrors();
-}
-
-watch(open, (isOpen) => {
-    if (!isOpen) {
-        return;
-    }
-
-    busy.value = false;
-    pending.value = null;
-    savedText.value = '';
-    clear();
-    startNew();
-
-    if (props.expense !== null) {
-        startEdit(props.expense);
-    }
-});
-
-watch(description, (text) => {
-    if (!categoryTouched.value) {
-        category.value =
-            suggestedCategory(props.suggestions, text) ?? startCategory.value;
-    }
-});
-
-function chooseCategory(chosen: number | null): void {
-    category.value = chosen;
-    categoryTouched.value = true;
-}
-
-// A card that cannot have paid it is not sent, nor hidden with its choice still made.
-watch(offeredCards, (offered) => {
-    if (!offered.some(({ id }) => id === card.value)) {
-        card.value = null;
-    }
-});
-
-/** Stays open while something is being saved: closed and opened again, it would let the same purchase be entered twice. */
-function setOpen(value: boolean): void {
-    if (value || !busy.value) {
-        open.value = value;
-    }
-}
-
-type Purchase = {
-    day: string;
-    description: string;
-    minor: number;
-    currency: string;
-    rate: string | null;
-};
-
-/** What both kinds have, or null with the reasons in localErrors. */
-function readPurchase(): Purchase | null {
-    const typed = description.value.trim();
-    const minor = totalMinor.value;
-    const rate =
-        foreign.value && rateText.value.trim() !== ''
-            ? parseDecimalInput(rateText.value, { whole: 10, decimals: 8 })
-            : null;
-    const errors: Record<string, string> = {};
-
-    if (currency.value === null) {
-        errors.currency = t('Enter a currency code like SEK.');
-    } else if (minor === null || minor <= 0) {
-        errors.total_minor = t(
-            'Enter an amount like 12 500 or 12500,50, with at most the decimals the currency has.',
-        );
-    }
-
-    if (typed === '') {
-        errors.description = t('Say what it was for.');
-    }
-
-    if (day.value === '') {
-        errors.spent_on = t('Choose a day.');
-    }
-
-    if (foreign.value && rateText.value.trim() !== '' && rate === null) {
-        errors.rate = t(
-            'Enter a rate like 11,4825, with at most eight decimals.',
-        );
-    }
-
-    if (isShared.value && split.check.value.status !== 'ok') {
-        errors.shares = split.checkText.value;
-    }
-
-    localErrors.value = errors;
-
-    return Object.keys(errors).length > 0 ||
-        minor === null ||
-        currency.value === null
-        ? null
-        : {
-              day: day.value,
-              description: typed,
-              minor,
-              currency: currency.value,
-              rate,
-          };
-}
-
-/** What differs from the expense there is, so that nothing changed elsewhere is put back. */
-function changesOf(
-    expense: PersonalExpenseResource,
-    purchase: Purchase,
-): Record<string, unknown> {
-    const isOther =
-        purchase.minor !== expense.total.minor ||
-        purchase.currency !== expense.total.currency;
-    const rateOf = (rate: string | null): string | null =>
-        rate === null ? null : withoutZeros(rate);
-    const sameRate =
-        rateOf(purchase.rate) ===
-        rateOf(expense.rate_overridden ? expense.rate : null);
-
-    return {
-        ...(purchase.day === expense.spent_on
-            ? {}
-            : { spent_on: purchase.day }),
-        ...(purchase.description === expense.description
-            ? {}
-            : { description: purchase.description }),
-        ...(isOther
-            ? { total_minor: purchase.minor, currency: purchase.currency }
-            : {}),
-        ...(sameRate || !foreign.value ? {} : { rate: purchase.rate }),
-        ...categoryChange(expense),
-        ...(card.value === (expense.card?.id ?? null)
-            ? {}
-            : { debt_id: card.value }),
-    };
-}
-
-const categoryChange = (
-    expense: PersonalExpenseResource,
-): Record<string, unknown> =>
-    category.value === expense.category_id
-        ? {}
-        : { category_id: category.value };
-
-const ownBody = (purchase: Purchase): Record<string, unknown> => ({
-    spent_on: purchase.day,
-    description: purchase.description,
-    total_minor: purchase.minor,
-    currency: purchase.currency,
-    ...(purchase.rate === null ? {} : { rate: purchase.rate }),
-    category_id: category.value,
-    debt_id: card.value,
-});
-
-const entryBody = (purchase: Purchase): Record<string, unknown> => ({
-    kind: 'expense',
-    occurred_on: purchase.day,
-    description: purchase.description,
-    payer: parsePartyKey(payerKey.value),
-    total_minor: purchase.minor,
-    currency: purchase.currency,
-    rate: purchase.rate,
-    split: split.mode.value,
-    parts: split.parts(),
-    category_id: category.value,
-});
-
-const FIELDS = [
-    'spent_on',
-    'occurred_on',
-    'description',
-    'total_minor',
-    'currency',
-    'category_id',
-];
-
-/** The fields there is a place for an error at as the form is now: any other error goes to the alert. */
-const shownFields = (): string[] => [
-    ...FIELDS,
-    ...(foreign.value ? ['rate'] : []),
-    ...(offeredCards.value.length > 0 ? ['debt_id'] : []),
-    ...(isShared.value ? ['payer.type', 'payer.id', 'split', 'parts'] : []),
-];
-
-const written = (purchase: Purchase): string =>
-    `${purchase.description}, ${formatMoney({ minor: purchase.minor, currency: purchase.currency })}`;
-
-/** The id of an entry in the answer that made it. */
-const idOf = (answer: unknown): number | null => {
-    const id = (answer as { data?: { id?: unknown } } | undefined)?.data?.id;
-
-    return typeof id === 'number' ? id : null;
-};
-
-/** It is stored: closes, or makes room for the next one. */
-function finish(text: string, savedDay: string, more: boolean): void {
-    const purchase = { text, day: savedDay };
-
-    if (more) {
-        startNew(savedDay, category.value);
-        savedText.value = t('Saved: :what', { what: text });
-        focusAmount();
-        router.reload();
-
-        return;
-    }
-
-    open.value = false;
-    router.reload({ onSuccess: () => emit('saved', purchase) });
-}
-
-function focusAmount(): void {
-    void nextTick(() =>
-        formElement.value
-            ?.querySelector<HTMLInputElement>('#expense-amount')
-            ?.focus(),
-    );
-}
 
 /** To the first field with an error, so that it is where one goes on from with the keyboard too. */
 async function goToError(): Promise<void> {
@@ -414,149 +102,28 @@ async function goToError(): Promise<void> {
         ?.focus();
 }
 
-async function save(more: boolean): Promise<void> {
-    if (busy.value || pending.value !== null) {
+async function press(more: boolean): Promise<void> {
+    const result = await save(more);
+
+    if (result === 'refused') {
+        await goToError();
+
         return;
     }
 
-    busy.value = true;
-    savedText.value = '';
+    await nextTick();
 
-    try {
-        await send(more);
-    } finally {
-        busy.value = false;
-    }
-
-    if (pending.value !== null) {
-        // The button that was pressed is gone with the form.
-        await nextTick();
-        document
-            .querySelector<HTMLElement>('[data-testid="retry-card"]')
+    if (result === 'more') {
+        formElement.value
+            ?.querySelector<HTMLInputElement>('#expense-amount')
             ?.focus();
-    }
-}
-
-async function send(more: boolean): Promise<void> {
-    const { expense } = props;
-
-    if (expense !== null && props.closed) {
-        await sendChanges(expense, categoryChange(expense), {
-            text: expense.description,
-            day: expense.spent_on,
-        });
-
-        return;
-    }
-
-    const purchase = readPurchase();
-
-    if (purchase === null) {
-        clear();
-        await goToError();
-
-        return;
-    }
-
-    const done = { text: written(purchase), day: purchase.day };
-
-    if (expense !== null && !isShared.value) {
-        await sendChanges(expense, changesOf(expense, purchase), done);
-
-        return;
-    }
-
-    const toLedger = isShared.value;
-    let entry: number | null = null;
-
-    body = toLedger ? entryBody(purchase) : ownBody(purchase);
-
-    const saved = await run(
-        async () => {
-            const target =
-                expense !== null
-                    ? share({ expense: expense.id })
-                    : toLedger
-                      ? storeEntry()
-                      : store();
-            const answer = await form.submit(target);
-
-            entry = idOf(answer);
-
-            return answer;
-        },
-        { fields: shownFields() },
-    );
-
-    if (!saved) {
-        await goToError();
-
-        return;
-    }
-
-    // An own expense that becomes a shared one takes its card with it.
-    const cardThere = expense?.card?.id ?? null;
-
-    if (toLedger && entry !== null && card.value !== cardThere) {
-        const left = { entry, ...done };
-
-        if (!(await saveCard(left))) {
-            pending.value = left;
-            router.reload();
-
-            return;
-        }
-    }
-
-    finish(done.text, done.day, more);
-}
-
-async function sendChanges(
-    expense: PersonalExpenseResource,
-    changes: Record<string, unknown>,
-    done: { text: string; day: string },
-): Promise<void> {
-    if (Object.keys(changes).length === 0) {
-        open.value = false;
-
-        return;
-    }
-
-    body = changes;
-
-    const saved = await run(
-        () => form.submit(update({ expense: expense.id })),
-        { fields: props.closed ? ['category_id'] : shownFields() },
-    );
-
-    if (saved) {
-        finish(done.text, done.day, false);
-    } else {
-        await goToError();
-    }
-}
-
-function saveCard({ entry }: { entry: number }): Promise<boolean> {
-    body = { debt_id: card.value };
-
-    return run(() => form.submit(updateCard({ entry })));
-}
-
-async function retryCard(): Promise<void> {
-    const left = pending.value;
-
-    if (left === null || busy.value) {
-        return;
-    }
-
-    busy.value = true;
-
-    try {
-        if (await saveCard(left)) {
-            finish(left.text, left.day, false);
-        }
-    } finally {
-        busy.value = false;
+    } else if (result === 'card') {
+        // The button that was pressed is gone with the form.
+        document
+            .querySelector<HTMLElement>(
+                '[data-testid="retry-card"], [data-testid="leave-card"]:only-child',
+            )
+            ?.focus();
     }
 }
 
@@ -581,10 +148,15 @@ const title = computed(() => {
                     </DialogTitle>
                     <DialogDescription class="break-words">
                         {{
-                            t(
-                                ':what is in the ledger. Do not enter it again. Without the card it counts as paid from an account or with cash.',
-                                { what: pending.text },
-                            )
+                            pending.entry === null
+                                ? t(
+                                      ':what is in the ledger. Do not enter it again. The card could not be saved: choose it in the list under My expenses.',
+                                      { what: pending.text },
+                                  )
+                                : t(
+                                      ':what is in the ledger. Do not enter it again. Without the card it counts as paid from an account or with cash.',
+                                      { what: pending.text },
+                                  )
                         }}
                     </DialogDescription>
                 </DialogHeader>
@@ -593,12 +165,18 @@ const title = computed(() => {
                     <Button
                         type="button"
                         variant="outline"
+                        :disabled="busy"
                         data-testid="leave-card"
-                        @click="open = false"
+                        @click="setOpen(false)"
                     >
-                        {{ t('Leave it without the card') }}
+                        {{
+                            pending.entry === null
+                                ? t('Close')
+                                : t('Leave it without the card')
+                        }}
                     </Button>
                     <Button
+                        v-if="pending.entry !== null"
                         type="button"
                         :disabled="busy"
                         data-testid="retry-card"
@@ -614,7 +192,7 @@ const title = computed(() => {
                 ref="formElement"
                 class="space-y-5"
                 data-testid="expense-form"
-                @submit.prevent="save(false)"
+                @submit.prevent="press(false)"
             >
                 <DialogHeader>
                     <DialogTitle class="px-4 break-words sm:px-0">
@@ -680,8 +258,19 @@ const title = computed(() => {
                             v-model="description"
                             autocomplete="off"
                             :maxlength="TEXT_LENGTH"
+                            :aria-invalid="
+                                errorOf('description') ? 'true' : undefined
+                            "
+                            :aria-describedby="
+                                errorOf('description')
+                                    ? 'expense-what-error'
+                                    : undefined
+                            "
                         />
-                        <InputError :message="errorOf('description')" />
+                        <InputError
+                            id="expense-what-error"
+                            :message="errorOf('description')"
+                        />
                     </div>
 
                     <div class="space-y-2">
@@ -826,7 +415,7 @@ const title = computed(() => {
                         variant="outline"
                         :disabled="busy"
                         data-testid="save-and-more"
-                        @click="save(true)"
+                        @click="press(true)"
                     >
                         {{ t('Save and add another') }}
                     </Button>

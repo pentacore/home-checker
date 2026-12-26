@@ -3,7 +3,8 @@ import { computed } from 'vue';
 import { formatMoney } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { categoryColor, percentText, rowKey, rowName } from '@/lib/expenses';
-import type { Category, OverviewRow } from '@/lib/expenses';
+import type { Category, ShownRow } from '@/lib/expenses';
+import { UNKNOWN } from '@/lib/personal';
 import type { MoneyResource } from '@/typefinder/resources';
 
 /**
@@ -11,7 +12,7 @@ import type { MoneyResource } from '@/typefinder/resources';
  * chooses it, and gives the choice up again. The bars are drawn against the largest of them.
  */
 const props = defineProps<{
-    rows: OverviewRow[];
+    rows: ShownRow[];
     categories: Category[];
     /** Null when it is not known: then there are no shares of it either. */
     total: MoneyResource | null;
@@ -22,18 +23,18 @@ const chosen = defineModel<string | null>({ required: true });
 const { t } = useTranslate();
 
 const largest = computed(() =>
-    Math.max(1, ...props.rows.map(({ amount }) => amount.minor)),
+    Math.max(1, ...props.rows.map(({ amount }) => amount?.minor ?? 0)),
 );
 
 const bars = computed(() =>
     props.rows.map((row) => ({
         key: rowKey(row),
         name: rowName(t, row, props.categories),
-        amount: formatMoney(row.amount),
-        percent: percentText(row.amount.minor, props.total),
+        amount: row.amount ? formatMoney(row.amount) : UNKNOWN,
+        percent: row.amount && percentText(row.amount.minor, props.total),
         color: categoryColor(props.categories, row.category_id),
         // What is below zero has no bar: its amount says so.
-        width: `${(Math.max(0, row.amount.minor) * 100) / largest.value}%`,
+        width: `${(Math.max(0, row.amount?.minor ?? 0) * 100) / largest.value}%`,
     })),
 );
 

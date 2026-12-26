@@ -15,7 +15,8 @@ import type {
 
 /**
  * What a month is made of, or one category of it. The amount is what counts there: of a shared expense one's own share, and of
- * a card's bill what is not purchases that are entered already.
+ * a card's bill what is not purchases that are entered already. What was paid wholly for others is there too, as zero: its card
+ * is set here.
  */
 const props = defineProps<{
     month: MonthOverview;
@@ -71,6 +72,13 @@ function facts({ row, entry }: ListedEntry): string[] {
                       : t('your share, the ledger'),
               ]
             : []),
+        ...(part?.paid && part.share.minor === 0 && part.total
+            ? [
+                  t(':amount in all, paid for others', {
+                      amount: formatMoney(part.total),
+                  }),
+              ]
+            : []),
         ...(expense && expense.total.currency !== expense.base.currency
             ? [formatMoney(expense.total)]
             : []),
@@ -85,7 +93,12 @@ function facts({ row, entry }: ListedEntry): string[] {
 }
 
 const entries = computed(() =>
-    allEntries(props.month, props.chosen).map((listed, index) => {
+    allEntries(
+        props.month,
+        props.chosen,
+        // A reader is only told what counts as the owner's.
+        props.readOnly ? [] : props.expenses.shared,
+    ).map((listed, index) => {
         const { entry } = listed;
 
         return {

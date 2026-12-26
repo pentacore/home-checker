@@ -52,6 +52,7 @@ const value = computed({
                 :id="id"
                 class="w-full *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden"
                 :aria-invalid="error ? 'true' : undefined"
+                :aria-describedby="error ? `${id}-error` : undefined"
             >
                 <SelectValue />
             </SelectTrigger>
@@ -68,6 +69,6 @@ const value = computed({
                 </SelectItem>
             </SelectContent>
         </Select>
-        <InputError :message="error" />
+        <InputError :id="`${id}-error`" :message="error" />
     </div>
 </template>

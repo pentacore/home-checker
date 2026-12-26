@@ -1,0 +1,468 @@
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { nextTick, reactive, ref } from 'vue';
+import { useExpenseForm } from '@/composables/useExpenseForm';
+import type { ExpenseFormOptions } from '@/composables/useExpenseForm';
+import type { SavedPurchase } from '@/lib/expenses';
+import type {
+    PartyResource,
+    PersonalExpenseResource,
+} from '@/typefinder/resources';
+
+type Sent = { method: string; url: string; body: Record<string, unknown> };
+
+/** What the server answers, request by request, and what it was sent. */
+const server = vi.hoisted(() => ({
+    sent: [] as unknown[],
+    answers: [] as (() => Promise<unknown>)[],
+    reloads: 0,
+}));
+
+vi.mock('@inertiajs/vue3', async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    usePage: () => ({
+        props: { locale: 'en', translations: {}, auth: { user: { id: 1 } } },
+    }),
+    router: {
+        reload: ({ onSuccess }: { onSuccess?: () => void } = {}) => {
+            server.reloads++;
+            onSuccess?.();
+        },
+    },
+    useHttp: () => {
+        let body: () => unknown = () => ({});
+        const form = {
+            errors: {},
+            clearErrors: () => undefined,
+            transform: (made: () => unknown) => {
+                body = made;
+
+                return form;
+            },
+            submit: ({ method, url }: { method: string; url: string }) => {
+                server.sent.push({ method, url, body: body() });
+
+                return (
+                    server.answers.shift() ?? (() => Promise.resolve({}))
+                )();
+            },
+        };
+
+        return form;
+    },
+}));
+
+const sent = () => server.sent as Sent[];
+const answersWith = (...answers: (() => Promise<unknown>)[]): void => {
+    server.answers = answers;
+};
+const lost = () => Promise.reject(new Error('Network error'));
+const refused = () => Promise.resolve(undefined);
+const made = (id: unknown) => () => Promise.resolve({ data: { id } });
+
+const party = (id: number, name: string): PartyResource => ({
+    type: 'member',
+    id,
+    name,
+    active: true,
+});
+
+const cards = [
+    { id: 'card', name: 'Kortet', from: '2026-01', until: null },
+    { id: 'old', name: 'Gamla kortet', from: '2026-01', until: '2026-06' },
+];
+
+const expense = (
+    changes: Partial<PersonalExpenseResource> = {},
+): PersonalExpenseResource => ({
+    id: 'one',
+    spent_on: '2026-12-05',
+    description: 'Bio',
+    category_id: 3,
+    total: { minor: 20000, currency: 'SEK' },
+    base: { minor: 20000, currency: 'SEK' },
+    rate: null,
+    rate_date: null,
+    rate_overridden: false,
+    card: null,
+    upcoming: false,
+    ...changes,
+});
+
+const inEuro = (changes: Partial<PersonalExpenseResource> = {}) =>
+    expense({
+        total: { minor: 1000, currency: 'EUR' },
+        rate: '11.48000000',
+        rate_overridden: true,
+        ...changes,
+    });
+
+function opened(options: Partial<ExpenseFormOptions> = {}) {
+    const props = reactive<ExpenseFormOptions>({
+        expense: null,
+        cards,
+        parties: [party(1, 'Sam'), party(2, 'Alex')],
+        ledgerReaders: [2],
+        suggestions: [],
+        baseCurrency: 'SEK',
+        today: '2026-12-17',
+        ...options,
+    });
+    const open = ref(true);
+    const saved: SavedPurchase[][] = [];
+    const form = useExpenseForm(props, open, (purchases) =>
+        saved.push(purchases),
+    );
+
+    return { props, open, saved, form };
+}
+
+function typed(options: Partial<ExpenseFormOptions> = {}) {
+    const all = opened(options);
+
+    all.form.amountText.value = '600';
+    all.form.description.value = 'Middag';
+
+    return all;
+}
+
+beforeEach(() => {
+    server.sent = [];
+    server.answers = [];
+    server.reloads = 0;
+});
+
+describe('the card', () => {
+    it('is there again when the day is typed anew', async () => {
+        const { form } = typed();
+        form.card.value = 'card';
+
+        form.day.value = '';
+        await nextTick();
+        expect(form.card.value).toBeNull();
+
+        form.day.value = '2026-12-16';
+        await nextTick();
+        expect(form.card.value).toBe('card');
+
+        await form.save(false);
+        expect(sent()[0]?.body).toMatchObject({ debt_id: 'card' });
+    });
+
+    it('is there again when the payer is changed back', async () => {
+        const { form } = typed();
+        form.card.value = 'card';
+        form.isShared.value = true;
+        form.payerKey.value = 'member:2';
+        await nextTick();
+        expect(form.card.value).toBeNull();
+
+        form.payerKey.value = 'member:1';
+        await nextTick();
+        expect(form.card.value).toBe('card');
+    });
+
+    it('is not sent when someone else paid', async () => {
+        const { form } = typed();
+        form.card.value = 'card';
+        form.isShared.value = true;
+        form.payerKey.value = 'member:2';
+        answersWith(made(8));
+
+        expect(await form.save(false)).toBe('closed');
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0]?.body.payer).toEqual({ type: 'member', id: 2 });
+    });
+
+    it('stays with an expense whose day is typed anew', async () => {
+        const { form } = opened({
+            expense: expense({ card: { id: 'card', name: 'Kortet' } }),
+        });
+        form.day.value = '';
+        await nextTick();
+        form.day.value = '2026-12-06';
+        await nextTick();
+
+        await form.save(false);
+        expect(sent()[0]?.body).toEqual({ spent_on: '2026-12-06' });
+    });
+
+    it('goes with what is shown when the day is moved to where it was not in use', async () => {
+        const { form } = opened({
+            expense: expense({
+                spent_on: '2026-05-05',
+                card: { id: 'old', name: 'Gamla kortet' },
+            }),
+        });
+        form.day.value = '2026-07-05';
+
+        await form.save(false);
+        expect(form.card.value).toBeNull();
+        expect(sent()[0]?.body).toEqual({
+            spent_on: '2026-07-05',
+            debt_id: null,
+        });
+    });
+});
+
+describe('own and shared', () => {
+    it('keeps what is chosen, back and forth', async () => {
+        const { form } = typed();
+        form.isShared.value = true;
+        form.split.included.value = { 'member:1': false, 'member:2': true };
+        form.isShared.value = false;
+        await nextTick();
+        form.isShared.value = true;
+        answersWith(made(8));
+
+        // A share of nothing for the one who paid.
+        expect(await form.save(false)).toBe('closed');
+        expect(sent()).toEqual([
+            {
+                method: 'post',
+                url: '/api/v1/ledger/entries',
+                body: {
+                    kind: 'expense',
+                    occurred_on: '2026-12-17',
+                    description: 'Middag',
+                    payer: { type: 'member', id: 1 },
+                    total_minor: 60000,
+                    currency: 'SEK',
+                    rate: null,
+                    split: 'equal',
+                    parts: [{ party: { type: 'member', id: 2 } }],
+                    category_id: null,
+                },
+            },
+        ]);
+    });
+
+    it('sends nothing of the ledger for an own one', async () => {
+        const { form, saved } = typed();
+        form.isShared.value = true;
+        form.payerKey.value = 'member:2';
+        form.isShared.value = false;
+        form.card.value = 'card';
+
+        expect(await form.save(false)).toBe('closed');
+        expect(sent()).toEqual([
+            {
+                method: 'post',
+                url: '/api/v1/me/personal/expenses',
+                body: {
+                    spent_on: '2026-12-17',
+                    description: 'Middag',
+                    total_minor: 60000,
+                    currency: 'SEK',
+                    category_id: null,
+                    debt_id: 'card',
+                },
+            },
+        ]);
+        expect(saved).toHaveLength(1);
+        expect(saved[0]?.[0]?.day).toBe('2026-12-17');
+    });
+});
+
+describe('the currency and its rate', () => {
+    it('sends the rate that is shown with another currency', async () => {
+        const { form } = opened({ expense: inEuro() });
+        expect(form.rateText.value).toBe('11.48');
+        form.currencyText.value = 'usd';
+
+        await form.save(false);
+        expect(sent()[0]?.body).toEqual({
+            total_minor: 1000,
+            currency: 'USD',
+            rate: '11.48',
+        });
+    });
+
+    it('sends no rate that is as it was, nor one for the base currency', async () => {
+        const same = opened({ expense: inEuro() });
+        same.form.amountText.value = '20';
+        await same.form.save(false);
+        expect(sent()[0]?.body).toEqual({ total_minor: 2000, currency: 'EUR' });
+
+        const base = opened({ expense: inEuro() });
+        base.form.currencyText.value = 'SEK';
+        await base.form.save(false);
+        expect(sent()[1]?.body).toEqual({ total_minor: 1000, currency: 'SEK' });
+    });
+
+    it('takes a rate away that was emptied', async () => {
+        const { form } = opened({ expense: inEuro() });
+        form.rateText.value = '';
+
+        await form.save(false);
+        expect(sent()[0]?.body).toEqual({ rate: null });
+    });
+
+    it('sends the rate of a new one', async () => {
+        const { form } = typed();
+        form.currencyText.value = 'EUR';
+        form.rateText.value = '11,5';
+
+        await form.save(false);
+        expect(sent()[0]?.body).toMatchObject({
+            currency: 'EUR',
+            rate: '11.5',
+        });
+    });
+});
+
+describe('an answer that never came', () => {
+    it.each([false, true])(
+        'says that it may have been saved, shared: %s',
+        async (isShared) => {
+            const { form, open, saved } = typed();
+            form.isShared.value = isShared;
+            answersWith(lost);
+
+            expect(await form.save(false)).toBe('refused');
+            expect(form.message.value).toBe(
+                'It may have been saved. Look in the list before you save again.',
+            );
+            expect(server.reloads).toBe(1);
+            expect(open.value).toBe(true);
+            expect(form.description.value).toBe('Middag');
+            expect(form.busy.value).toBe(false);
+            expect(saved).toEqual([]);
+        },
+    );
+
+    it('says what the server said when it refused', async () => {
+        const { form } = typed();
+        answersWith(refused);
+
+        await form.save(false);
+        expect(form.message.value).not.toContain('may have been saved');
+        expect(server.reloads).toBe(0);
+    });
+});
+
+describe('the card of a shared one', () => {
+    function withCard() {
+        const all = typed();
+        all.form.isShared.value = true;
+        all.form.card.value = 'card';
+
+        return all;
+    }
+
+    it('is saved after the entry', async () => {
+        const { form } = withCard();
+        answersWith(made(8));
+
+        expect(await form.save(false)).toBe('closed');
+        expect(sent()[1]).toMatchObject({ body: { debt_id: 'card' } });
+        expect(sent()[1]?.url).toContain('/8/');
+    });
+
+    it('is all that is left when it was not saved', async () => {
+        const { form, open, saved, props } = withCard();
+        answersWith(made(8), lost);
+
+        expect(await form.save(true)).toBe('card');
+        expect(await form.save(false)).toBe('nothing');
+        // The page is read again meanwhile, and the card can be gone from the list.
+        props.cards = [];
+        expect(await form.retryCard()).toBe('closed');
+
+        expect(sent().map(({ method }) => method)).toEqual([
+            'post',
+            'put',
+            'put',
+        ]);
+        expect(sent()[2]?.body).toEqual({ debt_id: 'card' });
+        expect(open.value).toBe(false);
+        expect(saved).toHaveLength(1);
+        expect(saved[0]).toHaveLength(1);
+    });
+
+    it('is said not to be saved when the answer has no id', async () => {
+        const { form, open } = withCard();
+        answersWith(made(undefined));
+
+        expect(await form.save(false)).toBe('card');
+        expect(form.pending.value).toMatchObject({ entry: null });
+        expect(open.value).toBe(true);
+        expect(sent()).toHaveLength(1);
+    });
+
+    it('cannot be left while it is being saved', async () => {
+        const { form, open, saved } = withCard();
+        answersWith(made(8), refused, () => Promise.resolve({}));
+        await form.save(false);
+
+        const retry = form.retryCard();
+        form.setOpen(false);
+        expect(open.value).toBe(true);
+        await retry;
+        expect(open.value).toBe(false);
+        expect(saved).toHaveLength(1);
+    });
+
+    it('tells of the entry when it is left without the card', async () => {
+        const { form, open, saved } = withCard();
+        answersWith(made(8), refused);
+        await form.save(false);
+
+        form.setOpen(false);
+        expect(open.value).toBe(false);
+        expect(saved[0]?.[0]?.day).toBe('2026-12-17');
+    });
+});
+
+describe('one press at a time', () => {
+    it('saves once however often it is pressed', async () => {
+        const { form } = typed();
+
+        const results = await Promise.all([
+            form.save(true),
+            form.save(true),
+            form.save(false),
+        ]);
+
+        expect(results).toEqual(['more', 'nothing', 'nothing']);
+        expect(sent()).toHaveLength(1);
+    });
+
+    it('tells of all that was saved once it is closed', async () => {
+        const { form, saved } = typed();
+        form.day.value = '2027-01-05';
+        await form.save(true);
+        expect(form.day.value).toBe('2027-01-05');
+        expect(form.description.value).toBe('');
+        expect(saved).toEqual([]);
+
+        form.setOpen(false);
+        expect(saved).toHaveLength(1);
+        expect(saved[0]?.map(({ day }) => day)).toEqual(['2027-01-05']);
+    });
+
+    it('never closes a form that was opened after it', async () => {
+        const { form, open } = typed();
+        let answer: (value: unknown) => void = () => undefined;
+        answersWith(
+            () =>
+                new Promise((resolve) => {
+                    answer = resolve;
+                }),
+        );
+
+        const first = form.save(false);
+        await vi.waitFor(() => expect(sent()).toHaveLength(1));
+        // The page closed it itself, and it was opened for something else.
+        open.value = false;
+        await nextTick();
+        open.value = true;
+        await nextTick();
+        form.description.value = 'Nytt';
+        answer({ data: { id: 'x' } });
+
+        expect(await first).toBe('nothing');
+        expect(open.value).toBe(true);
+        expect(form.description.value).toBe('Nytt');
+        expect(server.reloads).toBe(1);
+    });
+});

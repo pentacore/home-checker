@@ -36,6 +36,10 @@ const { mode, included, texts, choices, check, checkText, equalTexts } =
             <SelectTrigger
                 :id="`${id}-split`"
                 class="w-full *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden"
+                :aria-invalid="errors.split ? 'true' : undefined"
+                :aria-describedby="
+                    errors.split ? `${id}-split-error` : undefined
+                "
             >
                 <SelectValue />
             </SelectTrigger>
@@ -51,10 +55,14 @@ const { mode, included, texts, choices, check, checkText, equalTexts } =
                 </SelectItem>
             </SelectContent>
         </Select>
-        <InputError :message="errors.split" />
+        <InputError :id="`${id}-split-error`" :message="errors.split" />
     </div>
 
-    <fieldset class="grid grid-cols-1 gap-2" data-testid="shares">
+    <fieldset
+        class="grid grid-cols-1 gap-2"
+        :aria-describedby="errors.shares ? `${id}-shares-error` : undefined"
+        data-testid="shares"
+    >
         <legend class="mb-2 text-sm font-medium">
             {{
                 mode === 'equal'
@@ -121,6 +129,6 @@ const { mode, included, texts, choices, check, checkText, equalTexts } =
         >
             {{ checkText }}
         </p>
-        <InputError :message="errors.shares" />
+        <InputError :id="`${id}-shares-error`" :message="errors.shares" />
     </fieldset>
 </template>

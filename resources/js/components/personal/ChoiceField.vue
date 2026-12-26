@@ -24,7 +24,12 @@ const model = defineModel<T>({ required: true });
     <div class="grid gap-2">
         <Label :for="id">{{ label }}</Label>
         <Select v-model="model">
-            <SelectTrigger :id="id" class="w-full">
+            <SelectTrigger
+                :id="id"
+                class="w-full"
+                :aria-invalid="error ? 'true' : undefined"
+                :aria-describedby="error ? `${id}-error` : undefined"
+            >
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -37,6 +42,6 @@ const model = defineModel<T>({ required: true });
                 </SelectItem>
             </SelectContent>
         </Select>
-        <InputError :message="error" />
+        <InputError :id="`${id}-error`" :message="error" />
     </div>
 </template>

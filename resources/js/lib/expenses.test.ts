@@ -9,14 +9,18 @@ import {
     kindOf,
     missingNotes,
     monthSeries,
+    paidForOthers,
     percentText,
     rowKey,
     rowName,
+    rowsWith,
+    worthTelling,
     suggestedCategory,
     usableCards,
     whoSees,
 } from '@/lib/expenses';
 import type { MonthOverview, OverviewRow } from '@/lib/expenses';
+import type { PersonalSharedExpenseResource } from '@/typefinder/resources';
 
 const locale = vi.hoisted(() => ({ value: 'sv' }));
 
@@ -290,6 +294,109 @@ describe('rows', () => {
         expect(allEntries(months, '2').map(({ entry: { name } }) => name)) //
             .toEqual(['a']);
         expect(allEntries(months, 'ledger')).toEqual([]);
+    });
+});
+
+describe('rowsWith', () => {
+    it('adds what is chosen as zero where the month is known', () => {
+        const known = month({ rows: [row()] });
+
+        expect(rowsWith(known, '9')).toEqual([
+            row(),
+            { kind: 'category', category_id: 9, amount: sek(0) },
+        ]);
+    });
+
+    it('never calls it zero where the month is not known', () => {
+        const unknown = month({
+            total: null,
+            missing: ['household'],
+            rows: [row()],
+        });
+
+        expect(rowsWith(unknown, '9').at(-1)).toEqual({
+            kind: 'category',
+            category_id: 9,
+            amount: null,
+        });
+        // What is there is known as far as it goes.
+        expect(rowsWith(unknown, '1')).toEqual([row()]);
+        expect(rowsWith(unknown, null)).toEqual([row()]);
+    });
+});
+
+describe('paidForOthers', () => {
+    const entry = (changes: Partial<PersonalSharedExpenseResource> = {}) => ({
+        id: 5,
+        occurred_on: '2026-10-09',
+        description: 'Biljett',
+        category_id: 2,
+        paid: true,
+        share: sek(0),
+        total: sek(60000),
+        card: null,
+        upcoming: false,
+        ...changes,
+    });
+    const shared = [
+        entry(),
+        entry({ id: 6, category_id: null }),
+        entry({ id: 7, share: sek(100) }),
+        entry({ id: 8, paid: false, total: null }),
+    ];
+    const idsOf = (chosen: string | null) =>
+        paidForOthers(shared, chosen).map(({ entry: { id } }) => id);
+
+    it('gives what one paid without a share of it', () => {
+        expect(idsOf(null)).toEqual([5, 6]);
+        expect(paidForOthers(shared, null)[0]?.entry).toMatchObject({
+            day: '2026-10-09',
+            name: 'Biljett',
+            amount: sek(0),
+            source: 'ledger',
+        });
+    });
+
+    it('goes by the category that is chosen', () => {
+        expect(idsOf('2')).toEqual([5]);
+        expect(idsOf('uncategorised')).toEqual([6]);
+        expect(idsOf('household')).toEqual([]);
+    });
+
+    it('stands among the others by its day, and counts in no row', () => {
+        const rows = [
+            row({
+                entries: [
+                    {
+                        day: '2026-10-12',
+                        name: 'Mat',
+                        amount: sek(350000),
+                        source: 'expense',
+                        id: 'a',
+                        calculated: false,
+                    },
+                ],
+            }),
+        ];
+        const whole = month({ rows });
+
+        expect(
+            allEntries(whole, null, shared).map(({ entry: { name } }) => name),
+        ).toEqual(['Mat', 'Biljett', 'Biljett']);
+        expect(rowsWith(whole, null)).toEqual(rows);
+    });
+});
+
+describe('worthTelling', () => {
+    const here = { text: 'Bröd', day: '2026-12-17' };
+    const there = { text: 'Bok', day: '2027-01-05' };
+
+    it('tells of the last one, and of each that is in another month', () => {
+        expect(worthTelling([], '2026-12')).toEqual([]);
+        expect(worthTelling([here], '2026-12')).toEqual([here]);
+        expect(worthTelling([here, here], '2026-12')).toEqual([here]);
+        expect(worthTelling([there, here], '2026-12')).toEqual([there, here]);
+        expect(worthTelling([here, there], '2026-12')).toEqual([there]);
     });
 });
 

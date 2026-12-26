@@ -28,8 +28,12 @@ const { t } = useTranslate();
                 v-model="amount"
                 inputmode="decimal"
                 autocomplete="off"
+                :aria-invalid="errors.amount ? 'true' : undefined"
+                :aria-describedby="
+                    errors.amount ? `${id}-amount-error` : undefined
+                "
             />
-            <InputError :message="errors.amount" />
+            <InputError :id="`${id}-amount-error`" :message="errors.amount" />
         </div>
         <div class="grid content-start gap-2">
             <Label :for="`${id}-currency`">{{ t('Currency') }}</Label>
@@ -39,8 +43,15 @@ const { t } = useTranslate();
                 autocomplete="off"
                 maxlength="3"
                 class="uppercase"
+                :aria-invalid="errors.currency ? 'true' : undefined"
+                :aria-describedby="
+                    errors.currency ? `${id}-currency-error` : undefined
+                "
             />
-            <InputError :message="errors.currency" />
+            <InputError
+                :id="`${id}-currency-error`"
+                :message="errors.currency"
+            />
         </div>
     </div>
 </template>

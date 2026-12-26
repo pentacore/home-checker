@@ -28,12 +28,14 @@ import {
     chosenKey,
     comparedWith,
     differenceText,
-    emptyRow,
     missingNotes,
+    paidForOthers,
     rowKey,
     rowName,
+    rowsWith,
+    worthTelling,
 } from '@/lib/expenses';
-import type { MonthOverview } from '@/lib/expenses';
+import type { MonthOverview, SavedPurchase } from '@/lib/expenses';
 import { shiftMonth } from '@/lib/months';
 import { UNKNOWN } from '@/lib/personal';
 import { destroy } from '@/routes/personal-expenses';
@@ -102,15 +104,7 @@ function choose(key: string | null): void {
     });
 }
 
-/** The rows of the month, and what is chosen also when nothing went to it that month. */
-const rows = computed(() => {
-    const there = current.value.rows;
-    const key = chosen.value;
-
-    return key === null || there.some((row) => rowKey(row) === key)
-        ? there
-        : [...there, emptyRow(key, props.baseCurrency)];
-});
+const rows = computed(() => rowsWith(current.value, chosen.value));
 const chosenRow = computed(
     () => rows.value.find((row) => rowKey(row) === chosen.value) ?? null,
 );
@@ -120,6 +114,13 @@ const comparison = computed(() =>
 const notes = computed(() => missingNotes(t, current.value));
 const monthName = computed(() => formatMonthName(props.month));
 
+/** Whether there is something to list although nothing of it counts. A reader is only told what is the owner's. */
+const hasPaidForOthers = computed(
+    () =>
+        !props.readOnly &&
+        paidForOthers(props.expenses.data.shared, null).length > 0,
+);
+
 /** The heading of the list, which also says what a choice did. */
 const listTitle = computed(() =>
     chosenRow.value === null
@@ -127,7 +128,9 @@ const listTitle = computed(() =>
         : t(':name in :month: :amount', {
               name: rowName(t, chosenRow.value, props.categories),
               month: monthName.value,
-              amount: formatMoney(chosenRow.value.amount),
+              amount: chosenRow.value.amount
+                  ? formatMoney(chosenRow.value.amount)
+                  : UNKNOWN,
           }),
 );
 
@@ -146,7 +149,7 @@ const answerMessage = computed(() =>
 );
 
 const heading = ref<HTMLElement | null>(null);
-const saved = ref<{ text: string; day: string } | null>(null);
+const saved = ref<SavedPurchase[]>([]);
 
 function focusHeading(): void {
     void nextTick(() => heading.value?.focus());
@@ -156,7 +159,7 @@ const dialogOpen = ref(false);
 const editing = ref<PersonalExpenseResource | null>(null);
 
 function edit(expense: PersonalExpenseResource | null): void {
-    saved.value = null;
+    saved.value = [];
     editing.value = expense;
     dialogOpen.value = true;
 }
@@ -234,7 +237,11 @@ function remove(expense: PersonalExpenseResource): void {
             </Button>
         </header>
 
-        <SavedExpense v-if="!readOnly" :purchase="saved" :month="month" />
+        <SavedExpense
+            v-if="!readOnly"
+            :purchases="worthTelling(saved, month)"
+            :month="month"
+        />
 
         <template v-if="!readOnly">
             <AskAboutExpenses
@@ -333,7 +340,13 @@ function remove(expense: PersonalExpenseResource): void {
                 />
                 <p v-else class="text-sm text-muted-foreground">
                     {{
-                        t('Nothing is entered in :month.', { month: monthName })
+                        hasPaidForOthers
+                            ? t('Nothing in :month counts as yours.', {
+                                  month: monthName,
+                              })
+                            : t('Nothing is entered in :month.', {
+                                  month: monthName,
+                              })
                     }}
                 </p>
             </section>
@@ -352,13 +365,14 @@ function remove(expense: PersonalExpenseResource): void {
             </section>
         </div>
 
-        <section v-if="rows.length > 0" class="max-w-4xl space-y-3">
-            <h2
-                class="text-base font-medium break-words"
-                role="status"
-                data-testid="list-title"
-            >
-                {{ listTitle }}
+        <section
+            v-if="rows.length > 0 || hasPaidForOthers"
+            class="max-w-4xl space-y-3"
+        >
+            <h2 class="text-base font-medium break-words">
+                <span role="status" data-testid="list-title">{{
+                    listTitle
+                }}</span>
             </h2>
             <EntryList
                 :month="current"

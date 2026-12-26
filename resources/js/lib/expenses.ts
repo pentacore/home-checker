@@ -11,11 +11,16 @@ import type {
     CategoryResource,
     PartyResource,
     PersonalOverviewResource,
+    PersonalSharedExpenseResource,
 } from '@/typefinder/resources';
 
 export type MonthOverview = PersonalOverviewResource['months'][number];
 export type OverviewRow = MonthOverview['rows'][number];
 export type OverviewEntry = NonNullable<OverviewRow['entries']>[number];
+/** A row as it is drawn: its amount is null when nobody knows it. */
+export type ShownRow = Omit<OverviewRow, 'amount'> & {
+    amount: MoneyAmount | null;
+};
 export type Category = CategoryResource;
 export type Card = PageProps['personal/Expenses']['cards'][number];
 export type Suggestion = PageProps['personal/Expenses']['suggestions'][number];
@@ -223,12 +228,32 @@ export const rowName = (
         ledger: t('Ledger'),
     })[row.kind];
 
-/** The row a key stands for, with nothing in it. */
-export const emptyRow = (key: string, currency: string): OverviewRow => ({
+/** What a key stands for. */
+const rowOf = (key: string): Pick<OverviewRow, 'kind' | 'category_id'> => ({
     kind: kindOf(key),
     category_id: kindOf(key) === 'category' ? Number(key) : null,
-    amount: { minor: 0, currency },
 });
+
+/**
+ * The rows of a month, with what is chosen also when nothing went to it. That is zero only in a month with a total: in one
+ * that is not known, something can be missing from it.
+ */
+export function rowsWith(
+    month: MonthOverview,
+    chosen: string | null,
+): ShownRow[] {
+    if (chosen === null || month.rows.some((row) => rowKey(row) === chosen)) {
+        return month.rows;
+    }
+
+    return [
+        ...month.rows,
+        {
+            ...rowOf(chosen),
+            amount: month.total && { minor: 0, currency: month.total.currency },
+        },
+    ];
+}
 
 /** The row that is chosen in the address; null for none, or for one there is not. */
 export function chosenKey(
@@ -306,7 +331,7 @@ export function monthSeries(
         ];
     }
 
-    const row = emptyRow(chosen, '');
+    const row = rowOf(chosen);
 
     return [
         {
@@ -334,19 +359,70 @@ export function monthSeries(
     ];
 }
 
-export type ListedEntry = { row: OverviewRow; entry: OverviewEntry };
+export type ListedEntry = {
+    row: Pick<OverviewRow, 'kind' | 'category_id'>;
+    entry: OverviewEntry;
+};
 
-/** What a month is made of, or one row of it, the latest day first and what has no day last. */
+/**
+ * The shared expenses someone paid without a share of their own. They are in no row, as nothing of them counts as the
+ * person's, but the money went out, perhaps by a card.
+ */
+export const paidForOthers = (
+    shared: PersonalSharedExpenseResource[],
+    chosen: string | null,
+): ListedEntry[] =>
+    shared
+        .filter(({ paid, share }) => paid && share.minor === 0)
+        .map((each) => ({
+            row: {
+                kind:
+                    each.category_id === null
+                        ? ('uncategorised' as const)
+                        : ('category' as const),
+                category_id: each.category_id,
+            },
+            entry: {
+                day: each.occurred_on,
+                name: each.description,
+                amount: each.share,
+                source: 'ledger' as const,
+                id: each.id,
+                calculated: false,
+            },
+        }))
+        .filter(({ row }) => chosen === null || rowKey(row) === chosen);
+
+/**
+ * What a month is made of, or one row of it, the latest day first and what has no day last. With the shared expenses of the
+ * person's own page, also what they paid for others.
+ */
 export const allEntries = (
     month: MonthOverview,
     chosen: string | null,
+    shared: PersonalSharedExpenseResource[] = [],
 ): ListedEntry[] =>
-    month.rows
-        .filter((row) => chosen === null || rowKey(row) === chosen)
-        .flatMap((row) => (row.entries ?? []).map((entry) => ({ row, entry })))
-        .toSorted((a, b) =>
-            (b.entry.day ?? '').localeCompare(a.entry.day ?? ''),
-        );
+    [
+        ...month.rows
+            .filter((row) => chosen === null || rowKey(row) === chosen)
+            .flatMap((row) =>
+                (row.entries ?? []).map((entry) => ({ row, entry })),
+            ),
+        ...paidForOthers(shared, chosen),
+    ].toSorted((a, b) => (b.entry.day ?? '').localeCompare(a.entry.day ?? ''));
+
+/** An expense that was written down: what it says, and its day. */
+export type SavedPurchase = { text: string; day: string };
+
+/** Of what was saved: the last one, and each in another month than the one that is shown, where it would seem lost. */
+export const worthTelling = (
+    purchases: SavedPurchase[],
+    month: string,
+): SavedPurchase[] =>
+    purchases.filter(
+        ({ day }, index) =>
+            index === purchases.length - 1 || day.slice(0, 7) !== month,
+    );
 
 /** The cards that are in use in the month of a day (`YYYY-MM-DD`), by the rule of `PersonalDebt::isCardInUseIn()`. */
 export const usableCards = (cards: Card[], day: string): Card[] => {
