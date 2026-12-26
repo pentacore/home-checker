@@ -1,3 +1,24 @@
+# [2.8.0](https://github.com/pentacore/home-checker/compare/v2.7.0...v2.8.0) (2026-12-26)
+
+### Bug Fixes
+
+* check the lowest amounts also when a loan is removed ([e7f69d4](https://github.com/pentacore/home-checker/commit/e7f69d456ec78853c1eb4dd644cd2a4e990fcbb2))
+* count a debt that moves next month in what is left ([6960902](https://github.com/pentacore/home-checker/commit/6960902d053d15b8362c01c807b577f66ce97c6a))
+* **deps:** update carbon for its security advisories ([cd33a6b](https://github.com/pentacore/home-checker/commit/cd33a6b14521c5bd22f5e68dbfe27ffd19c7840f))
+* keep a picked move and suggest months a loan can take ([5c035b1](https://github.com/pentacore/home-checker/commit/5c035b1d286bdab1021c875c60147576170d01dc))
+* make no payment due while nothing is owed on collected loans ([3af91a2](https://github.com/pentacore/home-checker/commit/3af91a230969ee0d2e54bb8ea7d8bde0b770e488))
+* refuse changes that leave another loan without its lowest amount ([dd70357](https://github.com/pentacore/home-checker/commit/dd70357c763eac4231508d224654f725044dc975))
+* say how to undo a move that is paid on ([7df115d](https://github.com/pentacore/home-checker/commit/7df115dfb673100df12c021b979ca2e7f67ea1db))
+* say more exactly what is wrong with loans that start later ([05eeab0](https://github.com/pentacore/home-checker/commit/05eeab0d4bd40392e3e84773e0d2cf5b50a1656f))
+
+### Features
+
+* add collected loans to the API and MCP ([70fbabf](https://github.com/pentacore/home-checker/commit/70fbabf531c2a485df37a01612488616589fbedf))
+* add the pages for collected loans ([d8d2530](https://github.com/pentacore/home-checker/commit/d8d25309f02987695216ae5f100ea4a400ca2021))
+* move debts into collected loans ([1235658](https://github.com/pentacore/home-checker/commit/123565848cfc69919705b3b045aa85abdba6306a))
+* project loans that are paid together ([14fbb9b](https://github.com/pentacore/home-checker/commit/14fbb9b2746da43c406edf01cf7f15ae7a311ef9))
+* store loans that are paid together ([0e7a49b](https://github.com/pentacore/home-checker/commit/0e7a49beb09651f45ce63529ed10a82f0e8ae983))
+
 # [2.7.0](https://github.com/pentacore/home-checker/compare/v2.6.0...v2.7.0) (2026-12-26)
 
 ### Bug Fixes
