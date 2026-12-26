@@ -231,7 +231,10 @@ it('neither deletes a card with a purchase nor ends it before one, and does not 
     }
 
     foreach ([fn () => $this->debts->delete($card), fn () => $this->debts->end($card, PersonalHome::month('2026-12'))] as $change) {
-        expect($change)->toThrow(fn (PersonalChangeRefused $refused) => expect($refused->getMessage())->toContain('marked')->not->toContain('Middag', '600', '2026', 'December'));
+        expect($change)->toThrow(fn (PersonalChangeRefused $refused) => expect($refused->getMessage())->toContain('marked')->not->toContain('Middag')
+            ->not->toContain('600')
+            ->not->toContain('2026')
+            ->not->toContain('December'));
     }
 
     $this->debts->end($card, PersonalHome::month('2027-01'));

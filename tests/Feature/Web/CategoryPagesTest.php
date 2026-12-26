@@ -89,7 +89,9 @@ it('gives a contributor their own payments, debts and lines, and nothing of the 
         ->and($props['lines'])->toBe([['id' => $present->id, 'name' => 'Kim Present', 'month' => '2026-12', 'category_id' => null]])
         ->and($props['household'])->toBeNull()
         ->and(array_column($props['categories'], 'name'))->toBe(['Mat', 'Nöjen'])
-        ->and(json_encode($props))->not->toContain('Sam ', 'Avgift', 'Kim Bio');
+        ->and(json_encode($props))->not->toContain('Sam ')
+        ->not->toContain('Avgift')
+        ->not->toContain('Kim Bio');
 });
 
 it("gives a manager the costs of the household too, and nothing of what is someone else's", function (): void {
@@ -111,7 +113,12 @@ it("gives a manager the costs of the household too, and nothing of what is someo
             'costs' => [['id' => $cost->id, 'name' => $cost->name, 'group' => $cost->group->name, 'category_id' => null]],
             'lines' => [['id' => CostMonthLine::query()->where('cost_month_id', $month->id)->whereNull('cost_item_id')->sole()->id, 'name' => 'Målning', 'month' => '2026-11', 'category_id' => null]],
         ])
-        ->and(json_encode($props))->not->toContain('Alex Abonnemang', 'Alex Privatlån', 'Alex Present', 'Secret', 'Middag', 'Bio');
+        ->and(json_encode($props))->not->toContain('Alex Abonnemang')
+        ->not->toContain('Alex Privatlån')
+        ->not->toContain('Alex Present')
+        ->not->toContain('Secret')
+        ->not->toContain('Middag')
+        ->not->toContain('Bio');
 });
 
 it('puts what has no category first, then by name, and lines by month', function (): void {

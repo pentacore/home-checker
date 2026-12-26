@@ -108,7 +108,9 @@ it('refuses a rate that cannot be had, writes and logs nothing, and takes one by
     });
 
     expect($refusal?->field)->toBe('rate')
-        ->and($refusal?->getMessage())->not->toContain('2026', '98765', 'Hemligt')
+        ->and($refusal?->getMessage())->not->toContain('2026')
+        ->not->toContain('98765')
+        ->not->toContain('Hemligt')
         ->and($log)->toBe('')
         ->and(PersonalExpense::query()->count())->toBe(0)
         ->and(spentRow(spend('2026-12-06', minor: 10000, currency: 'EUR', rate: '11.5')))

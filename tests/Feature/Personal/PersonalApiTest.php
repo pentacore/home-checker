@@ -590,7 +590,8 @@ it('refuses what is not valid with a text, and never repeats it', function (stri
     $response = personalCall($this->sam, $method, $path, $body)->assertUnprocessable()->assertJsonValidationErrors([$field]);
 
     expect(array_keys($response->json('errors')))->toBe([$field])
-        ->and($response->getContent())->not->toContain('Hemlig', '7654321');
+        ->and($response->getContent())->not->toContain('Hemlig')
+        ->not->toContain('7654321');
 })->with(function (): Generator {
     $long = 'Hemlig'.str_repeat('å', 95);
     $text = 'Hemlig'.str_repeat('å', 495);
@@ -786,7 +787,8 @@ it('leaves no trace of personal texts and amounts in the log or the history', fu
 
     expect($status)->toBe(500)
         ->and($log)->toContain('PaymentController')
-        ->not->toContain('Hemlig', '7654321')
+        ->not->toContain('Hemlig')
+        ->not->toContain('7654321')
         ->and(Audit::query()->count())->toBe($before);
 });
 

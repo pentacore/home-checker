@@ -122,8 +122,14 @@ it('shows a closed month from what it froze alone', function (): void {
     decemberView();
     DB::disableQueryLog();
 
-    expect(implode("\n", array_column(DB::getQueryLog(), 'query')))->toContain('"personal_months"', '"personal_month_lines"')
-        ->not->toContain('"personal_payments"', '"personal_payment_prices"', '"personal_pays"', '"exchange_rates"');
+    $queries = array_column(DB::getQueryLog(), 'query');
+
+    // The payment is looked up for its category alone, which is that of today in a closed month too.
+    expect(array_values(array_filter($queries, fn (string $sql): bool => str_contains($sql, '"personal_payments"'))))->toBe(['select * from "personal_payments" where "personal_payments"."id" in (?)'])
+        ->and(implode("\n", $queries))->toContain('"personal_months"', '"personal_month_lines"')
+        ->not->toContain('"personal_payment_prices"')
+        ->not->toContain('"personal_pays"')
+        ->not->toContain('"exchange_rates"');
 });
 
 it('says when the household part changed after closing', function (): void {
@@ -563,7 +569,10 @@ it('locks the owner, then their month, and nothing of the household', function (
         if (DB::transactionLevel() > $outside) {
             $statements[] = $query->sql;
         } else {
-            expect($query->sql)->toStartWith('select')->not->toContain('for update', 'for no key update', 'for share', 'for key share');
+            expect($query->sql)->toStartWith('select')->not->toContain('for update')
+                ->not->toContain('for no key update')
+                ->not->toContain('for share')
+                ->not->toContain('for key share');
         }
     });
 
@@ -573,7 +582,10 @@ it('locks the owner, then their month, and nothing of the household', function (
         ->and($statements[1])->toStartWith('select * from "personal_months" where')->toEndWith('for update');
 
     foreach (array_slice($statements, 2) as $sql) {
-        expect($sql)->toMatch('/^(select|(insert into|update|delete from) "personal_month)/')->not->toContain('for update', 'for no key update', 'for share', 'for key share');
+        expect($sql)->toMatch('/^(select|(insert into|update|delete from) "personal_month)/')->not->toContain('for update')
+            ->not->toContain('for no key update')
+            ->not->toContain('for share')
+            ->not->toContain('for key share');
     }
 })->with([
     'open' => [fn (PersonalMonthEditor $editor, PersonalMonth $month): PersonalMonth => $editor->open($month->user, $month->month)],
@@ -590,7 +602,8 @@ it('refuses texts and amounts the columns are not for without repeating them', f
     $month = openDecember();
     $line = $this->editor->addLine($month, 'Present', PaymentDirection::Out, Money::of(100, 'SEK'), null);
 
-    expect(fn () => $write($this->editor, $month, $line))->toThrow(fn (InvalidArgumentException $exception) => expect($exception->getMessage())->not->toContain('Hemlig', '1000000000001'))
+    expect(fn () => $write($this->editor, $month, $line))->toThrow(fn (InvalidArgumentException $exception) => expect($exception->getMessage())->not->toContain('Hemlig')
+        ->not->toContain('1000000000001'))
         ->and(PersonalMonthLine::query()->count())->toBe(1);
 })->with([
     'a long name' => [fn (PersonalMonthEditor $editor, PersonalMonth $month): PersonalMonthLine => $editor->addLine($month, 'Hemlig'.str_repeat('ö', 95), PaymentDirection::Out, Money::of(1, 'SEK'), null)],

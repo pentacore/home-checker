@@ -225,7 +225,7 @@ it('reads nothing of the household for a contributor that it does not show', fun
         DB::disableQueryLog();
 
         foreach ($tables as $table) {
-            expect($queries)->not->toContain('"'.$table.'"', $path);
+            expect(str_contains($queries, '"'.$table.'"'))->toBeFalse($path.' reads '.$table);
         }
     }
 });

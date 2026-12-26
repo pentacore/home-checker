@@ -378,9 +378,12 @@ it('freezes what is left when a month closes, and drops it when it opens again',
     DB::enableQueryLog();
     $view = debtMonthView('2026-12');
     DB::disableQueryLog();
+    $queries = array_column(DB::getQueryLog(), 'query');
     expect([$view->lines[1]->debtId, $view->lines[1]->debtLeft?->minor, $view->lines[1]->asksForBill])->toBe([$debt->id, 1920000, false])
         ->and(takenFrom($view))->toBe([130000, 130000])
-        ->and(implode("\n", array_column(DB::getQueryLog(), 'query')))->not->toContain('personal_debts', 'personal_debt_balances');
+        // The debt is looked up for its category alone, which is that of today in a closed month too.
+        ->and(array_values(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'personal_debts'))))->toBe(['select * from "personal_debts" where "personal_debts"."id" in (?)'])
+        ->and(implode("\n", $queries))->not->toContain('personal_debt_balances');
 
     $this->months->reopen(storedDebtMonth('2026-12'));
     expect(debtLine('2026-12')->debt_left_minor)->toBeNull();

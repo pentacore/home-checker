@@ -130,7 +130,9 @@ it('shows shared debts without a way to change them', function (): void {
         ->where('owner', $owner));
 
     foreach ([$list, $one] as $response) {
-        expect((string) $response->getContent())->not->toContain('Robin', $this->sam->email, 'household_id');
+        expect((string) $response->getContent())->not->toContain('Robin')
+            ->not->toContain($this->sam->email)
+            ->not->toContain('household_id');
     }
 });
 

@@ -349,7 +349,8 @@ it('refuses values the columns are not for without repeating them', function (Cl
     }
 
     expect($caught)->toBeInstanceOf(InvalidArgumentException::class)
-        ->and($caught?->getMessage())->not->toContain('Hemlig', '1000000000001')
+        ->and($caught?->getMessage())->not->toContain('Hemlig')
+        ->not->toContain('1000000000001')
         ->and(storedPrices($payment))->toHaveCount(1)
         ->and(PersonalPay::query()->count())->toBe(0);
 })->with([
@@ -398,7 +399,10 @@ it('locks the row of the owner before anything else, and no household table', fu
     foreach (array_slice(array_column($statements, 0), 1) as $sql) {
         // The person's own open months come next, in month order.
         if (! str_starts_with($sql, 'select * from "personal_months" where') || ! str_ends_with($sql, 'order by "month" asc for update')) {
-            expect($sql)->not->toContain('for update', 'for no key update', 'for share', 'for key share');
+            expect($sql)->not->toContain('for update')
+                ->not->toContain('for no key update')
+                ->not->toContain('for share')
+                ->not->toContain('for key share');
         }
 
         if (! str_starts_with($sql, 'select')) {
@@ -520,7 +524,8 @@ it('keeps the texts and amounts of a failed change out of the log', function (st
 
     // The trace is there with its arguments, so what is missing from it was left out on purpose.
     expect($log)->toContain("PaymentEditor->{$method}(Object(App\\", 'Object(SensitiveParameterValue)')
-        ->not->toContain('Hemlig', '7654321');
+        ->not->toContain('Hemlig')
+        ->not->toContain('7654321');
 
     // The formatter shows an object by its class only, another one may not: no call in our code hands on an amount.
     $arguments = collect($caught?->getTrace())

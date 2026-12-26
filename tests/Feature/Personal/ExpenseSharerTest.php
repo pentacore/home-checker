@@ -96,7 +96,9 @@ it('makes an entry of the expense, with its category and its card as a private m
 
     $trail = Audit::query()->where('id', '>', $audits)->get();
     expect($trail->pluck('auditable_type')->unique()->sort()->values()->all())->toBe(['ledger_entry', 'ledger_share'])
-        ->and((string) json_encode($trail))->not->toContain($card->id, $expense->id, 'Kortet');
+        ->and((string) json_encode($trail))->not->toContain($card->id)
+        ->not->toContain($expense->id)
+        ->not->toContain('Kortet');
 });
 
 it('takes the category that is given, also none, and leaves no mark without a card', function (): void {

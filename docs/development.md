@@ -64,6 +64,8 @@ vendor/bin/sail composer test:responsive
 
 `tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails. The page it searches for has payments, a debt that is shown to others, one that isn't, a card, expenses and shared expenses. It also compares whole answers with and without what is private, so a count, an order or a sum that gives something away fails too. It does not search what a new query parameter changes, the answers to requests that send something, or headers and redirects, so test those where you add them. If you add a figure or a text to a personal page, add it there, with a value that occurs nowhere else.
 
+Give each text that must be missing an assertion of its own: `->not->toContain('a')->not->toContain('b')`. Pest lets `->not->toContain('a', 'b')` pass when only one of them is there, so `tests/Unit/NegatedAssertionsTest.php` refuses it.
+
 To run one file:
 
 ```bash

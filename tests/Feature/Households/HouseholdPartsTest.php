@@ -389,7 +389,9 @@ it('writes nothing and locks nothing', function (): void {
     DB::disableQueryLog();
 
     foreach (array_column(DB::getQueryLog(), 'query') as $sql) {
-        expect($sql)->toStartWith('select')->not->toContain('for update', 'for share', 'for no key update');
+        expect($sql)->toStartWith('select')->not->toContain('for update')
+            ->not->toContain('for share')
+            ->not->toContain('for no key update');
     }
 });
 

@@ -171,7 +171,10 @@ it('shows a picked list without a word about the rest', function (): void {
             ]],
             'sum' => ['minor' => 12900, 'currency' => 'SEK'],
         ]])
-        ->and((string) $response->getContent())->not->toContain('Hemligheten', 'Tyst', '8765432', '7654321');
+        ->and((string) $response->getContent())->not->toContain('Hemligheten')
+        ->not->toContain('Tyst')
+        ->not->toContain('8765432')
+        ->not->toContain('7654321');
 
     // The months are not shared, so there is no such page.
     $this->get('/personal/shared/'.$this->sam->id.'/months')->assertNotFound();
@@ -255,7 +258,9 @@ it('sends no user along', function (): void {
     foreach (['/personal/shared', '/personal/shared/'.$this->sam->id.'/months', '/personal/shared/'.$this->sam->id.'/payments', '/personal/payments'] as $path) {
         $content = (string) $this->actingAs($this->kim)->get($path)->assertOk()->getContent();
 
-        expect($content)->not->toContain($this->sam->email, 'household_id', 'owner_id&quot;:'.$this->kim->id);
+        expect($content)->not->toContain($this->sam->email)
+            ->not->toContain('household_id')
+            ->not->toContain('owner_id&quot;:'.$this->kim->id);
     }
 });
 

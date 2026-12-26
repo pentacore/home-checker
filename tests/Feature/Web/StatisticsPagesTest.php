@@ -258,7 +258,7 @@ it('shows only the households statistics', function (): void {
 
         // The stranger's months, group, items, mortgage and amounts are nowhere in the page or in what it loads afterwards.
         foreach (['Secret', 'Hidden', '99999999', '77777777', '4242424', '5353535', 'Stranger'] as $needle) {
-            expect($everything)->not->toContain($needle, 'The '.$tab.' tab leaked '.$needle);
+            expect(str_contains($everything, $needle))->toBeFalse('The '.$tab.' tab leaked '.$needle);
         }
 
         // The reload is not an empty answer: it carries the household's own figures (utilities and interest have none here).

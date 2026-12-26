@@ -163,7 +163,8 @@ it('refuses what is not valid with a 422 and never repeats it', function (string
 
     $response = expenseCall($this->sam, $method, $method === 'POST' ? '/expenses' : '/expenses/'.$expense->id, $method === 'POST' ? expenseBody(...$body) : $body)
         ->assertUnprocessable()->assertJsonValidationErrors([$field]);
-    expect((string) $response->getContent())->not->toContain('Hemlig', '7654321')
+    expect((string) $response->getContent())->not->toContain('Hemlig')
+        ->not->toContain('7654321')
         ->and(PersonalExpense::query()->sole()->only(['description', 'total_minor']))->toBe(['description' => 'Bio', 'total_minor' => 10000]);
 })->with(['POST', 'PATCH'])->with([
     'a day before 2000' => [['spent_on' => '1999-12-31'], 'spent_on'],
@@ -332,7 +333,8 @@ it('leaves the expense as it is when it cannot be shared, and tells no log of it
     $before = Audit::query()->count();
     $log = loggedDuring(function () use ($expense, $body, $status): void {
         $content = (string) expenseCall($this->sam, 'POST', '/expenses/'.$expense->id.'/share', $body)->assertStatus($status)->getContent();
-        expect($content)->not->toContain('Hemlig', '7654321');
+        expect($content)->not->toContain('Hemlig')
+            ->not->toContain('7654321');
     });
 
     expect($log)->toBe('')
@@ -358,7 +360,8 @@ it('tells no log of the texts when the database fails', function (string $method
         $status = expenseCall($this->sam, $method, '/expenses'.($method === 'POST' && $path === '' ? '' : '/'.$expense->id).$path, $body)->getStatusCode();
     });
 
-    expect($status)->toBe(500)->and($log)->not->toBe('')->not->toContain('Hemlig', '7654321');
+    expect($status)->toBe(500)->and($log)->not->toBe('')->not->toContain('Hemlig')
+        ->not->toContain('7654321');
 })->with([
     'added' => ['POST', '', 'personal_expenses'],
     'changed' => ['PATCH', '', 'personal_expenses'],

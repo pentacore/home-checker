@@ -836,7 +836,7 @@ it('never mixes households', function (): void {
         $body = $this->withHeaders(statBearer($this->sam, 'read'))->getJson($url)->assertOk()->getContent();
 
         foreach (['Secret', 'Hidden', 'Hemlig', '88888888', '77777777', '4242424', '5353535', 'Stranger'] as $needle) {
-            expect($body)->not->toContain($needle, 'The '.$label.' statistic leaked '.$needle);
+            expect(str_contains((string) $body, $needle))->toBeFalse('The '.$label.' statistic leaked '.$needle);
         }
     }
 

@@ -50,7 +50,8 @@ pest()->extend(TestCase::class)
 
 /**
  * What the application writes to its log while the callback runs, with the arguments of calls in the traces as PHP has them
- * by default: the ini settings that leave them out are off here.
+ * by default: the ini settings that leave them out are off here. The call the test itself makes is left out, since its
+ * arguments start with the body it sends, and no request from outside has it.
  */
 function loggedDuring(Closure $callback): string
 {
@@ -68,7 +69,7 @@ function loggedDuring(Closure $callback): string
 
     rewind($stream);
 
-    return (string) stream_get_contents($stream);
+    return (string) preg_replace('/^#\d+ \S+MakesHttpRequests\.php\(\d+\): \S+TestCase->call\(.*$/m', '', (string) stream_get_contents($stream));
 }
 
 /**

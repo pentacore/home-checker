@@ -703,7 +703,8 @@ it('refuses what is not valid with a text, and never repeats it', function (stri
     $response = debtCall($this->sam, $method, strtr($path, ['{debt}' => $debt->id, '{card}' => $card->id]), $body)->assertUnprocessable()->assertJsonValidationErrors([$field]);
 
     expect(array_keys($response->json('errors')))->toBe([$field])
-        ->and($response->getContent())->not->toContain('Hemlig', '7654321')
+        ->and($response->getContent())->not->toContain('Hemlig')
+        ->not->toContain('7654321')
         ->and(storedRows())->toBe($before);
 })->with(function (): Generator {
     $long = 'Hemlig'.str_repeat('å', 495);
@@ -804,7 +805,8 @@ it('leaves no trace of a debt in the log when it cannot be stored or shown', fun
         $status = debtCall($this->sam, $method, str_replace('{debt}', $debt->id, $path), $method === 'GET' ? [] : loanBody(...planBody(name: 'Hemlig skuld', comment: 'Hemlig text', balance_minor: 7654321, amount_minor: 7654321)))->getStatusCode();
     });
 
-    expect($status)->toBe(500)->and($log)->toContain('DebtController')->not->toContain('Hemlig', '7654321');
+    expect($status)->toBe(500)->and($log)->toContain('DebtController')->not->toContain('Hemlig')
+        ->not->toContain('7654321');
 })->with([
     'stored' => ['personal_debt_plans', 'amount_minor', 'POST', '/debts'],
     'shown' => ['personal_month_lines', 'personal_debt_id', 'GET', '/debts/{debt}'],

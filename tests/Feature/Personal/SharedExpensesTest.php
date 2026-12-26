@@ -170,7 +170,13 @@ it('gives a share without a yes the month as it was before, field for field', fu
             ->and($month['left']['minor'])->toBe(2500000 - $month['household']['amount']['minor'] - 64000 - 100000)
             ->and($month['lines'][0])->not->toHaveKey('category_id');
         expect((string) json_encode([$month, ofSam($this->{$who}, '/coming'), ofSam($this->{$who}, '/payments'), ofSam($this->{$who}, '/debts'), sharedCall($this->{$who}, '/shared')->json()]))
-            ->not->toContain('category_id', 'Hemlig', 'expenses":', 'moves', 'on_card', 'upcoming', 'ledger');
+            ->not->toContain('category_id')
+            ->not->toContain('Hemlig')
+            ->not->toMatch('/(?<!"left_before_)expenses":/')
+            ->not->toContain('moves')
+            ->not->toContain('on_card')
+            ->not->toContain('upcoming')
+            ->not->toContain('ledger');
     }
 
     expect(sharedCall($this->{$who}, '/shared')->json('data.0.views'))->toBe(['months', 'payments']);
@@ -271,7 +277,13 @@ it('gives a contributor their own entries and the rest of the ledger as one figu
     $text = (string) json_encode($answers);
 
     // Nothing of what is not for them, nor the text, the number or the id of an entry they are not part of.
-    expect($text)->not->toContain('"moves', '"covered', '"explanation', '"ledger_change', '"count', 'Middag')
+    expect($text)->not->toContain('"moves')
+        ->not->toContain('"covered')
+        ->not->toContain('"explanation')
+        ->not->toContain('"ledger_change')
+        // Only whether something counts, never how many there are.
+        ->not->toMatch('/"count(?!s"|s_ledger")/')
+        ->not->toContain('Middag')
         ->and($text)->toContain('Med Kim', 'Hemlig resa');
 
     $month = $answers['month'];

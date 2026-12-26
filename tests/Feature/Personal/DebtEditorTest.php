@@ -563,9 +563,11 @@ it('refuses values the columns are not for without repeating them', function (Cl
         $caught = $throwable;
     }
 
-    // Stopped before the database, whose errors repeat the row.
+    // Stopped before the database, whose own log repeats the row.
     expect($caught)->toBeInstanceOf(InvalidArgumentException::class)
-        ->and($caught?->getMessage())->not->toContain('Hemlig', '1000000000001', '77')
+        ->and($caught?->getMessage())->not->toContain('Hemlig')
+        ->not->toContain('1000000000001')
+        ->not->toContain('77')
         ->and($queries)->toBe(0);
 })->with([
     'a long name' => [fn (DebtEditor $editor, User $sam): PersonalDebt => $editor->create($sam, owedDraft(name: 'Hemlig'.str_repeat('ö', 95)))],
@@ -749,7 +751,9 @@ it('keeps the texts and amounts of a failed change out of the log', function (st
 
     // The trace is there with its arguments, so what is missing from it was left out on purpose.
     expect($log)->toContain("DebtEditor->{$method}(Object(App\\", 'Object(SensitiveParameterValue)')
-        ->not->toContain('Hemlig', '7654321', '77.77');
+        ->not->toContain('Hemlig')
+        ->not->toContain('7654321')
+        ->not->toContain('77.77');
 
     // The formatter shows an object by its class only, another one may not: no call in our code hands on an amount.
     $arguments = collect($caught?->getTrace())

@@ -362,7 +362,10 @@ it('locks both people in id order before anything else, and nothing of the house
         ->and(min(array_column($statements, 1)))->toBeGreaterThan($outside);
 
     foreach (array_slice(array_column($statements, 0), 1) as $sql) {
-        expect($sql)->toContain('"personal_shares"')->not->toContain('for update', 'for no key update', 'for share', 'for key share');
+        expect($sql)->toContain('"personal_shares"')->not->toContain('for update')
+            ->not->toContain('for no key update')
+            ->not->toContain('for share')
+            ->not->toContain('for key share');
     }
 })->with([ShareLevel::All, null]);
 
