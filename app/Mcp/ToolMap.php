@@ -176,13 +176,13 @@ final class ToolMap
     }
 
     /**
-     * Routes that are not DELETE and can still delete or overwrite data the caller did not name: an import, a restore, a clear of every row. A DELETE route is destructive without being listed. Confirming an invoice overwrites the actual amount of a line and can reopen and close a month. A change of payer deletes what the old payer had planned to contribute later, and a new plan of a debt, when asked to, every later one.
+     * Routes that are not DELETE and can still delete or overwrite data, or show others what only the caller saw: an import, a restore, a clear of every row. A DELETE route is destructive without being listed. Confirming an invoice overwrites the actual amount of a line and can reopen and close a month. A change of payer deletes what the old payer had planned to contribute later, and a new plan of a debt, when asked to, every later one. Sharing an own expense deletes it and shows its text and amount to everyone who sees the ledger, and cannot be undone.
      *
      * @return list<string>
      */
     public static function destructive(): array
     {
-        return ['household.update', 'invoice-imports.confirm', 'personal-debt-plans.store'];
+        return ['household.update', 'invoice-imports.confirm', 'personal-debt-plans.store', 'personal-expenses.share'];
     }
 
     /**

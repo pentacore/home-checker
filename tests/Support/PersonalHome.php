@@ -27,6 +27,7 @@ use App\Personal\PaymentPrice;
 use App\Personal\PersonalPayment;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 
 /**
  * A household for the tests of the personal months, with round figures to count by hand.
@@ -119,6 +120,17 @@ final readonly class PersonalHome
     public static function euro(string $day, string $rate): void
     {
         DB::table('exchange_rates')->updateOrInsert(['date' => $day, 'base' => 'EUR', 'quote' => 'SEK'], ['rate' => $rate, 'source_date' => $day]);
+    }
+
+    /**
+     * The answer about one month or more, without what is told differently to its owner and to others: SharedExpensesTest has that.
+     */
+    public static function figures(TestResponse $answer): mixed
+    {
+        $data = $answer->assertOk()->json('data');
+        $strip = fn (array $month): array => array_diff_key($month, array_flip(['moves', 'moves_out', 'ledger_change', 'ledger', 'left_before_expenses']));
+
+        return array_is_list($data) ? array_map($strip, $data) : $strip($data);
     }
 
     public static function month(string $month): CarbonImmutable

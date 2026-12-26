@@ -726,18 +726,6 @@ it('shows picked payments and says nothing of the rest', function (): void {
     }
 });
 
-/**
- * The answer about one month or more, without what is told differently to its owner and to a contributor who may see it:
- * SharedExpensesTest has that.
- */
-function sharedFigures(TestResponse $answer): mixed
-{
-    $data = $answer->assertOk()->json('data');
-    $strip = fn (array $month): array => array_diff_key($month, array_flip(['moves', 'moves_out', 'ledger_change', 'ledger', 'left_before_expenses']));
-
-    return array_is_list($data) ? array_map($strip, $data) : $strip($data);
-}
-
 it('shows the whole page as its owner sees it, until the sharing ends', function (): void {
     PersonalHome::payment($this->sam, 'Gym', 30000, comment: 'Ett år i taget');
     PersonalHome::payment($this->sam, 'Barnbidrag', 125000, direction: PaymentDirection::In);
@@ -750,7 +738,7 @@ it('shows the whole page as its owner sees it, until the sharing ends', function
     personalCall($this->robin, 'GET', '/shared')->assertExactJson(['data' => []]);
 
     foreach (['/months/2026-12', '/coming'] as $path) {
-        expect(sharedFigures(personalCall($this->kim, 'GET', '/shared/'.$this->sam->id.$path)))->toBe(sharedFigures(personalCall($this->sam, 'GET', $path)))->not->toBeEmpty();
+        expect(PersonalHome::figures(personalCall($this->kim, 'GET', '/shared/'.$this->sam->id.$path)))->toBe(PersonalHome::figures(personalCall($this->sam, 'GET', $path)))->not->toBeEmpty();
     }
 
     foreach (['/payments', '/months'] as $path) {

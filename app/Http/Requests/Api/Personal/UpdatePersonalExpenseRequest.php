@@ -15,6 +15,7 @@ use Illuminate\Validation\Rule;
 
 final class UpdatePersonalExpenseRequest extends FormRequest
 {
+    use ReadsCard;
     use ReadsCategory;
 
     /**
@@ -47,14 +48,6 @@ final class UpdatePersonalExpenseRequest extends FormRequest
         }
 
         return $changes;
-    }
-
-    /**
-     * The card that paid; null for none. Whether it was sent at all is for `has()`.
-     */
-    public function cardId(): ?string
-    {
-        return $this->filled('debt_id') ? $this->string('debt_id')->toString() : null;
     }
 
     /**

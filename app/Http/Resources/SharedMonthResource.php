@@ -33,7 +33,7 @@ final class SharedMonthResource extends JsonResource
             /** Whether `left` and `spread` are before what the owner spends day by day, because they do not share that. Say so with the figures: less is really left. */
             'left_before_expenses' => ! $shared->includesExpenses,
             ...($shared->includesExpenses ? [
-                /** What was spent and left the owner's money, which is in `left`: for a manager also the whole of the shared expenses the owner paid, for a contributor the owner's own alone. Null in a month that was closed before expenses counted. Only there when the owner shares it. */
+                /** What was spent and left the owner's money, which is in `left`: for a manager also the whole of the shared expenses the owner paid, for a contributor the owner's own alone. Null in a month that was closed before expenses counted; one opened before the ledger counted has the own expenses alone. Only there when the owner shares it. */
                 'expenses' => $money($month->expenses),
                 /** The part of `expenses` whose day has not come; 0 in a closed month. Only there when the owner shares it. */
                 'upcoming' => MoneyResource::make($month->upcoming),
@@ -41,13 +41,13 @@ final class SharedMonthResource extends JsonResource
                 'on_card' => MoneyResource::make($month->onCard),
             ] : []),
             ...($shared->includesExpenses && ! $shared->hidesLedger ? [
-                /** What the ledger says the owner lent and paid back, above zero for money in. Only for a manager. */
+                /** What the ledger says the owner lent and paid back, above zero for money in. Null in a month that was closed before it counted, and 0 in one that was opened before that. Only for a manager. */
                 'moves' => $money($month->moves),
                 /** The part of `moves` that went out, above zero. Only for a manager. */
                 'moves_out' => $money($month->movesOut),
             ] : []),
             ...($shared->hidesLedger ? [
-                /** All that the ledger adds to `left`, below zero for money out: loans, repayments and what the owner laid out for shared expenses. Null in a month that was closed before it counted. Only for a contributor, instead of `moves`. */
+                /** All that the ledger adds to `left`, below zero for money out: loans, repayments and what the owner laid out for shared expenses. Null in a month that was closed before it counted, and 0 in one that was opened before that. Only for a contributor, instead of `moves`. */
                 'ledger' => $money($shared->ledger),
             ] : []),
         ];

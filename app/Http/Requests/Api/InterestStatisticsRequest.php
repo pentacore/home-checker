@@ -4,34 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api;
 
-use App\Costs\MonthKey;
 use App\Http\Rules\StatisticsRules;
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
 final class InterestStatisticsRequest extends FormRequest
 {
-    /**
-     * The first day of the month `from` names, or null when it is left out.
-     */
-    public function fromMonth(): ?CarbonImmutable
-    {
-        $from = $this->validated('from');
-
-        return is_string($from) ? MonthKey::parse($from) : null;
-    }
-
-    /**
-     * The first day of the month `to` names, or null when it is left out.
-     */
-    public function toMonth(): ?CarbonImmutable
-    {
-        $to = $this->validated('to');
-
-        return is_string($to) ? MonthKey::parse($to) : null;
-    }
+    use ReadsMonthRange;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -52,15 +31,5 @@ final class InterestStatisticsRequest extends FormRequest
              */
             'to' => ['sometimes', ...StatisticsRules::month()],
         ];
-    }
-
-    /**
-     * The range does not run backwards.
-     *
-     * @return list<callable(Validator): void>
-     */
-    public function after(): array
-    {
-        return [fn (Validator $validator) => StatisticsRules::checkOrder($validator, $this->input('from'), $this->input('to'))];
     }
 }

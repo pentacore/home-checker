@@ -16,6 +16,7 @@ use SensitiveParameter;
 
 final class StorePersonalExpenseRequest extends FormRequest
 {
+    use ReadsCard;
     use ReadsCategory;
 
     public function draft(#[SensitiveParameter] ?PersonalDebt $card): ExpenseDraft
@@ -28,14 +29,6 @@ final class StorePersonalExpenseRequest extends FormRequest
             $this->categoryId(),
             $card,
         );
-    }
-
-    /**
-     * The card that paid; null for none.
-     */
-    public function cardId(): ?string
-    {
-        return $this->filled('debt_id') ? $this->string('debt_id')->toString() : null;
     }
 
     /**

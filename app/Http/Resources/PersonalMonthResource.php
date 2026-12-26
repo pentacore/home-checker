@@ -29,13 +29,13 @@ final class PersonalMonthResource extends JsonResource
 
         return [
             ...PersonalMonthFiguresResource::make($month)->toArray($request),
-            /** What was spent and left the person's money: their own expenses, and the whole of the shared ones they paid. It is in `left`. Null in a month that was closed before expenses counted. */
+            /** What was spent and left the person's money: their own expenses, and the whole of the shared ones they paid. It is in `left`. Null in a month that was closed before expenses counted; one opened before the ledger counted has the own expenses alone. */
             'expenses' => $money($month->expenses),
             /** The part of `expenses` whose day has not come; 0 in a closed month. */
             'upcoming' => MoneyResource::make($month->upcoming),
             /** What was paid by card, which is neither in `expenses` nor in `left`: it leaves with the bill of the card. As it is today, also in a closed month. */
             'on_card' => MoneyResource::make($month->onCard),
-            /** What the ledger says was lent and paid back, above zero for money in. It is in `left`. Null in a month that was closed before it counted. */
+            /** What the ledger says was lent and paid back, above zero for money in. It is in `left`. Null in a month that was closed before it counted, and 0 in one that was opened before that, whatever the ledger says. */
             'moves' => $money($month->moves),
             /** The part of `moves` that went out, above zero. */
             'moves_out' => $money($month->movesOut),

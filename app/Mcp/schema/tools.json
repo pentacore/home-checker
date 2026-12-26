@@ -4909,7 +4909,7 @@
         },
         "annotations": {
             "readOnlyHint": false,
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": true
         }
@@ -5497,7 +5497,7 @@
     {
         "name": "homechecker_personal_overview_show",
         "title": "Show Personal Overview",
-        "description": "Show Personal Overview. Returns where the caller's money went, by category, in the twelve months that end with `month` (`YYYY-MM`, the present one when left out): their expenses, their shares of the ledger, their payments and debts, and their part of the household's costs. Amounts are integers in minor units (öre, cent). It is what was the caller's own to pay and not what left their account: `explanation` has the difference to the öre. A month with `running` or `incomplete` on, or without a `total`, is not whole: say why beside it, from `missing` and `without_figure`, and never compare it with another month. The last month alone has the `entries` of each row; ask for another month to see its. Nothing is changed by it. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "description": "Show Personal Overview. Returns where the caller's money went, by category, in the twelve months that end with `month` (`YYYY-MM`, the present one when left out): their expenses, their shares of the ledger, their payments and debts, and their part of the household's costs. Amounts are integers in minor units (öre, cent). It is what was the caller's own to pay and not what left their account: `explanation` has the difference to the öre. A month the caller opened before expenses were kept here has nothing of the ledger in it. A month with `running` or `incomplete` on, or without a `total`, is not whole: say why beside it, from `missing` and `without_figure`, and never compare it with another month. The last month alone has the `entries` of each row; ask for another month to see its. Nothing is changed by it. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
         "route": "personal-overview.show",
         "method": "GET",
         "uri": "api/v1/me/personal/overview",
@@ -6031,7 +6031,7 @@
     {
         "name": "homechecker_personal_shared_debt",
         "title": "Show Shared Personal Debt",
-        "description": "Show Shared Personal Debt. Returns one debt of someone who shares their whole page with the caller, in full and as the owner sees it, without `shared`: its balances, rates and plans, and the debt month by month. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A response lists at most 600 months: `from` (`YYYY-MM`) picks the first one, and `next_from` tells where the rest starts. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "Show Shared Personal Debt. Returns one debt of someone who shares their whole page with the caller, in full and as the owner sees it, without `shared`, and without `category_id` when `views` lacks `expenses`: its balances, rates and plans, and the debt month by month. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A response lists at most 600 months: `from` (`YYYY-MM`) picks the first one, and `next_from` tells where the rest starts. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.debt",
         "method": "GET",
         "uri": "api/v1/me/personal/shared/{owner}/debts/{sharedDebt}",
@@ -6083,7 +6083,7 @@
     {
         "name": "homechecker_personal_shared_debts",
         "title": "List Shared Personal Debts",
-        "description": "List Shared Personal Debts. Returns the debts of someone who shares their whole page with the caller, as the owner sees them, without `shared`: each with what is left, the next payment and a forecast, and what they come to. A total of null is not known, not zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "List Shared Personal Debts. Returns the debts of someone who shares their whole page with the caller, as the owner sees them, without `shared`, and without `category_id` when `views` lacks `expenses`: each with what is left, the next payment and a forecast, and what they come to. A total of null is not known, not zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.debts",
         "method": "GET",
         "uri": "api/v1/me/personal/shared/{owner}/debts",

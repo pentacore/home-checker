@@ -9,13 +9,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateEntryCardRequest extends FormRequest
 {
-    /**
-     * The card that paid; null for none.
-     */
-    public function cardId(): ?string
-    {
-        return $this->filled('debt_id') ? $this->string('debt_id')->toString() : null;
-    }
+    use ReadsCard;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>

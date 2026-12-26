@@ -50,9 +50,9 @@ final class PersonalOverviewResource extends JsonResource
                 'without_figure' => $month->withoutFigure,
                 /** Whether the household is one row because its costs cannot be shared out yet. */
                 'shares_unknown' => $month->sharesUnknown,
-                /** Why the total is not what left the person's money: total = `out` - `laid_out` - `lent_and_repaid` + `share_of_others` + `card_purchases` - `bills_left_out` + `changed`. `out` is everything that lowered what is left, `laid_out` what others hold of what the person paid, `lent_and_repaid` loans given and repayments made, `share_of_others` the person's share of what others paid, `card_purchases` what cards paid, `bills_left_out` the part of the cards' bills that is those purchases, and `changed` what a closed month did not have in it. Null without a total. Left out for a contributor who reads someone else's page. */
+                /** Why the total is not what left the person's money: total = `out` - `laid_out` - `lent_and_repaid` + `share_of_others` + `card_purchases` - `bills_left_out` + `changed`. `out` is everything that lowered what is left, `laid_out` what others hold of what the person paid, `lent_and_repaid` loans given and repayments made, `share_of_others` the person's share of what others paid, `card_purchases` what cards paid, `bills_left_out` the part of the cards' bills that is those purchases, and `changed` what a closed month did not have in it. In a month opened before the ledger counted, every part of the ledger is left out of them. Null without a total. Left out for a contributor who reads someone else's page. */
                 ...($overview->hidesLedger ? [] : ['explanation' => $month->explanation instanceof Explanation ? $this->explanation($month->explanation) : null]),
-                /** The largest first, then what has no category, then the adjustment. */
+                /** The largest first, then what has no category, then the adjustment. A month opened before the ledger counted has no shares of it here. */
                 'rows' => array_map(fn (OverviewRow $row): array => $this->row($row, withEntries: $index === $asked), $month->rows),
             ], $overview->months, array_keys($overview->months)),
         ];

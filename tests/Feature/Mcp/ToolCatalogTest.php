@@ -270,6 +270,11 @@ it('marks a try as a read, and a plan that can take the place of later ones as d
         ->and($hints('homechecker_personal_debt_rates_create'))->toBe(['readOnlyHint' => false, 'destructiveHint' => false]);
 });
 
+it('marks sharing an expense as destructive, since it is deleted and shown to others', function (): void {
+    expect(array_slice(generatedTool('homechecker_personal_expenses_share')['annotations'], 0, 2))->toBe(['readOnlyHint' => false, 'destructiveHint' => true])
+        ->and(array_slice(generatedTool('homechecker_personal_expenses_update')['annotations'], 0, 2))->toBe(['readOnlyHint' => false, 'destructiveHint' => false]);
+});
+
 it('hints only routes that exist, and never one as both read-only and destructive', function (): void {
     $routes = array_keys(ToolMap::NAMES);
 
