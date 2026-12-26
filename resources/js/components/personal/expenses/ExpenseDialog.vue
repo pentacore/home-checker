@@ -108,6 +108,11 @@ async function goToError(): Promise<void> {
 }
 
 async function press(more: boolean): Promise<void> {
+    // As the browser does by itself for the button that submits.
+    if (formElement.value?.reportValidity() === false) {
+        return;
+    }
+
     const result = await save(more);
 
     if (result === 'refused') {

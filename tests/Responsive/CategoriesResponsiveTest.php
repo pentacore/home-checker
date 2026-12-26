@@ -271,7 +271,7 @@ it('puts back what is saved when a choice is refused, and says why', function (i
     // The page has been read again, so it is not offered any longer.
     $page->click('[data-row="Gym"] button');
     categoriesWait($page, "document.querySelector('[role=\"option\"]')");
-    expect($page->script("[...document.querySelectorAll('[role=\"option\"]')].map((option) => option.innerText.trim())"))->toBe(['Utan kategori', 'Boende', 'Mat', 'Hälsa', 'Nöjen', 'Abonnemang']);
+    expect($page->script("[...document.querySelectorAll('[role=\"option\"]')].map((option) => option.innerText.trim())"))->toBe(['Utan kategori', 'Boende', 'Mat', 'Hälsa', 'Nöjen', 'Abonnemang', 'Ny kategori…']);
 })->with([375, 1280]);
 
 it('finishes a choice when the page is left, and shows it on the next page and on the way back', function (): void {
@@ -826,3 +826,236 @@ it('says that what is on the bill of a card must not be entered twice', function
     ['/personal/payments', '[data-testid="add-payment"]', 'Mina skulder'],
     ['/personal/debts/{card}', '[data-testid="edit-debt"]', 'Mina betalningar'],
 ]);
+
+/** Asks for a new category in a field, and waits for where its name goes. */
+function categoriesAskForNew(mixed $page, string $field): void
+{
+    categoriesChoose($page, $field, 'Ny kategori…');
+    categoriesWait($page, "document.activeElement?.matches('{$field}-new')");
+}
+
+/** Opens the form for an expense with something in it. */
+function categoriesNewExpense(mixed $page): void
+{
+    $page->click('[data-testid="add-expense"]');
+    categoriesWait($page, "document.querySelector('#expense-amount')");
+    $page->type('#expense-amount', '249,50')->type('#expense-what', 'Tulpanlökar');
+}
+
+const CATEGORIES_EXPENSE_FILLED_IN = '[document.querySelector("#expense-amount").value, document.querySelector("#expense-what").value]';
+
+it('adds a category from the form for an expense, and keeps what is filled in', function (int $width, string $scheme): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'), $width, $scheme);
+    categoriesWatch($page);
+    categoriesNewExpense($page);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'Trädgård');
+    categoriesShot($page, "new-{$width}-sv");
+    $dialog = $page->script('(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.querySelector("[role=dialog]"))');
+    expect($dialog)->toBeTrue()
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+
+    $page->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('#expense-category').innerText.trim() === 'Trädgård'");
+    $made = $this->household->categories()->where('name', 'Trädgård')->sole();
+    expect($page->script('window.changed'))->toBe(['/api/v1/categories'])
+        ->and($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar'])
+        ->and($page->script('document.activeElement.id'))->toBe('expense-category')
+        ->and($page->script("document.querySelector('#expense-category-new')"))->toBeNull();
+
+    $page->click('[data-testid="save-expense"]');
+    categoriesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-bar=\"{$made->id}\"]')");
+    expect(PersonalExpense::query()->sole()->category_id)->toBe($made->id);
+    $page->assertNoSmoke();
+})->with([[375, 'light'], [375, 'dark'], [1280, 'light']]);
+
+it('chooses the category there is when the name is in use, also when somebody has just added it', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'));
+    categoriesWatch($page);
+    categoriesNewExpense($page);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'hÄLSA')->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('#expense-category').innerText.trim() === 'Hälsa'");
+    expect($page->script('window.changed'))->toBe([]);
+
+    Category::factory()->for($this->household)->create(['name' => 'Resor', 'sort_order' => 7]);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'resor')->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('#expense-category').innerText.trim() === 'Resor'");
+    expect($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar'])
+        ->and($this->household->categories()->count())->toBe(7);
+});
+
+it('brings a removed category back where one is chosen', function (): void {
+    resolve(CategoryEditor::class)->remove(Category::query()->findOrFail($this->categories['Transport']));
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'));
+    categoriesNewExpense($page);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'transport')->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('#expense-category').innerText.trim() === 'Transport'");
+    expect(Category::query()->findOrFail($this->categories['Transport'])->removed_at)->toBeNull()
+        ->and($this->household->categories()->count())->toBe(6);
+});
+
+it('does not offer a contributor to add a category', function (): void {
+    categoriesSignIn($this, $this->kim);
+    $page = categoriesPage(visit('/personal/expenses'));
+    categoriesNewExpense($page);
+    $page->click('#expense-category');
+    categoriesWait($page, "document.querySelector('[role=\"option\"]')");
+    expect($page->script("[...document.querySelectorAll('[role=\"option\"]')].map((option) => option.innerText.trim())"))
+        ->toBe(['Utan kategori', 'Boende', 'Mat', 'Transport', 'Hälsa', 'Nöjen', 'Abonnemang']);
+});
+
+it('says why a category was not added, and loses nothing that was typed', function (int $width): void {
+    Category::factory()->for($this->household)->count(44)->sequence(fn ($sequence): array => ['name' => 'Kategori '.$sequence->index, 'sort_order' => 100 + $sequence->index])->create();
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'), $width);
+    categoriesWatch($page);
+    categoriesNewExpense($page);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'Trädgård')->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('[data-testid=\"new-category\"] [data-testid=\"api-action-alert\"]')");
+    expect(categoriesText($page, '[data-testid="new-category"]'))->toContain('högst 50')
+        ->and($page->script("document.querySelector('#expense-category-new').value"))->toBe('Trädgård')
+        ->and($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar'])
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    categoriesShot($page, "new-refused-{$width}-sv");
+
+    // There is room again, but the answer is lost: the next try finds what was made.
+    resolve(CategoryEditor::class)->remove(Category::query()->findOrFail($this->categories['Transport']));
+    $page->script("window.whatToDo = 'lose'");
+    $page->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('[data-testid=\"new-category\"]').innerText.includes('Något gick fel')");
+    expect($page->script("document.querySelector('#expense-category-new').value"))->toBe('Trädgård');
+
+    $page->script("window.whatToDo = ''");
+    $page->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('#expense-category').innerText.trim() === 'Trädgård'");
+    expect($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar'])
+        ->and($this->household->categories()->where('name', 'Trädgård')->count())->toBe(1);
+})->with([375, 1280]);
+
+it('adds a category with the keyboard alone, and Escape closes no more than the name', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'), 1280);
+    categoriesWatch($page);
+    categoriesNewExpense($page);
+
+    $ask = function () use ($page): void {
+        $page->keys('#expense-category', 'Enter');
+        categoriesWait($page, "document.activeElement?.role === 'option'");
+        $page->keys('[role="option"]:focus', 'End');
+        categoriesWait($page, "document.activeElement?.innerText.trim() === 'Ny kategori…'");
+        $page->keys('[role="option"]:focus', 'Enter');
+        categoriesWait($page, "document.activeElement?.id === 'expense-category-new'");
+    };
+
+    $ask();
+    $page->keys('#expense-category-new', 'Escape');
+    categoriesWait($page, "document.activeElement?.id === 'expense-category'");
+    expect($page->script("document.querySelector('#expense-category-new')"))->toBeNull()
+        ->and($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar']);
+
+    $ask();
+    $page->type('#expense-category-new', 'Trädgård')->keys('#expense-category-new', 'Enter');
+    categoriesWait($page, "document.activeElement?.id === 'expense-category' && document.activeElement.innerText.trim() === 'Trädgård'");
+    // Enter was for the category alone.
+    expect($page->script('window.changed'))->toBe(['/api/v1/categories'])
+        ->and(PersonalExpense::query()->count())->toBe(0)
+        ->and($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar']);
+});
+
+it('does not save an expense while the name of a category is typed that is not added', function (string $button): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'));
+    categoriesWatch($page);
+    categoriesNewExpense($page);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'Trädgård')->click("[data-testid=\"{$button}\"]");
+    categoriesWait($page, "document.activeElement?.id === 'expense-category-new'");
+    $page->wait(1);
+    expect($page->script('window.changed'))->toBe([])
+        ->and($page->script(CATEGORIES_EXPENSE_FILLED_IN))->toBe(['249,50', 'Tulpanlökar']);
+})->with(['save-expense', 'save-and-more']);
+
+it('keeps a category that was added when the form is given up', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'));
+    categoriesNewExpense($page);
+    categoriesAskForNew($page, '#expense-category');
+    $page->type('#expense-category-new', 'Trädgård')->click('[data-testid="add-new-category"]');
+    categoriesWait($page, "document.querySelector('#expense-category').innerText.trim() === 'Trädgård'");
+    $page->keys('#expense-what', 'Escape');
+    categoriesWait($page, "!document.querySelector('[role=\"dialog\"]')");
+
+    categoriesNewExpense($page);
+    categoriesChoose($page, '#expense-category', 'Trädgård');
+    expect(categoriesText($page, '#expense-category'))->toBe('Trädgård')
+        ->and(PersonalExpense::query()->count())->toBe(0);
+});
+
+it('adds a category in every other place where one is chosen', function (string $path, string $open, string $field, ?string $filled): void {
+    categoriesMonths($this);
+    $this->home->open();
+    $this->home->entry($this->sam);
+
+    $debt = $this->sam->personalDebts()->sole();
+    $this->actingAs($this->sam)->postJson('/api/v1/me/personal/months/2026-12/lines', ['name' => 'Present', 'direction' => 'out', 'amount_minor' => 45000, 'currency' => 'SEK'])->assertCreated();
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit(str_replace('{debt}', (string) $debt->id, $path)));
+    $page->click($open);
+
+    if ($path === '/personal/debts') {
+        $page->click('[data-testid="kind-instalment"]');
+    }
+
+    categoriesWait($page, "document.querySelector('{$field}')");
+
+    if ($filled !== null) {
+        $page->type($filled, 'Tulpaner');
+    }
+
+    categoriesAskForNew($page, $field);
+    $page->type("{$field}-new", 'Trädgård');
+    $page->keys("{$field}-new", 'Enter');
+    categoriesWait($page, "document.querySelector('{$field}').innerText.trim() === 'Trädgård'");
+    expect($this->household->categories()->where('name', 'Trädgård')->count())->toBe(1)
+        ->and($page->script("document.querySelector('[role=\"dialog\"]') !== null"))->toBeTrue()
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+
+    if ($filled !== null) {
+        expect($page->script("document.querySelector('{$filled}').value"))->toBe('Tulpaner');
+    }
+
+    $page->assertNoSmoke();
+})->with([
+    'a payment' => ['/personal/payments', '[data-testid="add-payment"]', '#payment-category', '#payment-name'],
+    'a new debt' => ['/personal/debts', '[data-testid="add-debt"]', '#debt-category', '#debt-name'],
+    'a debt' => ['/personal/debts/{debt}', '[data-testid="edit-debt"]', '#debt-category', '#debt-name'],
+    'a line of my month' => ['/personal/months', '[data-line="Present"] [data-testid="edit-line"]', '#personal-line-category', null],
+    'a cost' => ['/costs', '[data-testid="add-item"]', '#item-category', '#item-name'],
+    'an entry of the ledger' => ['/ledger', '[data-testid="edit-entry"]', '#entry-category', null],
+    'a one-off line' => ['/months/2026-12', '[data-testid="add-one-off"]', '#one-off-category', '#one-off-name'],
+    'a line of a month' => ['/months/2026-12', '[data-line="Målning"] [data-testid="edit-line"]', '#line-category', null],
+]);
+
+it('adds a category in the row of what it is chosen for, and saves it there', function (int $width): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'), $width);
+    $field = '#'.$page->script("document.querySelector('[data-row=\"Gym\"] button').id");
+    categoriesAskForNew($page, $field);
+    $page->type("{$field}-new", 'Träning');
+    categoriesShot($page, "new-row-{$width}-sv");
+    expect($page->script(CATEGORIES_FIT))->toBeTrue();
+    $page->keys("{$field}-new", 'Enter');
+    expect(categoriesTold($page, 'Gym', 'saved'))->toBe('Sparat: Träning')
+        ->and($this->gym->refresh()->category_id)->toBe($this->household->categories()->where('name', 'Träning')->sole()->id);
+
+    // The other rows have it too.
+    categoriesChoose($page, '[data-row="Tidning"] button', 'Träning');
+    expect(categoriesTold($page, 'Tidning', 'saved'))->toBe('Sparat: Träning');
+})->with([375, 1280]);

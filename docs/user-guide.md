@@ -227,6 +227,7 @@ The ledger counts only in months opened after the version with expenses was inst
 
 Everyone in the household has the same list of categories. It starts with Boende (housing), Mat (food), Transport, Hälsa (health), Kläder (clothes), Nöjen (fun), Abonnemang (subscriptions), Skulder (debts) and Övrigt (other). Managers change it under **Settings → Categories**, up to 50.
 
+- **New category…**, last in the list wherever you choose a category, adds one without leaving the form. Type the name and press Enter or **Add**. It is chosen at once, and what you have filled in stays. If the name is in use, that category is chosen. The new one stays in the household's list even if you don't save the form. Only managers have this choice.
 - **Remove** a category and it can't be chosen any more, but what has it keeps it. **Bring back** undoes that, and so does adding one with the same name.
 - **Choose categories**, on My expenses, lists your payments, debts and one-off lines, so that you can give each a category. A debt starts in Skulder. A manager can do the same for the household's costs there.
 - A choice counts for earlier months too, closed ones included. No amount changes.
