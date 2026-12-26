@@ -221,7 +221,7 @@ An expense never changes what you owe on the card. A card you have paid expenses
 
 #### Months from before the upgrade
 
-The ledger counts only in months opened after the version with expenses was installed. In a month that was open by then, your own expenses count, but not shared expenses, loans or repayments, since you may have added those as lines by hand. My expenses lists the shared ones all the same, marked as not counted, and My month and My expenses say why. That doesn't change if you reopen the month. The balance between you in the ledger is not affected.
+The ledger counts only in months opened after the version with expenses was installed. In a month that was open by then, your own expenses count, but not shared expenses, loans or repayments, since you may have added those as lines by hand. My expenses lists the shared ones all the same, marked as not counted, and My month and My expenses say why. That doesn't change if you reopen the month. Such a month is not compared with one where the ledger counts. The balance between you in the ledger is not affected.
 
 ### Categories
 

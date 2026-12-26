@@ -120,8 +120,30 @@ describe('comparedWith', () => {
             month(),
         ],
         ['the month is to come', before, month({ month: '2027-01' })],
+        [
+            'the ledger counts in the month but not in the one before',
+            { ...before, counts_ledger: false },
+            month(),
+        ],
+        [
+            'the ledger counts in the one before but not in the month',
+            before,
+            month({ counts_ledger: false }),
+        ],
     ])('gives none when %s', (_why, first, second) => {
         expect(comparedWith([first, second], '2026-12')).toBeNull();
+    });
+
+    it('compares two months where the ledger does not count', () => {
+        expect(
+            comparedWith(
+                [
+                    { ...before, counts_ledger: false },
+                    month({ counts_ledger: false }),
+                ],
+                '2026-12',
+            ),
+        ).toEqual({ difference: sek(75000), month: '2026-09' });
     });
 
     it('gives none for a single month', () => {

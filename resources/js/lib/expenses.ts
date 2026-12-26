@@ -16,11 +16,12 @@ import type {
 
 export type MonthOverview = PersonalOverviewResource['months'][number];
 export type OverviewRow = MonthOverview['rows'][number];
-/** What it takes to draw a month and to compare it, one's own or the household's. */
+/** What it takes to draw a month and to compare it, one's own or the household's. Only one's own says whether the ledger counts. */
 export type DrawnMonth = Pick<
     MonthOverview,
     'month' | 'running' | 'total' | 'missing' | 'incomplete' | 'rows'
->;
+> &
+    Partial<Pick<MonthOverview, 'counts_ledger'>>;
 export type OverviewEntry = NonNullable<OverviewRow['entries']>[number];
 /** A row as it is drawn: its amount is null when nobody knows it. */
 export type ShownRow = Omit<OverviewRow, 'amount'> & {
@@ -72,7 +73,10 @@ const isWhole = (month: DrawnMonth, currentMonth: string): boolean =>
 
 export type Comparison = { difference: MoneyAmount; month: string };
 
-/** How much more the last month is than the one before it; null unless both are whole. */
+/**
+ * How much more the last month is than the one before it; null unless both are whole and the ledger counts in both or in
+ * neither: otherwise the difference would be the ledger's, not what was spent.
+ */
 export function comparedWith(
     months: DrawnMonth[],
     currentMonth: string,
@@ -83,7 +87,8 @@ export function comparedWith(
         !before?.total ||
         !last?.total ||
         !isWhole(before, currentMonth) ||
-        !isWhole(last, currentMonth)
+        !isWhole(last, currentMonth) ||
+        before.counts_ledger !== last.counts_ledger
     ) {
         return null;
     }

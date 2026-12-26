@@ -136,7 +136,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 - `expenses` and `moves` are `null` in a month that was closed before they counted. In one that was opened before that, `expenses` has your own alone and `moves` is 0.
 - `counts_ledger` is `false` for a month that was opened before the ledger counted. The shared entries are then in no figure of that month. In the list of your own expenses they are still there, with `counts: false`. In `/expenses/coming`, which is of no single month, `counts_ledger` is `null`.
 - The overview gives twelve months that end with `month`. Only the last has the `entries` of each row; ask for another month to see its.
-- `total` is `null` as long as something is `missing`: `household`, `rate`, `debt` or `before_start`. `incomplete` means that a cost without a figure counts as zero, and `without_figure` names those. Never compare a month that is `running`, `incomplete` or without a `total` with another.
+- `total` is `null` as long as something is `missing`: `household`, `rate`, `debt` or `before_start`. `incomplete` means that a cost without a figure counts as zero, and `without_figure` names those. Never compare a month that is `running`, `incomplete` or without a `total` with another, nor two months that differ in `counts_ledger`.
 - `explanation` is the difference between the total and what went out of `left`, to the öre.
 - A request that adds an expense has no key against repeats. If the answer is lost, read the list before you send it again.
 - In a closed month only the category of an expense can be changed; anything else answers 409.
