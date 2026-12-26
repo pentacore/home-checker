@@ -63,6 +63,14 @@ class DebtLoan extends Model
     }
 
     /**
+     * The terms that hold in a month; the first ones for a month before them.
+     */
+    public function termsIn(CarbonImmutable $month): DebtLoanTerms
+    {
+        return $this->terms->last(fn (DebtLoanTerms $terms): bool => $terms->valid_from <= $month) ?? $this->terms->firstOrFail();
+    }
+
+    /**
      * @return BelongsTo<PersonalDebt, $this>
      */
     public function debt(): BelongsTo

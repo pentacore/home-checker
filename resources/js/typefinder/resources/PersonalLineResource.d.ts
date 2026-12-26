@@ -6,6 +6,7 @@
 
 import type { MoneyResource } from './MoneyResource';
 import type { PaymentDirection, PaymentInterval } from '../enums';
+import type { PersonalDebtPayableResource } from './PersonalDebtPayableResource';
 
 export type PersonalLineResource = {
   id: string | null;
@@ -26,5 +27,6 @@ export type PersonalLineResource = {
   debt_id: string | null;
   debt_left: MoneyResource | null;
   asks_for_bill: boolean;
+  debt_payable?: PersonalDebtPayableResource[] | null;
   category_id?: number | null;
 };

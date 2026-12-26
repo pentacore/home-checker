@@ -4,12 +4,13 @@ import { computed, nextTick, ref } from 'vue';
 import CollectedDialog from '@/components/personal/debts/CollectedDialog.vue';
 import DebtDialog from '@/components/personal/debts/DebtDialog.vue';
 import DebtList from '@/components/personal/debts/DebtList.vue';
+import PaidDialog from '@/components/personal/debts/PaidDialog.vue';
 import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Button } from '@/components/ui/button';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { owesAfterEnd } from '@/lib/debts';
-import type { DebtSummary } from '@/lib/debts';
+import { owesAfterEnd, paidDebt } from '@/lib/debts';
+import type { DebtSummary, PaidDebt } from '@/lib/debts';
 import { UNKNOWN } from '@/lib/personal';
 import {
     debt as ownDebt,
@@ -110,6 +111,24 @@ function addCollected(): void {
         collectedOpen.value = true;
     });
 }
+
+const heading = ref<HTMLElement | null>(null);
+const paidOpen = ref(false);
+const paid = ref<PaidDebt | null>(null);
+
+function pay(debt: DebtSummary): void {
+    paid.value = paidDebt(debt);
+    paidOpen.value = true;
+}
+
+/** The debt may have moved to the other list, and the button that was used with it. */
+function focusIfLost(): void {
+    void nextTick(() => {
+        if (document.activeElement === document.body) {
+            heading.value?.focus();
+        }
+    });
+}
 </script>
 
 <template>
@@ -122,6 +141,7 @@ function addCollected(): void {
             class="flex flex-wrap items-center justify-between gap-3"
         >
             <h1
+                ref="heading"
                 tabindex="-1"
                 class="text-xl font-semibold tracking-tight outline-none"
             >
@@ -215,7 +235,9 @@ function addCollected(): void {
                 <DebtList
                     :debts="all.debts"
                     :read-only="readOnly"
+                    :current-month="currentMonth"
                     :href-of="hrefOf"
+                    @pay="pay"
                 />
                 <p class="text-sm text-muted-foreground">
                     {{ t("Forecast: counted with today's interest and fee") }}.
@@ -234,10 +256,18 @@ function addCollected(): void {
                 :debts="all.paid_off"
                 over
                 :read-only="readOnly"
+                :current-month="currentMonth"
                 :href-of="hrefOf"
+                @pay="pay"
             />
         </details>
 
+        <PaidDialog
+            v-if="!readOnly"
+            v-model:open="paidOpen"
+            :debt="paid"
+            @saved="focusIfLost"
+        />
         <DebtDialog
             v-if="!readOnly"
             v-model:open="addOpen"

@@ -77,6 +77,7 @@ export type { UpdateMortgageActualRequest } from './UpdateMortgageActualRequest'
 export type { UpdateMortgagePartRequest } from './UpdateMortgagePartRequest';
 export type { UpdateMortgageRequest } from './UpdateMortgageRequest';
 export type { UpdateMortgageScenarioRequest } from './UpdateMortgageScenarioRequest';
+export type { UpdatePersonalDebtPaidRequest } from './UpdatePersonalDebtPaidRequest';
 export type { UpdatePersonalDebtRequest } from './UpdatePersonalDebtRequest';
 export type { UpdatePersonalExpenseRequest } from './UpdatePersonalExpenseRequest';
 export type { UpdatePersonalMonthLineRequest } from './UpdatePersonalMonthLineRequest';

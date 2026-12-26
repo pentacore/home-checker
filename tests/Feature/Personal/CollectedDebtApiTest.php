@@ -194,6 +194,10 @@ it('runs collected loans from start to paid off through the API', function (): v
                 'settles_at' => null,
                 'after_12_months' => $created['forecast']['after_12_months'],
             ],
+            'payable' => [[
+                'month' => '2027-01', 'due' => true, 'note' => null, 'planned' => loanMoney(180000), 'actual' => null, 'all' => loanMoney(5557917),
+                'lowest' => loanMoney(130000), 'interest_waits' => false,
+            ]],
             'category_id' => null,
             'balances' => [],
             'rates' => [],
@@ -271,7 +275,8 @@ it('runs collected loans from start to paid off through the API', function (): v
 it('answers as before for the other kinds', function (): void {
     $answers = answersOfEachKind($this->sam);
     $before = json_decode((string) file_get_contents(__DIR__.'/debt-answers.json'), true, flags: JSON_THROW_ON_ERROR);
-    $of = fn (array $answer, array $new): array => array_diff_key($answer, $new);
+    // What can be chosen as paid came later, and has its own tests.
+    $of = fn (array $answer, array $new): array => array_diff_key($answer, [...$new, 'payable' => null]);
     $summary = ['minimums' => null, 'moved' => null];
     $full = [...$summary, 'loans' => [], 'moves' => []];
 
@@ -475,10 +480,10 @@ it('shows the loans to someone who sees the whole page, and lets them change not
         loansCall($this->kim, 'GET', "/shared/{$this->sam->id}{$path}")->assertOk()->json('data'),
     ];
 
-    // All that the owner sees, but what belongs to the move and whether others see it.
+    // All that the owner sees, but what belongs to the move, whether others see it and what can be entered as paid.
     [$own, $seen] = $ask('/debts/'.$collected->id);
     expect($own['moves'])->toHaveCount(1)->and($own['loans'][0]['came_with_move'])->toBeTrue();
-    unset($own['shared'], $own['moves'], $own['loans'][0]['came_with_move'], $own['loans'][1]['came_with_move']);
+    unset($own['shared'], $own['moves'], $own['payable'], $own['loans'][0]['came_with_move'], $own['loans'][1]['came_with_move']);
     expect($seen)->toBe($own);
 
     [$own, $seen] = $ask('/debts/'.$moved->id);

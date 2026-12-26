@@ -156,7 +156,11 @@ final readonly class PersonalHome
     public static function figures(TestResponse $answer): mixed
     {
         $data = $answer->assertOk()->json('data');
-        $strip = fn (array $month): array => array_diff_key($month, array_flip(['moves', 'moves_out', 'ledger_change', 'ledger', 'left_before_expenses']));
+        $strip = fn (array $month): array => [
+            ...array_diff_key($month, array_flip(['moves', 'moves_out', 'ledger_change', 'ledger', 'left_before_expenses'])),
+            // What can be entered as paid on a debt is told to its owner alone: DebtPaidTest has that.
+            'lines' => array_map(fn (array $line): array => array_diff_key($line, ['debt_payable' => null]), $month['lines']),
+        ];
 
         return array_is_list($data) ? array_map($strip, $data) : $strip($data);
     }

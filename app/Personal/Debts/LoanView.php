@@ -47,7 +47,7 @@ final readonly class LoanView
             default => $row->owedMinor ?? 0,
         };
         $counted = $next ?? $month;
-        $terms = $loan->terms->last(fn (DebtLoanTerms $terms): bool => $terms->valid_from <= $counted) ?? $loan->terms->firstOrFail();
+        $terms = $loan->termsIn($counted);
         $payoff = $forecast->clearedIn($loan->id);
         // In a month it is cleared by a balance of 0 it owes nothing, and so has no row.
         $isCleared = $payoff instanceof CarbonImmutable

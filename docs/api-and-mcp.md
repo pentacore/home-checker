@@ -101,6 +101,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/debts/{debt}/loans/{loan}/terms`, `/terms/{terms}` | `POST`; `DELETE` | Interest and lowest amount of a loan from a given month |
 | `/debts/{debt}/moves/{month}` | `DELETE` | Undo the move of debts into collected loans that month |
 | `/months/{month}/debt-payments` | `POST` | An extra payment, in a month without a line of the debt |
+| `/months/{month}/debts/{debt}/paid` | `PUT` | What was really paid on a debt in an open month, with or without a line of it. Needs `create` and `update` |
 | `/expenses`, `/expenses/{expense}` | `GET`, `POST`; `PATCH`, `DELETE` | What you spent in a month, and your part of the ledger's expenses apart from it; add, change or delete one of your own |
 | `/expenses/coming` | `GET` | What is entered for a day after today |
 | `/expenses/{expense}/share` | `POST` | Move your own expense to the household's ledger. Needs `create` and `delete`, and is only for managers. It can't be undone |
@@ -130,8 +131,9 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 - `is_over` tells whether nothing more is to be paid. It is `false` for an ended card that still owes something, though `ended_from` is set.
 - `in_use` is a card that is used on and on, so that it has no last payment: go by `after_12_months`. `without_purchases` is a card counted without new purchases, whose figures are too low if it is used.
 - To use a payment you have tried, store the same one under `plans` with `replace_later: true`. `replaces` in the answer to the try lists the later ones that go then.
+- To say what was paid, take the month and an amount from `payable` of the debt and send it as `amount_minor` to `/months/{month}/debts/{debt}/paid`. It changes the debt's line, or adds an extra payment when there is none. 0 means that nothing was paid, and `null` takes the amount away so that the plan counts again. Without a line `null` does nothing, and a `note` sent with it is not kept. A `note` that is left out stays as it is. The answer is the debt as in the list. A closed month answers 409, and one that isn't opened 404.
 - One debt lists at most 600 months. When there are more, ask again with `from` set to `next_from`.
-- A line of a month that comes from a debt has its `debt_id`, and `debt_left` is what is owed after the payment. `asks_for_bill` is `true` when a card has no balance for that month. `cards_without_purchases` in a coming month names the cards that make `left` and `spread` too high if they are used.
+- A line of a month that comes from a debt has its `debt_id`, and `debt_left` is what is owed after the payment. In an open month of your own, `debt_payable` is the same as `payable` of the debt. `asks_for_bill` is `true` when a card has no balance for that month. `cards_without_purchases` in a coming month names the cards that make `left` and `spread` too high if they are used.
 
 #### Collected loans
 
@@ -162,11 +164,12 @@ A debt tells more than before. Unless it says so below, the fields are there for
 |---|---|
 | `loans` | Each loan with `left`, `percent`, `minimum`, what it `gets` of the next payment, `payoff_month`, `is_cleared`, `balances` and `terms`. Empty for other kinds |
 | `minimums` | The lowest amounts together in the month in `counted_from`. A lower fixed payment is allowed, but say so. `null` for other kinds |
-| `moved` | Where the debt went, and from which month (`from`); else `null`. `left` is 0 from that month. Before it, `is_over` is already true, but `left`, `counted_from` and `next_payment` are those of its last payment, while the other debt already counts the loans it became with their first balances. Never add the two: use `total_left` |
+| `moved` | Where the debt went, and from which month (`from`); else `null`. `left` is 0 from that month. Before it, `is_over` is already true, but `left`, `counted_from` and `next_payment` are those of its next payment, or 0 and `null` once the last one is made, while the other debt already counts the loans it became with their first balances. Never add the two: use `total_left` |
+| `payable` | The open months in which something can be entered as paid, the present one first and then the latest: `month`, whether a payment is `due`, `note`, `planned`, `actual` (`null` when nothing is entered), `all` that pays the whole debt (for a card the bill), and `lowest`, the minimums of collected loans together (`null` for other kinds, and while a loan that owes something has none). With `interest_waits` the interest so far is not in `all`: it is paid with the next payment due. No month from that of a move on is among them. Only for the owner |
 | `moves` | The debts that moved here by month, with the ids of the loans that came with them. Only for the owner, as is `came_with_move` of a loan |
 | `months[].loans`, `months[].overpaid` | The part of each loan in the month, and what was paid beyond all that was owed. Only for collected loans |
 
-The list of debts has only `minimums` and `moved` of these. The answer to a try has `loans` with the month each is paid off, `now` and `tried`.
+The list of debts has only `minimums`, `moved` and `payable` of these. The answer to a try has `loans` with the month each is paid off, `now` and `tried`.
 
 #### Expenses and the overview
 
@@ -270,7 +273,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
-| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_collected_debts`, `personal_debt_loans`, `personal_debt_loan_balances`, `personal_debt_loan_terms`, `personal_debt_moves`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
+| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_debt_paid`, `personal_collected_debts`, `personal_debt_loans`, `personal_debt_loan_balances`, `personal_debt_loan_terms`, `personal_debt_moves`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Categories | `categories` |

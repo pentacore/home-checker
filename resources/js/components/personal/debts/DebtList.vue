@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { amountText, endedOwingText, kindLabel, outcomeOf } from '@/lib/debts';
+import {
+    amountText,
+    endedOwingText,
+    kindLabel,
+    monthBeside,
+    outcomeOf,
+} from '@/lib/debts';
 import type { DebtSummary } from '@/lib/debts';
 import type { RouteDefinition } from '@/wayfinder';
 
@@ -13,10 +20,24 @@ defineProps<{
     /** Those that are paid off, ended or moved: there is nothing to pay on them. */
     over?: boolean;
     readOnly: boolean;
+    currentMonth: string;
     hrefOf: (debt: DebtSummary) => RouteDefinition<'get'>;
 }>();
 
+const emit = defineEmits<{ pay: [debt: DebtSummary] }>();
+
 const { t } = useTranslate();
+
+/** The button for what was paid, by the first of the open months; null when there is none to choose. */
+function payText(debt: DebtSummary, currentMonth: string): string | null {
+    const month = debt.payable?.at(0)?.month;
+
+    return month === undefined
+        ? null
+        : t('What was paid in :month', {
+              month: monthBeside(month, currentMonth),
+          });
+}
 
 /** Where a debt goes; an ended card that owes something has its own warning. */
 function goesTo(debt: DebtSummary): { text: string; warning: boolean } {
@@ -137,6 +158,18 @@ function endOf(debt: DebtSummary): string {
                     {{ t('counted without new purchases') }}
                 </p>
             </template>
+            <!-- Above the link that covers the row. -->
+            <Button
+                v-if="!readOnly && payText(debt, currentMonth)"
+                variant="outline"
+                size="sm"
+                class="relative z-10 mt-2"
+                :aria-label="`${payText(debt, currentMonth)}: ${debt.name}`"
+                data-testid="pay-debt"
+                @click="emit('pay', debt)"
+            >
+                {{ payText(debt, currentMonth) }}
+            </Button>
         </li>
     </ul>
 </template>

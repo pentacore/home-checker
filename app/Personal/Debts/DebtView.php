@@ -135,6 +135,16 @@ final readonly class DebtView
     }
 
     /**
+     * What can be chosen as paid in each open month, as `DebtForecasts::payable()` has it. It is only for the owner.
+     *
+     * @return list<DebtPayable>
+     */
+    public function payable(): array
+    {
+        return $this->forecasts->payable($this->debt);
+    }
+
+    /**
      * What was paid on a collected debt in a month beyond all that was owed, which is no loan's; null when nothing was.
      */
     public function overpaidIn(DebtMonth $month): ?Money

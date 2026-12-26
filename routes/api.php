@@ -42,6 +42,7 @@ use App\Http\Controllers\Api\Personal\DebtLoanBalanceController;
 use App\Http\Controllers\Api\Personal\DebtLoanController;
 use App\Http\Controllers\Api\Personal\DebtLoanTermsController;
 use App\Http\Controllers\Api\Personal\DebtMoveController;
+use App\Http\Controllers\Api\Personal\DebtPaidController;
 use App\Http\Controllers\Api\Personal\DebtPaymentController;
 use App\Http\Controllers\Api\Personal\DebtPlanController;
 use App\Http\Controllers\Api\Personal\DebtRateController;
@@ -114,6 +115,11 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
             ->where('month', MonthKey::ROUTE_PATTERN)
             ->middleware('ability:create')
             ->name('personal-debt-payments.store');
+        // It changes the line of the debt or adds one, so it asks for both.
+        Route::put('months/{month}/debts/{debt}/paid', [DebtPaidController::class, 'update'])
+            ->where('month', MonthKey::ROUTE_PATTERN)
+            ->middleware(['ability:create', 'ability:update'])
+            ->name('personal-debt-paid.update');
         Route::get('coming', [Personal\MonthController::class, 'coming'])->middleware('ability:read')->name('personal-coming.index');
 
         Route::get('payments', [PaymentController::class, 'index'])->middleware('ability:read')->name('personal-payments.index');

@@ -14,6 +14,7 @@ import LoanNameDialog from '@/components/personal/debts/LoanNameDialog.vue';
 import LoansDialog from '@/components/personal/debts/LoansDialog.vue';
 import LoanTable from '@/components/personal/debts/LoanTable.vue';
 import LoanTermsDialog from '@/components/personal/debts/LoanTermsDialog.vue';
+import PaidDialog from '@/components/personal/debts/PaidDialog.vue';
 import PlanDialog from '@/components/personal/debts/PlanDialog.vue';
 import RateDialog from '@/components/personal/debts/RateDialog.vue';
 import TryPanel from '@/components/personal/debts/TryPanel.vue';
@@ -27,7 +28,13 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { kindLabel, owesAfterEnd, rateInForce } from '@/lib/debts';
+import {
+    kindLabel,
+    monthBeside,
+    owesAfterEnd,
+    paidDebt,
+    rateInForce,
+} from '@/lib/debts';
 import type { DebtTrial, Removal } from '@/lib/debts';
 import type { Loan } from '@/lib/loans';
 import { shiftMonth } from '@/lib/months';
@@ -36,6 +43,7 @@ import { destroy as destroyDebt, update } from '@/routes/personal-debts';
 import {
     debts as ownDebts,
     debt as ownDebt,
+    month as ownMonth,
     shared,
     sharedDebt,
     sharedDebts,
@@ -136,6 +144,18 @@ const rateNow = computed(() =>
     ),
 );
 
+/** The open month to start with when saying what was paid, also on a debt that is about to move. */
+const payMonth = computed(() =>
+    props.readOnly ? undefined : debt.value.payable?.at(0)?.month,
+);
+/** Whether something is owed this month but nothing can be said to be paid, as no month with the debt in it is open. */
+const lacksOpenMonth = computed(
+    () =>
+        !props.readOnly &&
+        payMonth.value === undefined &&
+        debt.value.months.some(({ month }) => month === props.currentMonth),
+);
+
 const trial = shallowRef<DebtTrial | null>(null);
 
 /** What was tried is about the debt as it was, also when the panel for it is not there to say so. */
@@ -149,6 +169,7 @@ const hrefOf = (id: string) =>
         : sharedDebt({ owner: props.owner.id, sharedDebt: id });
 
 const heading = ref<HTMLElement | null>(null);
+const paidOpen = ref(false);
 const editOpen = ref(false);
 const balanceOpen = ref(false);
 const rateOpen = ref(false);
@@ -238,6 +259,15 @@ const { message, run } = useApiAction();
 /** The button that was used is gone after it. */
 const focusHeading = (): void => void nextTick(() => heading.value?.focus());
 
+/** The button for what was paid is gone when no month with the debt in it is open any more. */
+function focusIfLost(): void {
+    void nextTick(() => {
+        if (document.activeElement === document.body) {
+            heading.value?.focus();
+        }
+    });
+}
+
 function resume(): void {
     if (resumeForm.processing) {
         return;
@@ -287,8 +317,9 @@ function resume(): void {
                         {{ debt.comment }}
                     </p>
                 </div>
-                <div v-if="canChange" class="flex flex-wrap gap-2">
+                <div v-if="canChange || payMonth" class="flex flex-wrap gap-2">
                     <Button
+                        v-if="canChange"
                         variant="outline"
                         data-testid="edit-debt"
                         @click="editOpen = true"
@@ -296,14 +327,43 @@ function resume(): void {
                         {{ t('Edit') }}
                     </Button>
                     <Button
-                        v-if="!(isCard && debt.is_over)"
+                        v-if="canChange && !(isCard && debt.is_over)"
+                        :variant="payMonth ? 'outline' : 'default'"
                         data-testid="new-balance"
                         @click="balanceOpen = true"
                     >
                         {{ isCollected ? t('New balances') : t('New balance') }}
                     </Button>
+                    <Button
+                        v-if="payMonth"
+                        data-testid="pay-debt"
+                        @click="paidOpen = true"
+                    >
+                        {{
+                            t('What was paid in :month', {
+                                month: monthBeside(payMonth, currentMonth),
+                            })
+                        }}
+                    </Button>
                 </div>
             </header>
+
+            <p
+                v-if="lacksOpenMonth"
+                class="text-sm text-muted-foreground"
+                data-testid="no-open-month"
+            >
+                {{
+                    presentMonth === 'closed'
+                        ? t(
+                              'The month is closed. Reopen it to change what was paid.',
+                          )
+                        : t('The month is not opened.')
+                }}
+                <Link :href="ownMonth()" class="underline underline-offset-4">{{
+                    t('Go to :name', { name: t('My month') })
+                }}</Link>
+            </p>
 
             <dl
                 class="grid grid-cols-2 gap-4 sm:grid-cols-3"
@@ -496,6 +556,13 @@ function resume(): void {
             :can-add="isPaidOn"
             @add="add"
             @remove="ask"
+        />
+
+        <PaidDialog
+            v-if="!readOnly"
+            v-model:open="paidOpen"
+            :debt="paidDebt(debt)"
+            @saved="focusIfLost"
         />
 
         <template v-if="canChange">

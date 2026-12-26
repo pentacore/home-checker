@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Personal;
 
 use App\Money\Money;
+use App\Personal\Debts\DebtPayable;
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
@@ -29,9 +30,15 @@ use SensitiveParameter;
  *
  * `debtLeft` is what is owed on the debt after the payment, in its currency; null when that is not known. `asksForBill` says
  * that a card has no balance for the month, so what the line counts may be too little.
+ *
+ * `debtPayable` is what can be chosen as paid on the debt, and null unless the line is of a debt in an open month. It is only for
+ * the owner: `isOwn` is false for anyone else.
  */
 final readonly class PersonalLineView
 {
+    /**
+     * @param  list<DebtPayable>|null  $debtPayable
+     */
     public function __construct(
         public ?string $id,
         public ?string $paymentId,
@@ -52,7 +59,17 @@ final readonly class PersonalLineView
         public bool $asksForBill,
         #[SensitiveParameter] public ?int $categoryId,
         public bool $tellsCategory = true,
+        #[SensitiveParameter] public ?array $debtPayable = null,
+        public bool $isOwn = true,
     ) {}
+
+    /**
+     * The line for someone else than its owner.
+     */
+    public function forReader(): self
+    {
+        return clone($this, ['debtPayable' => null, 'isOwn' => false]);
+    }
 
     /**
      * The line for someone who is not told of categories.
@@ -64,8 +81,10 @@ final readonly class PersonalLineView
 
     /**
      * A line with what it counts in the household's currency, which the line itself only keeps once its month is closed.
+     *
+     * @param  list<DebtPayable>|null  $debtPayable
      */
-    public static function of(PersonalMonthLine $line, #[SensitiveParameter] ?Money $base, #[SensitiveParameter] ?string $rate, ?CarbonImmutable $rateDate, ?CarbonImmutable $lastPayment = null, #[SensitiveParameter] ?Money $debtLeft = null, bool $asksForBill = false): self
+    public static function of(PersonalMonthLine $line, #[SensitiveParameter] ?Money $base, #[SensitiveParameter] ?string $rate, ?CarbonImmutable $rateDate, ?CarbonImmutable $lastPayment = null, #[SensitiveParameter] ?Money $debtLeft = null, bool $asksForBill = false, #[SensitiveParameter] ?array $debtPayable = null): self
     {
         return new self(
             id: $line->exists ? $line->id : null,
@@ -86,6 +105,7 @@ final readonly class PersonalLineView
             debtLeft: $debtLeft,
             asksForBill: $asksForBill,
             categoryId: $line->categoryId(),
+            debtPayable: $debtPayable,
         );
     }
 

@@ -230,10 +230,12 @@ it('gives a manager with a yes everything but what the owner alone is told', fun
 
     $own = sharedCall($this->sam, '/months/2026-12')->json('data');
     $seen = ofSam($this->alex, '/months/2026-12');
+    // What can be entered as paid on a debt is only for the one who can.
+    $told = fn (array $lines): array => array_map(fn (array $line): array => array_diff_key($line, ['debt_payable' => 0]), $lines);
     expect($own['ledger_change'])->toEqual($state === 'closed' ? ['minor' => -90000, 'currency' => 'SEK'] : null)
         ->and($seen)->not->toHaveKeys(['ledger_change'])->not->toHaveKey('ledger')
         ->and($seen['left_before_expenses'])->toBeFalse()
-        ->and(array_diff_key($seen, ['left_before_expenses' => 0]))->toEqual(array_diff_key($own, ['ledger_change' => 0]))
+        ->and(array_diff_key($seen, ['left_before_expenses' => 0]))->toEqual(array_diff_key([...$own, 'lines' => $told($own['lines'])], ['ledger_change' => 0]))
         ->and(ofSam($this->alex, '/expenses?month=2026-12'))->toEqual(sharedCall($this->sam, '/expenses?month=2026-12')->json('data'))
         ->and(ofSam($this->alex, '/overview'))->toEqual(sharedCall($this->sam, '/overview')->json('data'))
         ->and(ofSam($this->alex, '/payments')[0]['category_id'])->toBe($this->food)
@@ -241,7 +243,7 @@ it('gives a manager with a yes everything but what the owner alone is told', fun
         ->and(sharedCall($this->alex, '/shared')->json('data.0.views'))->toBe(['months', 'payments', 'expenses']);
 
     foreach (sharedCall($this->sam, '/coming')->json('data') as $index => $month) {
-        expect(array_diff_key(ofSam($this->alex, '/coming')[$index], ['left_before_expenses' => 0]))->toEqual(array_diff_key($month, ['ledger_change' => 0]));
+        expect(array_diff_key(ofSam($this->alex, '/coming')[$index], ['left_before_expenses' => 0]))->toEqual(array_diff_key([...$month, 'lines' => $told($month['lines'])], ['ledger_change' => 0]));
     }
 
     // The card marks are part of the yes.

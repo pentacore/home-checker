@@ -4450,6 +4450,78 @@
         }
     },
     {
+        "name": "homechecker_personal_debt_paid_update",
+        "title": "Set What Was Paid On Personal Debt",
+        "description": "Set What Was Paid On Personal Debt. Sets what was really paid on one of the caller's own debts in an open month of theirs, `month` being `YYYY-MM`, whether or not the debt has a line in it: the line is changed, or an extra payment is added. `payable` of the debt has the months that can be chosen, each with the amounts to offer: `planned`, `lowest` and `all`. 0 means that nothing was paid, and null takes the amount away, so that the plan counts again; without a line null does nothing. The forecast and later open months follow. The answer is the debt as in the list. It is private to the token's owner. The token needs the `create`, `update` and `personal` abilities.",
+        "route": "personal-debt-paid.update",
+        "method": "PUT",
+        "uri": "api/v1/me/personal/months/{month}/debts/{debt}/paid",
+        "path": [
+            "month",
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "description": "The month as `YYYY-MM`.",
+                    "examples": [
+                        "2026-12"
+                    ]
+                },
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "amount_minor": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What was really paid, in minor units of the debt's currency; 0 when nothing was. Null takes it away, so that the plan counts again, and an extra payment without a note goes.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "note": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "The caller's own note on the debt's line, for this month only. Null takes it away. Left out, it stays as it is.",
+                            "maxLength": 500
+                        }
+                    },
+                    "required": [
+                        "amount_minor"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "month",
+                "debt",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_debt_payments_create",
         "title": "Add Personal Debt Payment",
         "description": "Add Personal Debt Payment. Adds an extra payment, already made, of one of the caller's own debts to an open month of theirs that it has no line in, `month` being `YYYY-MM`. All of it goes to the debt, in the debt's currency, and the forecast goes on from there. In a month where the debt has a line, enter the higher amount as what was really paid on that line instead (422 here). The answer is the line. It is private to the token's owner. The token needs the `create` and `personal` abilities.",

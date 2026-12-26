@@ -6,6 +6,7 @@ namespace App\Http\Resources;
 
 use App\Costs\MonthKey;
 use App\Money\Money;
+use App\Personal\Debts\DebtPayable;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentInterval;
 use App\Personal\PersonalLineView;
@@ -21,7 +22,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalLineResource extends JsonResource
 {
     /**
-     * @return array{id: string|null, payment_id: string|null, name: string, comment: string|null, note: string|null, direction: PaymentDirection, interval: PaymentInterval, planned: MoneyResource, actual: MoneyResource|null, due: bool, counts: bool, base: MoneyResource|null, rate: string|null, rate_date: string|null, last_payment: string|null, debt_id: string|null, debt_left: MoneyResource|null, asks_for_bill: bool, category_id?: int|null}
+     * @return array{id: string|null, payment_id: string|null, name: string, comment: string|null, note: string|null, direction: PaymentDirection, interval: PaymentInterval, planned: MoneyResource, actual: MoneyResource|null, due: bool, counts: bool, base: MoneyResource|null, rate: string|null, rate_date: string|null, last_payment: string|null, debt_id: string|null, debt_left: MoneyResource|null, asks_for_bill: bool, debt_payable?: list<PersonalDebtPayableResource>|null, category_id?: int|null}
      */
     public function toArray(Request $request): array
     {
@@ -63,6 +64,11 @@ final class PersonalLineResource extends JsonResource
             'debt_left' => $line->debtLeft instanceof Money ? MoneyResource::make($line->debtLeft) : null,
             /** Whether the line is of a card without a balance for this month, so that it may count too little until the bill is entered as one. */
             'asks_for_bill' => $line->asksForBill,
+            /** For the line of a debt in an open month, what can be entered as paid on the debt, as `payable` of the debt has it; null for any other line. Only told to the owner. */
+            ...($line->isOwn ? ['debt_payable' => $line->debtPayable === null ? null : array_map(
+                fn (DebtPayable $payable): PersonalDebtPayableResource => PersonalDebtPayableResource::make(['payable' => $payable, 'currency' => $line->planned->currency]),
+                $line->debtPayable,
+            )] : []),
             /** What the money goes to, one of the household's categories: that of the payment or debt today, or the line's own when it was added to the month by itself. Null for none. Left out for someone who does not see the owner's expenses. */
             ...($line->tellsCategory ? ['category_id' => $line->categoryId] : []),
         ];

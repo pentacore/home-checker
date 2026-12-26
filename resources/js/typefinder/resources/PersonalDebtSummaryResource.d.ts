@@ -7,6 +7,7 @@
 import type { DebtKind, PaymentInterval } from '../enums';
 import type { MoneyResource } from './MoneyResource';
 import type { PersonalDebtForecastResource } from './PersonalDebtForecastResource';
+import type { PersonalDebtPayableResource } from './PersonalDebtPayableResource';
 
 export type PersonalDebtSummaryResource = {
   id: string;
@@ -27,5 +28,6 @@ export type PersonalDebtSummaryResource = {
   without_purchases: boolean;
   lowest_payment: MoneyResource | null;
   forecast: PersonalDebtForecastResource;
+  payable?: PersonalDebtPayableResource[];
   category_id?: number | null;
 };

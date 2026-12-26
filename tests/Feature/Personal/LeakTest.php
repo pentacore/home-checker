@@ -91,7 +91,7 @@ it('finds all of it in what the owner gets, on the pages, in the API and through
         ->and(leaks($answers, [...NEVER_SHOWN, PICKED_SUM]))->toBe([]);
 
     // By these names someone else must not find them.
-    $debts = array_values(array_filter($answers, fn (array $answer): bool => $answer['route'] === 'personal-debts.show' && $answer['by'] !== 'html'));
+    $debts = array_values(array_filter($answers, fn (array $answer): bool => in_array($answer['route'], ['personal-debts.show', 'personal-months.show'], true) && $answer['by'] !== 'html'));
     expect($debts)->not->toBe([]);
 
     foreach ([...OWN_FIELDS, ...DEBT_FIELDS] as $field) {
