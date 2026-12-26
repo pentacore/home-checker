@@ -353,7 +353,7 @@ it('runs a month from start to close through the API', function (): void {
         ->assertJsonPath('data.left', sek(3000000 - 1095830 - 29900 - 11000))
         ->assertJsonPath('data.household_changed', false);
 
-    expect(array_keys($opened->json('data')))->toBe(['month', 'status', 'base_currency', 'pay', 'household', 'left', 'spread', 'household_changed', 'lines', 'cards_without_purchases', 'expenses', 'upcoming', 'on_card', 'moves', 'moves_out', 'ledger_change'])
+    expect(array_keys($opened->json('data')))->toBe(['month', 'status', 'base_currency', 'pay', 'household', 'left', 'spread', 'household_changed', 'lines', 'cards_without_purchases', 'expenses', 'upcoming', 'on_card', 'moves', 'moves_out', 'ledger_change', 'counts_ledger'])
         ->and($opened->json('data.lines.0'))->toBe([
             'id' => PersonalMonthLine::query()->where('name', 'Mobil')->sole()->id,
             'payment_id' => PersonalPayment::query()->where('name', 'Mobil')->sole()->id,

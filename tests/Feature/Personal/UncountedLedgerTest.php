@@ -40,6 +40,7 @@ function withUncounted(bool $closed = false): LedgerEntry
     $home->entry(test()->alex, 40000, '2026-12-28');
     $home->entry(test()->sam, 500, kind: EntryKind::Payment);
     $home->entry(test()->sam, 80000, '2027-01-03');
+
     $paid = $home->entry(test()->sam, 60000, '2026-12-12', card: $home->card());
     $month = $closed ? $home->close() : $home->open();
     DB::table('personal_months')->where('id', $month->id)->update(['counts_ledger' => false, ...($closed ? ['expenses_minor' => null, 'moves_minor' => null, 'moves_out_minor' => null] : [])]);

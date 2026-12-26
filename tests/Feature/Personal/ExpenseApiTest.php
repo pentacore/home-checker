@@ -84,7 +84,7 @@ it('adds, lists, changes and deletes an expense', function (string $who): void {
     $added->assertExactJson(['data' => $expense]);
 
     expenseCall($user, 'GET', '/expenses?month=2026-12')->assertOk()
-        ->assertExactJson(['data' => ['month' => '2026-12', 'base_currency' => 'SEK', 'expenses' => [$expense], 'shared' => []]]);
+        ->assertExactJson(['data' => ['month' => '2026-12', 'base_currency' => 'SEK', 'expenses' => [$expense], 'shared' => [], 'counts_ledger' => true]]);
     expenseCall($user, 'GET', '/expenses?month=2026-11')->assertOk()->assertJsonPath('data.expenses', []);
 
     // Only what is sent changes, and null takes the category away.
@@ -112,7 +112,7 @@ it('tells the owner which card paid, of an expense and of an entry', function ()
 
     expenseCall($this->sam, 'PUT', '/ledger-entries/'.$entry->id.'/card', ['debt_id' => $card->id])->assertOk()->assertExactJson(['data' => ['entry_id' => $entry->id, 'card' => $told]]);
 
-    $row = ['id' => $entry->id, 'occurred_on' => '2026-12-12', 'description' => 'Middag', 'category_id' => $this->food, 'paid' => true, 'share' => crowns(30000), 'total' => crowns(60000), 'card' => $told, 'upcoming' => false];
+    $row = ['id' => $entry->id, 'occurred_on' => '2026-12-12', 'description' => 'Middag', 'category_id' => $this->food, 'paid' => true, 'share' => crowns(30000), 'total' => crowns(60000), 'card' => $told, 'upcoming' => false, 'counts' => true];
     expenseCall($this->sam, 'GET', '/expenses')->assertJsonPath('data.expenses.0.card', $told)->assertJsonPath('data.shared', [
         $row,
         // What someone else paid in all is not told, as in one's own ledger.

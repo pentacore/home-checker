@@ -193,6 +193,7 @@ it('gives a reader what SharedExpenses gives and nothing else', function (string
         'cards' => [],
         'parties' => null,
         'ledgerReaders' => [],
+        'uncountedMonths' => [],
         'suggestions' => [],
         'samePurchases' => [],
         'unanswered' => [],

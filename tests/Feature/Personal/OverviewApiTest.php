@@ -58,7 +58,7 @@ it('answers with the example to the öre, and what the total and Kvar differ by'
         ->and($data['base_currency'])->toBe('SEK')
         ->and(array_column($data['months'], 'month'))->toBe(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'])
         ->and(array_diff_key($month, ['rows' => true]))->toBe([
-            'month' => '2026-12', 'running' => true, 'total' => overviewSek(1199000), 'missing' => [], 'incomplete' => false, 'without_figure' => [], 'shares_unknown' => false,
+            'month' => '2026-12', 'running' => true, 'total' => overviewSek(1199000), 'missing' => [], 'incomplete' => false, 'without_figure' => [], 'shares_unknown' => false, 'counts_ledger' => true,
             'explanation' => [
                 'out' => overviewSek(1169000), 'laid_out' => overviewSek(30000), 'lent_and_repaid' => overviewSek(0), 'share_of_others' => overviewSek(0),
                 'card_purchases' => overviewSek(60000), 'bills_left_out' => overviewSek(0), 'changed' => overviewSek(0),

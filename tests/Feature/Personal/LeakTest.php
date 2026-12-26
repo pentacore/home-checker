@@ -808,7 +808,7 @@ it('answers someone else the same whatever Sam has that is not shared with them'
 
     if (! $includes) {
         // Whether the ledger counts says that there are expenses.
-        expect(fieldsIn($with, ['counts_ledger', 'counts']))->toBe([]);
+        expect(fieldsIn($with, ['counts_ledger']))->toBe([]);
     }
 
     if (! $viewer->isManager()) {

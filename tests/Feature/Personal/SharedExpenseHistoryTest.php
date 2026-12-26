@@ -56,11 +56,12 @@ function historySince(int $audit, int $entry): string
     resolve('auth')->forgetGuards();
     $rows = test()->getJson('/api/v1/audit', ['Authorization' => 'Bearer '.test()->alex->createToken('t', ['read'])->plainTextToken])->assertOk()->json('data');
     $rows = array_values(array_filter($rows, fn (array $row): bool => $row['id'] > $audit));
+
     $calls = array_values(array_unique(array_column($rows, 'call_id')));
 
     return json_encode(array_map(function (array $row) use ($rows, $entry, $calls): array {
         $row['call_id'] = $row['call_id'] === null ? null : array_search($row['call_id'], $calls, true);
-        $row['id'] = $row['id'] - $rows[0]['id'];
+        $row['id'] -= $rows[0]['id'];
         $row['auditable_id'] = $row['auditable_type'] === 'ledger_entry' ? $row['auditable_id'] - $entry : 'share';
 
         foreach (['id', 'ledger_entry_id'] as $own) {
