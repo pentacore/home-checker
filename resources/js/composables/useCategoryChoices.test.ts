@@ -18,9 +18,25 @@ const server = vi.hoisted(() => ({
     tab: 'overview',
     only: [] as unknown[],
     toasts: [] as string[],
-    /** Tells that a visit begins. */
-    visit: (() => undefined) as () => void,
+    /** The sign-in the page was made for; the browser has its own in a cookie. */
+    mark: 'sam',
+    listeners: [] as [string, (event: unknown) => void][],
+    tell: (name: string, visit: object = {}): void => {
+        server.listeners
+            .filter(([event]) => event === name)
+            .forEach(([, listen]) =>
+                listen({ detail: { visit: { async: false, ...visit } } }),
+            );
+    },
+    /** A visit begins. */
+    visit: (): void => server.tell('start'),
 }));
+
+/** Signs the one out who was signed in, and somebody else in, or nobody. */
+function signIn(mark: string): void {
+    document.cookie = `sign_in_mark=${mark}`;
+    server.mark = mark;
+}
 
 vi.mock('vue-sonner', () => ({
     toast: {
@@ -33,14 +49,23 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     usePage: () => ({
         component: server.component,
-        props: { locale: 'en', translations: {}, tab: server.tab },
+        props: {
+            locale: 'en',
+            translations: {},
+            tab: server.tab,
+            signInMark: server.mark,
+        },
     }),
     router: {
-        on: (_event: string, listen: (event: unknown) => void) => {
-            server.visit = () =>
-                listen({ detail: { visit: { async: false } } });
+        on: (event: string, listen: (event: unknown) => void) => {
+            const listener: (typeof server.listeners)[number] = [event, listen];
+            server.listeners.push(listener);
 
-            return () => undefined;
+            return () => {
+                server.listeners = server.listeners.filter(
+                    (each) => each !== listener,
+                );
+            };
         },
         reload: ({
             only,
@@ -145,6 +170,9 @@ beforeEach(async () => {
     server.answers = [];
     server.reload = () => true;
     server.reloads = 0;
+    server.listeners = [];
+    server.visit = () => server.tell('start');
+    signIn('sam');
 });
 
 describe('a choice', () => {
@@ -487,5 +515,233 @@ describe('a page that is left while a choice is being saved', () => {
         first.come({});
         await settled();
         expect(asks()).toBe(false);
+    });
+
+    it.each([
+        ['refused', undefined, 'error: The category of Gym was not saved.'],
+        ['lost', lost, 'warning: The category of Gym may have been saved.'],
+    ])(
+        'tells on the page that comes when it is %s while that is loading',
+        async (_, how, told) => {
+            const { row, choose, leave, first } = leaving();
+
+            if (how) {
+                server.answers = [() => first.answer().then(how)];
+                server.reload = () => false;
+            }
+
+            choose(row('Gym'), 2);
+            await settled();
+            server.visit();
+            first.come(undefined);
+            await settled();
+            expect(server.toasts).toEqual([]);
+            server.tell('finish', { completed: true });
+            server.component = 'personal/Expenses';
+            server.visit = () => undefined;
+            leave();
+            await settled();
+
+            expect(server.toasts).toEqual([told]);
+        },
+    );
+
+    it('tells on the page that comes also when what was to have it is gone', async () => {
+        const all = leaving();
+        all.choose(all.row('Gym'), 2);
+        await settled();
+        server.visit();
+        server.reload = () => {
+            all.rows.value = all.rows.value.filter(({ key }) => key !== 'Gym');
+
+            return true;
+        };
+        all.first.come(undefined);
+        await settled();
+        server.tell('finish', { completed: true });
+        server.visit = () => undefined;
+        all.leave();
+        await settled();
+
+        expect(server.toasts).toEqual([
+            'error: The category of Gym was not saved.',
+        ]);
+    });
+
+    it('does not tell again of what was refused before the visit, or during one that was stopped', async () => {
+        const { row, choose, leave, first } = leaving();
+        choose(row('Gym'), 2);
+        await settled();
+        server.visit();
+        first.come(undefined);
+        await settled();
+        server.tell('finish', { completed: false, cancelled: true });
+        leave();
+        await settled();
+
+        expect(server.toasts).toEqual([]);
+    });
+
+    it('waits with it while the page has no place for it', async () => {
+        const { row, choose, leave, first } = leaving('auth/ConfirmPassword');
+        choose(row('Gym'), 2);
+        await settled();
+        leave();
+        first.come(undefined);
+        await settled();
+        expect(server.toasts).toEqual([]);
+
+        server.component = 'settings/ApiTokens';
+        server.tell('navigate');
+        await settled();
+        server.tell('navigate');
+        await settled();
+        expect(server.toasts).toEqual([
+            'error: The category of Gym was not saved.',
+        ]);
+    });
+});
+
+describe('a choice of someone who has signed out', () => {
+    function sam() {
+        const first = later();
+        server.answers = [first.answer];
+        const scope = effectScope();
+        const all = scope.run(page) as ReturnType<typeof page>;
+
+        return { ...all, first, scope };
+    }
+
+    it('is not sent when its turn comes after the sign-in has changed', async () => {
+        const { row, choose, first, scope } = sam();
+        choose(row('Gym'), 2);
+        choose(row('Loan'), 3);
+        await settled();
+        choose(row('Gym'), 4);
+        server.component = 'Dashboard';
+        scope.stop();
+        signIn('alex');
+        expect(asks()).toBe(false);
+        first.come({});
+        await settled();
+
+        expect(server.sent).toEqual([['/Gym', 2]]);
+        expect(server.toasts).toEqual([]);
+        expect(server.reloads).toBe(0);
+    });
+
+    it('is not sent when it waited in line for something else', async () => {
+        const { useApiAction } = await import('@/composables/useApiAction');
+        const other = later();
+        void useApiAction().run(other.answer);
+        const { row, choose } = sam();
+        choose(row('Gym'), 2);
+        await settled();
+        signIn('alex');
+        other.come({});
+        await settled();
+
+        expect(server.sent).toEqual([]);
+    });
+
+    it.each([
+        ['refused', undefined],
+        ['lost', lost],
+    ])('tells the next person nothing when it is %s', async (_, how) => {
+        const { row, choose, first, scope } = sam();
+
+        if (how) {
+            server.answers = [() => first.answer().then(how)];
+        }
+
+        choose(row('Gym'), 2);
+        await settled();
+        server.component = 'personal/Expenses';
+        scope.stop();
+        signIn('alex');
+        first.come(undefined);
+        await settled();
+
+        expect(server.toasts).toEqual([]);
+        expect(server.reloads).toBe(0);
+        server.tell('navigate');
+        await settled();
+        expect(server.toasts).toEqual([]);
+    });
+
+    it('tells nothing that waited for a page to be told on', async () => {
+        const { row, choose, first, scope } = sam();
+        choose(row('Gym'), 2);
+        await settled();
+        server.component = 'auth/ConfirmPassword';
+        scope.stop();
+        first.come(undefined);
+        await settled();
+        signIn('alex');
+        server.component = 'Dashboard';
+        server.tell('navigate');
+        await settled();
+
+        expect(server.toasts).toEqual([]);
+    });
+
+    it('reads no page again for the next person when its reading waited', async () => {
+        const { useApiAction } = await import('@/composables/useApiAction');
+        const other = later();
+        const { row, choose, first, scope } = sam();
+        choose(row('Gym'), 2);
+        await settled();
+        server.component = 'personal/Expenses';
+        scope.stop();
+        void useApiAction().run(other.answer);
+        first.come({});
+        await settled();
+        signIn('alex');
+        other.come({});
+        await settled();
+
+        expect(server.reloads).toBe(0);
+    });
+
+    it('writes nothing to the rows of the next person, who begins anew', async () => {
+        const { row, choose, first, scope } = sam();
+        choose(row('Gym'), 2);
+        await settled();
+        choose(row('Gym'), 3);
+        scope.stop();
+        signIn('alex');
+        const alex = page();
+        expect(alex.shown(alex.row('Gym'))).toBe(1);
+        expect(alex.stateOf('Gym')).toBeUndefined();
+        expect(asks()).toBe(false);
+
+        // The choice of the next person waits for the answer to the first, and is their own alone.
+        alex.choose(alex.row('Gym'), 5);
+        expect(asks()).toBe(true);
+        first.come({});
+        await settled();
+
+        expect(server.sent).toEqual([
+            ['/Gym', 2],
+            ['/Gym', 5],
+        ]);
+        expect(alex.row('Gym').category).toBe(5);
+        expect(alex.announcement.value).toContain('category 5');
+        expect(server.reloads).toBe(0);
+        expect(asks()).toBe(false);
+    });
+
+    it('is kept when a session has run out and the same sign-in goes on', async () => {
+        const { row, choose, first, scope } = sam();
+        choose(row('Gym'), 2);
+        await settled();
+        choose(row('Gym'), 3);
+        server.component = 'Dashboard';
+        scope.stop();
+        signIn('sam');
+        first.come({});
+        await settled();
+
+        expect(server.sent.at(-1)).toEqual(['/Gym', 3]);
     });
 });

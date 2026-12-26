@@ -10,7 +10,7 @@ const ASKED_AGAIN_COOKIE = 'asked_again';
 const PATIENCE_MS = 3000;
 
 /** Whether a page with this mark is of the sign-in this browser has now. All tabs share the cookie. */
-function isCurrent(mark: unknown): boolean {
+export function isCurrent(mark: unknown): boolean {
     return document.cookie
         .split('; ')
         .includes(`${MARK_COOKIE}=${String(mark)}`);
@@ -25,7 +25,8 @@ const documentMark = (): unknown =>
  * The mark of the page that is on the screen. Always read from Inertia: no one event tells of every change of the page. A
  * reload of some props keeps the mark, as the rest of the page is still of the sign-in it was made for.
  */
-const drawnMark = (): unknown => usePage().props?.signInMark ?? documentMark();
+export const drawnMark = (): unknown =>
+    usePage().props?.signInMark ?? documentMark();
 
 /** The mark of the page Inertia keeps in a history entry, from which it would draw it. */
 const keptMark = (state: unknown): unknown =>
@@ -35,6 +36,12 @@ const keptMark = (state: unknown): unknown =>
 let patience: number | undefined;
 let offer: HTMLElement | undefined;
 let asking = false;
+const leaving = new Set<() => void>();
+
+/** Runs before a page is asked for again because of the sign-in: nothing may hold it back then. */
+export function whenPageMustGo(callback: () => void): void {
+    leaving.add(callback);
+}
 
 /** Unlike `visibility`, opacity leaves the focus where it is. */
 function hide(hidden: boolean): void {
@@ -70,6 +77,7 @@ function askServer(): void {
     hide(true);
     patience = window.setTimeout(offerToLoadAgain, PATIENCE_MS);
     document.cookie = `${ASKED_AGAIN_COOKIE}=1; path=/; max-age=60; samesite=lax`;
+    leaving.forEach((callback) => callback());
     window.location.reload();
 }
 

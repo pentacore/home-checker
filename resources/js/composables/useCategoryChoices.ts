@@ -1,10 +1,11 @@
 import { router, useHttp, usePage } from '@inertiajs/vue3';
-import { getCurrentScope, onScopeDispose, reactive, ref } from 'vue';
+import { getCurrentScope, nextTick, onScopeDispose, reactive, ref } from 'vue';
 import type { Ref } from 'vue';
 import { toast } from 'vue-sonner';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
 import type { Translate } from '@/composables/useTranslate';
+import { drawnMark, isCurrent, whenPageMustGo } from '@/lib/signedOutPages';
 import type { RouteDefinition } from '@/wayfinder';
 
 /** Something that has a category, or none, and the request that changes it. */
@@ -31,17 +32,37 @@ type ShownPage = {
     announcement: Ref<string>;
     gone: Ref<string | null>;
     t: Translate;
-    /** Sends a choice when its turn comes. */
-    send: (row: CategoryChoice, category: number | null) => Promise<Answer>;
-    /** Whether the page that is shown could be read again. */
-    read: (reading?: Reading) => Promise<boolean>;
+    /** Sends a choice when its turn comes, if the sign-in is still the same then. */
+    send: (
+        queue: Queue,
+        row: CategoryChoice,
+        category: number | null,
+    ) => Promise<Answer>;
+    /** Whether the page that is shown could be read again, which is not done for another sign-in. */
+    read: (queue: Queue, reading?: Reading) => Promise<boolean>;
 };
 
 type Answer = { isSaved: boolean; reason: string; wasLost: boolean };
 
+type Failure = { name: string; wasLost: boolean };
+
+/** What has been chosen in one sign-in. */
+type Queue = {
+    mark: unknown;
+    /** Whether something was saved after the last visit began: the page it leads to may have been made before that. */
+    savedSinceVisit: boolean;
+    /** What failed while a visit was loading, and was told on the page that it leaves. */
+    failedInVisit: Failure[];
+    /** What failed while a page was shown that has no place to tell it. */
+    untold: Failure[];
+};
+
 /*
  * What is chosen is kept here and not in the page: a visit is never held back, so a choice can still be on its way when the
  * page is left, and the page may be opened again before it is done.
+ *
+ * A sign-out and a sign-in are visits too, so it could still be on its way when somebody else has signed in. It belongs to
+ * the sign-in it was made in: see `isOurs`.
  */
 
 /** What was chosen on the rows that are not done. */
@@ -54,13 +75,64 @@ const states = reactive(new Map<string, ChoiceState>());
 
 /** Null while another page is shown. */
 let shownPage: ShownPage | null = null;
-/** Whether anything has been chosen: what the browser's history has of the page may be older than that. */
-let hasChosen = false;
-/** Whether something was saved after the last visit began: the page it leads to may have been made before that. */
-let savedSinceVisit = false;
+/** Null until something is chosen. */
+let current: Queue | null = null;
+let isVisiting = false;
+
+/** Forgets all that was chosen, without a word. */
+function drop(): void {
+    current = null;
+    wanted.clear();
+    taken.clear();
+    unsure.clear();
+    states.clear();
+    window.removeEventListener('beforeunload', askFirst);
+}
+
+/**
+ * Whether a queue is of whoever is signed in now; what is left of another is dropped. Ask after every wait, before anything
+ * is sent, told, read or written: the next person must neither have it done in their name nor hear of it.
+ */
+function isOurs(queue: Queue | null): queue is Queue {
+    if (queue === null || queue !== current) {
+        return false;
+    }
+
+    if (!isCurrent(queue.mark)) {
+        drop();
+
+        return false;
+    }
+
+    return true;
+}
+
+/** The queue of the sign-in that the page on the screen was made for. */
+function queueNow(): Queue {
+    const mark = drawnMark();
+
+    if (current?.mark !== mark) {
+        drop();
+    }
+
+    current ??= {
+        mark,
+        savedSinceVisit: false,
+        failedInVisit: [],
+        untold: [],
+    };
+
+    return current;
+}
 
 /** The browser asks before it closes the app while something is not saved. */
-const askFirst = (event: BeforeUnloadEvent): void => event.preventDefault();
+function askFirst(event: BeforeUnloadEvent): void {
+    if (isOurs(current)) {
+        event.preventDefault();
+    }
+}
+
+whenPageMustGo(drop);
 
 const savedOf = (row: CategoryChoice): number | null =>
     taken.has(row.key) ? (taken.get(row.key) ?? null) : row.category;
@@ -87,11 +159,55 @@ function readingOf(): Reading | null {
     return SHOWS_CATEGORIES.includes(component) ? {} : null;
 }
 
-function readOther(page: ShownPage): void {
+function readOther(queue: Queue, page: ShownPage): void {
     const reading = readingOf();
 
     if (reading !== null) {
-        void page.read(reading);
+        void page.read(queue, reading);
+    }
+}
+
+/** The layout of these pages (app.ts) has no Toaster. */
+const canTell = (): boolean => !usePage().component.startsWith('auth/');
+
+/** Tells on the page that is shown, or on the first one after it that can. */
+async function tell(queue: Queue, t: Translate, failure: Failure) {
+    if (!canTell()) {
+        queue.untold.push(failure);
+
+        if (queue.untold.length > 1) {
+            return;
+        }
+
+        const stop = router.on('navigate', () => {
+            if (!isOurs(queue)) {
+                stop();
+            } else if (canTell()) {
+                stop();
+                queue.untold
+                    .splice(0)
+                    .forEach((each) => void tell(queue, t, each));
+            }
+        });
+
+        return;
+    }
+
+    // The page may be drawn only now, and its Toaster with it.
+    await nextTick();
+
+    if (!isOurs(queue)) {
+        return;
+    }
+
+    const { name, wasLost } = failure;
+
+    if (wasLost) {
+        toast.warning(
+            t('The category of :name may have been saved.', { name }),
+        );
+    } else {
+        toast.error(t('The category of :name was not saved.', { name }));
     }
 }
 
@@ -105,16 +221,23 @@ function finish(
     page.announcement.value = `${row.name}: ${text}`;
 }
 
+/** The page that is shown is about to go, if a visit is loading: then it is told on the next one too. */
+function tellAfterVisit(queue: Queue, failure: Failure): void {
+    if (isVisiting) {
+        queue.failedInVisit.push(failure);
+    }
+}
+
 /** Reads the page for categories again. Opened anew meanwhile, it is that one that must be read. */
-async function readShown(): Promise<boolean> {
+async function readShown(queue: Queue): Promise<boolean> {
     for (;;) {
         const page = shownPage;
 
-        if (page === null) {
+        if (page === null || !isOurs(queue)) {
             return false;
         }
 
-        const isRead = await page.read();
+        const isRead = await page.read(queue);
 
         if (page === shownPage) {
             return isRead;
@@ -123,7 +246,11 @@ async function readShown(): Promise<boolean> {
 }
 
 /** Saves what is wanted of a row until nothing more is. `started` is the page where it was chosen, which may be left. */
-async function work(row: CategoryChoice, started: ShownPage): Promise<void> {
+async function work(
+    queue: Queue,
+    row: CategoryChoice,
+    started: ShownPage,
+): Promise<void> {
     const { t } = started;
     /** Undefined while nobody knows what the server has. */
     let known: number | null | undefined = unsure.has(row.key)
@@ -148,13 +275,21 @@ async function work(row: CategoryChoice, started: ShownPage): Promise<void> {
             return;
         }
 
-        const { isSaved, reason, wasLost } = await started.send(row, chosen);
+        const { isSaved, reason, wasLost } = await started.send(
+            queue,
+            row,
+            chosen,
+        );
+
+        if (!isOurs(queue)) {
+            return;
+        }
 
         if (isSaved) {
             known = chosen;
             taken.set(row.key, chosen);
             unsure.delete(row.key);
-            savedSinceVisit = true;
+            queue.savedSinceVisit = true;
             shownPage?.store(row, chosen);
 
             continue;
@@ -163,34 +298,28 @@ async function work(row: CategoryChoice, started: ShownPage): Promise<void> {
         if (wasLost) {
             known = undefined;
             unsure.add(row.key);
-            savedSinceVisit = true;
+            queue.savedSinceVisit = true;
         }
 
         if (isChanged()) {
             continue;
         }
 
-        const isRead = await readShown();
+        const isRead = await readShown(queue);
+
+        if (!isOurs(queue)) {
+            return;
+        }
+
         const page = shownPage;
+        const failure = { name: row.name, wasLost };
 
         if (page === null) {
             if (isChanged()) {
                 continue;
             }
 
-            if (wasLost) {
-                toast.warning(
-                    t('The category of :name may have been saved.', {
-                        name: row.name,
-                    }),
-                );
-            } else {
-                toast.error(
-                    t('The category of :name was not saved.', {
-                        name: row.name,
-                    }),
-                );
-            }
+            await tell(queue, t, failure);
 
             return;
         }
@@ -198,6 +327,7 @@ async function work(row: CategoryChoice, started: ShownPage): Promise<void> {
         const now = page.rows.value.find(({ key }) => key === row.key);
 
         if (isRead && now === undefined) {
+            tellAfterVisit(queue, failure);
             page.gone.value = t(':name is no longer there.', {
                 name: row.name,
             });
@@ -215,6 +345,7 @@ async function work(row: CategoryChoice, started: ShownPage): Promise<void> {
             continue;
         }
 
+        tellAfterVisit(queue, failure);
         finish(
             page,
             row,
@@ -230,10 +361,18 @@ async function work(row: CategoryChoice, started: ShownPage): Promise<void> {
     }
 }
 
-async function save(row: CategoryChoice, page: ShownPage): Promise<void> {
+async function save(
+    queue: Queue,
+    row: CategoryChoice,
+    page: ShownPage,
+): Promise<void> {
     window.addEventListener('beforeunload', askFirst);
 
-    await work(row, page);
+    await work(queue, row, page);
+
+    if (!isOurs(queue)) {
+        return;
+    }
 
     wanted.delete(row.key);
 
@@ -248,7 +387,7 @@ async function save(row: CategoryChoice, page: ShownPage): Promise<void> {
     window.removeEventListener('beforeunload', askFirst);
 
     if (shownPage === null) {
-        readOther(page);
+        readOther(queue, page);
     }
 }
 
@@ -260,7 +399,8 @@ async function save(row: CategoryChoice, page: ShownPage): Promise<void> {
  * choice. When a choice is refused the page is read again, and the row shows what is saved.
  *
  * What is on its way when the page is left is finished all the same. Then the page that is shown instead is told of what was
- * not saved, and is read again if it shows categories; and the page for categories is read again when it is opened anew.
+ * not saved, and is read again if it shows categories; and the page for categories is read again when it is opened anew. All
+ * this ends with the sign-in: a request that has gone may be carried out, but nothing more is sent or told.
  */
 export function useCategoryChoices(
     rows: ShownPage['rows'],
@@ -282,8 +422,13 @@ export function useCategoryChoices(
         /** What to say of a row that is not there any longer. */
         gone: ref(null),
         t,
-        send: async (row, category) => {
+        send: async (queue, row, category) => {
             const isSaved = await run(() => {
+                // It may have waited in line for long.
+                if (!isOurs(queue)) {
+                    return Promise.resolve(undefined);
+                }
+
                 // The form is one for all rows: it is filled in when it is this one's turn.
                 body = { category_id: category };
 
@@ -296,10 +441,16 @@ export function useCategoryChoices(
                 wasLost: lost.value,
             };
         },
-        read: (reading = {}) =>
+        read: (queue, reading = {}) =>
             run(
                 () =>
                     new Promise((resolve) => {
+                        if (!isOurs(queue)) {
+                            resolve(undefined);
+
+                            return;
+                        }
+
                         let answer: true | undefined;
 
                         router.reload({
@@ -308,7 +459,7 @@ export function useCategoryChoices(
                                 answer = true;
 
                                 // Only the page for categories has what was taken in its props.
-                                if (shownPage === page) {
+                                if (shownPage === page && isOurs(queue)) {
                                     taken.clear();
                                     unsure.clear();
                                 }
@@ -320,6 +471,10 @@ export function useCategoryChoices(
     };
 
     shownPage = page;
+    isVisiting = false;
+
+    // What was chosen before may be of somebody else.
+    const before = isOurs(current) ? current : null;
 
     for (const key of states.keys()) {
         if (!wanted.has(key)) {
@@ -327,28 +482,56 @@ export function useCategoryChoices(
         }
     }
 
-    const stopListening = router.on('start', ({ detail }) => {
+    const stopStart = router.on('start', ({ detail }) => {
         if (!detail.visit.async) {
-            savedSinceVisit = false;
+            isVisiting = true;
+
+            if (current !== null) {
+                current.savedSinceVisit = false;
+                current.failedInVisit = [];
+            }
+        }
+    });
+    const stopFinish = router.on('finish', ({ detail }) => {
+        if (!detail.visit.async) {
+            isVisiting = false;
+
+            // It leads to no other page, and this one has told it.
+            if (!detail.visit.completed && current !== null) {
+                current.failedInVisit = [];
+            }
         }
     });
 
-    if (hasChosen) {
-        void page.read();
+    // What the browser's history has of the page may be older than what was chosen.
+    if (before !== null) {
+        void page.read(before);
     }
 
     if (getCurrentScope()) {
         onScopeDispose(() => {
-            stopListening();
+            stopStart();
+            stopFinish();
 
             if (shownPage !== page) {
                 return;
             }
 
             shownPage = null;
+            isVisiting = false;
 
-            if (savedSinceVisit && wanted.size === 0) {
-                readOther(page);
+            const queue = current;
+
+            if (!isOurs(queue)) {
+                return;
+            }
+
+            queue.failedInVisit
+                .splice(0)
+                .forEach((failure) => void tell(queue, t, failure));
+
+            if (queue.savedSinceVisit && wanted.size === 0) {
+                readOther(queue, page);
             }
         });
     }
@@ -359,15 +542,16 @@ export function useCategoryChoices(
     const stateOf = (key: string): ChoiceState | undefined => states.get(key);
 
     function choose(row: CategoryChoice, category: number | null): void {
+        // Before anything is asked of the state: what is left of somebody else goes here.
+        const queue = queueNow();
         const isWorking = wanted.has(row.key);
 
-        hasChosen = true;
         wanted.set(row.key, category);
         states.set(row.key, { status: 'saving', text: t('Saving …') });
         page.gone.value = null;
 
         if (!isWorking) {
-            void save(row, page);
+            void save(queue, row, page);
         }
     }
 

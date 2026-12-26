@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Audit\Audit;
 use App\Categories\Category;
 use App\Categories\CategoryEditor;
 use App\Costs\CostItem;
@@ -116,7 +117,7 @@ function categoriesTold(mixed $page, string $row, string $status): string
     return categoriesText($page, "[data-row=\"{$row}\"] [data-status]");
 }
 
-/** Keeps what changes something, with its body, in `window.sent`; and does with it what is asked: `hold`, `lose` the answer. */
+/** Keeps what changes something, with its body, in `window.sent`; and does with it what is asked: `hold`, `hold the answer`, `lose` the answer. */
 function categoriesWatch(mixed $page, string $do = ''): void
 {
     $page->script(<<<JS
@@ -125,12 +126,22 @@ function categoriesWatch(mixed $page, string $do = ''): void
             const held = [];
             window.sent = [];
             window.whatToDo = '{$do}';
+            window.changed = [];
             window.letGo = () => { window.whatToDo = ''; held.splice(0).forEach((go) => go()); };
             XMLHttpRequest.prototype.open = function (method, url, ...rest) {
                 this.changes = method.toUpperCase() !== 'GET';
 
                 if (this.changes) {
+                    window.changed.push(new URL(url, location.href).pathname);
                     this.addEventListener('load', (event) => {
+                        // The server has done it, but the answer waits. A sign-in and a sign-out go on.
+                        if (window.whatToDo === 'hold the answer' && String(url).includes('/api/')) {
+                            event.stopImmediatePropagation();
+                            held.push(() => this.dispatchEvent(new ProgressEvent('load')));
+
+                            return;
+                        }
+
                         if (window.whatToDo !== 'lose' && !window.loseHeld) {
                             return;
                         }
@@ -324,6 +335,81 @@ it('tells on the next page that a choice was not saved', function (int $width, s
     [1280, 'refuse', 'Kategorin för Tidning sparades inte.', 'Nöjen'],
     [375, 'lose', 'Kategorin för Tidning kan ha sparats.', 'Transport'],
 ]);
+
+it('sends nothing of someone who has signed out as the next person, and tells them nothing', function (string $next, string $path): void {
+    $this->alex = $this->home->alex;
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'), 1280);
+    categoriesWatch($page, 'hold the answer');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    categoriesWait($page, 'window.changed.length === 1');
+    // These wait for the first one: a private payment, and a cost that both may change.
+    categoriesChoose($page, '[data-row="Gym"] button', 'Nöjen');
+    categoriesChoose($page, '[data-row="Avgift"] button', 'Boende');
+    $page->wait(1);
+    $page->script(<<<'JS'
+        (() => {
+            window.toasts = [];
+            new MutationObserver(() => document.querySelectorAll('[data-sonner-toast]').forEach((toast) => window.toasts.push(toast.innerText)))
+                .observe(document.documentElement, { subtree: true, childList: true });
+        })()
+        JS);
+
+    $page->click('[data-test="sidebar-menu-button"]')->click('[data-test="logout-button"]');
+    categoriesWait($page, "location.pathname === '/login' && document.querySelector('#email')");
+    $page->type('#email', $this->{$next}->email)->type('#password', 'password')->click('[data-test="login-button"]');
+    categoriesWait($page, "document.querySelector('[data-test=\"sidebar-menu-button\"]')");
+    $page->click("[data-sidebar=\"content\"] a[href=\"{$path}\"]");
+    categoriesWait($page, "location.pathname === '{$path}'");
+    $page->script('window.letGo()');
+    $page->wait(2);
+
+    expect($page->script('window.toasts'))->toBe([])
+        ->and($page->script("document.body.innerText.includes('Gym')"))->toBeFalse()
+        ->and($page->script('window.changed.filter((path) => path.includes("/api/")).length'))->toBe(1)
+        ->and($page->script("(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })()"))->toBeFalse()
+        // The one that was sent before the sign-out is done; the others are not.
+        ->and($this->gym->refresh()->category_id)->toBe($this->categories['Hälsa'])
+        ->and($this->cost->refresh()->category_id)->toBeNull()
+        ->and(Audit::query()->where('user_id', $this->{$next}->id)->where('event', 'updated')->count())->toBe(0);
+})->with([['alex', '/personal/expenses'], ['alex', '/ledger'], ['kim', '/personal/expenses']]);
+
+it('tells of a choice that was not saved on the first page that has room for it', function (): void {
+    User::query()->update(['locale' => 'sv']);
+    // The password has not been confirmed.
+    $this->actingAs($this->sam->refresh());
+    $page = categoriesPage(visit('/personal/categories'), 1280);
+    categoriesWatch($page, 'hold');
+    categoriesChoose($page, '[data-row="Tidning"] button', 'Transport');
+    categoriesWait($page, 'window.sent.length === 1');
+    $page->click('main a[href$="/settings/categories"]');
+    categoriesWait($page, "location.pathname === '/settings/categories'");
+    $page->click('main a[href$="/settings/api-tokens"]');
+    categoriesWait($page, "document.querySelector('#password') && !document.querySelector('[data-sidebar]')");
+    resolve(CategoryEditor::class)->remove(Category::query()->findOrFail($this->categories['Transport']));
+    $page->script('window.letGo()');
+    $page->wait(1);
+    $page->type('#password', 'password')->click('[data-test="confirm-password-button"]');
+    categoriesWait($page, "document.querySelector('[data-sonner-toast]')");
+
+    expect(categoriesText($page, '[data-sonner-toast]'))->toBe('Kategorin för Tidning sparades inte.')
+        ->and($page->script("document.querySelectorAll('[data-sonner-toast]').length"))->toBe(1);
+});
+
+it('lets the page go when somebody else has signed in, although a choice is not saved', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'));
+    categoriesWatch($page, 'hold');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    categoriesWait($page, 'window.sent.length === 1');
+    // This listener is the last, so it knows whether the browser is to ask.
+    $page->script("window.addEventListener('beforeunload', (event) => sessionStorage.setItem('asked', String(event.defaultPrevented))); window.isSameDocument = true; document.cookie = 'sign_in_mark=another; path=/'");
+    // As when the person comes back to the tab.
+    $page->script("setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), 0)");
+    categoriesWait($page, "!window.isSameDocument && document.querySelector('[data-row=\"Gym\"]')");
+    expect($page->script("sessionStorage.getItem('asked')"))->toBe('false')
+        ->and($page->script('document.body.style.opacity'))->toBe('');
+});
 
 it('goes on from the first new row when all are shown', function (): void {
     foreach (range(1, 25) as $number) {
