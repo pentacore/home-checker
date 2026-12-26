@@ -2,10 +2,10 @@ import { router, useHttp } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { useApiAction } from '@/composables/useApiAction';
-import { index, update } from '@/routes/personal-shares';
-import type { PersonalShareResource } from '@/typefinder/resources';
+import { update } from '@/routes/personal-shares';
 
 export type ExpensesAnswer = {
+    /** Whether an answer is being sent. Set at once, before any request. */
     busy: Ref<boolean>;
     message: Ref<string | null>;
     /** Whose answer the message is about. */
@@ -15,62 +15,29 @@ export type ExpensesAnswer = {
     reply: (
         member: number,
         includes: boolean,
-        options?: { onlyFirst?: boolean; onDone?: () => void },
+        onDone?: () => void,
     ) => Promise<void>;
 };
 
 /**
- * The owner's answer to whether the expenses go with a whole page they share.
- *
- * The API takes the answer together with the level of the sharing, so it is first read whether the whole page is still shared:
- * from a page that has been open for long, an answer must never turn on a sharing that was ended elsewhere. With `onlyFirst` an
- * answer that was given elsewhere stays too.
+ * The owner's answer to whether the expenses go with a whole page they share. It is sent without the level of the sharing: the
+ * API then changes nothing else, and refuses when the page is not shared any longer. An answer must never share it again.
  */
 export function useExpensesAnswer(): ExpensesAnswer {
-    const { message, run, clear } = useApiAction();
+    const { message, lost, run, clear } = useApiAction();
 
-    const reading = useHttp({});
     let includesExpenses = false;
     const form = useHttp({}).transform(() => ({
-        level: 'all',
         includes_expenses: includesExpenses,
     }));
 
-    /** Set at once: a second press must find it. */
     const busy = ref(false);
     const about = ref<number | null>(null);
-
-    /** Whether the answer still has a sharing to be about; null when that could not be read. */
-    async function isAsked(
-        member: number,
-        onlyFirst: boolean,
-    ): Promise<boolean | null> {
-        let shares: PersonalShareResource[] = [];
-
-        const read = await run(async () => {
-            const answer = (await reading.submit(index())) as
-                | { data: PersonalShareResource[] }
-                | undefined;
-
-            shares = answer?.data ?? [];
-
-            return answer;
-        });
-
-        return read
-            ? shares.some(
-                  (share) =>
-                      share.member_id === member &&
-                      share.level === 'all' &&
-                      (!onlyFirst || share.includes_expenses === null),
-              )
-            : null;
-    }
 
     async function reply(
         member: number,
         includes: boolean,
-        options: { onlyFirst?: boolean; onDone?: () => void } = {},
+        onDone?: () => void,
     ): Promise<void> {
         if (busy.value) {
             return;
@@ -78,18 +45,14 @@ export function useExpensesAnswer(): ExpensesAnswer {
 
         busy.value = true;
         about.value = member;
+        includesExpenses = includes;
 
         try {
-            const asked = await isAsked(member, options.onlyFirst ?? false);
+            const saved = await run(() => form.submit(update({ member })));
 
-            includesExpenses = includes;
-
-            if (
-                asked === false ||
-                (asked === true &&
-                    (await run(() => form.submit(update({ member })))))
-            ) {
-                router.reload({ onSuccess: () => options.onDone?.() });
+            // What was refused is shown as it has become elsewhere.
+            if (saved || !lost.value) {
+                router.reload({ onSuccess: () => onDone?.() });
             }
         } finally {
             busy.value = false;

@@ -155,6 +155,14 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * The answer about the expenses belongs to a whole page that is shared.
+     */
+    public static function wholePageNotShared(): self
+    {
+        return new self(__('You do not share the whole page with the member any longer, so nothing was changed.'), 'includes_expenses');
+    }
+
+    /**
      * Enough for a person, and few enough to project them all for one page.
      */
     public static function tooManyDebts(): self

@@ -16,6 +16,7 @@ use App\Personal\PersonalPayment;
 use App\Personal\PersonalShare;
 use App\Personal\PersonalShares;
 use App\Personal\ShareLevel;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -376,7 +377,68 @@ it('refuses an answer about the expenses that is none, or for less than the whol
     'null' => [['level' => 'all', 'includes_expenses' => null]],
     'a word' => [['level' => 'all', 'includes_expenses' => 'perhaps']],
     'a list' => [['level' => 'all', 'includes_expenses' => [true]]],
+    'null alone' => [['includes_expenses' => null]],
+    'a word alone' => [['includes_expenses' => 'perhaps']],
 ]);
+
+it('takes the answer alone, and changes nothing else', function (?bool $before, bool $answer): void {
+    sharedBefore($this->alex, $this->kim);
+    PersonalShare::query()->where('recipient_id', $this->alex->id)->update(['includes_expenses' => $before]);
+
+    sharedCall($this->sam, '/shares/'.$this->alex->id, 'PUT', ['includes_expenses' => $answer])->assertOk()
+        ->assertExactJson(['data' => ['member_id' => $this->alex->id, 'name' => 'Alex', 'level' => 'all', 'includes_expenses' => $answer]]);
+
+    expect(PersonalShare::query()->orderBy('recipient_id')->pluck('includes_expenses')->all())->toBe([$answer, null]);
+})->with(['unanswered' => null, 'yes' => true, 'no' => false])->with(['to yes' => true, 'to no' => false]);
+
+it('never shares by an answer alone', function (?ShareLevel $level): void {
+    PersonalShares::set($this->sam, $this->alex, $level);
+
+    foreach ([true, false] as $answer) {
+        sharedCall($this->sam, '/shares/'.$this->alex->id, 'PUT', ['includes_expenses' => $answer])->assertUnprocessable()->assertJsonValidationErrors(['includes_expenses']);
+    }
+
+    expect(PersonalShare::query()->get()->map(fn (PersonalShare $share): array => [$share->level, $share->includes_expenses])->all())
+        ->toBe($level instanceof ShareLevel ? [[$level, false]] : []);
+})->with(['nothing shared' => null, 'picked' => ShareLevel::Picked]);
+
+it('goes by the share as it is once the lock is held', function (): void {
+    sharedBefore($this->alex);
+    $ended = false;
+
+    // Another request ends the sharing just before this one gets the lock.
+    DB::listen(function (QueryExecuted $query) use (&$ended): void {
+        if (! $ended && str_contains($query->sql, 'for no key update')) {
+            $ended = true;
+            DB::table('personal_shares')->delete();
+        }
+    });
+
+    sharedCall($this->sam, '/shares/'.$this->alex->id, 'PUT', ['includes_expenses' => true])->assertUnprocessable()->assertJsonValidationErrors(['includes_expenses']);
+
+    // Its end was in the same transaction here, so the refusal took it back too.
+    expect($ended)->toBeTrue()->and(PersonalShare::query()->sole()->includes_expenses)->toBeNull();
+});
+
+it('asks for a level when there is no answer either, and takes no empty one', function (array $body): void {
+    sharedCall($this->sam, '/shares/'.$this->alex->id, 'PUT', $body)->assertUnprocessable()->assertJsonValidationErrors(['level']);
+    expect(PersonalShare::query()->count())->toBe(0);
+})->with([
+    'nothing' => [[]],
+    'an empty level' => [['level' => null, 'includes_expenses' => true]],
+    'an unknown level' => [['level' => 'some', 'includes_expenses' => true]],
+]);
+
+it('takes no answer about oneself, a stranger or someone deactivated', function (): void {
+    sharedBefore($this->alex);
+    $this->alex->forceFill(['deactivated_at' => now()])->save();
+
+    sharedCall($this->sam, '/shares/'.$this->sam->id, 'PUT', ['includes_expenses' => true])->assertUnprocessable();
+    sharedCall($this->sam, '/shares/'.$this->alex->id, 'PUT', ['includes_expenses' => true])->assertUnprocessable();
+    sharedCall($this->sam, '/shares/'.User::factory()->create()->id, 'PUT', ['includes_expenses' => true])->assertNotFound();
+
+    expect(PersonalShare::query()->sole()->includes_expenses)->toBeNull();
+});
 
 it('does not tell the reader whether they were refused or not asked about', function (): void {
     $this->home->open();

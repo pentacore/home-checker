@@ -127,6 +127,34 @@ describe('useApiAction', () => {
         );
     });
 
+    it.each([
+        [409, false],
+        [422, false],
+        [500, false],
+        [503, false],
+        [502, true],
+        [504, true],
+    ])('tells whether a %i was an answer at all', async (status, expected) => {
+        const { lost, run } = useApiAction();
+
+        await run(
+            request('/api/x', { status, message: 'No.' }, Promise.resolve()),
+        );
+
+        expect(lost.value).toBe(expected);
+    });
+
+    it('tells that there was no answer, until the next call', async () => {
+        const { lost, message, run } = useApiAction();
+
+        await run(() => Promise.reject(new Error('Network error')));
+        expect(lost.value).toBe(true);
+        expect(message.value).not.toBeNull();
+
+        await run(() => Promise.resolve({}));
+        expect(lost.value).toBe(false);
+    });
+
     it('shows the API message of a 409', async () => {
         const { message, run } = useApiAction();
 

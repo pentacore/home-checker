@@ -1,25 +1,33 @@
 <script setup lang="ts">
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import { Button } from '@/components/ui/button';
-import { useExpensesAnswer } from '@/composables/useExpensesAnswer';
+import type { ExpensesAnswer } from '@/composables/useExpensesAnswer';
 import { useTranslate } from '@/composables/useTranslate';
 
 /**
  * Asks the owner whether the expenses go with a whole page that was shared before there were any. Nothing of them is shown to
  * the one it is about until the answer is yes.
  */
-defineProps<{ people: { member_id: number; name: string }[] }>();
+const props = defineProps<{
+    people: { member_id: number; name: string }[];
+    /** The page's own, as it also shows what is refused about someone who is not asked about any longer. */
+    answers: ExpensesAnswer;
+    /** While something else about the sharing is being sent. */
+    disabled?: boolean;
+    /** What the questions are headed by, after where they stand. */
+    heading?: 'h2' | 'h3';
+}>();
 
 const emit = defineEmits<{ answered: [] }>();
 
 const { t } = useTranslate();
-const { busy, message, about, reply } = useExpensesAnswer();
+const { busy, message, about } = props.answers;
 
-const answer = (member: number, includes: boolean): void =>
-    void reply(member, includes, {
-        onlyFirst: true,
-        onDone: () => emit('answered'),
-    });
+function answer(member: number, includes: boolean): void {
+    if (!props.disabled) {
+        void props.answers.reply(member, includes, () => emit('answered'));
+    }
+}
 </script>
 
 <template>
@@ -31,13 +39,16 @@ const answer = (member: number, includes: boolean): void =>
             :data-ask="person.name"
         >
             <div class="space-y-1">
-                <h3 class="text-base font-medium break-words">
+                <component
+                    :is="heading ?? 'h2'"
+                    class="text-base font-medium break-words"
+                >
                     {{
                         t('Should :name see your expenses too?', {
                             name: person.name,
                         })
                     }}
-                </h3>
+                </component>
                 <p class="break-words">
                     {{
                         t(
@@ -54,7 +65,7 @@ const answer = (member: number, includes: boolean): void =>
             <div class="flex flex-wrap gap-2">
                 <Button
                     size="sm"
-                    :disabled="busy"
+                    :disabled="busy || disabled"
                     :aria-label="
                         t('Yes, show my expenses to :name', {
                             name: person.name,
@@ -68,7 +79,7 @@ const answer = (member: number, includes: boolean): void =>
                 <Button
                     size="sm"
                     variant="outline"
-                    :disabled="busy"
+                    :disabled="busy || disabled"
                     :aria-label="
                         t('No, do not show my expenses to :name', {
                             name: person.name,

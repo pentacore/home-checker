@@ -5,6 +5,6 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type UpdatePersonalShareRequest = {
-  level: 'none' | 'picked' | 'all';
+  level?: 'none' | 'picked' | 'all';
   includes_expenses?: boolean;
 };

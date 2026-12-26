@@ -2,6 +2,7 @@
 import { Head, Link, router, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
+import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import DeleteDialog from '@/components/costs/DeleteDialog.vue';
 import AskAboutExpenses from '@/components/personal/AskAboutExpenses.vue';
 import CategoryBars from '@/components/personal/expenses/CategoryBars.vue';
@@ -16,6 +17,7 @@ import SavedExpense from '@/components/personal/expenses/SavedExpense.vue';
 import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useExpensesAnswer } from '@/composables/useExpensesAnswer';
 import {
     formatMoney,
     formatMonth,
@@ -135,6 +137,14 @@ const comingCount = computed(() =>
         : props.coming.data.expenses.length + props.coming.data.shared.length,
 );
 
+const answers = useExpensesAnswer();
+/** What was refused about someone who is not asked about any longer. */
+const answerMessage = computed(() =>
+    props.unanswered.some(({ member_id }) => member_id === answers.about.value)
+        ? null
+        : answers.message.value,
+);
+
 const heading = ref<HTMLElement | null>(null);
 const saved = ref<{ text: string; day: string } | null>(null);
 
@@ -230,8 +240,10 @@ function remove(expense: PersonalExpenseResource): void {
             <AskAboutExpenses
                 v-if="unanswered.length > 0"
                 :people="unanswered"
+                :answers="answers"
                 @answered="focusHeading"
             />
+            <ApiActionAlert :message="answerMessage" />
             <SamePurchase
                 v-if="samePurchases.length > 0"
                 :pairs="samePurchases"

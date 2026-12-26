@@ -79,6 +79,16 @@ const unanswered = computed(() =>
     ),
 );
 const expenses = useExpensesAnswer();
+/** Set at once: a change waits for the call before it, and until then the form knows nothing of it. */
+const changing = ref(false);
+/** One thing at a time about the sharing: two on their way could end up in the other order. */
+const sending = computed(() => changing.value || expenses.busy.value);
+/** Whether the message is about someone who is not asked about, where it has no place of its own. */
+const answerMessage = computed(() =>
+    unanswered.value.some(({ member_id }) => member_id === expenses.about.value)
+        ? null
+        : expenses.message.value,
+);
 const heading = ref<HTMLElement | null>(null);
 
 const asking = ref<PersonalShareResource | null>(null);
@@ -88,11 +98,12 @@ const askOpen = ref(false);
 const inDialog = ref(false);
 
 function choose(share: PersonalShareResource, level: Level): void {
-    if (level === share.level) {
+    if (level === share.level || sending.value) {
         return;
     }
 
     clear();
+    expenses.clear();
 
     if (level === 'all') {
         asking.value = share;
@@ -103,18 +114,33 @@ function choose(share: PersonalShareResource, level: Level): void {
     }
 
     inDialog.value = false;
-    save(share, level);
+    void save(share, level);
 }
 
-function save(share: PersonalShareResource, level: Level): void {
+async function save(share: PersonalShareResource, level: Level): Promise<void> {
+    if (sending.value) {
+        return;
+    }
+
+    changing.value = true;
     form.level = level;
 
-    void run(() => form.submit(update({ member: share.member_id })), {
-        onSuccess: () => {
-            askOpen.value = false;
-            router.reload();
-        },
-    });
+    try {
+        await run(() => form.submit(update({ member: share.member_id })), {
+            onSuccess: () => {
+                askOpen.value = false;
+                router.reload();
+            },
+        });
+    } finally {
+        changing.value = false;
+    }
+}
+
+function answer(share: PersonalShareResource, includes: boolean): void {
+    if (!sending.value) {
+        void expenses.reply(share.member_id, includes);
+    }
 }
 </script>
 
@@ -146,9 +172,12 @@ function save(share: PersonalShareResource, level: Level): void {
         <AskAboutExpenses
             v-if="unanswered.length > 0"
             :people="unanswered"
+            :answers="expenses"
+            :disabled="sending"
+            heading="h3"
             @answered="heading?.focus()"
         />
-        <ApiActionAlert :message="expenses.message.value" />
+        <ApiActionAlert :message="answerMessage" />
 
         <ul v-if="shares.length > 0" class="divide-y rounded-lg border">
             <li
@@ -166,7 +195,7 @@ function save(share: PersonalShareResource, level: Level): void {
                 <div class="w-full space-y-1 sm:w-60">
                     <Select
                         :model-value="share.level"
-                        :disabled="form.processing"
+                        :disabled="sending"
                         @update:model-value="choose(share, $event as Level)"
                     >
                         <SelectTrigger
@@ -201,10 +230,8 @@ function save(share: PersonalShareResource, level: Level): void {
                         <Checkbox
                             :id="`share-expenses-${share.member_id}`"
                             :model-value="share.includes_expenses"
-                            :disabled="expenses.busy.value"
-                            @update:model-value="
-                                expenses.reply(share.member_id, $event === true)
-                            "
+                            :disabled="sending"
+                            @update:model-value="answer(share, $event === true)"
                         />
                         <Label
                             :for="`share-expenses-${share.member_id}`"
@@ -258,7 +285,7 @@ function save(share: PersonalShareResource, level: Level): void {
                     </Button>
                     <Button
                         type="button"
-                        :disabled="form.processing"
+                        :disabled="sending"
                         data-testid="confirm-share"
                         @click="asking && save(asking, 'all')"
                     >

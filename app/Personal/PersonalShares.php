@@ -29,18 +29,7 @@ final class PersonalShares
     public static function set(User $owner, User $recipient, ?ShareLevel $level, ?bool $includesExpenses = null): ?PersonalShare
     {
         return DB::transaction(function () use ($owner, $recipient, $level, $includesExpenses): ?PersonalShare {
-            $people = User::query()->whereKey([$owner->id, $recipient->id])->orderBy('id')->lock('for no key update')->get();
-            $from = $people->find($owner->id);
-            $to = $people->find($recipient->id);
-
-            if ($from?->household_id === null || ! $from->isActive() || $to?->household_id !== $from->household_id) {
-                throw new ModelNotFoundException()->setModel(User::class);
-            }
-
-            throw_if($to->is($from), PersonalChangeRefused::sharedWithYourself());
-            throw_unless($to->isActive(), PersonalChangeRefused::recipientDeactivated());
-
-            $pair = ['owner_id' => $from->id, 'recipient_id' => $to->id];
+            $pair = self::lock($owner, $recipient);
 
             if (! $level instanceof ShareLevel) {
                 PersonalShare::query()->where($pair)->delete();
@@ -54,6 +43,49 @@ final class PersonalShares
 
             return $share;
         });
+    }
+
+    /**
+     * Answers whether the expenses, the overview and the cards go with a whole page that is shared, and changes nothing else. It
+     * goes by the share as it is once both rows are locked, as `set()`: an answer never turns on a sharing that has ended.
+     *
+     * @throws PersonalChangeRefused when the whole page is not shared with the recipient, or as `set()`
+     * @throws ModelNotFoundException as `set()`
+     */
+    public static function answer(User $owner, User $recipient, bool $includesExpenses): PersonalShare
+    {
+        return DB::transaction(function () use ($owner, $recipient, $includesExpenses): PersonalShare {
+            $share = PersonalShare::query()->where(self::lock($owner, $recipient))->where('level', ShareLevel::All)->first();
+            throw_unless($share instanceof PersonalShare, PersonalChangeRefused::wholePageNotShared());
+
+            $share->fill(['includes_expenses' => $includesExpenses])->save();
+
+            return $share;
+        });
+    }
+
+    /**
+     * Locks the rows of both, in id order, and gives what their share is found by.
+     *
+     * @return array{owner_id: int, recipient_id: int}
+     *
+     * @throws PersonalChangeRefused as `set()`
+     * @throws ModelNotFoundException as `set()`
+     */
+    private static function lock(User $owner, User $recipient): array
+    {
+        $people = User::query()->whereKey([$owner->id, $recipient->id])->orderBy('id')->lock('for no key update')->get();
+        $from = $people->find($owner->id);
+        $to = $people->find($recipient->id);
+
+        if ($from?->household_id === null || ! $from->isActive() || $to?->household_id !== $from->household_id) {
+            throw new ModelNotFoundException()->setModel(User::class);
+        }
+
+        throw_if($to->is($from), PersonalChangeRefused::sharedWithYourself());
+        throw_unless($to->isActive(), PersonalChangeRefused::recipientDeactivated());
+
+        return ['owner_id' => $from->id, 'recipient_id' => $to->id];
     }
 
     /**

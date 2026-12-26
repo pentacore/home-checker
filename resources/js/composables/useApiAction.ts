@@ -30,6 +30,8 @@ export type ApiAction = {
     message: Ref<string | null>;
     /** The names of the lines the API named in `errors.lines`, such as those that wait for a rate on close. */
     lines: Ref<string[]>;
+    /** Whether the last call got no answer from the app, so that nobody knows whether the change was made. */
+    lost: Ref<boolean>;
     run: (
         action: () => Promise<unknown>,
         options?: ApiActionOptions,
@@ -86,12 +88,14 @@ export function useApiAction(): ApiAction {
     const { t } = useTranslate();
     const message = ref<string | null>(null);
     const lines = ref<string[]>([]);
+    const lost = ref(false);
     const general = (): string =>
         t('Something went wrong. Reload the page and try again.');
 
     const clear = (): void => {
         message.value = null;
         lines.value = [];
+        lost.value = false;
     };
 
     async function run(
@@ -159,6 +163,10 @@ export function useApiAction(): ApiAction {
             const response = responseOf(error) ?? failed;
             const body = parseBody(response);
 
+            // 502 and 504 are what a proxy says when it heard nothing.
+            lost.value =
+                response === null || [502, 504].includes(response.status);
+
             // A 5xx other than a missing exchange rate (503) carries nothing for a person to act on.
             const explained =
                 response !== null &&
@@ -177,5 +185,5 @@ export function useApiAction(): ApiAction {
         }
     }
 
-    return { message, lines, run, clear };
+    return { message, lines, lost, run, clear };
 }
