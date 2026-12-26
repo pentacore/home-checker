@@ -250,9 +250,10 @@ final readonly class DebtEditor
         DebtChanges::assertPlan($plan);
         $later = $this->plansReplacedBy($debt, $plan, replaceLater: true);
         $forecasts = DebtForecasts::for($debt->user);
-        $this->changes->refuseWithoutMinimum($forecasts, $debt, $plan->from, $plan);
+        $loans = $debt->kind === DebtKind::Collected ? $forecasts->triedLoans($debt, $plan) : null;
+        throw_if($loans instanceof CollectedForecast && $forecasts->triedLoansWithoutMinimum($debt, $plan, $loans) !== [], PersonalChangeRefused::loanNeedsMinimum());
         $now = $forecasts->of($debt);
-        $tried = $forecasts->tried($debt, $plan);
+        $tried = $loans->whole ?? $forecasts->tried($debt, $plan);
         $this->changes->refuseIfLeftOwing($debt, $tried, PersonalChangeRefused::endedCardWouldOwe());
         $last = $debt->plans()->reorder('valid_from', 'desc')->first();
 
@@ -339,9 +340,7 @@ final readonly class DebtEditor
      */
     private function refuseWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from): void
     {
-        if ($debt->kind === DebtKind::Collected) {
-            $this->changes->refuseWithoutMinimum(DebtForecasts::for($debt->user), $debt, $from);
-        }
+        throw_if($debt->kind === DebtKind::Collected && DebtForecasts::for($debt->user)->loansWithoutMinimum($debt, $from) !== [], PersonalChangeRefused::loanNeedsMinimum());
     }
 
     private function putBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance): PersonalDebtBalance

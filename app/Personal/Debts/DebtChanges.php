@@ -154,26 +154,13 @@ final readonly class DebtChanges
     /**
      * The same of any month from the given one on, closed or with an actual amount.
      *
-     * @throws PersonalChangeRefused
-     */
-    public function refuseIfSettledSince(PersonalDebt $debt, CarbonImmutable $month): void
-    {
-        throw_if($this->settled($debt, whenPaid: true)->whereRelation('month', 'month', '>=', $month->toDateString())->exists(), PersonalChangeRefused::monthIsSettled());
-    }
-
-    /**
-     * A loan that owes something in a month paid by the minimums needs one then, or it would never be paid.
-     *
-     * @param  DebtPlan|null  $plan  one that is only tried
-     * @param  list<string>|null  $loanIds  those that are changed, null for all: the others are not judged again, so that loans that lack one can get theirs one at a time
+     * @param  PersonalChangeRefused  $refusal  what to say of it
      *
      * @throws PersonalChangeRefused
      */
-    public function refuseWithoutMinimum(DebtForecasts $forecasts, PersonalDebt $debt, CarbonImmutable $from, #[SensitiveParameter] ?DebtPlan $plan = null, #[SensitiveParameter] ?array $loanIds = null): void
+    public function refuseIfSettledSince(PersonalDebt $debt, CarbonImmutable $month, PersonalChangeRefused $refusal): void
     {
-        $without = $forecasts->loansWithoutMinimum($debt, $from, $plan);
-
-        throw_if(($loanIds === null ? $without : array_intersect($without, $loanIds)) !== [], PersonalChangeRefused::loanNeedsMinimum());
+        throw_if($this->settled($debt, whenPaid: true)->whereRelation('month', 'month', '>=', $month->toDateString())->exists(), $refusal);
     }
 
     /**

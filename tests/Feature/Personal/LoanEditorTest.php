@@ -110,7 +110,7 @@ function settleLoans(string $month, string $settle): void
     }
 }
 
-const NEEDS_MINIMUM = 'Every loan that is not cleared needs a minimum above 0 to be paid by the minimums.';
+const NEEDS_MINIMUM = 'A loan would still owe something when the debt is paid by the minimums, but has no minimum then.';
 const COLLECTED_HAS_LOANS = 'This debt is made of loans. Enter balances and rates on each loan.';
 
 it('stores a debt with its loans in the order given', function (): void {
@@ -297,6 +297,44 @@ it('refuses the minimum while a loan has none', function (Closure $change): void
     }],
 ]);
 
+it('refuses a change that leaves another loan without a minimum', function (LoanDraft $loan, ?Closure $before, Closure $change): void {
+    // Lån B is cleared before June, when the minimums take over, so it needs none.
+    $debt = PersonalHome::collected($this->sam, [$loan, PersonalHome::loan('Lån B', 300000, '9', 0)], PersonalHome::plan('2027-01', 150000));
+    $before?->__invoke($debt);
+    $this->debts->setPlan($debt, minimumsFrom('2027-06'), replaceLater: false);
+    $rows = loanRows();
+
+    expect(fn () => $change($debt))->toThrow(PersonalChangeRefused::class, NEEDS_MINIMUM)
+        ->and(loanRows())->toEqual($rows)
+        ->and(DebtForecasts::for($this->sam)->loansWithoutMinimum($debt, PersonalHome::month('2027-01')))->toBe([]);
+})->with([
+    'add' => [
+        fn (): LoanDraft => PersonalHome::loan(balance: 200000, minimum: 10000),
+        null,
+        fn (PersonalDebt $debt): array => test()->loans->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan('Lån C', 5000000, '20')]),
+    ],
+    'setTerms' => [
+        fn (): LoanDraft => PersonalHome::loan(percent: '5', minimum: 50000),
+        null,
+        fn (PersonalDebt $debt): DebtLoanTerms => test()->loans->setTerms(loanNamed($debt), loanTermsFrom('2027-02')),
+    ],
+    'setBalances' => [
+        fn (): LoanDraft => PersonalHome::loan(balance: 200000, minimum: 10000),
+        null,
+        fn (PersonalDebt $debt) => test()->loans->setBalances($debt, PersonalHome::month('2027-02'), [loanNamed($debt)->id => Money::of(5000000, 'SEK')]),
+    ],
+    'removeTerms' => [
+        fn (): LoanDraft => PersonalHome::loan(),
+        fn (PersonalDebt $debt): DebtLoanTerms => test()->loans->setTerms(loanNamed($debt), loanTermsFrom('2027-02', '5', 50000)),
+        fn (PersonalDebt $debt) => test()->loans->removeTerms(loanNamed($debt)->terms()->get()->last()),
+    ],
+    'removeBalance' => [
+        fn (): LoanDraft => PersonalHome::loan(),
+        fn (PersonalDebt $debt) => test()->loans->setBalances($debt, PersonalHome::month('2027-02'), [loanNamed($debt)->id => Money::of(200000, 'SEK')]),
+        fn (PersonalDebt $debt) => test()->loans->removeBalance(loanNamed($debt)->balances()->get()->last()),
+    ],
+]);
+
 it('allows it when the loan without one is cleared', function (): void {
     $debt = PersonalHome::collected($this->sam, [PersonalHome::loan(), PersonalHome::loan('Lån B', 1500000, '9', 0)]);
     $this->loans->setBalances($debt, PersonalHome::month('2027-02'), [loanNamed($debt, 'Lån B')->id => Money::zero('SEK')]);
@@ -343,7 +381,7 @@ it('refuses to remove the only loan or one that is paid on', function (string $s
     $this->loans->add($debt, PersonalHome::month('2027-03'), [PersonalHome::loan('Lån C')]);
 
     // Lån A is from January, and February is settled.
-    expect(fn () => $this->loans->remove(loanNamed($debt)))->toThrow(PersonalChangeRefused::class, 'closed or already paid')
+    expect(fn () => $this->loans->remove(loanNamed($debt)))->toThrow(PersonalChangeRefused::class, 'Payments have been made on the loan, so it cannot be deleted. If it is paid off, enter 0 as its balance.')
         ->and($debt->loans()->count())->toBe(3);
 
     $this->loans->remove(loanNamed($debt, 'Lån C'));
@@ -577,6 +615,16 @@ it('refuses loans that together are more than can be counted', function (Closure
     }],
 ]);
 
+it('refuses to remove a balance when the loans together are then more than can be counted', function (): void {
+    $half = intdiv(LineConverter::MAX_BASE_MINOR, 2);
+    $debt = PersonalHome::collected($this->sam, [PersonalHome::loan(balance: $half, percent: '0', minimum: 0), PersonalHome::loan('Lån B', $half, '0', 0)], PersonalHome::plan('2027-01', 0));
+    $this->loans->setBalances($debt, PersonalHome::month('2027-02'), [loanNamed($debt)->id => Money::zero('SEK')]);
+    $this->loans->setBalances($debt, PersonalHome::month('2027-03'), [loanNamed($debt, 'Lån B')->id => Money::of($half + 1, 'SEK')]);
+
+    expect(fn () => $this->loans->removeBalance(loanNamed($debt)->balances()->get()->last()))->toThrow(InvalidArgumentException::class, 'The amount is below zero or too large.')
+        ->and(loanBalances(loanNamed($debt)))->toBe([['2027-01', $half], ['2027-02', 0]]);
+});
+
 it('lets loans that have outgrown what can be counted be corrected', function (): void {
     $debt = PersonalHome::collected($this->sam, [PersonalHome::loan(balance: LineConverter::MAX_BASE_MINOR - 1, minimum: 0), PersonalHome::loan('Lån B', 1, '9', 0)], PersonalHome::plan('2027-01', 0));
     $this->loans->setBalances($debt, PersonalHome::month('2027-03'), [loanNamed($debt)->id => Money::of(100, 'SEK')]);
@@ -621,6 +669,16 @@ it('takes a loan only in the currency of the debt', function (): void {
         ->and(fn () => $this->loans->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan(currency: 'EUR')]))->toThrow(CurrencyMismatch::class)
         ->and(DebtLoan::query()->count())->toBe(2);
 });
+
+it('compares the currencies of a new debt before anything is stored', function (string $currency): void {
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    expect(fn (): PersonalDebt => PersonalHome::collected($this->sam, currency: $currency))->toThrow(CurrencyMismatch::class)
+        ->and($queries)->toBe(0);
+})->with(['another one' => 'EUR', 'one there is no room for' => 'KRONOR']);
 
 it('changes and deletes a collected debt as any other', function (): void {
     $debt = PersonalHome::collected($this->sam);
@@ -748,11 +806,11 @@ it('reads any number of loans in the same queries', function (): void {
         ->and($one)->toBeLessThanOrEqual($without + 3);
 });
 
-it('keeps the texts and amounts of a failed change out of the log', function (string $method, string $rename, Closure $write): void {
+it('keeps the texts and amounts of a failed change out of the log', function (string $method, string $table, Closure $write): void {
     $debt = PersonalHome::collected($this->sam);
     $loan = loanNamed($debt);
     // The write itself fails in the database, as it would for a reason nobody foresaw.
-    DB::statement("ALTER TABLE {$rename} TO renamed");
+    DB::statement("ALTER TABLE {$table} ADD CONSTRAINT takes_nothing CHECK (false) NOT VALID");
     $caught = null;
 
     $log = loggedDuring(function () use ($write, $debt, $loan, &$caught): void {
@@ -774,11 +832,11 @@ it('keeps the texts and amounts of a failed change out of the log', function (st
     expect($arguments)->not->toBeEmpty()
         ->and($arguments->filter(fn (mixed $argument): bool => $argument instanceof Money || $argument instanceof LoanRate || $argument instanceof LoanDraft || $argument instanceof CollectedDraft || $argument instanceof DebtPlan)->all())->toBe([]);
 })->with([
-    'create' => ['create', 'personal_debt_loans RENAME COLUMN name', fn (LoanEditor $editor): PersonalDebt => $editor->create(test()->sam, new CollectedDraft('Hemligt', 'SEK', PersonalHome::month('2027-01'), [PersonalHome::loan('Hemligt lån', 7654321, '77.77')], PersonalHome::plan('2027-01'), 'Hemlig text', false))],
-    'add' => ['add', 'personal_debt_loan_terms RENAME COLUMN percent', fn (LoanEditor $editor, PersonalDebt $debt): array => $editor->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan('Hemligt lån', 7654321, '77.77')])],
-    'rename' => ['rename', 'personal_debt_loans RENAME COLUMN name', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan) => $editor->rename($loan, 'Hemligt lån')],
-    'setTerms' => ['setTerms', 'personal_debt_loan_terms RENAME COLUMN percent', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): DebtLoanTerms => $editor->setTerms($loan, loanTermsFrom('2027-02', '77.77', 7654321))],
-    'setBalances' => ['setBalances', 'personal_debt_loan_balances RENAME COLUMN balance_minor', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan) => $editor->setBalances($debt, PersonalHome::month('2027-02'), [$loan->id => Money::of(7654321, 'SEK')])],
+    'create' => ['create', 'personal_debt_loans', fn (LoanEditor $editor): PersonalDebt => $editor->create(test()->sam, new CollectedDraft('Hemligt', 'SEK', PersonalHome::month('2027-01'), [PersonalHome::loan('Hemligt lån', 7654321, '77.77')], PersonalHome::plan('2027-01'), 'Hemlig text', false))],
+    'add' => ['add', 'personal_debt_loan_terms', fn (LoanEditor $editor, PersonalDebt $debt): array => $editor->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan('Hemligt lån', 7654321, '77.77')])],
+    'rename' => ['rename', 'personal_debt_loans', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan) => $editor->rename($loan, 'Hemligt lån')],
+    'setTerms' => ['setTerms', 'personal_debt_loan_terms', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): DebtLoanTerms => $editor->setTerms($loan, loanTermsFrom('2027-02', '77.77', 7654321))],
+    'setBalances' => ['setBalances', 'personal_debt_loan_balances', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan) => $editor->setBalances($debt, PersonalHome::month('2027-02'), [$loan->id => Money::of(7654321, 'SEK')])],
 ]);
 
 it('tells a refusal in the language of the caller, without a name or an amount', function (string $method, string $swedish): void {
@@ -789,7 +847,8 @@ it('tells a refusal in the language of the caller, without a name or an amount',
     expect(PersonalChangeRefused::{$method}()->getMessage())->toBe($swedish)->not->toBe($english);
 })->with([
     ['tooManyLoans', 'En skuld kan ha högst 20 lån.'],
-    ['loanNeedsMinimum', 'Varje lån som inte är slutbetalt behöver ett lägsta belopp över 0 för att betalas med lägsta beloppen.'],
+    ['loanNeedsMinimum', 'Ett lån skulle ha något kvar att betala när skulden betalas med lägsta beloppen, men har inget lägsta belopp då. Det kan vara ett annat lån än det du ändrar. Ange ett lägsta belopp över 0 för det.'],
+    ['loanIsPaid', 'Betalningar har gjorts på lånet, så det kan inte tas bort. Är det slutbetalt anger du 0 som saldo.'],
     ['notCollected', 'Lån kan bara läggas in på en skuld som består av lån.'],
     ['collectedHasLoans', 'Den här skulden består av lån. Lägg in saldon och räntor på varje lån.'],
     ['onlyLoan', 'Det är skuldens enda lån. Ta bort skulden i stället.'],

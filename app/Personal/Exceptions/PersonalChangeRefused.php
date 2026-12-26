@@ -179,11 +179,12 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
-     * Nothing would ever be paid on a loan without one.
+     * Nothing would ever be paid on a loan without one. Which loan it is is not told, only that it may not be the one that was
+     * changed: they share one payment.
      */
     public static function loanNeedsMinimum(): self
     {
-        return new self(__('Every loan that is not cleared needs a minimum above 0 to be paid by the minimums.'));
+        return new self(__('A loan would still owe something when the debt is paid by the minimums, but has no minimum then. It can be another loan than the one you change. Enter a minimum above 0 for it.'));
     }
 
     /**
@@ -200,6 +201,14 @@ final class PersonalChangeRefused extends RuntimeException
     public static function collectedHasLoans(): self
     {
         return new self(__('This debt is made of loans. Enter balances and rates on each loan.'));
+    }
+
+    /**
+     * What was paid was divided among the loans there were, and a closed month keeps its figures.
+     */
+    public static function loanIsPaid(): self
+    {
+        return new self(__('Payments have been made on the loan, so it cannot be deleted. If it is paid off, enter 0 as its balance.'));
     }
 
     /**

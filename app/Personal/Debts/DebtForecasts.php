@@ -95,21 +95,24 @@ final class DebtForecasts
 
     /**
      * The loans of a collected debt that owe something in a month from the given one on that is paid by the minimums, and have
-     * none then; with a plan as in `triedLoans()`. None of any other debt.
+     * none then.
      *
      * @return list<string> their ids
      */
-    public function loansWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from, #[SensitiveParameter] ?DebtPlan $plan = null): array
+    public function loansWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from): array
     {
-        if (! $this->isCollected($debt)) {
-            return [];
-        }
+        return $this->collectedTermsOf($debt)->loansWithoutMinimum($this->loans($debt), $from);
+    }
 
-        $terms = $this->collectedTermsOf($debt);
-
-        return $plan instanceof DebtPlan
-            ? $terms->withPlan($plan, dropLater: true)->loansWithoutMinimum($this->triedLoans($debt, $plan), $from)
-            : $terms->loansWithoutMinimum($this->loans($debt), $from);
+    /**
+     * The same with a plan, from its month on.
+     *
+     * @param  CollectedForecast  $tried  what `triedLoans()` gave for the plan
+     * @return list<string> their ids
+     */
+    public function triedLoansWithoutMinimum(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan, #[SensitiveParameter] CollectedForecast $tried): array
+    {
+        return $this->collectedTermsOf($debt)->withPlan($plan, dropLater: true)->loansWithoutMinimum($tried, $plan->from);
     }
 
     /**
