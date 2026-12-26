@@ -127,6 +127,13 @@ describe('outcomeOf', () => {
         );
     });
 
+    it('says that it is part of another debt', () => {
+        expect(outcomeOf(t, forecast({ outcome: 'moved' }), false)).toEqual({
+            text: 'moved to another debt',
+            warning: false,
+        });
+    });
+
     it('warns when the bill grows', () => {
         expect(outcomeOf(t, forecast({ outcome: 'grows' }), true)).toEqual({
             text: 'the bill grows with this payment',
@@ -236,6 +243,9 @@ describe('planText', () => {
         expect(text({ way: 'full', amount: sek(0) })).toBe('all of the bill');
         expect(text({ way: 'lowest', lowest_percent: '3.50' })).toBe(
             '3.5 % of the bill, at least SEK 1,000.00',
+        );
+        expect(text({ way: 'minimum', amount: sek(0) })).toBe(
+            'the lowest amount of each loan',
         );
     });
 

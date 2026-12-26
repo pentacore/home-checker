@@ -46,6 +46,7 @@ export const kindLabel = (t: Translate, kind: DebtKind): string =>
         student: t('Student loan'),
         instalment: t('Instalment plan'),
         loan: t('Other loan'),
+        collected: t('Collected loans'),
     })[kind];
 
 export const wayLabel = (t: Translate, way: PaymentWay): string =>
@@ -54,6 +55,7 @@ export const wayLabel = (t: Translate, way: PaymentWay): string =>
         straight: t('Straight amortisation'),
         full: t('The whole bill'),
         lowest: t('The lowest amount'),
+        minimum: t('The lowest amount'),
     })[way];
 
 /** The ways a kind can be paid, the most likely first. */
@@ -95,6 +97,7 @@ export function planText(t: Translate, plan: DebtPlan): string {
                 percent: formatDecimal(plan.lowest_percent ?? '0'),
                 amount: formatMoney(plan.amount),
             }),
+        minimum: () => t('the lowest amount of each loan'),
     }[plan.way]();
 
     return plan.purchases.minor > 0
@@ -136,6 +139,8 @@ export function outcomeOf(
                           }),
                 warning: false,
             };
+        case 'moved':
+            return { text: t('moved to another debt'), warning: false };
         case 'paid_off':
             return {
                 text:

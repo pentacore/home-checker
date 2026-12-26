@@ -60,7 +60,7 @@ final class StorePersonalDebtRequest extends FormRequest
             /** What the debt is, for example `Car loan`. */
             'name' => ['required', ...PersonalRules::name()],
             /** `card` for a credit card, `student` for a student loan, `instalment` for something paid by instalments, `loan` for any other. It cannot be changed afterwards. */
-            'kind' => ['required', Rule::enum(DebtKind::class)],
+            'kind' => ['required', Rule::enum(DebtKind::class)->except([DebtKind::Collected])],
             /** The ISO 4217 currency code in capitals of every amount of the debt. It cannot be changed afterwards. */
             'currency' => ['required', ...PersonalRules::currency()],
             /** The month of the balance as `YYYY-MM`, where the rate and the plan start too: the current one, or the next when this month's payment is already made. */
@@ -72,7 +72,7 @@ final class StorePersonalDebtRequest extends FormRequest
             /** The fee of each payment, in minor units. Default 0. */
             'fee_minor' => ['sometimes', 'required', ...PersonalRules::amount()],
             /** How it is paid: `same` for a fixed amount with interest and fee in it, `straight` for a fixed amortisation with them on top (not for a card), `full` for the whole bill of a card, `lowest` for a percent of the bill of a card, at least an amount. */
-            'way' => ['required', Rule::enum(PaymentWay::class)],
+            'way' => ['required', Rule::enum(PaymentWay::class)->except([PaymentWay::Minimum])],
             /** In minor units of the debt's currency: each payment with `same`, the amortisation with `straight`, the least that is paid with `lowest`. Required but with `full`, which does not use it. */
             'amount_minor' => ['required_unless:way,full', 'nullable', ...PersonalRules::amount()],
             /** With `lowest` only, and then required: how much of the bill is paid, in percent as a string from `0` to `100` with up to two decimals, for example `3.5`. */

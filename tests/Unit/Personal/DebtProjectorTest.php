@@ -58,6 +58,14 @@ function cardTerms(DebtPlan $plan, array $paid = [], ?string $endedFrom = null, 
     return new DebtTerms(DebtKind::Card, 'SEK', ['2026-12' => $bill], [debtRate($percent, $fee)], [$plan], $paid, $endedFrom === null ? null : debtMonth($endedFrom));
 }
 
+/**
+ * The same debt, moved into another one from a month on.
+ */
+function movedTerms(DebtTerms $terms, string $from): DebtTerms
+{
+    return new DebtTerms($terms->kind, $terms->currency, $terms->balances, $terms->rates, $terms->plans, $terms->paid, $terms->endedFrom, debtMonth($from));
+}
+
 function projectDebt(DebtTerms $terms, string $now = '2026-12'): DebtForecast
 {
     return DebtProjector::project($terms, debtMonth($now));
@@ -80,8 +88,9 @@ it('knows the ways of paying of each kind', function (): void {
         ->and($ways(DebtKind::Loan))->toBe([PaymentWay::Same, PaymentWay::Straight])
         ->and($ways(DebtKind::Student))->toBe([PaymentWay::Same, PaymentWay::Straight])
         ->and($ways(DebtKind::Instalment))->toBe([PaymentWay::Same, PaymentWay::Straight])
-        ->and(array_column(DebtKind::cases(), 'value'))->toBe(['card', 'student', 'instalment', 'loan'])
-        ->and(array_column(PaymentWay::cases(), 'value'))->toBe(['same', 'straight', 'full', 'lowest'])
+        ->and($ways(DebtKind::Collected))->toBe([PaymentWay::Same, PaymentWay::Minimum])
+        ->and(array_column(DebtKind::cases(), 'value'))->toBe(['card', 'student', 'instalment', 'loan', 'collected'])
+        ->and(array_column(PaymentWay::cases(), 'value'))->toBe(['same', 'straight', 'full', 'lowest', 'minimum'])
         ->and(DebtKind::Card->isCard())->toBeTrue()
         ->and(DebtKind::Loan->isCard())->toBeFalse();
 });
@@ -351,6 +360,47 @@ it('is paid off when a card ended before a first bill of nothing', function (): 
 it('has a month of nothing for a card that is paid off', function (): void {
     expect(projectDebt(cardTerms(debtPlan(1000000)))->month(debtMonth('2027-05')))->toEqual(new DebtMonth(debtMonth('2027-05'), 0, 0, 0, true, 0, 0, 0));
 });
+
+it('ends a debt before the month it moves', function (DebtTerms $terms): void {
+    $forecast = projectDebt(movedTerms($terms, '2027-03'));
+
+    // Until then it is as it would have been.
+    expect($forecast->rows())->toEqual(array_slice(projectDebt($terms)->rows(), 0, 3))
+        ->and($forecast->rows())->toHaveCount(3)
+        ->and($forecast->outcome)->toBe(DebtOutcome::Moved)
+        ->and($forecast->month(debtMonth('2027-03')))->toBeNull()
+        ->and($forecast->payoffMonth())->toBeNull()
+        ->and($forecast->interest())->toBeNull()
+        ->and($forecast->payments())->toBeNull()
+        ->and($forecast->settlesAt())->toBeNull();
+})->with([
+    'a loan' => fn (): DebtTerms => loanTerms([debtPlan(100000)]),
+    'a quarterly loan' => fn (): DebtTerms => loanTerms([quarterlyPlan('2027-02')]),
+    'a card' => fn (): DebtTerms => cardTerms(debtPlan(50000)),
+    'a card with purchases' => fn (): DebtTerms => cardTerms(debtPlan(150000, purchases: 100000)),
+    'a card that owes nothing' => fn (): DebtTerms => cardTerms(debtPlan(1000000)),
+]);
+
+it('has no months of a debt that moves in its first one', function (): void {
+    $forecast = projectDebt(movedTerms(loanTerms([debtPlan(100000)]), '2026-12'));
+
+    expect($forecast->rows())->toBe([])
+        ->and($forecast->outcome)->toBe(DebtOutcome::Moved);
+});
+
+it('is paid off when that comes before the move', function (): void {
+    expect(projectDebt(movedTerms(loanTerms([debtPlan(9000000)]), '2027-03'))->outcome)->toBe(DebtOutcome::PaidOff);
+});
+
+it('keeps the month a debt moves when its plan is replaced', function (): void {
+    $terms = new DebtTerms(DebtKind::Loan, 'SEK', ['2026-12' => 2000000], [debtRate('12')], [debtPlan(100000)], [], null, CarbonImmutable::parse('2027-03-17'));
+
+    expect($terms->withPlan(debtPlan(50000), dropLater: true)->movedFrom?->toDateString())->toBe('2027-03-01');
+});
+
+it('refuses the minimum of collected loans for a debt of its own', function (): void {
+    projectDebt(loanTerms([debtPlan(0, PaymentWay::Minimum)]));
+})->throws(InvalidArgumentException::class);
 
 it('takes any day of a month as that month', function (): void {
     $forecast = DebtProjector::project(loanTerms([debtPlan(100000)]), CarbonImmutable::parse('2027-01-31 23:00'));

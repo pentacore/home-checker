@@ -14,12 +14,15 @@ final readonly class DebtTerms
 {
     public ?CarbonImmutable $endedFrom;
 
+    public ?CarbonImmutable $movedFrom;
+
     /**
      * @param  array<string, int>  $balances  by month (`Y-m`): what was owed before that month's payment, at least one
      * @param  list<DebtRate>  $rates  in any order, no two from the same month
      * @param  list<DebtPlan>  $plans  in any order, no two from the same month
      * @param  array<string, int>  $paid  by month (`Y-m`): what was paid, 0 when nothing was; a month left out goes by the plan
      * @param  CarbonImmutable|null  $endedFrom  the first month a card is no longer used
+     * @param  CarbonImmutable|null  $movedFrom  the first month it is part of another debt
      */
     public function __construct(
         public DebtKind $kind,
@@ -29,8 +32,10 @@ final readonly class DebtTerms
         #[SensitiveParameter] public array $plans,
         #[SensitiveParameter] public array $paid,
         ?CarbonImmutable $endedFrom,
+        ?CarbonImmutable $movedFrom = null,
     ) {
         $this->endedFrom = $endedFrom?->startOfMonth();
+        $this->movedFrom = $movedFrom?->startOfMonth();
     }
 
     /**
@@ -40,6 +45,6 @@ final readonly class DebtTerms
     {
         $kept = array_filter($this->plans, fn (DebtPlan $other): bool => $other->from < $plan->from || (! $dropLater && $other->from > $plan->from));
 
-        return new self($this->kind, $this->currency, $this->balances, $this->rates, [...array_values($kept), $plan], $this->paid, $this->endedFrom);
+        return new self($this->kind, $this->currency, $this->balances, $this->rates, [...array_values($kept), $plan], $this->paid, $this->endedFrom, $this->movedFrom);
     }
 }

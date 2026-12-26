@@ -8,13 +8,13 @@ import type { DebtKind, PaymentInterval, PaymentWay } from '../enums';
 
 export type StorePersonalDebtRequest = {
   name: string;
-  kind: DebtKind;
+  kind: Exclude<DebtKind, 'collected'>;
   currency: string;
   month: string;
   balance_minor: number;
   percent: string;
   fee_minor?: number;
-  way: PaymentWay;
+  way: Exclude<PaymentWay, 'minimum'>;
   amount_minor?: number | null;
   lowest_percent?: string | null;
   interval: Extract<PaymentInterval, 'month' | 'quarter'>;

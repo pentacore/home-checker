@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Personal\Debts;
 
 use App\Costs\LineConverter;
-use App\Money\Currencies;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 use SensitiveParameter;
@@ -26,12 +25,6 @@ final class DebtProjector
     /** The longest a debt is projected from the present month: 100 years. */
     public const int MAX_MONTHS = 1200;
 
-    /** 2 x 12 x 100 x 10 000: twice what a yearly percent of four decimals is divided by for a month. */
-    private const string MONTHLY = '24000000';
-
-    /** 2 x 100 x 10 000: twice what a percent of four decimals is divided by. */
-    private const string WHOLE = '2000000';
-
     public static function project(#[SensitiveParameter] DebtTerms $terms, CarbonImmutable $now): DebtForecast
     {
         return self::run($terms, $now, untilDecided: false);
@@ -50,7 +43,7 @@ final class DebtProjector
             return null;
         }
 
-        $plans = self::byMonth($terms->plans);
+        $plans = DebtMath::byMonth($terms->plans);
         $current = array_find(array_reverse($plans), fn (DebtPlan $plan): bool => $plan->from <= $next->month) ?? $plans[0] ?? null;
 
         if ($current === null || array_any($plans, fn (DebtPlan $plan): bool => $plan->from >= $current->from && $plan->purchasesMinor > 0)) {
@@ -58,40 +51,14 @@ final class DebtProjector
         }
 
         $interval = $current->interval->months() ?? 1;
-        $late = max(0, self::index($next->month) - self::index($current->dueFrom));
+        $late = max(0, DebtMath::index($next->month) - DebtMath::index($current->dueFrom));
         $dueFrom = $current->dueFrom->addMonths(intdiv($late + $interval - 1, $interval) * $interval);
-        $unit = 10 ** Currencies::fractionDigits($terms->currency);
 
-        $paysOff = fn (int $units): bool => self::run(
-            $terms->withPlan(new DebtPlan($next->month, PaymentWay::Same, $units * $unit, null, $current->interval, $dueFrom, 0), dropLater: true),
+        return DebtMath::lowestAmount($next->owedMinor, $terms->currency, fn (int $minor): bool => self::run(
+            $terms->withPlan(new DebtPlan($next->month, PaymentWay::Same, $minor, null, $current->interval, $dueFrom, 0), dropLater: true),
             $now,
             untilDecided: true,
-        )->outcome === DebtOutcome::PaidOff;
-
-        // What is owed is mostly enough at once; interest and fee may ask for more.
-        $low = 0;
-        $high = max(1, intdiv($next->owedMinor, $unit));
-
-        while (! $paysOff($high)) {
-            if ($high * $unit > 4 * LineConverter::MAX_BASE_MINOR) {
-                return null;
-            }
-
-            $low = $high;
-            $high *= 2;
-        }
-
-        while ($high - $low > 1) {
-            $middle = intdiv($low + $high, 2);
-
-            if ($paysOff($middle)) {
-                $high = $middle;
-            } else {
-                $low = $middle;
-            }
-        }
-
-        return $high * $unit;
+        )->outcome === DebtOutcome::PaidOff);
     }
 
     /**
@@ -102,21 +69,23 @@ final class DebtProjector
     private static function run(#[SensitiveParameter] DebtTerms $terms, CarbonImmutable $now, bool $untilDecided): DebtForecast
     {
         $isCard = $terms->kind->isCard();
-        $balances = self::byIndex($terms->balances);
+        $balances = DebtMath::byIndex($terms->balances);
         throw_if($balances === [], InvalidArgumentException::class, 'A debt needs a balance.');
 
-        $paid = self::byIndex($terms->paid);
+        $paid = DebtMath::byIndex($terms->paid);
         $first = min(array_keys($balances));
-        $rates = self::startingAt($terms->rates, $first);
-        $plans = self::startingAt($terms->plans, $first);
+        $rates = DebtMath::startingAt($terms->rates, $first);
+        $plans = DebtMath::startingAt($terms->plans, $first);
         $rate = $rates[$first] ?? throw new InvalidArgumentException('A debt needs a rate from its first month.');
         $plan = $plans[$first] ?? throw new InvalidArgumentException('A debt needs a plan from its first month.');
         self::assertPercents($rates, $plans);
 
         $lastBalance = max(array_keys($balances));
         $lastChange = $untilDecided ? self::lastChange($rates, $plans, $balances, $paid) : null;
-        $ended = $terms->endedFrom instanceof CarbonImmutable ? self::index($terms->endedFrom) : null;
-        $end = self::index($now) + self::MAX_MONTHS;
+        $ended = $terms->endedFrom instanceof CarbonImmutable ? DebtMath::index($terms->endedFrom) : null;
+        $moved = $terms->movedFrom instanceof CarbonImmutable ? DebtMath::index($terms->movedFrom) : null;
+        $end = DebtMath::index($now) + self::MAX_MONTHS;
+        $stop = min($end, $ended ?? $end, $moved ?? $end);
 
         $month = CarbonImmutable::parse(sprintf('%04d-%02d-01', intdiv($first - 1, 12), ($first - 1) % 12 + 1));
         $rows = [];
@@ -131,7 +100,7 @@ final class DebtProjector
         $leftBefore = null;
         $outgrown = false;
 
-        for ($index = $first; $index < $end && ($ended === null || $index < $ended); $index++) {
+        for ($index = $first; $index < $stop; $index++) {
             $rate = $rates[$index] ?? $rate;
             $plan = $plans[$index] ?? $plan;
             $entered = $balances[$index] ?? null;
@@ -143,7 +112,7 @@ final class DebtProjector
                 break;
             }
 
-            $late = $index - self::index($plan->dueFrom);
+            $late = $index - DebtMath::index($plan->dueFrom);
             $isDue = $late >= 0 && $late % ($plan->interval->months() ?? 1) === 0;
 
             if ($isCard) {
@@ -152,8 +121,8 @@ final class DebtProjector
             } else {
                 $waiting[] = $rate->percent;
                 $unpaid = $entered === null
-                    ? $unpaid + self::part($owed, $rate->percent, self::MONTHLY)
-                    : array_sum(array_map(fn (string $percent): int => self::part($owed, $percent, self::MONTHLY), $waiting));
+                    ? $unpaid + DebtMath::part($owed, $rate->percent, DebtMath::MONTHLY)
+                    : array_sum(array_map(fn (string $percent): int => DebtMath::part($owed, $percent, DebtMath::MONTHLY), $waiting));
                 $row = self::loanMonth($month, $plan, $rate, $owed, $unpaid, $isDue, $paid[$index] ?? null);
                 $after = $row->leftMinor;
 
@@ -192,7 +161,9 @@ final class DebtProjector
         // An ended card gets no more bills.
         $hasEnded = $ended !== null && $index >= $ended;
         $owed = $hasEnded ? $left : $owed;
-        $outcome = self::outcome($owed, $before, $unpaid, $isCard && ! $hasEnded && $plan->purchasesMinor > 0, $outgrown);
+        $outcome = $moved !== null && $index >= $moved
+            ? DebtOutcome::Moved
+            : self::outcome($owed, $before, $unpaid, $isCard && ! $hasEnded && $plan->purchasesMinor > 0, $outgrown);
 
         return new DebtForecast(
             $rows,
@@ -219,7 +190,7 @@ final class DebtProjector
         return new DebtMonth(
             $month,
             $owed,
-            $left > 0 ? self::part($left, $rate->percent, self::MONTHLY) : 0,
+            $left > 0 ? DebtMath::part($left, $rate->percent, DebtMath::MONTHLY) : 0,
             $left > 0 ? $rate->feeMinor : 0,
             $due,
             $planned,
@@ -247,7 +218,7 @@ final class DebtProjector
     }
 
     /**
-     * Where the run ended.
+     * Where the run ended, unless the debt moved.
      *
      * @param  int  $before  what was owed a month earlier
      * @param  int  $unpaid  the interest not yet paid
@@ -274,23 +245,9 @@ final class DebtProjector
             PaymentWay::Same => min($plan->amountMinor, $owed + $costs),
             PaymentWay::Straight => min($plan->amountMinor, $owed) + $costs,
             PaymentWay::Full => $owed + $costs,
-            PaymentWay::Lowest => min(max(self::part($owed, $plan->percent ?? '', self::WHOLE), $plan->amountMinor), $owed + $costs),
+            PaymentWay::Lowest => min(max(DebtMath::part($owed, $plan->percent ?? '', DebtMath::WHOLE), $plan->amountMinor), $owed + $costs),
+            PaymentWay::Minimum => throw new InvalidArgumentException('Only collected loans are paid by their minimums.'),
         };
-    }
-
-    /**
-     * A percent of an amount, rounded half up to a whole minor unit. The percent counts as ten thousandths, so all is done in
-     * integers.
-     *
-     * @param  numeric-string  $twiceDivisor  twice what the amount times the ten thousandths is divided by
-     */
-    private static function part(#[SensitiveParameter] int $minor, #[SensitiveParameter] string $percent, string $twiceDivisor): int
-    {
-        $tenThousandths = bcmul(self::decimal($percent), '10000', 0);
-        $twice = bcmul(bcmul((string) $minor, $tenThousandths, 0), '2', 0);
-
-        // Twice the fraction plus one half, over twice the divisor: bcdiv truncates, which is then the rounding.
-        return (int) bcdiv(bcadd($twice, bcdiv($twiceDivisor, '2', 0), 0), $twiceDivisor, 0);
     }
 
     /**
@@ -302,24 +259,14 @@ final class DebtProjector
     private static function assertPercents(#[SensitiveParameter] array $rates, #[SensitiveParameter] array $plans): void
     {
         foreach ($rates as $rate) {
-            self::decimal($rate->percent);
+            DebtMath::decimal($rate->percent);
         }
 
         foreach ($plans as $plan) {
             if ($plan->way === PaymentWay::Lowest || $plan->percent !== null) {
-                self::decimal($plan->percent ?? '');
+                DebtMath::decimal($plan->percent ?? '');
             }
         }
-    }
-
-    /**
-     * @return numeric-string
-     */
-    private static function decimal(#[SensitiveParameter] string $percent): string
-    {
-        throw_if(preg_match('/^\d+(\.\d{1,4})?$/D', $percent) !== 1 || ! is_numeric($percent), InvalidArgumentException::class, 'A percent is a decimal number with at most four decimals.');
-
-        return $percent;
     }
 
     /**
@@ -337,61 +284,7 @@ final class DebtProjector
             ...array_keys($paid),
             ...array_keys($rates),
             ...array_keys($plans),
-            ...array_values(array_map(fn (DebtPlan $plan): int => self::index($plan->dueFrom), $plans)),
+            ...array_values(array_map(fn (DebtPlan $plan): int => DebtMath::index($plan->dueFrom), $plans)),
         ]);
-    }
-
-    /**
-     * @template T of DebtRate|DebtPlan
-     *
-     * @param  list<T>  $entries
-     * @return list<T> the earliest first
-     */
-    private static function byMonth(#[SensitiveParameter] array $entries): array
-    {
-        usort($entries, fn (DebtRate|DebtPlan $a, DebtRate|DebtPlan $b): int => $a->from <=> $b->from);
-
-        return $entries;
-    }
-
-    /**
-     * @template T of DebtRate|DebtPlan
-     *
-     * @param  list<T>  $entries
-     * @return array<int, T> by the number of the month each starts in; the one in force in the first month starts there
-     */
-    private static function startingAt(#[SensitiveParameter] array $entries, int $first): array
-    {
-        $starting = [];
-
-        foreach (self::byMonth($entries) as $entry) {
-            $starting[max($first, self::index($entry->from))] = $entry;
-        }
-
-        return $starting;
-    }
-
-    /**
-     * @param  array<string, int>  $months  by month (`Y-m`)
-     * @return array<int, int> by the month's number
-     */
-    private static function byIndex(#[SensitiveParameter] array $months): array
-    {
-        $byIndex = [];
-
-        foreach ($months as $month => $minor) {
-            [$year, $number] = explode('-', $month);
-            $byIndex[(int) $year * 12 + (int) $number] = $minor;
-        }
-
-        return $byIndex;
-    }
-
-    /**
-     * The month as a number that grows by one a month.
-     */
-    private static function index(CarbonImmutable $month): int
-    {
-        return $month->year * 12 + $month->month;
     }
 }

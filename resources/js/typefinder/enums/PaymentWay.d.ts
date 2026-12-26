@@ -4,4 +4,4 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type PaymentWay = 'same' | 'straight' | 'full' | 'lowest';
+export type PaymentWay = 'same' | 'straight' | 'full' | 'lowest' | 'minimum';

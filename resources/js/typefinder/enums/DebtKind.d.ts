@@ -4,4 +4,4 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type DebtKind = 'card' | 'student' | 'instalment' | 'loan';
+export type DebtKind = 'card' | 'student' | 'instalment' | 'loan' | 'collected';

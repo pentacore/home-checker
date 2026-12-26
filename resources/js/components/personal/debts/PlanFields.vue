@@ -46,6 +46,7 @@ const amountLabel = computed(
             }),
             full: '',
             lowest: t('At least (:currency)', { currency: props.currency }),
+            minimum: '',
         })[input.value.way],
 );
 
@@ -58,6 +59,7 @@ const wayHint = computed(
             ),
             full: t('All that is owed, each month.'),
             lowest: t('A percent of the bill, but never less than an amount.'),
+            minimum: '',
         })[input.value.way],
 );
 </script>

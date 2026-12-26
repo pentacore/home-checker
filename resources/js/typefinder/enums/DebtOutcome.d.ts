@@ -4,4 +4,4 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type DebtOutcome = 'paid_off' | 'never' | 'settles' | 'grows';
+export type DebtOutcome = 'paid_off' | 'never' | 'settles' | 'grows' | 'moved';

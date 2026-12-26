@@ -8,7 +8,7 @@ import type { PaymentInterval, PaymentWay } from '../enums';
 
 export type StorePersonalDebtPlanRequest = {
   from: string;
-  way: PaymentWay;
+  way: Exclude<PaymentWay, 'minimum'>;
   amount_minor?: number | null;
   lowest_percent?: string | null;
   interval: Extract<PaymentInterval, 'month' | 'quarter'>;

@@ -760,6 +760,11 @@ it('refuses what is not valid with a text, and never repeats it', function (stri
 
     yield 'kind' => ['POST', '/debts', loanBody(kind: 'Hemlig'), 'kind'];
     yield 'way' => ['POST', '/debts/{debt}/plans', planBody(way: 'Hemlig'), 'way'];
+    // Collected loans can be projected but not yet stored.
+    yield 'kind of collected loans' => ['POST', '/debts', loanBody(kind: 'collected'), 'kind'];
+    yield 'first way of collected loans' => ['POST', '/debts', loanBody(way: 'minimum'), 'way'];
+    yield 'way of collected loans' => ['POST', '/debts/{debt}/plans', planBody(way: 'minimum'), 'way'];
+    yield 'tried way of collected loans' => ['POST', '/debts/{debt}/try', planBody(way: 'minimum'), 'way'];
     yield 'interval' => ['POST', '/debts', loanBody(interval: 'year'), 'interval'];
     yield 'plan interval' => ['POST', '/debts/{debt}/plans', planBody(interval: 'once'), 'interval'];
     yield 'comment' => ['POST', '/debts', loanBody(comment: $long), 'comment'];
