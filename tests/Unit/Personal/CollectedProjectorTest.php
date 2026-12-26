@@ -262,11 +262,28 @@ it('goes on from a loan added after everything was cleared', function (): void {
     $forecast = projectCollected(collectedTerms(loans: [$first, $added]));
 
     expect($forecast->whole->rows())->toHaveCount(5)
-        ->and($forecast->whole->month(collectedMonth('2027-02')))->toEqual(new DebtMonth(collectedMonth('2027-02'), 0, 0, 0, true, 0, 0, 0))
+        ->and($forecast->whole->month(collectedMonth('2027-02')))->toEqual(new DebtMonth(collectedMonth('2027-02'), 0, 0, 0, false, 0, 0, 0))
         ->and($forecast->whole->payments())->toBe(3)
         ->and($forecast->whole->payoffMonth()?->format('Y-m'))->toBe('2027-05')
         ->and($forecast->clearedIn('A')?->format('Y-m'))->toBe('2027-01')
         ->and($forecast->clearedIn('B')?->format('Y-m'))->toBe('2027-05');
+});
+
+it('has no payment due in a month when no loan owes anything', function (): void {
+    $added = new LoanTerms('B', ['2027-05' => 200000], [loanRate('12', 0, '2027-05')]);
+    $whole = projectCollected(collectedTerms(loans: [loanA(['2027-03' => 0]), $added]))->whole;
+
+    expect(array_map(fn (DebtMonth $row): array => [$row->month->format('Y-m'), $row->due, $row->plannedMinor], $whole->rows()))->toBe([
+        ['2027-01', true, 180000],
+        ['2027-02', true, 180000],
+        ['2027-03', false, 0],
+        ['2027-04', false, 0],
+        ['2027-05', true, 180000],
+        ['2027-06', true, 22220],
+    ])
+        ->and($whole->coveringIn(collectedMonth('2027-02'))?->month->format('Y-m'))->toBe('2027-02')
+        ->and($whole->coveringIn(collectedMonth('2027-03')))->toBeNull()
+        ->and($whole->payments())->toBe(4);
 });
 
 it('finds the lowest payment that ends all loans', function (): void {

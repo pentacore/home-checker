@@ -14,9 +14,9 @@ use SensitiveParameter;
  * Projects loans that are paid together month by month from the first balance. A pure calculation in whole minor units; each
  * loan's interest is rounded half up once a month.
  *
- * There is one payment every month, without a fee. It covers the interest of every loan, then the rest of each loan's minimum,
- * and what is left goes to the loans in full; each step takes the highest rate first, and at the same rate the loan added
- * first. Interest that is not covered is added to its loan.
+ * There is one payment, without a fee, every month in which something is owed. It covers the interest of every loan, then the
+ * rest of each loan's minimum, and what is left goes to the loans in full; each step takes the highest rate first, and at the
+ * same rate the loan added first. Interest that is not covered is added to its loan.
  */
 final class CollectedProjector
 {
@@ -66,6 +66,7 @@ final class CollectedProjector
 
         $month = CarbonImmutable::parse(sprintf('%04d-%02d-01', intdiv($first - 1, 12), ($first - 1) % 12 + 1));
         $rows = [];
+        $intervals = [];
         $months = [];
         $cleared = [];
         // By the loan's place among the loans, as the balances and rates. A loan owes nothing before it starts.
@@ -99,7 +100,12 @@ final class CollectedProjector
             $left = array_sum($owed);
 
             if (! $untilDecided) {
-                $rows[] = new DebtMonth($month, $all, array_sum($interest), 0, true, $planned, array_sum($shares), $left);
+                // Nothing falls due while nothing is owed.
+                if ($all > 0) {
+                    $intervals[count($rows)] = PaymentInterval::Month;
+                }
+
+                $rows[] = new DebtMonth($month, $all, array_sum($interest), 0, $all > 0, $planned, array_sum($shares), $left);
 
                 foreach ($terms->loans as $place => $loan) {
                     if (isset($shares[$place])) {
@@ -130,7 +136,7 @@ final class CollectedProjector
         return new CollectedForecast(
             new DebtForecast(
                 $rows,
-                array_map(fn (): PaymentInterval => PaymentInterval::Month, $rows),
+                $intervals,
                 $left === 0 ? DebtOutcome::PaidOff : DebtOutcome::Never,
                 $left,
                 null,
