@@ -182,6 +182,18 @@ Database changes are applied before the new version starts. The running version 
 
 To go back a version, set the older tag **and** restore the backup from before the upgrade. An older version doesn't undo database changes.
 
+### To the version with expenses
+
+Stop the app before the database is changed:
+
+```bash
+docker compose pull
+docker compose stop web queue scheduler
+docker compose up -d
+```
+
+`up -d` runs `migrate` first and then starts the three again. If you leave them running, the old version meets the new database until it is replaced. Sharing picked payments then fails, and a household that is created in that time has no categories.
+
 ### Going back from the version with expenses
 
 Going back to 2.5.0 or earlier takes the backup from before the upgrade. What was entered after it is lost, for the whole household. An older version does start on the new database, but what is left each month is then wrong, and some changes on the personal page fail; see [Development](development.md#going-back-a-version).

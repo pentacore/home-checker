@@ -134,6 +134,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 - `left` of a month is after the expenses. `expenses` is what has left your money, the whole of the shared ones you paid included. `upcoming` is the part of it whose day has not come. `on_card` is what cards paid, and is in neither.
 - `moves` is what the ledger says was lent and paid back, above zero for money in, and `moves_out` the part that went out. `ledger_change` is what `left` of a closed month would differ by with the ledger as it is today; `null` when that is nothing.
 - `expenses` and `moves` are `null` in a month that was closed before they counted. In one that was opened before that, `expenses` has your own alone and `moves` is 0.
+- `counts_ledger` is `false` for a month that was opened before the ledger counted. The shared entries are then in no figure of that month. In the list of your own expenses they are still there, with `counts: false`. In `/expenses/coming`, which is of no single month, `counts_ledger` is `null`.
 - The overview gives twelve months that end with `month`. Only the last has the `entries` of each row; ask for another month to see its.
 - `total` is `null` as long as something is `missing`: `household`, `rate`, `debt` or `before_start`. `incomplete` means that a cost without a figure counts as zero, and `without_figure` names those. Never compare a month that is `running`, `incomplete` or without a `total` with another.
 - `explanation` is the difference between the total and what went out of `left`, to the öre.
@@ -142,8 +143,8 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 
 #### Sharing the expenses
 
-- `includes_expenses` in `/shares` is `true`, `false` or `null`. `null` means that the page was shared before there were expenses and you haven't answered. The member then sees nothing of them, and can't tell that from a no.
-- Send `level: "all"` alone to share the whole page with someone new, or to raise it to that, and the expenses are included. Send `includes_expenses: false` with it to leave them out. For a page that is shared already, `level: "all"` alone keeps the answer as it was.
+- `includes_expenses` in `/shares` is `true`, `false` or `null`. `null` means that you haven't answered: the page was shared before there were expenses, or without saying. The member then sees nothing of them, and can't tell that from a no.
+- To share the whole page with someone new, or to raise it to that, send `level: "all"` with `includes_expenses`, `true` or `false`. `level: "all"` alone is never a yes: the expenses stay hidden, `includes_expenses` is `null` and the app asks you. For a page that is shared already, it keeps the answer as it was.
 - Send `includes_expenses` alone to answer. It never starts a sharing: when the whole page isn't shared, it answers 422, and so does `includes_expenses` with less than `all`.
 - `views` in `/shared` has `expenses` when there are any to ask for.
 - In a shared month, `left_before_expenses` is `true` when the owner doesn't share the expenses. `left` and `spread` are then before them, and the fields of the expenses aren't there. Nor is `category_id` on lines, payments and debts.

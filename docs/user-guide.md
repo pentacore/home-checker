@@ -217,11 +217,11 @@ An expense never changes what you owe on the card. A card you have paid expenses
 
 - **A dash** instead of the total means that something isn't known, such as the household's month or an exchange rate. The page says what.
 - **No figure yet:** a cost of the household that has no reading counts as zero. The total is shown with the names of those costs, and the month is not compared with another.
-- **Before your first month** only the expenses you entered are shown, without a total.
+- **Before your first month** only your expenses and your shares of the shared ones are shown, without a total.
 
 #### Months from before the upgrade
 
-The ledger counts only in months opened after the version with expenses was installed. In a month that was open by then, your own expenses count, but not shared expenses, loans or repayments, since you may have added those as lines by hand. That doesn't change if you reopen the month.
+The ledger counts only in months opened after the version with expenses was installed. In a month that was open by then, your own expenses count, but not shared expenses, loans or repayments, since you may have added those as lines by hand. My expenses lists the shared ones all the same, marked as not counted, and My month and My expenses say why. That doesn't change if you reopen the month. The balance between you in the ledger is not affected.
 
 ### Categories
 
@@ -309,7 +309,7 @@ For a card used on and on, the page compares the bill in 12 months and the inter
 - **What was really paid** is entered on the debt's line in My month, in the currency of the debt. What is left follows. 0 means that nothing was paid.
 - **Extra payment** in My month is for a month when no payment is due. All of it goes to the debt. In a month with a payment due, enter a higher actual amount instead.
 - **Credit cards:** say what you expect to buy each month. With 0 the forecast and the coming months are *counted without new purchases*, so what is left each month looks better than it is if you use the card. When a new bill comes, enter it from the card's line in My month.
-- **End the card** when you no longer use it, from a month when nothing is owed. If something is still owed after all, because you paid less than planned, the page warns you. Enter a new balance, or take the card up again.
+- **End the card** when you no longer use it, from a month when nothing is owed. If you have entered purchases on it, enter the last bill first: a purchase that no bill covers is never taken from what is left. If something is still owed after all, because you paid less than planned, the page warns you. Enter a new balance, or take the card up again.
 - Other debts move to **Paid off** by themselves. You can delete a debt added by mistake, as long as it isn't in a closed month and you haven't entered an amount or a comment on a line of it.
 
 ### From month to month
@@ -338,7 +338,7 @@ Under **Sharing** on My payments you choose what each of the others may see:
 - A debt that is picked is shown as a payment: the next one planned, without the balance, the interest, the fee or when it is paid off. Usually that does not tell what you owe, but the last payment is whatever is left, and after it the debt is gone from the list. With straight amortisation the amounts get smaller as the interest does, so someone who follows them can work out roughly what you owe. A card can't be picked, because what is paid often tells what is owed.
 - **Show to others** is the same for everyone you share picked payments with.
 - **Expenses too, and which card you paid with** goes with the whole page, and can be turned off for each person. They then see what you have bought, where your money goes and which card you used, also for the expenses you share. Without it they see what is left *before* expenses, and the page tells them that it is before.
-- **If you shared your whole page before there were expenses**, that person sees nothing of them until you have answered. My expenses and Sharing ask you, by name. You can change the answer at any time.
+- **Until you have answered**, that person sees nothing of your expenses. That is so if you shared your whole page before there were expenses, or if it was shared through the API without an answer. My expenses and Sharing ask you, by name. You can change the answer at any time.
 - **A contributor** you share the expenses with doesn't see the household's costs or ledger, so those are one sum each: the household, and the shared expenses that person has no part in. They are told no text, category or number of those, but someone who compares your figures can work out what they come to, and how much of it was paid by card. If there was only one, that is its amount.
 - Those you share with can look, but not change anything or try another payment.
 - Nobody gets a notice when you start or stop. You can stop at any time and it works at once, though a browser where that person is still signed in may show a page it has already loaded.
