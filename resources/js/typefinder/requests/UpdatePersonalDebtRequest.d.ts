@@ -9,4 +9,5 @@ export type UpdatePersonalDebtRequest = {
   comment?: string | null;
   shared?: boolean;
   ended_from?: string | null;
+  category_id?: number | null;
 };

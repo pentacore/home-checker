@@ -1244,6 +1244,7 @@
     "The month is not ready yet.": "Månaden är inte klar än.",
     "The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.": "Månaden ligger utanför skulden. Inget kan läggas in före skuldens första månad, och ett kort avslutas efter sitt sista saldo.",
     "The month is outside the payment: it must be from its first month up to its last.": "Månaden ligger utanför betalningen: den måste vara från betalningens första månad till dess sista.",
+    "The month must be no more than 12 months ahead.": "Månaden får vara högst 12 månader framåt.",
     "The monthly income of each member decides how income-share costs are split. A change of income is a new entry from a date, never an edit.": "Varje medlems månadsinkomst avgör hur kostnader som delas efter inkomst fördelas. En ändrad inkomst är en ny post från ett datum, aldrig en ändring av en gammal.",
     "The mortgage does not plan the cost this month: the mortgage has no payment then, or the cost has no version in force or is not in the base currency. Months the mortgage plans follow it.": "Bolånet planerar inte kostnaden den här månaden: bolånet har ingen betalning då, eller så har kostnaden ingen version som gäller eller är inte i basvalutan. Månader som bolånet planerar följer det.",
     "The mortgage has no loan parts yet. Add one for each loan, with its balance, its rate and what you amortise each month.": "Bolånet har inga lånedelar ännu. Lägg till en för varje lån, med saldo, ränta och vad du amorterar varje månad.",

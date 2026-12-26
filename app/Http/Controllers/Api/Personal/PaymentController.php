@@ -50,6 +50,7 @@ final class PaymentController extends Controller
             $request->comment(),
             $request->boolean('shared'),
             $request->lastMonth(),
+            $request->categoryId(),
         );
 
         return PersonalPaymentResource::make(PersonalPaymentView::stored($payment))->response()->setStatusCode(201);
@@ -58,7 +59,7 @@ final class PaymentController extends Controller
     /**
      * Update Personal Payment
      *
-     * Changes the name, comment, last month or `shared` of one of the caller's own payments; a field left out stays as it is, and null takes the comment or the last month away. The open months follow, but keep what was typed on their lines. The amount and how often it is paid are changed with a new price. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.
+     * Changes the name, comment, category, last month or `shared` of one of the caller's own payments; a field left out stays as it is, and null takes the comment, the category or the last month away. The open months follow, but keep what was typed on their lines. The amount and how often it is paid are changed with a new price. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('payment', "The id of one of the caller's own payments.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]

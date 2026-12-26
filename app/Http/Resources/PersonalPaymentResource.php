@@ -21,7 +21,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalPaymentResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, direction: PaymentDirection, comment: string|null, shared: bool, amount: MoneyResource, interval: PaymentInterval, next_month: string|null, last_month: string|null, last_payment: string|null, prices: list<array{id: string, from: string, amount: MoneyResource, interval: PaymentInterval}>}
+     * @return array{id: string, name: string, direction: PaymentDirection, comment: string|null, shared: bool, amount: MoneyResource, interval: PaymentInterval, next_month: string|null, last_month: string|null, last_payment: string|null, prices: list<array{id: string, from: string, amount: MoneyResource, interval: PaymentInterval}>, category_id?: int|null}
      */
     public function toArray(Request $request): array
     {
@@ -54,6 +54,8 @@ final class PersonalPaymentResource extends JsonResource
                 'amount' => MoneyResource::make($price->amount),
                 'interval' => $price->interval,
             ])->all()),
+            /** What the money goes to, one of the household's categories; null for none. Left out for someone who does not see the owner's expenses. */
+            ...($view->tellsCategory ? ['category_id' => $payment->category_id] : []),
         ];
     }
 }

@@ -25,6 +25,7 @@ export type PersonalDebtResource = {
   without_purchases: boolean;
   lowest_payment: MoneyResource | null;
   forecast: PersonalDebtForecastResource;
+  category_id?: number | null;
   balances: { id: string; month: string; amount: MoneyResource }[];
   rates: { id: string; from: string; percent: string; fee: MoneyResource }[];
   plans: { id: string; from: string; way: PaymentWay; amount: MoneyResource; lowest_percent: string | null; interval: PaymentInterval; due_from: string; purchases: MoneyResource }[];

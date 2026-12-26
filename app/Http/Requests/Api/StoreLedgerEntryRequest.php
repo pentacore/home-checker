@@ -101,7 +101,7 @@ class StoreLedgerEntryRequest extends FormRequest
      * The category the entry has now, when one is changed; null for a new one. Not in `rules()`, where Typefinder warns of
      * the branch (https://github.com/pentacore/Laravel-Typefinder/issues/426).
      */
-    private function currentCategoryId(): ?int
+    protected function currentCategoryId(): ?int
     {
         $entry = $this->route('entry');
 

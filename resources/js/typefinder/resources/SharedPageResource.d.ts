@@ -7,5 +7,5 @@
 export type SharedPageResource = {
   owner_id: number;
   name: string;
-  views: ('months' | 'payments')[];
+  views: ('months' | 'payments' | 'expenses')[];
 };

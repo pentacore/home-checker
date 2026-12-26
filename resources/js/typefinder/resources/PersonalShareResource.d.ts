@@ -8,4 +8,5 @@ export type PersonalShareResource = {
   member_id: number;
   name: string;
   level: 'none' | 'picked' | 'all';
+  includes_expenses: boolean | null;
 };

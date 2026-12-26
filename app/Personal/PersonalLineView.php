@@ -25,6 +25,8 @@ use SensitiveParameter;
  *
  * `categoryId` is that of the payment or debt as it is now, or the line's own when it was added to the month by itself.
  *
+ * `tellsCategory` is false for someone who may not know that there are any.
+ *
  * `debtLeft` is what is owed on the debt after the payment, in its currency; null when that is not known. `asksForBill` says
  * that a card has no balance for the month, so what the line counts may be too little.
  */
@@ -49,7 +51,16 @@ final readonly class PersonalLineView
         #[SensitiveParameter] public ?Money $debtLeft,
         public bool $asksForBill,
         #[SensitiveParameter] public ?int $categoryId,
+        public bool $tellsCategory = true,
     ) {}
+
+    /**
+     * The line for someone who is not told of categories.
+     */
+    public function withoutCategory(): self
+    {
+        return clone($this, ['categoryId' => null, 'tellsCategory' => false]);
+    }
 
     /**
      * A line with what it counts in the household's currency, which the line itself only keeps once its month is closed.

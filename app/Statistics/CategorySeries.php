@@ -8,6 +8,7 @@ use App\Costs\MonthStatus;
 use App\Households\Household;
 use App\Ledger\EntryKind;
 use App\Ledger\PartyType;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -25,10 +26,27 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class CategorySeries
 {
+    /** How many months are read when the range is not given in full. */
+    private const int DEFAULT_MONTHS = 12;
+
     /**
      * @param  list<CategoryMonth>  $months  the earliest first; the rows the largest first, and what has no category last
      */
     private function __construct(public array $months) {}
+
+    /**
+     * The range asked for. What is left out is filled in with `DEFAULT_MONTHS` months, up to the present one when neither is given.
+     */
+    public static function range(?CarbonImmutable $from, ?CarbonImmutable $to, CarbonImmutable $today): MonthRange
+    {
+        $reach = self::DEFAULT_MONTHS - 1;
+
+        return match (true) {
+            $from instanceof CarbonImmutable && $to instanceof CarbonImmutable => MonthRange::between($from, $to, 'to'),
+            $from instanceof CarbonImmutable => MonthRange::between($from, $from->addMonthsNoOverflow($reach), 'from'),
+            default => MonthRange::between(($to ?? $today)->startOfMonth()->subMonthsNoOverflow($reach), $to ?? $today, 'to'),
+        };
+    }
 
     /**
      * Three queries for any range.

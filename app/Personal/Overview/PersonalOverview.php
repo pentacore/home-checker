@@ -19,6 +19,7 @@ use App\Personal\PaymentDirection;
 use App\Personal\PersonalLineView;
 use App\Personal\PersonalMonths;
 use App\Personal\PersonalMonthView;
+use App\Personal\SeenEntries;
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
@@ -40,13 +41,16 @@ final readonly class PersonalOverview
 
     /**
      * @param  list<OverviewMonth>  $months  the earliest first
+     * @param  bool  $hidesLedger  whether it is for someone who may not see all of the ledger or the household's costs
      */
-    private function __construct(#[SensitiveParameter] public array $months) {}
+    private function __construct(#[SensitiveParameter] public array $months, #[SensitiveParameter] public string $baseCurrency, public bool $hidesLedger) {}
 
     /**
      * The months that end with the one a date is in.
+     *
+     * @param  SeenEntries|null  $seen  What the reader may see of the ledger; null for all of it. Otherwise the rest is one row without entries, the household is one too, and nothing is said of what is covered by a card's bill or how the total came about.
      */
-    public static function of(User $owner, CarbonImmutable $month): self
+    public static function of(User $owner, CarbonImmutable $month, ?SeenEntries $seen = null): self
     {
         $last = $month->startOfMonth();
         $months = [];
@@ -59,7 +63,7 @@ final readonly class PersonalOverview
         $spending = array_map($read->in(...), $months);
         $started = PersonalMonths::firstOpened($owner);
         $known = array_filter($months, fn (CarbonImmutable $month): bool => $started instanceof CarbonImmutable && $month >= $started);
-        $parts = HouseholdParts::of($owner, array_values($known), withLines: true);
+        $parts = HouseholdParts::of($owner, array_values($known), withLines: ! $seen instanceof SeenEntries);
         $views = [];
         $bills = CardBills::of([], []);
 
@@ -75,21 +79,21 @@ final readonly class PersonalOverview
 
         return new self(array_map(
             fn (CarbonImmutable $month, string $key): OverviewMonth => isset($known[$key])
-                ? self::month($views[$key], $spending[$key], $parts[$key], $bills)
-                : self::beforeStart($month, $spending[$key], $baseCurrency),
+                ? self::month($views[$key], $spending[$key], $parts[$key], $bills, $seen)
+                : self::beforeStart($month, $spending[$key], $baseCurrency, $seen),
             $months,
             array_keys($months),
-        ));
+        ), $baseCurrency, $seen instanceof SeenEntries);
     }
 
     /**
      * A month there is nothing to know of but what was written down.
      */
-    private static function beforeStart(CarbonImmutable $month, SpendingOfMonth $spending, #[SensitiveParameter] string $baseCurrency): OverviewMonth
+    private static function beforeStart(CarbonImmutable $month, SpendingOfMonth $spending, #[SensitiveParameter] string $baseCurrency, ?SeenEntries $seen): OverviewMonth
     {
         return new OverviewMonth(
             $month,
-            self::rows(self::spent($spending, $baseCurrency), $baseCurrency),
+            self::rows(self::spent($spending, $baseCurrency, $seen), $baseCurrency),
             total: null,
             missing: [Missing::BeforeStart],
             incomplete: false,
@@ -100,11 +104,11 @@ final readonly class PersonalOverview
         );
     }
 
-    private static function month(PersonalMonthView $view, SpendingOfMonth $spending, HouseholdPart $part, CardBills $bills): OverviewMonth
+    private static function month(PersonalMonthView $view, SpendingOfMonth $spending, HouseholdPart $part, CardBills $bills, ?SeenEntries $seen): OverviewMonth
     {
         $base = $view->baseCurrency;
         $key = $view->month->format('Y-m');
-        $placed = [...self::spent($spending, $base), ...self::household($part, $base)];
+        $placed = [...self::spent($spending, $base, $seen), ...self::household($part, $base)];
         $missing = $part->state === HouseholdPartState::NotReady ? [Missing::Household] : [];
         $linesOut = 0;
         $billsLeftOut = 0;
@@ -130,7 +134,7 @@ final readonly class PersonalOverview
 
             $linesOut += $line->base->minor;
             $billsLeftOut += $covered;
-            $placed[] = self::labelled($line->categoryId, self::entryOf($line, $line->base->minor - $covered, $covered, $view));
+            $placed[] = self::labelled($line->categoryId, self::entryOf($line, $line->base->minor - $covered, $seen instanceof SeenEntries ? 0 : $covered, $view));
         }
 
         if ($view->unknownDebts !== []) {
@@ -150,7 +154,7 @@ final readonly class PersonalOverview
             incomplete: $missing === [] && ($part->incomplete || $withoutFigure !== []),
             withoutFigure: $missing === [] ? $withoutFigure : [],
             running: self::isRunning($view->month),
-            explanation: $missing === [] ? self::explain($view, $spending, $part, $linesOut, $billsLeftOut) : null,
+            explanation: $missing === [] && ! $seen instanceof SeenEntries ? self::explain($view, $spending, $part, $linesOut, $billsLeftOut) : null,
             sharesUnknown: $part->sharesUnknown,
         );
     }
@@ -188,11 +192,11 @@ final readonly class PersonalOverview
     }
 
     /**
-     * The person's own expenses, and their shares of the shared ones.
+     * The person's own expenses, and their shares of the shared ones. One the reader may not see gives its amount alone.
      *
      * @return list<array{RowKind, int|null, OverviewEntry}>
      */
-    private static function spent(SpendingOfMonth $spending, #[SensitiveParameter] string $baseCurrency): array
+    private static function spent(SpendingOfMonth $spending, #[SensitiveParameter] string $baseCurrency, ?SeenEntries $seen): array
     {
         $placed = [];
 
@@ -201,6 +205,12 @@ final readonly class PersonalOverview
         }
 
         foreach (array_filter($spending->shared, fn (MemberEntry $entry): bool => $entry->shareMinor !== 0) as $entry) {
+            if ($seen instanceof SeenEntries && ! $seen->has($entry)) {
+                $placed[] = [RowKind::Ledger, null, new OverviewEntry(null, '', Money::of($entry->shareMinor, $baseCurrency), 'ledger', null, calculated: false)];
+
+                continue;
+            }
+
             $placed[] = self::labelled($entry->categoryId, new OverviewEntry($entry->occurredOn, $entry->description, Money::of($entry->shareMinor, $baseCurrency), 'ledger', $entry->id, calculated: false));
         }
 
@@ -280,7 +290,8 @@ final readonly class PersonalOverview
 
             if ($minor !== 0) {
                 usort($entries, fn (OverviewEntry $a, OverviewEntry $b): int => [! $a->day instanceof CarbonImmutable, $a->day, $b->amount->minor] <=> [! $b->day instanceof CarbonImmutable, $b->day, $a->amount->minor]);
-                $rows[] = new OverviewRow($group[0][0], $group[0][1], Money::of($minor, $baseCurrency), $entries);
+                // How many there are of what cannot be seen is not said either.
+                $rows[] = new OverviewRow($group[0][0], $group[0][1], Money::of($minor, $baseCurrency), $group[0][0] === RowKind::Ledger ? [] : $entries);
             }
         }
 

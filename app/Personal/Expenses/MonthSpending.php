@@ -8,6 +8,7 @@ use App\Ledger\EntryKind;
 use App\Ledger\MemberEntries;
 use App\Ledger\MemberEntry;
 use App\Models\User;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\PersonalMonth;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +27,7 @@ final readonly class MonthSpending
     /**
      * @param  array<string, list<PersonalExpense>>  $expenses  by month (`Y-m`)
      * @param  array<string, list<MemberEntry>>  $entries  by month (`Y-m`)
-     * @param  array<int, true>  $onCard  by the id of the entries one of the person's cards paid
+     * @param  array<int, PersonalDebt>  $cards  the person's cards, by the id of the entry each paid
      * @param  array<string, true>  $withoutLedger  by month (`Y-m`)
      */
     private function __construct(
@@ -35,7 +36,7 @@ final readonly class MonthSpending
         private CarbonImmutable $today,
         #[SensitiveParameter] private array $expenses,
         #[SensitiveParameter] private array $entries,
-        #[SensitiveParameter] private array $onCard,
+        #[SensitiveParameter] private array $cards,
         #[SensitiveParameter] private array $withoutLedger,
     ) {}
 
@@ -67,7 +68,7 @@ final readonly class MonthSpending
             CarbonImmutable::today(),
             $expenses,
             $entries,
-            array_fill_keys($marks->filter(fn (CardMark $mark): bool => $mark->counts())->map(fn (CardMark $mark): int => $mark->ledger_entry_id)->all(), true),
+            $marks->filter(fn (CardMark $mark): bool => $mark->counts())->mapWithKeys(fn (CardMark $mark): array => [$mark->ledger_entry_id => $mark->card])->all(),
             array_fill_keys($owner->personalMonths()->where('counts_ledger', false)->whereBetween('month', $days)->get()
                 ->map(fn (PersonalMonth $month): string => $month->month->format('Y-m'))->all(), true),
         );
@@ -87,35 +88,41 @@ final readonly class MonthSpending
         $own = $this->expenses[$key] ?? [];
         $shared = array_values(array_filter($entries, fn (MemberEntry $entry): bool => $entry->kind === EntryKind::Expense));
         $moves = array_values(array_filter($entries, fn (MemberEntry $entry): bool => $entry->kind !== EntryKind::Expense));
-        $expensesMinor = 0;
-        $upcomingMinor = 0;
-        $onCardMinor = 0;
-
-        $paid = [
-            ...array_map(fn (PersonalExpense $expense): array => [$expense->spent_on, $expense->base_minor, $expense->personal_debt_id !== null], $own),
-            ...array_map(fn (MemberEntry $entry): array => [$entry->occurredOn, $entry->paidByMember ? $entry->totalMinor : 0, isset($this->onCard[$entry->id])], $shared),
-        ];
-
-        foreach ($paid as [$day, $minor, $byCard]) {
-            if ($byCard) {
-                $onCardMinor += $minor;
-
-                continue;
-            }
-
-            $expensesMinor += $minor;
-            $upcomingMinor += $day > $this->today ? $minor : 0;
-        }
+        $alone = $this->sum(array_map(fn (PersonalExpense $expense): array => [$expense->spent_on, $expense->base_minor, $expense->personal_debt_id !== null], $own));
+        $paid = $this->sum(array_map(fn (MemberEntry $entry): array => [$entry->occurredOn, $entry->paidByMember ? $entry->totalMinor : 0, isset($this->cards[$entry->id])], $shared));
 
         return new SpendingOfMonth(
             $own,
             $shared,
             $moves,
-            $expensesMinor,
+            $alone->moneyMinor + $paid->moneyMinor,
             array_sum(array_map(fn (MemberEntry $entry): int => $entry->paidByMember ? -$entry->totalMinor : $entry->shareMinor, $moves)),
             array_sum(array_map(fn (MemberEntry $entry): int => $entry->paidByMember ? $entry->totalMinor : 0, $moves)),
-            $upcomingMinor,
-            $onCardMinor,
+            $alone->upcomingMinor + $paid->upcomingMinor,
+            $alone->onCardMinor + $paid->onCardMinor,
+            $alone,
+            array_intersect_key($this->cards, array_fill_keys(array_map(fn (MemberEntry $entry): int => $entry->id, $shared), true)),
         );
+    }
+
+    /**
+     * @param  list<array{CarbonImmutable, int, bool}>  $purchases  the day, what was paid, and whether a card paid it
+     */
+    private function sum(#[SensitiveParameter] array $purchases): Spent
+    {
+        [$money, $upcoming, $onCard] = [0, 0, 0];
+
+        foreach ($purchases as [$day, $minor, $byCard]) {
+            if ($byCard) {
+                $onCard += $minor;
+
+                continue;
+            }
+
+            $money += $minor;
+            $upcoming += $day > $this->today ? $minor : 0;
+        }
+
+        return new Spent($money, $upcoming, $onCard);
     }
 }

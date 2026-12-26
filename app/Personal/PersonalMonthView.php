@@ -9,6 +9,7 @@ use App\Households\HouseholdPart;
 use App\Households\HouseholdPartState;
 use App\Money\Money;
 use App\Personal\Expenses\SpendingOfMonth;
+use App\Personal\Expenses\Spent;
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
@@ -28,6 +29,9 @@ use SensitiveParameter;
  * `moves` and `movesOut` are null when it was closed before they counted, and nothing is `upcoming`: closing counted it as paid. `ledgerChange`
  * is what the two would add to what is left if they were counted today, less what they did; null when that is nothing. `onCard`
  * is that of today.
+ *
+ * `alone` is what the own expenses come to without the ledger, as they are stored now: they cannot change in a closed month. It is
+ * for `forContributor()`, and nobody is shown it by itself.
  */
 final readonly class PersonalMonthView
 {
@@ -53,6 +57,7 @@ final readonly class PersonalMonthView
         #[SensitiveParameter] public Money $upcoming,
         #[SensitiveParameter] public Money $onCard,
         #[SensitiveParameter] public ?Money $ledgerChange,
+        public Spent $alone,
         #[SensitiveParameter] public array $cardsWithoutPurchases = [],
         #[SensitiveParameter] public array $unknownDebts = [],
     ) {}
@@ -96,6 +101,92 @@ final readonly class PersonalMonthView
             upcoming: Money::zero($month->base_currency),
             onCard: Money::of($spending->onCardMinor, $month->base_currency),
             ledgerChange: self::ledgerChange($month, $spending),
+            alone: $spending->alone,
+        );
+    }
+
+    /**
+     * The month for someone the owner has not said yes to: what is left as it was before anything of the kind counted, and
+     * nothing that tells of an expense, a card, a category or the ledger.
+     */
+    public function beforeExpenses(): self
+    {
+        $counted = ($this->expenses->minor ?? 0) - ($this->moves->minor ?? 0);
+        $before = fn (?Money $figure): ?Money => $figure?->plus(Money::of($counted, $this->baseCurrency));
+
+        return $this->with(
+            lines: array_map(fn (PersonalLineView $line): PersonalLineView => $line->withoutCategory(), $this->lines),
+            left: $before($this->left),
+            spread: $before($this->spread),
+            expenses: null,
+            upcoming: Money::zero($this->baseCurrency),
+            onCard: Money::zero($this->baseCurrency),
+        );
+    }
+
+    /**
+     * The month for a manager the owner has said yes to: all but what changed in the ledger after it was closed.
+     */
+    public function forManager(): self
+    {
+        return $this->with($this->lines, $this->left, $this->spread, $this->expenses, $this->upcoming, $this->onCard, $this->moves, $this->movesOut);
+    }
+
+    /**
+     * The month for a contributor the owner has said yes to: the figures with everything in them, and of what is behind them the
+     * own expenses alone. `ledger()` has the rest as one figure.
+     */
+    public function forContributor(): self
+    {
+        $money = fn (int $minor): Money => Money::of($minor, $this->baseCurrency);
+
+        return $this->with(
+            lines: $this->lines,
+            left: $this->left,
+            spread: $this->spread,
+            expenses: $this->expenses instanceof Money ? $money($this->alone->moneyMinor) : null,
+            // Nothing is to come in a closed month.
+            upcoming: $money($this->status === MonthStatus::Closed ? 0 : $this->alone->upcomingMinor),
+            onCard: $money($this->alone->onCardMinor),
+        );
+    }
+
+    /**
+     * What the ledger adds to what is left, below zero for money out: loans, repayments and what was laid out for shared expenses.
+     * In a closed month as it was frozen, so that it tells nothing of a later change; null when it was closed before it counted.
+     */
+    public function ledger(): ?Money
+    {
+        return $this->expenses instanceof Money && $this->moves instanceof Money
+            ? Money::of($this->moves->minor - $this->expenses->minor + $this->alone->moneyMinor, $this->baseCurrency)
+            : null;
+    }
+
+    /**
+     * The month as someone else is shown it. What is not given is left out of it, so that nothing unsaid follows along.
+     *
+     * @param  list<PersonalLineView>  $lines
+     */
+    private function with(#[SensitiveParameter] array $lines, #[SensitiveParameter] ?Money $left, #[SensitiveParameter] ?Money $spread, #[SensitiveParameter] ?Money $expenses, #[SensitiveParameter] Money $upcoming, #[SensitiveParameter] Money $onCard, #[SensitiveParameter] ?Money $moves = null, #[SensitiveParameter] ?Money $movesOut = null): self
+    {
+        return new self(
+            month: $this->month,
+            status: $this->status,
+            baseCurrency: $this->baseCurrency,
+            pay: $this->pay,
+            household: $this->household,
+            lines: $lines,
+            left: $left,
+            spread: $spread,
+            householdChanged: $this->householdChanged,
+            expenses: $expenses,
+            moves: $moves,
+            movesOut: $movesOut,
+            upcoming: $upcoming,
+            onCard: $onCard,
+            ledgerChange: null,
+            alone: Spent::nothing(),
+            cardsWithoutPurchases: $this->cardsWithoutPurchases,
         );
     }
 

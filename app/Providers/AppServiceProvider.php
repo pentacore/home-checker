@@ -32,8 +32,10 @@ use App\Invoices\InvoiceExtractor;
 use App\Invoices\InvoiceImport;
 use App\Invoices\LaravelAiInvoiceExtractor;
 use App\Invoices\SupplierMatch;
+use App\Ledger\EntryKind;
 use App\Ledger\LedgerEntry;
 use App\Ledger\LedgerShare;
+use App\Ledger\PartyType;
 use App\Models\User;
 use App\Mortgage\AmortisationRule;
 use App\Mortgage\Events\MortgageActualSaved;
@@ -49,6 +51,7 @@ use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
 use App\Personal\Debts\PersonalDebtPlan;
 use App\Personal\Debts\PersonalDebtRate;
+use App\Personal\Expenses\PersonalExpense;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthLine;
 use App\Personal\PersonalPay;
@@ -67,6 +70,7 @@ use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -185,11 +189,17 @@ class AppServiceProvider extends ServiceProvider
             return $caller->householdOrFail()->contacts()->findOrFail($id);
         });
 
-        Route::bind('entry', function (string $id): LedgerEntry {
+        // On the route about a card it is an expense the caller paid, so that no other answer tells that there is an entry.
+        Route::bind('entry', function (string $id, RoutingRoute $route): LedgerEntry {
             $caller = request()->user();
             throw_unless($caller instanceof User, ModelNotFoundException::class);
 
-            return $caller->householdOrFail()->ledgerEntries()->findOrFail($id);
+            return $caller->householdOrFail()->ledgerEntries()
+                ->when($route->named('personal-card-marks.update'), fn (Builder $entries): Builder => $entries
+                    ->where('kind', EntryKind::Expense)
+                    ->where('payer_type', PartyType::Member)
+                    ->where('payer_id', $caller->id))
+                ->findOrFail($id);
         });
 
         Route::bind('import', function (string $id): InvoiceImport {
@@ -295,6 +305,13 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
 
             return $caller->personalPays()->findOrFail($id);
+        });
+
+        Route::bind('expense', function (string $id): PersonalExpense {
+            $caller = request()->user();
+            throw_unless($caller instanceof User && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $caller->personalExpenses()->findOrFail($id);
         });
 
         Route::bind('debt', function (string $id): PersonalDebt {

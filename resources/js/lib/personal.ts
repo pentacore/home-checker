@@ -5,12 +5,13 @@ import { isMonthKey } from '@/lib/costs';
 import type { PaymentInterval } from '@/typefinder/enums';
 import type {
     PersonalLineResource,
-    PersonalMonthResource,
+    PersonalMonthFiguresResource,
     PersonalMonthSummaryResource,
     SharedPagePaymentResource,
 } from '@/typefinder/resources';
 
-export type PersonalMonth = PersonalMonthResource;
+/** A month of one's own, or of someone who shares theirs: what both have. */
+export type PersonalMonth = PersonalMonthFiguresResource;
 export type PersonalLine = PersonalLineResource;
 /** A payment of one's own, or without `shared` that of someone who shares their whole page. */
 export type Payment = SharedPagePaymentResource & { shared?: boolean };

@@ -15,5 +15,6 @@ export type StorePersonalPaymentRequest = {
   first_month: string;
   last_month?: string | null;
   comment?: string | null;
+  category_id?: number | null;
   shared?: boolean;
 };

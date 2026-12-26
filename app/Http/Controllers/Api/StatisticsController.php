@@ -6,17 +6,20 @@ namespace App\Http\Controllers\Api;
 
 use App\Households\Household;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\CategoryStatisticsRequest;
 use App\Http\Requests\Api\ChangesRequest;
 use App\Http\Requests\Api\InterestStatisticsRequest;
 use App\Http\Requests\Api\ItemsStatisticsRequest;
 use App\Http\Requests\Api\StatisticsRangeRequest;
 use App\Http\Requests\Api\YearOverYearRequest;
+use App\Http\Resources\Statistics\CategoriesResource;
 use App\Http\Resources\Statistics\ChangesResource;
 use App\Http\Resources\Statistics\InterestResource;
 use App\Http\Resources\Statistics\ItemsResource;
 use App\Http\Resources\Statistics\OverviewResource;
 use App\Http\Resources\Statistics\UtilitiesResource;
 use App\Http\Resources\Statistics\YearOverYearResource;
+use App\Statistics\CategorySeries;
 use App\Statistics\ChangesSince;
 use App\Statistics\ClosedMonths;
 use App\Statistics\HouseholdParties;
@@ -28,7 +31,7 @@ use App\Statistics\YearOverYear;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
 
-#[Group('Statistics', 'What the household spent, read from its closed months: totals, groups, items, changes, years against years, utilities and the mortgage interest. Every figure is the frozen base-currency amount of a closed month and can be explained by its lines; nothing is stored or changed.')]
+#[Group('Statistics', 'What the household spent, read from its closed months: totals, groups, items, changes, years against years, utilities and the mortgage interest, and by category from its open months too. Every other figure is the frozen base-currency amount of a closed month and can be explained by its lines; nothing is stored or changed.')]
 final class StatisticsController extends Controller
 {
     /**
@@ -152,9 +155,29 @@ final class StatisticsController extends Controller
     }
 
     /**
+     * Get Category Statistics
+     *
+     * Returns where the household's money went, by category, in each month it has opened from `from` to `to` (`YYYY-MM`; the latest 12 months to the present one when both are left out; at most 240 months), the earliest first; the token needs the `read` ability. It counts the household's costs in full, and the members' shares of the ledger expenses that at least two members have a share in. `from_savings` is the part of the costs paid from savings, which the total has too. Amounts are integers in minor units (öre, cent). A category is that of the cost today, also for a closed month. Unlike the other statistics it has open months, with `closed` false, which can still change. A month with `incomplete` on has a cost without a figure that counts as zero: say so, and never compare it with another month. It does not tell what anyone bought for themselves, nor who paid.
+     */
+    #[ResponseDoc(403, 'The token does not have the `read` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'A month is not `YYYY-MM`, the range runs backwards or holds more than 240 months.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    public function categories(CategoryStatisticsRequest $request): CategoriesResource
+    {
+        $household = $this->household($request);
+        $range = CategorySeries::range($request->fromMonth(), $request->toMonth(), now()->toImmutable());
+
+        return CategoriesResource::make([
+            'currency' => $household->base_currency,
+            'range' => $range,
+            'series' => CategorySeries::for($household, $range),
+        ]);
+    }
+
+    /**
      * The caller's household, or a 404 when the person belongs to none.
      */
-    private function household(StatisticsRangeRequest|ItemsStatisticsRequest|ChangesRequest|YearOverYearRequest|InterestStatisticsRequest $request): Household
+    private function household(StatisticsRangeRequest|ItemsStatisticsRequest|ChangesRequest|YearOverYearRequest|InterestStatisticsRequest|CategoryStatisticsRequest $request): Household
     {
         return $request->user()->householdOrFail();
     }

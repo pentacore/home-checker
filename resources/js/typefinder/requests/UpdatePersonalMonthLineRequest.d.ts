@@ -8,4 +8,5 @@ export type UpdatePersonalMonthLineRequest = {
   actual_minor?: number | null;
   actual_currency?: string | null;
   note?: string | null;
+  category_id?: number | null;
 };

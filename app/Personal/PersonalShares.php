@@ -20,12 +20,15 @@ final class PersonalShares
      * It locks the rows of both, in id order, and goes by them as they are then. A deactivation (`MemberManager`) locks the
      * member's row before it ends their sharing, so whichever comes second sees what the first did, and no share is left.
      *
+     * @param  bool|null  $includesExpenses  Whether the whole page has the expenses, the overview and the cards too. Null leaves the answer of a page that is shared already, also when there is none, and is a yes for one that is not. Anything less never has them.
+     * @return PersonalShare|null the share as it is now
+     *
      * @throws PersonalChangeRefused when the recipient is the owner, or is deactivated
      * @throws ModelNotFoundException when the recipient is not of the owner's household, or the owner is no active member
      */
-    public static function set(User $owner, User $recipient, ?ShareLevel $level): void
+    public static function set(User $owner, User $recipient, ?ShareLevel $level, ?bool $includesExpenses = null): ?PersonalShare
     {
-        DB::transaction(function () use ($owner, $recipient, $level): void {
+        return DB::transaction(function () use ($owner, $recipient, $level, $includesExpenses): ?PersonalShare {
             $people = User::query()->whereKey([$owner->id, $recipient->id])->orderBy('id')->lock('for no key update')->get();
             $from = $people->find($owner->id);
             $to = $people->find($recipient->id);
@@ -39,11 +42,17 @@ final class PersonalShares
 
             $pair = ['owner_id' => $from->id, 'recipient_id' => $to->id];
 
-            if ($level instanceof ShareLevel) {
-                PersonalShare::query()->updateOrCreate($pair, ['level' => $level]);
-            } else {
+            if (! $level instanceof ShareLevel) {
                 PersonalShare::query()->where($pair)->delete();
+
+                return null;
             }
+
+            $share = PersonalShare::query()->firstOrNew($pair);
+            $unchanged = $share->exists && $share->level === ShareLevel::All ? $share->includes_expenses : true;
+            $share->fill(['level' => $level, 'includes_expenses' => $level === ShareLevel::All ? $includesExpenses ?? $unchanged : false])->save();
+
+            return $share;
         });
     }
 
@@ -59,18 +68,29 @@ final class PersonalShares
     }
 
     /**
-     * The other active members of the owner's household, each with how much they may see: null for nothing.
+     * The other active members of the owner's household, each with how much they may see, null for nothing, and the owner's answer
+     * about the expenses, null for none.
      *
-     * @return list<array{member: User, level: ShareLevel|null}>
+     * @return list<array{member: User, level: ShareLevel|null, includesExpenses: bool|null}>
      *
      * @throws ModelNotFoundException when the owner belongs to no household
      */
     public static function levels(User $owner): array
     {
-        $levels = self::of($owner);
+        $shares = PersonalShare::query()->inForce()->where('owner_id', $owner->id)->get()->keyBy('recipient_id');
 
         return array_values($owner->householdOrFail()->members()->whereNull('deactivated_at')->whereKeyNot($owner->id)->orderBy('id')->get()
-            ->map(fn (User $member): array => ['member' => $member, 'level' => $levels[$member->id] ?? null])->all());
+            ->map(fn (User $member): array => self::toldTheOwner($member, $shares->get($member->id)))->all());
+    }
+
+    /**
+     * What the owner is told of what a member may see. The reader is never told whether the owner has answered.
+     *
+     * @return array{member: User, level: ShareLevel|null, includesExpenses: bool|null}
+     */
+    public static function toldTheOwner(User $member, ?PersonalShare $share): array
+    {
+        return ['member' => $member, 'level' => $share?->level, 'includesExpenses' => $share instanceof PersonalShare ? $share->includes_expenses : false];
     }
 
     /**
@@ -84,12 +104,12 @@ final class PersonalShares
     /**
      * Who shares with someone, and how much.
      *
-     * @return list<array{owner: User, level: ShareLevel}>
+     * @return list<array{owner: User, level: ShareLevel, includesExpenses: bool}>
      */
     public static function with(User $recipient): array
     {
         return array_values(PersonalShare::query()->inForce()->with('owner')->where('recipient_id', $recipient->id)->orderBy('owner_id')->get()
-            ->map(fn (PersonalShare $share): array => ['owner' => $share->owner, 'level' => $share->level])->all());
+            ->map(fn (PersonalShare $share): array => ['owner' => $share->owner, 'level' => $share->level, 'includesExpenses' => $share->includesExpenses()])->all());
     }
 
     /**

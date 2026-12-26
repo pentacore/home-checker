@@ -19,4 +19,10 @@ export type PersonalMonthResource = {
   household_changed: boolean;
   lines: PersonalLineResource[];
   cards_without_purchases: string[];
+  expenses: MoneyResource | null;
+  upcoming: MoneyResource;
+  on_card: MoneyResource;
+  moves: MoneyResource | null;
+  moves_out: MoneyResource | null;
+  ledger_change: MoneyResource | null;
 };

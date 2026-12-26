@@ -34,12 +34,16 @@ use App\Http\Controllers\Api\MyContributionController;
 use App\Http\Controllers\Api\MyLedgerController;
 use App\Http\Controllers\Api\MyTransferController;
 use App\Http\Controllers\Api\Personal;
+use App\Http\Controllers\Api\Personal\CardMarkController;
 use App\Http\Controllers\Api\Personal\DebtBalanceController;
 use App\Http\Controllers\Api\Personal\DebtController;
 use App\Http\Controllers\Api\Personal\DebtPaymentController;
 use App\Http\Controllers\Api\Personal\DebtPlanController;
 use App\Http\Controllers\Api\Personal\DebtRateController;
 use App\Http\Controllers\Api\Personal\DebtTrialController;
+use App\Http\Controllers\Api\Personal\ExpenseController;
+use App\Http\Controllers\Api\Personal\ExpenseSharingController;
+use App\Http\Controllers\Api\Personal\OverviewController;
 use App\Http\Controllers\Api\Personal\PayController;
 use App\Http\Controllers\Api\Personal\PaymentController;
 use App\Http\Controllers\Api\Personal\PaymentPriceController;
@@ -154,6 +158,23 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
             ->middleware('ability:delete')
             ->name('personal-pay.destroy');
 
+        // `coming` is no id of an expense: only the methods below take one.
+        Route::get('expenses', [ExpenseController::class, 'index'])->middleware('ability:read')->name('personal-expenses.index');
+        Route::get('expenses/coming', [ExpenseController::class, 'coming'])->middleware('ability:read')->name('personal-expenses.coming');
+        Route::post('expenses', [ExpenseController::class, 'store'])->middleware('ability:create')->name('personal-expenses.store');
+        Route::patch('expenses/{expense}', [ExpenseController::class, 'update'])->middleware('ability:update')->name('personal-expenses.update');
+        Route::delete('expenses/{expense}', [ExpenseController::class, 'destroy'])->middleware('ability:delete')->name('personal-expenses.destroy');
+        // It takes the expense away and adds an entry to the ledger, so it asks for both.
+        Route::post('expenses/{expense}/share', ExpenseSharingController::class)
+            ->middleware(['ability:create', 'ability:delete'])
+            ->name('personal-expenses.share');
+        // The entry is bound as one the caller paid, and any other is a 404.
+        Route::put('ledger-entries/{entry}/card', [CardMarkController::class, 'update'])
+            ->where('entry', '[0-9]{1,18}')
+            ->middleware('ability:update')
+            ->name('personal-card-marks.update');
+        Route::get('overview', [OverviewController::class, 'show'])->middleware('ability:read')->name('personal-overview.show');
+
         Route::get('shares', [ShareController::class, 'index'])->middleware('ability:read')->name('personal-shares.index');
         Route::put('shares/{member}', [ShareController::class, 'update'])
             ->where('member', '[0-9]{1,18}')
@@ -186,6 +207,14 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
             ->where('owner', '[0-9]{1,18}')
             ->middleware('ability:read')
             ->name('personal-shared.debt');
+        Route::get('shared/{owner}/expenses', [SharedController::class, 'expenses'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.expenses');
+        Route::get('shared/{owner}/overview', [SharedController::class, 'overview'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.overview');
     });
 
     Route::get('household', [HouseholdController::class, 'show'])->middleware('ability:read')->name('household.show');
@@ -455,6 +484,7 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
     Route::get('statistics/year-over-year', [StatisticsController::class, 'yearOverYear'])->middleware('ability:read')->name('statistics.year-over-year');
     Route::get('statistics/utilities', [StatisticsController::class, 'utilities'])->middleware('ability:read')->name('statistics.utilities');
     Route::get('statistics/interest', [StatisticsController::class, 'interest'])->middleware('ability:read')->name('statistics.interest');
+    Route::get('statistics/categories', [StatisticsController::class, 'categories'])->middleware('ability:read')->name('statistics.categories');
 
     Route::get('audit', [AuditController::class, 'index'])->middleware('ability:read')->name('audit.index');
 });

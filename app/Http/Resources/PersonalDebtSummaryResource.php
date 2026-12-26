@@ -22,7 +22,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtSummaryResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource}
+     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, category_id?: int|null}
      */
     public function toArray(Request $request): array
     {
@@ -67,6 +67,8 @@ final class PersonalDebtSummaryResource extends JsonResource
             'lowest_payment' => $lowest instanceof Money ? MoneyResource::make($lowest) : null,
             /** A forecast at the rates and fees that are entered, not a promise. */
             'forecast' => PersonalDebtForecastResource::make(['forecast' => $view->forecast, 'currency' => $debt->currency]),
+            /** What its payments go to, one of the household's categories; null for none. Left out for someone who does not see the owner's expenses. */
+            ...($view->tellsCategory ? ['category_id' => $debt->category_id] : []),
         ];
     }
 }

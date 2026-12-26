@@ -15,7 +15,7 @@ final class ClosePersonalMonthRequest extends FormRequest
     public function rules(): array
     {
         return [
-            /** Whether the caller knows that the household's part can still change, because the household's month is open or not opened. Default false, which is refused with a 422 when that is so. */
+            /** Whether the caller knows that the household's part can still change, because the household's month is open or not opened, and that expenses still to come in the month count as paid. Default false, which is refused with a 422 when either is so. */
             'confirmed' => ['sometimes', 'required', 'boolean'],
         ];
     }

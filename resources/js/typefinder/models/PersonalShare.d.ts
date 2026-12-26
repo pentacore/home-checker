@@ -14,6 +14,7 @@ export type PersonalShare = {
   level: ShareLevel;
   created_at: string | null;
   updated_at: string | null;
+  includes_expenses: boolean | null;
   owner?: User | null;
   recipient?: User | null;
 };
@@ -22,10 +23,12 @@ export type PersonalShareCreate = {
   owner_id: number;
   recipient_id: number;
   level: ShareLevel;
+  includes_expenses?: boolean | null;
 };
 
 export type PersonalShareUpdate = {
   owner_id?: number;
   recipient_id?: number;
   level?: ShareLevel;
+  includes_expenses?: boolean | null;
 };

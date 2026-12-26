@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\Personal;
 
 use App\Http\Rules\PersonalRules;
+use App\Http\Rules\UsableCategory;
 use App\Money\Money;
 use App\Personal\PaymentDirection;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -13,6 +14,8 @@ use Illuminate\Validation\Rule;
 
 final class StorePersonalMonthLineRequest extends FormRequest
 {
+    use ReadsCategory;
+
     public function amount(): Money
     {
         return Money::of($this->integer('amount_minor'), $this->string('currency')->toString());
@@ -44,6 +47,8 @@ final class StorePersonalMonthLineRequest extends FormRequest
             'currency' => ['required', ...PersonalRules::currency()],
             /** A note on the line. */
             'note' => ['sometimes', ...PersonalRules::comment()],
+            /** What the money goes to, one of the household's categories that is not removed. Null or left out for none. */
+            'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), null)],
         ];
     }
 }

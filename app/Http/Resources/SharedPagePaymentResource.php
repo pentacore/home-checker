@@ -19,7 +19,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class SharedPagePaymentResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, direction: PaymentDirection, comment: string|null, amount: MoneyResource, interval: PaymentInterval, next_month: string|null, last_month: string|null, last_payment: string|null, prices: list<array{id: string, from: string, amount: MoneyResource, interval: PaymentInterval}>}
+     * @return array{id: string, name: string, direction: PaymentDirection, comment: string|null, amount: MoneyResource, interval: PaymentInterval, next_month: string|null, last_month: string|null, last_payment: string|null, prices: list<array{id: string, from: string, amount: MoneyResource, interval: PaymentInterval}>, category_id?: int|null}
      */
     public function toArray(Request $request): array
     {

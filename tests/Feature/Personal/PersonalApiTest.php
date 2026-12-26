@@ -74,22 +74,24 @@ function personalRoutes(): array
 }
 
 /**
- * The ability a personal route asks for besides `personal`.
+ * The abilities a personal route asks for besides `personal`: one, but for what is one's own and becomes the household's.
+ *
+ * @return list<string>
  */
-function usualAbility(RoutingRoute $route): string
+function usualAbilities(RoutingRoute $route): array
 {
-    return match (true) {
+    return $route->getName() === 'personal-expenses.share' ? ['create', 'delete'] : [match (true) {
         Str::endsWith($route->uri(), ['/close', '/reopen']) => 'update',
         Str::endsWith($route->uri(), '/try') => 'read',
         default => ['GET' => 'read', 'POST' => 'create', 'PATCH' => 'update', 'PUT' => 'update', 'DELETE' => 'delete'][$route->methods()[0]],
-    };
+    }];
 }
 
 function personalPath(RoutingRoute $route): string
 {
     return '/'.preg_replace_callback('/\{(\w+)}/', fn (array $match): string => match ($match[1]) {
         'month' => '2026-12',
-        'member', 'owner' => '1',
+        'member', 'owner', 'entry' => '1',
         default => (string) Str::uuid7(),
     }, $route->uri());
 }
@@ -113,19 +115,24 @@ function sek(int $minor): array
 it('needs the personal ability besides the usual one on every personal route', function (): void {
     $routes = personalRoutes();
 
-    expect($routes)->toHaveCount(41);
+    expect($routes)->toHaveCount(51);
 
     foreach ($routes as $route) {
-        [$method, $path, $usual, $name] = [$route->methods()[0], personalPath($route), usualAbility($route), (string) $route->getName()];
+        [$method, $path, $usual, $name] = [$route->methods()[0], personalPath($route), usualAbilities($route), (string) $route->getName()];
+        // Only a manager writes in the ledger.
+        $caller = $name === 'personal-expenses.share' ? $this->sam : $this->kim;
         $lacks = fn (string $ability): array => ['message' => 'This token does not have the "'.$ability.'" ability.'];
 
-        $this->json($method, $path, [], personalBearer($this->kim, [$usual]))->assertForbidden()->assertExactJson($lacks('personal'));
-        $this->json($method, $path, [], personalBearer($this->kim, array_values(array_diff(['read', 'create', 'update', 'delete', 'personal'], [$usual]))))
-            ->assertForbidden()->assertExactJson($lacks($usual));
+        $this->json($method, $path, [], personalBearer($caller, $usual))->assertForbidden()->assertExactJson($lacks('personal'));
 
-        expect($this->json($method, $path, [], personalBearer($this->kim, [$usual, 'personal']))->getStatusCode())->not->toBe(403, $name)
+        foreach ($usual as $ability) {
+            $this->json($method, $path, [], personalBearer($caller, array_values(array_diff(['read', 'create', 'update', 'delete', 'personal'], [$ability]))))
+                ->assertForbidden()->assertExactJson($lacks($ability));
+        }
+
+        expect($this->json($method, $path, [], personalBearer($caller, [...$usual, 'personal']))->getStatusCode())->not->toBe(403, $name)
             ->and($name)->toStartWith('personal-')
-            ->and(RouteAccess::CONTRIBUTOR)->toContain($name);
+            ->and($caller->is($this->kim) ? RouteAccess::CONTRIBUTOR : RouteAccess::MANAGER)->toContain($name);
     }
 });
 
@@ -346,7 +353,7 @@ it('runs a month from start to close through the API', function (): void {
         ->assertJsonPath('data.left', sek(3000000 - 1095830 - 29900 - 11000))
         ->assertJsonPath('data.household_changed', false);
 
-    expect(array_keys($opened->json('data')))->toBe(['month', 'status', 'base_currency', 'pay', 'household', 'left', 'spread', 'household_changed', 'lines', 'cards_without_purchases'])
+    expect(array_keys($opened->json('data')))->toBe(['month', 'status', 'base_currency', 'pay', 'household', 'left', 'spread', 'household_changed', 'lines', 'cards_without_purchases', 'expenses', 'upcoming', 'on_card', 'moves', 'moves_out', 'ledger_change'])
         ->and($opened->json('data.lines.0'))->toBe([
             'id' => PersonalMonthLine::query()->where('name', 'Mobil')->sole()->id,
             'payment_id' => PersonalPayment::query()->where('name', 'Mobil')->sole()->id,
@@ -366,6 +373,7 @@ it('runs a month from start to close through the API', function (): void {
             'debt_id' => null,
             'debt_left' => null,
             'asks_for_bill' => false,
+            'category_id' => null,
         ]);
 
     // Opening it again changes nothing.
@@ -493,6 +501,7 @@ it('lists, changes and deletes payments and their prices', function (): void {
             ['id' => PersonalPaymentPrice::query()->oldest('valid_from')->firstOrFail()->id, 'from' => '2026-03', 'amount' => sek(240000), 'interval' => 'year'],
             ['id' => $price, 'from' => '2027-03', 'amount' => sek(140000), 'interval' => 'half_year'],
         ],
+        'category_id' => null,
     ]);
 
     personalCall($this->sam, 'GET', '/payments')->assertExactJson(['data' => [$list]]);
@@ -664,7 +673,8 @@ it('answers a refused change with its reason', function (string $method, string 
 it('sets and lists what the caller shares with the other active members', function (User $caller): void {
     $gone = User::factory()->inHousehold($this->home->household)->deactivated()->create();
     [$first, $second] = $this->home->household->members()->whereNull('deactivated_at')->whereKeyNot($caller->id)->orderBy('id')->get()->all();
-    $row = fn (User $member, string $level): array => ['member_id' => $member->id, 'name' => $member->name, 'level' => $level];
+    // The whole page has the expenses too, unless the caller says otherwise.
+    $row = fn (User $member, string $level): array => ['member_id' => $member->id, 'name' => $member->name, 'level' => $level, 'includes_expenses' => $level === 'all'];
 
     personalCall($caller, 'GET', '/shares')->assertExactJson(['data' => [$row($first, 'none'), $row($second, 'none')]]);
     personalCall($caller, 'PUT', '/shares/'.$first->id, ['level' => 'all'])->assertOk()->assertExactJson(['data' => $row($first, 'all')]);
@@ -716,6 +726,18 @@ it('shows picked payments and says nothing of the rest', function (): void {
     }
 });
 
+/**
+ * The answer about one month or more, without what is told differently to its owner and to a contributor who may see it:
+ * SharedExpensesTest has that.
+ */
+function sharedFigures(TestResponse $answer): mixed
+{
+    $data = $answer->assertOk()->json('data');
+    $strip = fn (array $month): array => array_diff_key($month, array_flip(['moves', 'moves_out', 'ledger_change', 'ledger', 'left_before_expenses']));
+
+    return array_is_list($data) ? array_map($strip, $data) : $strip($data);
+}
+
 it('shows the whole page as its owner sees it, until the sharing ends', function (): void {
     PersonalHome::payment($this->sam, 'Gym', 30000, comment: 'Ett år i taget');
     PersonalHome::payment($this->sam, 'Barnbidrag', 125000, direction: PaymentDirection::In);
@@ -724,10 +746,14 @@ it('shows the whole page as its owner sees it, until the sharing ends', function
     PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
     $paths = ['/payments', '/months', '/months/2026-12', '/coming'];
 
-    personalCall($this->kim, 'GET', '/shared')->assertExactJson(['data' => [['owner_id' => $this->sam->id, 'name' => 'Sam', 'views' => ['months', 'payments']]]]);
+    personalCall($this->kim, 'GET', '/shared')->assertExactJson(['data' => [['owner_id' => $this->sam->id, 'name' => 'Sam', 'views' => ['months', 'payments', 'expenses']]]]);
     personalCall($this->robin, 'GET', '/shared')->assertExactJson(['data' => []]);
 
-    foreach ($paths as $path) {
+    foreach (['/months/2026-12', '/coming'] as $path) {
+        expect(sharedFigures(personalCall($this->kim, 'GET', '/shared/'.$this->sam->id.$path)))->toBe(sharedFigures(personalCall($this->sam, 'GET', $path)))->not->toBeEmpty();
+    }
+
+    foreach (['/payments', '/months'] as $path) {
         // All but whether others see a payment: that would tell what the owner shares with them.
         $own = str_replace('"shared":false,', '', (string) personalCall($this->sam, 'GET', $path)->assertOk()->getContent());
 
@@ -781,5 +807,5 @@ it('has every personal operation as a tool', function (): void {
 
     expect(array_diff($names, array_keys(ToolMap::NAMES)))->toBe([])
         ->and(array_filter($names, fn (string $name): bool => ! str_starts_with(ToolMap::NAMES[$name] ?? '', 'homechecker_personal_')))->toBe([])
-        ->and($names)->toHaveCount(41);
+        ->and($names)->toHaveCount(51);
 });

@@ -19,4 +19,5 @@ export type PersonalPaymentResource = {
   last_month: string | null;
   last_payment: string | null;
   prices: { id: string; from: string; amount: MoneyResource; interval: PaymentInterval }[];
+  category_id?: number | null;
 };

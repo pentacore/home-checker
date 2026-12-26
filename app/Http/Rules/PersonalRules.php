@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Rules;
 
 use App\Costs\LineConverter;
+use App\Costs\MonthKey;
+use App\Ledger\LedgerEntry;
 use App\Models\User;
 use App\Personal\PersonalLimits;
+use App\Personal\PersonalMonths;
 use Closure;
 
 /**
@@ -93,5 +96,53 @@ final class PersonalRules
     public static function month(): array
     {
         return MortgageRules::monthKey();
+    }
+
+    /**
+     * A month that is one of those there can be something in: up to 12 after the present one.
+     *
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    public static function notFarAhead(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && preg_match(MonthKey::PATTERN, $value) === 1 && $value > now()->startOfMonth()->addMonths(PersonalMonths::COMING)->format('Y-m')) {
+                $fail(__('The month must be no more than 12 months ahead.'));
+            }
+        };
+    }
+
+    /**
+     * The amount of an expense in minor units, with the limits of an entry in the ledger.
+     *
+     * @return list<string|Closure(string, mixed, Closure(string): mixed): void>
+     */
+    public static function expenseAmount(): array
+    {
+        return ['integer', MortgageRules::wholeNumber(), 'min:1', 'max:'.LedgerEntry::MAX_MINOR];
+    }
+
+    /**
+     * The day of an expense, with the limits of an entry in the ledger.
+     *
+     * @return list<string|Closure(string, mixed, Closure(string): mixed): void>
+     */
+    public static function expenseDay(): array
+    {
+        return ['string', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', static function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && $value > now()->addYear()->toDateString()) {
+                $fail(__('The day must be no later than a year from today.'));
+            }
+        }];
+    }
+
+    /**
+     * An exchange rate typed by hand: a decimal string above zero.
+     *
+     * @return list<string>
+     */
+    public static function exchangeRate(): array
+    {
+        return ['nullable', 'regex:/^(?!0+(?:\.0+)?$)\d{1,10}(?:\.\d{1,8})?$/D'];
     }
 }

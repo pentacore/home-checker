@@ -27,16 +27,17 @@ final readonly class DebtView
     /**
      * @param  bool  $isOwn  whether the owner looks; anyone else is not told whether the debt is shown to others
      * @param  CarbonImmutable|null  $from  the first month to list; null for the first of the debt
+     * @param  bool  $tellsCategory  false for someone who may not know that there are any
      */
-    private function __construct(private DebtForecasts $forecasts, #[SensitiveParameter] public PersonalDebt $debt, public bool $isOwn, private ?CarbonImmutable $from)
+    private function __construct(private DebtForecasts $forecasts, #[SensitiveParameter] public PersonalDebt $debt, public bool $isOwn, private ?CarbonImmutable $from, public bool $tellsCategory)
     {
         $this->forecast = $forecasts->of($debt);
         $this->month = CarbonImmutable::now()->startOfMonth();
     }
 
-    public static function of(DebtForecasts $forecasts, #[SensitiveParameter] PersonalDebt $debt, bool $isOwn = true): self
+    public static function of(DebtForecasts $forecasts, #[SensitiveParameter] PersonalDebt $debt, bool $isOwn = true, bool $tellsCategory = true): self
     {
-        return new self($forecasts, $debt, $isOwn, null);
+        return new self($forecasts, $debt, $isOwn, null, $tellsCategory);
     }
 
     /**
@@ -44,12 +45,12 @@ final readonly class DebtView
      *
      * @throws ModelNotFoundException when they have no such debt
      */
-    public static function find(User $owner, string $id, bool $isOwn = true, ?CarbonImmutable $from = null): self
+    public static function find(User $owner, string $id, bool $isOwn = true, ?CarbonImmutable $from = null, bool $tellsCategory = true): self
     {
         $forecasts = DebtForecasts::for($owner);
         $debt = array_find($forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->id === $id);
 
-        return new self($forecasts, $debt ?? throw new ModelNotFoundException()->setModel(PersonalDebt::class), $isOwn, $from);
+        return new self($forecasts, $debt ?? throw new ModelNotFoundException()->setModel(PersonalDebt::class), $isOwn, $from, $tellsCategory);
     }
 
     /**

@@ -21,6 +21,7 @@ export type StorePersonalDebtRequest = {
   due_from: string;
   purchases_minor?: number;
   comment?: string | null;
+  category_id?: number | null;
   shared?: boolean;
   replaces_payment_id?: string | null;
 };

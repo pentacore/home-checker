@@ -69,7 +69,7 @@ final class DebtController extends Controller
     /**
      * Update Personal Debt
      *
-     * Changes the name, the comment or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment away or the card up again. A card can only be ended when nothing is owed on it. What is owed, the rate and the payment are changed with a new balance, rate or plan. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.
+     * Changes the name, the comment, the category or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment or the category away or the card up again. A card can only be ended when nothing is owed on it. What is owed, the rate and the payment are changed with a new balance, rate or plan. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]

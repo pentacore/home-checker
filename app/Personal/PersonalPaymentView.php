@@ -13,6 +13,8 @@ use SensitiveParameter;
  * A payment as it is shown, with what its schedule says today. `price` is that of the next payment, or of the last one when
  * nothing more is due. `nextMonth` is the first month from the current one that a payment is due, and `lastPayment` the last
  * one when there is an end.
+ *
+ * `tellsCategory` is false for someone who may not know that there are any.
  */
 final readonly class PersonalPaymentView
 {
@@ -21,6 +23,7 @@ final readonly class PersonalPaymentView
         #[SensitiveParameter] public PaymentPrice $price,
         public ?CarbonImmutable $nextMonth,
         public ?CarbonImmutable $lastPayment,
+        public bool $tellsCategory = true,
     ) {}
 
     /**
@@ -46,6 +49,16 @@ final readonly class PersonalPaymentView
     public static function all(User $owner): array
     {
         return array_values(array_filter(array_map(self::of(...), $owner->personalPayments()->with('prices')->orderBy('id')->get()->all())));
+    }
+
+    /**
+     * The same for someone the owner shares the whole page with, without the categories unless the share includes the expenses.
+     *
+     * @return list<self>
+     */
+    public static function allFor(PersonalShare $share): array
+    {
+        return array_map(fn (self $view): self => clone($view, ['tellsCategory' => $share->includesExpenses()]), self::all($share->owner));
     }
 
     /**

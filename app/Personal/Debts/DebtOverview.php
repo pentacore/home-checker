@@ -41,15 +41,16 @@ final readonly class DebtOverview
 
     /**
      * @param  bool  $isOwn  whether the owner looks
+     * @param  bool  $tellsCategory  false for someone who may not know that there are any
      *
      * @throws ModelNotFoundException when the owner belongs to no household
      */
-    public static function of(User $owner, bool $isOwn = true): self
+    public static function of(User $owner, bool $isOwn = true, bool $tellsCategory = true): self
     {
         $base = $owner->householdOrFail()->base_currency;
         $rates = new PersonalRates(resolve(CurrencyConverter::class));
         $forecasts = DebtForecasts::for($owner);
-        $views = array_map(fn (PersonalDebt $debt): DebtView => DebtView::of($forecasts, $debt, $isOwn), $forecasts->debts());
+        $views = array_map(fn (PersonalDebt $debt): DebtView => DebtView::of($forecasts, $debt, $isOwn, $tellsCategory), $forecasts->debts());
 
         $debts = array_values(array_filter($views, fn (DebtView $view): bool => ! $view->isOver()));
         $never = array_filter($debts, fn (DebtView $view): bool => $view->forecast->outcome === DebtOutcome::Never);

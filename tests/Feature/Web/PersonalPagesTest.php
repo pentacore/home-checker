@@ -101,8 +101,8 @@ it('gives a contributor their own pages', function (): void {
         ->component('personal/Payments')
         ->where('isPayer', false)
         ->where('shares', [
-            ['member_id' => $this->sam->id, 'name' => 'Sam', 'level' => 'none'],
-            ['member_id' => $this->robin->id, 'name' => 'Robin', 'level' => 'none'],
+            ['member_id' => $this->sam->id, 'name' => 'Sam', 'level' => 'none', 'includes_expenses' => false],
+            ['member_id' => $this->robin->id, 'name' => 'Robin', 'level' => 'none', 'includes_expenses' => false],
         ]));
 });
 
@@ -120,7 +120,7 @@ it('shows the payments, the pay and who sees them', function (): void {
         ->where('payments.0.shared', false)
         ->where('pays.0.from', '2026-10')
         ->where('pays.1.from', '2026-01')
-        ->where('shares.0', ['member_id' => $this->kim->id, 'name' => 'Kim', 'level' => 'picked'])
+        ->where('shares.0', ['member_id' => $this->kim->id, 'name' => 'Kim', 'level' => 'picked', 'includes_expenses' => false])
         ->where('shares.1.level', 'none')
         ->where('isPayer', true)
         ->where('baseCurrency', 'SEK')

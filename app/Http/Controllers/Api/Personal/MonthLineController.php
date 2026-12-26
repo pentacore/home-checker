@@ -43,6 +43,7 @@ final class MonthLineController extends Controller
             $request->direction(),
             $request->amount(),
             $request->note(),
+            $request->categoryId(),
         );
         $line = array_find(PersonalMonths::showOrFail($request->user(), $month)->lines, fn (PersonalLineView $line): bool => $line->id === $added->id);
 
@@ -52,14 +53,14 @@ final class MonthLineController extends Controller
     /**
      * Update Personal Month Line
      *
-     * Sets what was really paid, the note, or both on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. On the line of a debt it is only the debt's, and what is left of the debt follows, in later open months too. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.
+     * Sets what was really paid, the note, or the category of a line that was added by itself, on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. On the line of a debt it is only the debt's, and what is left of the debt follows, in later open months too. The category alone can be changed in a closed month too; that of any other line is changed on its payment or debt. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('month', 'The month as `YYYY-MM`.', example: '2026-12')]
     #[PathParameter('personalLine', "The id of a line of the caller's month.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The line is not one of that month of the caller's.", type: 'array{message: string}')]
-    #[ResponseDoc(409, 'The month is closed.', type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A field is not valid, or the currency is neither that of the line nor of the household, or not that of the debt.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(409, 'The month is closed, and more than the category would change.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'A field is not valid, the line has no category of its own, or the currency is neither that of the line nor of the household, or not that of the debt.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function update(UpdatePersonalMonthLineRequest $request, CarbonImmutable $month, PersonalMonthLine $personalLine, PersonalMonthEditor $editor): PersonalMonthResource
     {
         $editor->changeLine($personalLine, $request->changes());

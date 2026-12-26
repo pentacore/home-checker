@@ -18,23 +18,35 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * What one person lets another member of the household see of their personal data.
  *
+ * `includes_expenses` is the owner's answer to whether the whole page has their expenses, their overview and which card paid:
+ * null when they have not been asked, for a page shared before there were any. Only a yes (`includesExpenses()`) gives them.
+ *
  * It is private, so it is not `Audited`: the trail is the household's. Only `PersonalShares` writes it.
  *
  * @property int $id
  * @property int $owner_id
  * @property int $recipient_id
  * @property ShareLevel $level
+ * @property bool|null $includes_expenses
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User $owner
  * @property-read User $recipient
  */
-#[Fillable(['owner_id', 'recipient_id', 'level'])]
+#[Fillable(['owner_id', 'recipient_id', 'level', 'includes_expenses'])]
 #[UseFactory(PersonalShareFactory::class)]
 class PersonalShare extends Model
 {
     /** @use HasFactory<PersonalShareFactory> */
     use HasFactory;
+
+    /**
+     * Whether the reader may see the owner's expenses and what is worked out from them. An unanswered share says no.
+     */
+    public function includesExpenses(): bool
+    {
+        return $this->level === ShareLevel::All && $this->includes_expenses === true;
+    }
 
     /**
      * Whose data it is.
@@ -79,6 +91,7 @@ class PersonalShare extends Model
     {
         return [
             'level' => ShareLevel::class,
+            'includes_expenses' => 'boolean',
         ];
     }
 }

@@ -3740,7 +3740,7 @@
     {
         "name": "homechecker_personal_coming_list",
         "title": "List Coming Personal Months",
-        "description": "List Coming Personal Months. Returns the 12 months after the current one for the caller, the nearest first, each in full: calculated from the payments, the pay and the household's plan, and stored nowhere. Use it to see expensive months in time. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "description": "List Coming Personal Months. Returns the 12 months after the current one for the caller, the nearest first, each in full: calculated from the payments, the pay, the household's plan and the expenses entered ahead, and stored nowhere. Use it to see expensive months in time. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
         "route": "personal-coming.index",
         "method": "GET",
         "uri": "api/v1/me/personal/coming",
@@ -4299,6 +4299,13 @@
                             "description": "A comment, shown wherever the debt is.",
                             "maxLength": 500
                         },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the payments go to, one of the household's categories that is not removed; null for none. Left out, the debt gets the category of debts when the household has it."
+                        },
                         "shared": {
                             "type": "boolean",
                             "description": "Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without the balance. The last payment is what was left, and with straight amortisation the amounts tell roughly what is owed. Default false, and never true for a card."
@@ -4541,7 +4548,7 @@
     {
         "name": "homechecker_personal_debts_update",
         "title": "Update Personal Debt",
-        "description": "Update Personal Debt. Changes the name, the comment or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment away or the card up again. A card can only be ended when nothing is owed on it. What is owed, the rate and the payment are changed with a new balance, rate or plan. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Debt. Changes the name, the comment, the category or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment or the category away or the card up again. A card can only be ended when nothing is owed on it. What is owed, the rate and the payment are changed with a new balance, rate or plan. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-debts.update",
         "method": "PATCH",
         "uri": "api/v1/me/personal/debts/{debt}",
@@ -4588,6 +4595,13 @@
                             ],
                             "description": "For a card only: the first month it is no longer used, as `YYYY-MM`, when nothing is owed on it by then; null takes the card up again.",
                             "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the payments go to, one of the household's categories that is not removed, or the one it has; null takes it away. It counts for every month, closed ones too."
                         }
                     },
                     "description": "The JSON request body."
@@ -4595,6 +4609,440 @@
             },
             "required": [
                 "debt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_expenses_coming",
+        "title": "List Coming Personal Expenses",
+        "description": "List Coming Personal Expenses. Returns what is entered for a day after today, up to a year ahead: the caller's own `expenses` and the `shared` ones in the ledger. They count already in the month of their day. Fixed payments are not here, see the coming months. Amounts are integers in minor units (öre, cent). It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-expenses.coming",
+        "method": "GET",
+        "uri": "api/v1/me/personal/expenses/coming",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_expenses_create",
+        "title": "Add Personal Expense",
+        "description": "Add Personal Expense. Adds something the caller bought for themselves, with `total_minor` in minor units (öre, cent) of `currency`. It counts in the month of its day, also when that day is ahead. With `debt_id` one of the caller's cards paid it, so that it leaves their money with the bill. It does not share anything: what is split with someone is an entry in the household's ledger instead, and must not be added here too. Nor is it for what comes back every month, which is a payment. In another currency the total is converted at the rate of the day, or at `rate`. It is private to the token's owner, and to those the owner shares the whole page with including the expenses. The token needs the `create` and `personal` abilities.",
+        "route": "personal-expenses.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/expenses",
+        "path": [],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "spent_on": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The day as `YYYY-MM-DD`, from 2000-01-01 to a year from today; today when left out. It decides the month it counts in, and a day ahead counts already now."
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": "What it was, for example `Cinema`.",
+                            "maxLength": 100
+                        },
+                        "total_minor": {
+                            "type": "integer",
+                            "description": "What was paid in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999, and no more than that either once converted to the household's currency.",
+                            "minimum": 1,
+                            "maximum": 99999999999
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals of `total_minor`.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "rate": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "Units of the household's currency per unit of `currency`, typed by hand as a decimal string above zero. Left out, the rate of the day is used. Not allowed for an amount in the household's currency.",
+                            "pattern": "^(?!0+(?:\\.0+)?$)\\d{1,10}(?:\\.\\d{1,8})?$"
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money went to, one of the household's categories that is not removed. Null or left out for none."
+                        },
+                        "debt_id": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid",
+                            "description": "The id of the card that paid, one of the caller's own debts of the kind `card` that is in use that month: it then leaves their money with the bill and not now. Null or left out for an account or cash."
+                        }
+                    },
+                    "required": [
+                        "description",
+                        "total_minor",
+                        "currency"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_expenses_delete",
+        "title": "Delete Personal Expense",
+        "description": "Delete Personal Expense. Deletes one of the caller's own expenses. It cannot be brought back. An entry in the ledger is not deleted here. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-expenses.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/expenses/{expense}",
+        "path": [
+            "expense"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "expense": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own expenses.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "expense"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_expenses_list",
+        "title": "List Personal Expenses",
+        "description": "List Personal Expenses. Returns what the caller spent in a month, the present one unless `month` (`YYYY-MM`) says another: their own `expenses`, and apart from them the `shared` ones, which are the expenses in the household's ledger that they paid or have a share of. Amounts are integers in minor units (öre, cent). `card` names the card that paid, and `upcoming` says that the day has not come. Loans and repayments are not here, nor the fixed payments, the debts or the household's costs: the overview has all but the first two by category. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-expenses.index",
+        "method": "GET",
+        "uri": "api/v1/me/personal/expenses",
+        "path": [],
+        "query": [
+            "month"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The month, `YYYY-MM`, from 1900 to 12 months ahead; the present one when left out."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_expenses_share",
+        "title": "Share Personal Expense",
+        "description": "Share Personal Expense. Moves one of the caller's own expenses to the household's ledger, to be split with others: the expense is deleted and becomes the entry in the body, both or neither. After that everyone who sees the ledger can read it, with its text and amount, and it cannot be taken back into the private page, so do it only when the owner asks for it. The body is that of a new ledger entry, of the kind `expense` and with the caller as `payer`; amounts are in minor units (öre, cent). Nothing is copied from the expense but its category, when `category_id` is left out, and the card that paid, which nobody else is told of. It is only for managers. The token needs the `create`, `delete` and `personal` abilities.",
+        "route": "personal-expenses.share",
+        "method": "POST",
+        "uri": "api/v1/me/personal/expenses/{expense}/share",
+        "path": [
+            "expense"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "expense": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own expenses.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "description": "The entry of the ledger an own expense becomes: the body of a new entry. The category the expense has may be a removed one,\nand is kept when none is mentioned. Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_personal_expenses_share`.",
+                    "properties": {
+                        "kind": {
+                            "type": "string",
+                            "description": "What the entry is: `expense` (split between the parties in `parts`), `debt` (an IOU: the one party in `parts` owes the payer the whole total) or `payment` (money handed over to settle a debt; the one party in `parts` receives it).",
+                            "enum": [
+                                "expense",
+                                "debt",
+                                "payment"
+                            ]
+                        },
+                        "occurred_on": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The day it happened, `Y-m-d`, from 2000-01-01 to a year from today. It decides the exchange rate when the currency is not the base currency."
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": "What it was for, for example `Dinner`.",
+                            "minLength": 1,
+                            "maxLength": 255
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money went to, a category of this household that is not removed, or the one the entry has already. Any kind of entry may have one; only an expense uses it. Left out, an entry that is changed keeps the one it has; null takes it away."
+                        },
+                        "payer": {
+                            "type": "object",
+                            "description": "Who paid, a member or contact of the household as `{type, id}`; see the ledger parties. Fields: type*, id*."
+                        },
+                        "total_minor": {
+                            "type": "integer",
+                            "description": "The total in minor units (öre, cent) of `currency`, from 1 to 99 999 999 999, and no more than that either once converted to the base currency.",
+                            "minimum": 1,
+                            "maximum": 99999999999
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals the total was paid in.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "rate": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "Units of the base currency per unit of `currency`, typed by hand as a decimal string above zero: the entry keeps it and is marked as having a rate by hand. Left out, the rate of `occurred_on` is used. Not allowed for an amount in the base currency.",
+                            "pattern": "^(?!0+(?:\\.0+)?$)\\d{1,10}(?:\\.\\d{1,8})?$"
+                        },
+                        "split": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                    "description": "How an expense is divided: `equal` (evenly, the remainder to the earlier parties), `amounts` (by `amount_minor` of each part, which must add up to the total) or `percentages` (by `percent` of each part, which must add up to exactly 100). Required for an expense and ignored for a debt or payment.",
+                                    "enum": [
+                                        "equal",
+                                        "amounts",
+                                        "percentages"
+                                    ]
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "parts": {
+                            "type": "array",
+                            "description": "Who the entry is for: 1 to 50 parts. An expense is shared between them (the payer may be one of them: their own part), a debt or payment names exactly one other party. Fields: party*, amount_minor, percent.",
+                            "items": {
+                                "type": "object"
+                            },
+                            "minItems": 1,
+                            "maxItems": 50
+                        }
+                    },
+                    "required": [
+                        "kind",
+                        "occurred_on",
+                        "description",
+                        "payer",
+                        "total_minor",
+                        "currency",
+                        "parts"
+                    ]
+                }
+            },
+            "required": [
+                "expense",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_expenses_update",
+        "title": "Update Personal Expense",
+        "description": "Update Personal Expense. Changes the given fields of one of the caller's own expenses, amounts in minor units (öre, cent); a field left out stays as it is. Null takes the category or the card away, and as `rate` it means that of the day. Another day can move it to another month. In a closed month only the category can be changed. It does not change an entry in the ledger. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "route": "personal-expenses.update",
+        "method": "PATCH",
+        "uri": "api/v1/me/personal/expenses/{expense}",
+        "path": [
+            "expense"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "expense": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own expenses.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "spent_on": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "The day as `YYYY-MM-DD`, from 2000-01-01 to a year from today. Another month moves the expense there."
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": "What it was.",
+                            "maxLength": 100
+                        },
+                        "total_minor": {
+                            "type": "integer",
+                            "description": "What was paid in minor units (öre, cent), from 1 to 99 999 999 999: of `currency`, or of the currency it has when that is left out.",
+                            "minimum": 1,
+                            "maximum": 99999999999
+                        },
+                        "currency": {
+                            "type": "string",
+                            "description": "The ISO 4217 currency code in capitals, only together with `total_minor`.",
+                            "pattern": "^[A-Z]{3}$"
+                        },
+                        "rate": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "Units of the household's currency per unit of the expense's, typed by hand as a decimal string above zero; null for the rate of the day. Left out, one typed by hand stays as long as the currency does.",
+                            "pattern": "^(?!0+(?:\\.0+)?$)\\d{1,10}(?:\\.\\d{1,8})?$"
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money went to, one of the household's categories that is not removed, or the one it has; null takes it away. It is all that can be changed in a closed month."
+                        },
+                        "debt_id": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid",
+                            "description": "The id of the card that paid, one of the caller's own debts of the kind `card` that is in use that month; null for an account or cash."
+                        }
+                    },
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "expense"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_ledger_card_update",
+        "title": "Update Card of Ledger Entry",
+        "description": "Update Card of Ledger Entry. Says which of the caller's own cards paid an expense in the household's ledger that the caller paid, or with `debt_id` null that none did. It then leaves the caller's money with the bill of the card and not on its day. It does not change the entry, the shares or any balance, and nobody else sees it in the ledger: it is private to the token's owner, and to those the owner shares the whole page with including the expenses. The token needs the `update` and `personal` abilities.",
+        "route": "personal-card-marks.update",
+        "method": "PUT",
+        "uri": "api/v1/me/personal/ledger-entries/{entry}/card",
+        "path": [
+            "entry"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entry": {
+                    "type": "integer",
+                    "description": "The id of an expense in the ledger that the caller paid.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "debt_id": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid",
+                            "description": "The id of the card, one of the caller's own debts of the kind `card` that is in use in the month of the entry; null for an account or cash."
+                        }
+                    },
+                    "required": [
+                        "debt_id"
+                    ],
+                    "description": "The JSON request body."
+                }
+            },
+            "required": [
+                "entry",
+                "body"
             ],
             "additionalProperties": false
         },
@@ -4661,6 +5109,13 @@
                             ],
                             "description": "A note on the line.",
                             "maxLength": 500
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money goes to, one of the household's categories that is not removed. Null or left out for none."
                         }
                     },
                     "required": [
@@ -4733,7 +5188,7 @@
     {
         "name": "homechecker_personal_month_lines_update",
         "title": "Update Personal Month Line",
-        "description": "Update Personal Month Line. Sets what was really paid, the note, or both on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. On the line of a debt it is only the debt's, and what is left of the debt follows, in later open months too. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Month Line. Sets what was really paid, the note, or the category of a line that was added by itself, on a line of an open month of the caller's own, `month` being `YYYY-MM`. A field left out stays as it is, and null takes the value away, so that the planned amount counts again. `actual_minor` comes with `actual_currency`: that of the line, or the household's as on the bank statement. On the line of a debt it is only the debt's, and what is left of the debt follows, in later open months too. The category alone can be changed in a closed month too; that of any other line is changed on its payment or debt. A line that is not due any more goes when neither an amount nor a note is left on it. The answer is the month in full, since its figures change too; a figure of null is not known. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-month-lines.update",
         "method": "PATCH",
         "uri": "api/v1/me/personal/months/{month}/lines/{personalLine}",
@@ -4788,6 +5243,13 @@
                             ],
                             "description": "The caller's own note on the line, for this month only. Null takes it away. Left out, it stays as it is.",
                             "maxLength": 500
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money goes to, one of the household's categories that is not removed, or the one it has; null takes it away. Only for a line that was added to the month by itself: any other has that of its payment or debt. Sent alone, it can be changed in a closed month too."
                         }
                     },
                     "description": "The JSON request body."
@@ -4809,7 +5271,7 @@
     {
         "name": "homechecker_personal_months_close",
         "title": "Close Personal Month",
-        "description": "Close Personal Month. Closes an open month of the caller's own, `month` being `YYYY-MM`, and freezes its lines, the pay, the household's part and both figures. It is refused (422) while the household's part or an exchange rate is not known. When the household's month is still open or not opened, its part can change: that is refused too until `confirmed` is true, so ask the owner first. The answer is the month in full. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "description": "Close Personal Month. Closes an open month of the caller's own, `month` being `YYYY-MM`, and freezes its lines, the pay, the household's part, what was spent, what the ledger moved and both figures. It is refused (422) while the household's part or an exchange rate is not known. When the household's month is still open or not opened, its part can change, and expenses still to come in the month would count as paid: either is refused too until `confirmed` is true, so ask the owner first, naming what the message says. Afterwards an expense of the month can only change its category. The answer is the month in full. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-months.close",
         "method": "POST",
         "uri": "api/v1/me/personal/months/{month}/close",
@@ -4833,7 +5295,7 @@
                     "properties": {
                         "confirmed": {
                             "type": "boolean",
-                            "description": "Whether the caller knows that the household's part can still change, because the household's month is open or not opened. Default false, which is refused with a 422 when that is so."
+                            "description": "Whether the caller knows that the household's part can still change, because the household's month is open or not opened, and that expenses still to come in the month count as paid. Default false, which is refused with a 422 when either is so."
                         }
                     },
                     "description": "The JSON request body."
@@ -4950,7 +5412,7 @@
     {
         "name": "homechecker_personal_months_show",
         "title": "Show Personal Month",
-        "description": "Show Personal Month. Returns one month of the caller's own in full, `month` being `YYYY-MM`: the pay, the caller's part of the household's costs, the lines, and what is `left` before food and other daily spending, once as things fall due and once (`spread`) with every recurring payment counted by its monthly part. A null in `left`, `spread` or an amount means that it is not known, because the household's month is not ready, an exchange rate is missing or no pay is entered: it is not zero. A month that can be opened is calculated and not stored, with the `status` `planned`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "description": "Show Personal Month. Returns one month of the caller's own in full, `month` being `YYYY-MM`: the pay, the caller's part of the household's costs, the lines, what was spent in it (`expenses`, with what is still to come of it in `upcoming`), what was lent and paid back in the ledger (`moves`), and what is `left` after all of it, once as things fall due and once (`spread`) with every recurring payment counted by its monthly part. A null in `left`, `spread` or an amount means that it is not known, because the household's month is not ready, an exchange rate is missing or no pay is entered: it is not zero. What a card paid is in `on_card` and not in `left`, since it leaves with the bill. A month that can be opened is calculated and not stored, with the `status` `planned`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
         "route": "personal-months.show",
         "method": "GET",
         "uri": "api/v1/me/personal/months/{month}",
@@ -5030,6 +5492,36 @@
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": true
+        }
+    },
+    {
+        "name": "homechecker_personal_overview_show",
+        "title": "Show Personal Overview",
+        "description": "Show Personal Overview. Returns where the caller's money went, by category, in the twelve months that end with `month` (`YYYY-MM`, the present one when left out): their expenses, their shares of the ledger, their payments and debts, and their part of the household's costs. Amounts are integers in minor units (öre, cent). It is what was the caller's own to pay and not what left their account: `explanation` has the difference to the öre. A month with `running` or `incomplete` on, or without a `total`, is not whole: say why beside it, from `missing` and `without_figure`, and never compare it with another month. The last month alone has the `entries` of each row; ask for another month to see its. Nothing is changed by it. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-overview.show",
+        "method": "GET",
+        "uri": "api/v1/me/personal/overview",
+        "path": [],
+        "query": [
+            "month"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The month, `YYYY-MM`, from 1900 to 12 months ahead; the present one when left out."
+                }
+            },
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
         }
     },
     {
@@ -5335,6 +5827,13 @@
                             "description": "A comment, shown wherever the payment is.",
                             "maxLength": 500
                         },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money goes to, one of the household's categories that is not removed. Null or left out for none. It can always be changed."
+                        },
                         "shared": {
                             "type": "boolean",
                             "description": "Whether those the caller shares picked payments with see this one. Default false, and never true for `in`."
@@ -5423,7 +5922,7 @@
     {
         "name": "homechecker_personal_payments_update",
         "title": "Update Personal Payment",
-        "description": "Update Personal Payment. Changes the name, comment, last month or `shared` of one of the caller's own payments; a field left out stays as it is, and null takes the comment or the last month away. The open months follow, but keep what was typed on their lines. The amount and how often it is paid are changed with a new price. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Payment. Changes the name, comment, category, last month or `shared` of one of the caller's own payments; a field left out stays as it is, and null takes the comment, the category or the last month away. The open months follow, but keep what was typed on their lines. The amount and how often it is paid are changed with a new price. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-payments.update",
         "method": "PATCH",
         "uri": "api/v1/me/personal/payments/{payment}",
@@ -5470,6 +5969,13 @@
                             ],
                             "description": "The last month a payment can fall due, as `YYYY-MM`, not before the first; null takes the end away.",
                             "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "category_id": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "description": "What the money goes to, one of the household's categories that is not removed, or the one it has; null takes it away. It counts for every month, closed ones too."
                         }
                     },
                     "description": "The JSON request body."
@@ -5490,7 +5996,7 @@
     {
         "name": "homechecker_personal_shared_coming",
         "title": "List Shared Coming Personal Months",
-        "description": "List Shared Coming Personal Months. Returns the 12 months after the current one of someone who shares their whole page with the caller, the nearest first, each in full and as the owner sees it. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "List Shared Coming Personal Months. Returns the 12 months after the current one of someone who shares their whole page with the caller, the nearest first, each in full. When `left_before_expenses` is true the owner does not share what they spend, and `left` and `spread` are before it: say so with the figures. Otherwise the expenses are in them, and are there too. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.coming",
         "method": "GET",
         "uri": "api/v1/me/personal/shared/{owner}/coming",
@@ -5610,9 +6116,51 @@
         }
     },
     {
+        "name": "homechecker_personal_shared_expenses",
+        "title": "List Shared Personal Expenses",
+        "description": "List Shared Personal Expenses. Returns what someone who shares their whole page and what they spend with the caller spent in a month, the present one unless `month` (`YYYY-MM`) says another: their own `expenses`, and apart from them the `shared` ones of the household's ledger. Amounts are integers in minor units (öre, cent). A manager gets every ledger entry the owner has a part in. A contributor gets those they have a part in themselves, and the owner's shares of the rest as one sum, `ledger`. It is there when `views` has `expenses`. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.expenses",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/expenses",
+        "path": [
+            "owner"
+        ],
+        "query": [
+            "month"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The month, `YYYY-MM`, from 1900 to 12 months ahead; the present one when left out."
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_shared_list",
         "title": "List Shared Personal Pages",
-        "description": "List Shared Personal Pages. Returns who shares something of their personal page with the caller, by id and name, with what can be asked for in `views`: `payments`, and `months` for the whole page: their months, those to come and their debts. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "List Shared Personal Pages. Returns who shares something of their personal page with the caller, by id and name, with what can be asked for in `views`: `payments`, and `months` for the whole page: their months, those to come and their debts, and `expenses` when that includes what they spend and their overview. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.index",
         "method": "GET",
         "uri": "api/v1/me/personal/shared",
@@ -5633,7 +6181,7 @@
     {
         "name": "homechecker_personal_shared_month",
         "title": "Show Shared Personal Month",
-        "description": "Show Shared Personal Month. Returns one month of someone who shares their whole page with the caller, `month` being `YYYY-MM`, in full and as the owner sees it. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "description": "Show Shared Personal Month. Returns one month of someone who shares their whole page with the caller, `month` being `YYYY-MM`, in full. When `left_before_expenses` is true the owner does not share what they spend, and `left` and `spread` are before it: say so with the figures. Otherwise the expenses are in them, and are there too. A null in `left`, `spread` or an amount means that it is not known, not that it is zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.month",
         "method": "GET",
         "uri": "api/v1/me/personal/shared/{owner}/months/{month}",
@@ -5710,6 +6258,48 @@
         }
     },
     {
+        "name": "homechecker_personal_shared_overview",
+        "title": "Show Shared Personal Overview",
+        "description": "Show Shared Personal Overview. Returns where the money of someone who shares their whole page and what they spend with the caller went, by category, in the twelve months that end with `month` (`YYYY-MM`, the present one when left out). Amounts are integers in minor units (öre, cent). A month with `running` or `incomplete` on, or without a `total`, is not whole: say why beside it, from `missing` and `without_figure`, and never compare it with another month. The last month alone has the `entries` of each row. A manager sees it as the owner does. A contributor gets the ledger entries they have no part in as one row of the kind `ledger`, the household's costs as one row, and no `explanation`. It is there when `views` has `expenses`. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.overview",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/overview",
+        "path": [
+            "owner"
+        ],
+        "query": [
+            "month"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "month": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The month, `YYYY-MM`, from 1900 to 12 months ahead; the present one when left out."
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_shared_payments",
         "title": "List Shared Personal Payments",
         "description": "List Shared Personal Payments. Returns the payments someone shares with the caller, which may include that of a debt. With `payments` alone in `views` they are in `payments`, each with its amount, how often it is paid and the next and last payment, beside `sum`, what falls due this month, which is null when an exchange rate cannot be had. With `months` in `views` too they are listed as the owner's own, without `shared`, and the debts are listed by themselves. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
@@ -5747,7 +6337,7 @@
     {
         "name": "homechecker_personal_shares_list",
         "title": "List Personal Shares",
-        "description": "List Personal Shares. Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments and debts that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "description": "List Personal Shares. Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments and debts that have `shared` on, or `all`, and with `includes_expenses` whether that has the caller's expenses, overview and which card paid. Null there means that the caller has not been asked since those came, and that the member sees nothing of them: ask the owner, and do not answer for them. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
         "route": "personal-shares.index",
         "method": "GET",
         "uri": "api/v1/me/personal/shares",
@@ -5768,7 +6358,7 @@
     {
         "name": "homechecker_personal_shares_update",
         "title": "Update Personal Share",
-        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. With `includes_expenses` it also shares what the caller spends day by day, their overview per category, and which card paid what, also in the shared ledger; a contributor who reads it gets the ledger entries they have no part in as one sum. That is so for every new share of the whole page unless `includes_expenses` is false. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
         "route": "personal-shares.update",
         "method": "PUT",
         "uri": "api/v1/me/personal/shares/{member}",
@@ -5792,12 +6382,16 @@
                     "properties": {
                         "level": {
                             "type": "string",
-                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on and the payments of the debts that have, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment, every debt with what is owed and every comment and note.",
+                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on and the payments of the debts that have, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment, every debt with what is owed and every comment and note, and with `includes_expenses` the expenses, the overview and which card paid.",
                             "enum": [
                                 "none",
                                 "picked",
                                 "all"
                             ]
+                        },
+                        "includes_expenses": {
+                            "type": "boolean",
+                            "description": "Only with `all`: whether the whole page includes the caller's expenses, their overview per category and which card paid. Left out, it stays as it was answered for a member who sees the whole page already, unanswered too, and is true for one who did not."
                         }
                     },
                     "required": [
@@ -5993,6 +6587,42 @@
         "has_body": false,
         "inputSchema": {
             "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_statistics_categories",
+        "title": "Get Category Statistics",
+        "description": "Get Category Statistics. Returns where the household's money went, by category, in each month it has opened from `from` to `to` (`YYYY-MM`; the latest 12 months to the present one when both are left out; at most 240 months), the earliest first; the token needs the `read` ability. It counts the household's costs in full, and the members' shares of the ledger expenses that at least two members have a share in. `from_savings` is the part of the costs paid from savings, which the total has too. Amounts are integers in minor units (öre, cent). A category is that of the cost today, also for a closed month. Unlike the other statistics it has open months, with `closed` false, which can still change. A month with `incomplete` on has a cost without a figure that counts as zero: say so, and never compare it with another month. It does not tell what anyone bought for themselves, nor who paid.",
+        "route": "statistics.categories",
+        "method": "GET",
+        "uri": "api/v1/statistics/categories",
+        "path": [],
+        "query": [
+            "from",
+            "to"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The first month, `YYYY-MM`, 1900 to 2100. When left out: 11 months before `to`, or before the present month when `to` is left out too."
+                },
+                "to": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$",
+                    "description": "The last month, `YYYY-MM`, 1900 to 2100. When left out: 11 months after `from`, or the present month when `from` is left out too. At most 240 months."
+                }
+            },
             "additionalProperties": false
         },
         "annotations": {

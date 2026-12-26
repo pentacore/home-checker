@@ -281,11 +281,11 @@ it('refuses oneself, a deactivated member and another household', function (?Sha
     $stranger = User::factory()->inHousehold(Household::factory()->create())->create();
     $homeless = User::factory()->create();
 
-    expect(fn () => PersonalShares::set($this->sam, $this->sam, $level))->toThrow(PersonalChangeRefused::class, 'You cannot share with yourself.')
-        ->and(fn () => PersonalShares::set($this->sam, $gone, $level))->toThrow(PersonalChangeRefused::class, 'The member is deactivated, so nothing can be shared with them.')
-        ->and(fn () => PersonalShares::set($this->sam, $stranger, $level))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => PersonalShares::set($homeless, User::factory()->create(), $level))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => PersonalShares::set($gone, $this->sam, $level))->toThrow(ModelNotFoundException::class)
+    expect(fn (): ?PersonalShare => PersonalShares::set($this->sam, $this->sam, $level))->toThrow(PersonalChangeRefused::class, 'You cannot share with yourself.')
+        ->and(fn (): ?PersonalShare => PersonalShares::set($this->sam, $gone, $level))->toThrow(PersonalChangeRefused::class, 'The member is deactivated, so nothing can be shared with them.')
+        ->and(fn (): ?PersonalShare => PersonalShares::set($this->sam, $stranger, $level))->toThrow(ModelNotFoundException::class)
+        ->and(fn (): ?PersonalShare => PersonalShares::set($homeless, User::factory()->create(), $level))->toThrow(ModelNotFoundException::class)
+        ->and(fn (): ?PersonalShare => PersonalShares::set($gone, $this->sam, $level))->toThrow(ModelNotFoundException::class)
         ->and(PersonalShare::query()->count())->toBe(0);
 })->with([ShareLevel::Picked, ShareLevel::All, null]);
 
@@ -343,7 +343,7 @@ it('goes by the members as they are once their rows are locked', function (strin
         }
     });
 
-    expect(fn () => PersonalShares::set($owner, $recipient, ShareLevel::All))->toThrow($who === 'owner' ? ModelNotFoundException::class : PersonalChangeRefused::class)
+    expect(fn (): ?PersonalShare => PersonalShares::set($owner, $recipient, ShareLevel::All))->toThrow($who === 'owner' ? ModelNotFoundException::class : PersonalChangeRefused::class)
         ->and($done)->toBeTrue()
         ->and(PersonalShare::query()->count())->toBe(0);
 })->with(['owner', 'recipient']);
@@ -395,7 +395,7 @@ it('writes no household history', function (): void {
 });
 
 it('refuses rows the database checks do not allow', function (array $values, string $constraint): void {
-    $row = ['owner_id' => $this->sam->id, 'recipient_id' => $this->kim->id, 'level' => 'picked'];
+    $row = ['owner_id' => $this->sam->id, 'recipient_id' => $this->kim->id, 'level' => 'picked', 'includes_expenses' => false];
     DB::table('personal_shares')->insert($row);
 
     expect(fn (): mixed => DB::transaction(fn (): bool => DB::table('personal_shares')->insert([...$row, 'recipient_id' => $this->robin->id, ...array_map(fn (string $value): mixed => $this->{$value}->id ?? $value, $values)])))

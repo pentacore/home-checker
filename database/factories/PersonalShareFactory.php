@@ -27,6 +27,8 @@ class PersonalShareFactory extends Factory
             'owner_id' => User::factory(),
             'recipient_id' => User::factory(),
             'level' => ShareLevel::Picked,
+            // A new share of the whole page includes the expenses, and anything less never does.
+            'includes_expenses' => fn (array $share): bool => $share['level'] === ShareLevel::All,
         ];
     }
 }

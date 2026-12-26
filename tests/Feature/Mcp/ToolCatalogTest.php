@@ -93,6 +93,14 @@ it('names the tools as the public contract says', function (): void {
         'personal-pay.index' => 'homechecker_personal_pay_list',
         'personal-pay.store' => 'homechecker_personal_pay_create',
         'personal-pay.destroy' => 'homechecker_personal_pay_delete',
+        'personal-expenses.index' => 'homechecker_personal_expenses_list',
+        'personal-expenses.coming' => 'homechecker_personal_expenses_coming',
+        'personal-expenses.store' => 'homechecker_personal_expenses_create',
+        'personal-expenses.update' => 'homechecker_personal_expenses_update',
+        'personal-expenses.destroy' => 'homechecker_personal_expenses_delete',
+        'personal-expenses.share' => 'homechecker_personal_expenses_share',
+        'personal-card-marks.update' => 'homechecker_personal_ledger_card_update',
+        'personal-overview.show' => 'homechecker_personal_overview_show',
         'personal-shares.index' => 'homechecker_personal_shares_list',
         'personal-shares.update' => 'homechecker_personal_shares_update',
         'personal-shared.index' => 'homechecker_personal_shared_list',
@@ -102,6 +110,8 @@ it('names the tools as the public contract says', function (): void {
         'personal-shared.coming' => 'homechecker_personal_shared_coming',
         'personal-shared.debts' => 'homechecker_personal_shared_debts',
         'personal-shared.debt' => 'homechecker_personal_shared_debt',
+        'personal-shared.expenses' => 'homechecker_personal_shared_expenses',
+        'personal-shared.overview' => 'homechecker_personal_shared_overview',
         'household.show' => 'homechecker_household_show',
         'household.update' => 'homechecker_household_update',
         'members.index' => 'homechecker_members_list',
@@ -189,6 +199,7 @@ it('names the tools as the public contract says', function (): void {
         'statistics.year-over-year' => 'homechecker_statistics_year_over_year',
         'statistics.utilities' => 'homechecker_statistics_utilities',
         'statistics.interest' => 'homechecker_statistics_interest',
+        'statistics.categories' => 'homechecker_statistics_categories',
         'audit.index' => 'homechecker_audit_list',
     ]);
 });
@@ -243,7 +254,7 @@ it('marks the tools that can reach the exchange rate source or the AI provider a
         expect(generatedTool($name)['annotations']['openWorldHint'])->toBe(true, $name.' can call the rate source');
     }
 
-    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update', 'personal-debt-payments.store'])
+    expect(ToolMap::openWorld())->toEqualCanonicalizing(['months.store', 'months.close', 'month-lines.store', 'month-lines.update', 'ledger-entries.store', 'ledger-entries.update', 'invoice-imports.store', 'invoice-imports.confirm', 'personal-months.store', 'personal-months.update', 'personal-months.close', 'personal-months.reopen', 'personal-month-lines.store', 'personal-month-lines.update', 'personal-debt-payments.store', 'personal-expenses.store', 'personal-expenses.update', 'personal-expenses.share'])
         ->and(generatedTool('homechecker_month_lines_delete')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_ledger_entries_delete')['annotations']['openWorldHint'])->toBe(false)
         ->and(generatedTool('homechecker_ledger_entries_list')['annotations']['openWorldHint'])->toBe(false)

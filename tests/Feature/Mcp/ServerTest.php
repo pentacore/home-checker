@@ -138,6 +138,6 @@ it('says in every personal tool that it is private and needs the personal abilit
     $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))
         ->filter(fn (array $tool): bool => str_starts_with((string) $tool['name'], 'homechecker_personal_'));
 
-    expect($tools)->toHaveCount(41)
+    expect($tools)->toHaveCount(51)
         ->and($tools->reject(fn (array $tool): bool => str_contains((string) $tool['description'], '`personal` abilities') && str_contains(mb_strtolower((string) $tool['description']), 'private'))->pluck('name')->all())->toBe([]);
 });

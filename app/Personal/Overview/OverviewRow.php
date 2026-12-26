@@ -15,7 +15,7 @@ final readonly class OverviewRow
 {
     /**
      * @param  int|null  $categoryId  set for a `Category` alone
-     * @param  list<OverviewEntry>  $entries  by day, then what has no day, the largest first
+     * @param  list<OverviewEntry>  $entries  by day, then what has no day, the largest first; none for a `Ledger`
      */
     public function __construct(
         public RowKind $kind,

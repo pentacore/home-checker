@@ -21,7 +21,7 @@ final class ShareController extends Controller
     /**
      * List Personal Shares
      *
-     * Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments and debts that have `shared` on, or `all`. It is private to the token's owner. The token needs the `read` and `personal` abilities.
+     * Returns the other active members of the household by id and name, each with how much of the caller's personal page they may see: `none`, `picked` for the payments and debts that have `shared` on, or `all`, and with `includes_expenses` whether that has the caller's expenses, overview and which card paid. Null there means that the caller has not been asked since those came, and that the member sees nothing of them: ask the owner, and do not answer for them. It is private to the token's owner. The token needs the `read` and `personal` abilities.
      */
     #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, 'The signed-in person belongs to no household.', type: 'array{message: string}')]
@@ -33,16 +33,16 @@ final class ShareController extends Controller
     /**
      * Update Personal Share
      *
-     * Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.
+     * Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. With `includes_expenses` it also shares what the caller spends day by day, their overview per category, and which card paid what, also in the shared ledger; a contributor who reads it gets the ledger entries they have no part in as one sum. That is so for every new share of the whole page unless `includes_expenses` is false. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('member', "The id of another member of the caller's household.", example: 1)]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The user is not a member of the caller's household.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'The level is not valid, or the member is deactivated or the caller.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'The level is not valid, `includes_expenses` is sent with less than `all`, or the member is deactivated or the caller.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function update(UpdatePersonalShareRequest $request, User $member): PersonalShareResource
     {
-        PersonalShares::set($request->user(), $member, $request->level());
+        $share = PersonalShares::set($request->user(), $member, $request->level(), $request->includesExpenses());
 
-        return PersonalShareResource::make(['member' => $member, 'level' => $request->level()]);
+        return PersonalShareResource::make(PersonalShares::toldTheOwner($member, $share));
     }
 }

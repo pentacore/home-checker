@@ -26,4 +26,5 @@ export type PersonalLineResource = {
   debt_id: string | null;
   debt_left: MoneyResource | null;
   asks_for_bill: boolean;
+  category_id?: number | null;
 };

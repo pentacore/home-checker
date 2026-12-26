@@ -4,4 +4,4 @@
 // https://github.com/pentacore/laravel-typefinder
 // ───────────────────────────────────────────────────────────────────────
 
-export type RowKind = 'category' | 'uncategorised' | 'household' | 'adjustment';
+export type RowKind = 'category' | 'uncategorised' | 'household' | 'adjustment' | 'ledger';

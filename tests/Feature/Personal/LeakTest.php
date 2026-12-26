@@ -32,6 +32,9 @@ use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebtBalance;
 use App\Personal\Debts\PersonalDebtPlan;
 use App\Personal\Debts\PersonalDebtRate;
+use App\Personal\Expenses\CardMarks;
+use App\Personal\Expenses\ExpenseDraft;
+use App\Personal\Expenses\ExpenseEditor;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentEditor;
 use App\Personal\PaymentInterval;
@@ -39,8 +42,10 @@ use App\Personal\PaymentPrice;
 use App\Personal\PersonalMonthEditor;
 use App\Personal\PersonalMonthLine;
 use App\Personal\PersonalPaymentPrice;
+use App\Personal\PersonalShare;
 use App\Personal\PersonalShares;
 use App\Personal\ShareLevel;
+use Carbon\CarbonImmutable;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -217,6 +222,7 @@ function householdParameters(Household $household, CostItem $item, User $sam, Us
         'price' => [$none],
         'pay' => [$none],
         'personalLine' => [$none],
+        'expense' => [$none],
         'debt' => [$none],
         'debtBalance' => [$none],
         'debtRate' => [$none],
@@ -628,6 +634,39 @@ it('does not tell from the picked payments that there are others', function (str
     expect($before)->not->toBeEmpty()
         ->and(differences($before, $after))->toBe([]);
 })->with(['another manager' => 'alex', 'a contributor' => 'kim']);
+
+it('tells nobody without a yes that something was spent, not even by a figure', function (string $viewer, ?ShareLevel $level, ?bool $answer): void {
+    // The card and the entry of the ledger are there already: what is new is what Sam alone knows.
+    sharePicked($this->sam);
+    $ids = keepToOneself($this->sam);
+    $card = $this->sam->personalDebts()->where('name', 'Skuggkortet')->sole();
+    $entries = array_map(fn (string $day) => LedgerEntry::factory()->for($this->household)->create(['payer_id' => $this->sam->id, 'occurred_on' => $day, 'total_minor' => 60000]), ['2026-11-12', '2026-12-12']);
+    PersonalShares::set($this->sam, $this->{$viewer}, $level);
+    PersonalShare::query()->update(['includes_expenses' => $answer]);
+    $walk = $this->walk->with($ids);
+    $before = bodies($walk->reads($this->{$viewer}));
+
+    foreach (['2026-12-08', '2027-02-08'] as $day) {
+        $expense = resolve(ExpenseEditor::class)->create($this->sam, new ExpenseDraft(CarbonImmutable::parse($day), 'Smyckesskrinet', Money::of(618273, 'SEK'), null, null, $card));
+    }
+
+    resolve(CardMarks::class)->set($this->sam, $entries[1], $card);
+    $this->sam->personalPayments()->update(['category_id' => Category::query()->whereBelongsTo($this->household)->value('id')]);
+
+    expect($before)->not->toBeEmpty()
+        ->and(differences($before, bodies($walk->reads($this->{$viewer}))))->toBe([]);
+
+    $walk = $walk->with(['expense' => [$expense->id]]);
+    expect(leaks([...$walk->reads($this->{$viewer}), ...$walk->writes($this->{$viewer})], ['Smyckesskrinet', 618273, $expense->id]))->toBe([]);
+
+    // And the walk does find it for its owner.
+    expect(findIn(implode("\n", array_column($walk->reads($this->sam), 'text')), ['Smyckesskrinet', 618273, $expense->id]))->toBe(['Smyckesskrinet', 618273, $expense->id]);
+})->with(['another manager' => 'alex', 'a contributor' => 'kim'])->with([
+    'nothing shared' => [null, null],
+    'picked payments' => [ShareLevel::Picked, false],
+    'the whole page, not asked' => [ShareLevel::All, null],
+    'the whole page, with a no' => [ShareLevel::All, false],
+]);
 
 it('leaves everything of the household as it was when someone uses their page', function (): void {
     $household = function (): array {

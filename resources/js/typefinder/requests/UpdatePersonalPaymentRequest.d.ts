@@ -9,4 +9,5 @@ export type UpdatePersonalPaymentRequest = {
   comment?: string | null;
   shared?: boolean;
   last_month?: string | null;
+  category_id?: number | null;
 };

@@ -12,4 +12,5 @@ export type StorePersonalMonthLineRequest = {
   amount_minor: number;
   currency: string;
   note?: string | null;
+  category_id?: number | null;
 };

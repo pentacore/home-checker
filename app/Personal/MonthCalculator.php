@@ -211,6 +211,7 @@ final readonly class MonthCalculator
             upcoming: Money::of($spending->upcomingMinor, $base),
             onCard: Money::of($spending->onCardMinor, $base),
             ledgerChange: null,
+            alone: $spending->alone,
             cardsWithoutPurchases: $this->cardsWithoutPurchases($first),
             unknownDebts: $unknownDebts,
         );

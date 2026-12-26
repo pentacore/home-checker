@@ -138,6 +138,7 @@ it('runs a debt from start to paid off through the API', function (): void {
                 'settles_at' => null,
                 'after_12_months' => ['owed' => kronor(985399), 'interest' => kronor(185399)],
             ],
+            'category_id' => null,
             'balances' => [['id' => $debt->balances->sole()->id, 'month' => '2026-12', 'amount' => kronor(2000000)]],
             'rates' => [['id' => $debt->rates->sole()->id, 'from' => '2026-12', 'percent' => '12.0000', 'fee' => kronor(0)]],
             'plans' => [[
@@ -545,7 +546,18 @@ it('shows the debts of a whole page as the owner sees them', function (): void {
     PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
     expect($debt->fresh()?->shared)->toBeFalse();
 
-    foreach (['/debts', '/debts/'.$debt->id, '/debts/'.$debt->id.'?from=2027-03', '/months/2026-12', '/coming'] as $path) {
+    foreach (['/months/2026-12', '/coming'] as $path) {
+        // Without what is told differently to a contributor (SharedExpensesTest).
+        [$own, $shared] = array_map(function (TestResponse $answer): array {
+            $data = $answer->assertOk()->json('data');
+            $strip = fn (array $month): array => array_diff_key($month, array_flip(['moves', 'moves_out', 'ledger_change', 'ledger', 'left_before_expenses']));
+
+            return array_is_list($data) ? array_map($strip, $data) : $strip($data);
+        }, [debtCall($this->sam, 'GET', $path), debtCall($this->kim, 'GET', '/shared/'.$this->sam->id.$path)]);
+        expect($shared)->toBe($own)->not->toBeEmpty();
+    }
+
+    foreach (['/debts', '/debts/'.$debt->id, '/debts/'.$debt->id.'?from=2027-03'] as $path) {
         // All but whether others see it, which would tell what the owner shares with them.
         $own = str_replace('"shared":false,', '', (string) debtCall($this->sam, 'GET', $path)->assertOk()->getContent());
 

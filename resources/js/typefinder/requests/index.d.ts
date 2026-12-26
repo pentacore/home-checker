@@ -5,6 +5,7 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type { ActiveTwoFactorLoginRequest } from './ActiveTwoFactorLoginRequest';
+export type { CategoryStatisticsRequest, CategoryStatisticsRequestQuery } from './CategoryStatisticsRequest';
 export type { ChangesRequest, ChangesRequestQuery } from './ChangesRequest';
 export type { ClosePersonalMonthRequest } from './ClosePersonalMonthRequest';
 export type { CompareMortgageProjectionRequest, CompareMortgageProjectionRequestQuery } from './CompareMortgageProjectionRequest';
@@ -19,8 +20,10 @@ export type { ListLedgerEntriesRequest, ListLedgerEntriesRequestQuery } from './
 export type { ListMyLedgerEntriesRequest, ListMyLedgerEntriesRequestQuery } from './ListMyLedgerEntriesRequest';
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
+export type { SharePersonalExpenseRequest } from './SharePersonalExpenseRequest';
 export type { ShowMortgageProjectionRequest, ShowMortgageProjectionRequestQuery } from './ShowMortgageProjectionRequest';
 export type { ShowPersonalDebtRequest, ShowPersonalDebtRequestQuery } from './ShowPersonalDebtRequest';
+export type { ShowPersonalExpensesRequest, ShowPersonalExpensesRequestQuery } from './ShowPersonalExpensesRequest';
 export type { StatisticsRangeRequest, StatisticsRangeRequestQuery } from './StatisticsRangeRequest';
 export type { StoreAmortisationRuleRequest } from './StoreAmortisationRuleRequest';
 export type { StoreApiTokenRequest } from './StoreApiTokenRequest';
@@ -43,6 +46,7 @@ export type { StorePersonalDebtPaymentRequest } from './StorePersonalDebtPayment
 export type { StorePersonalDebtPlanRequest } from './StorePersonalDebtPlanRequest';
 export type { StorePersonalDebtRateRequest } from './StorePersonalDebtRateRequest';
 export type { StorePersonalDebtRequest } from './StorePersonalDebtRequest';
+export type { StorePersonalExpenseRequest } from './StorePersonalExpenseRequest';
 export type { StorePersonalMonthLineRequest } from './StorePersonalMonthLineRequest';
 export type { StorePersonalMonthRequest } from './StorePersonalMonthRequest';
 export type { StorePersonalPayRequest } from './StorePersonalPayRequest';
@@ -55,6 +59,7 @@ export type { UpdateCategoryRequest } from './UpdateCategoryRequest';
 export type { UpdateContactRequest } from './UpdateContactRequest';
 export type { UpdateCostGroupRequest } from './UpdateCostGroupRequest';
 export type { UpdateCostItemRequest } from './UpdateCostItemRequest';
+export type { UpdateEntryCardRequest } from './UpdateEntryCardRequest';
 export type { UpdateHouseholdRequest } from './UpdateHouseholdRequest';
 export type { UpdateLedgerEntryRequest } from './UpdateLedgerEntryRequest';
 export type { UpdateMeRequest } from './UpdateMeRequest';
@@ -68,6 +73,7 @@ export type { UpdateMortgagePartRequest } from './UpdateMortgagePartRequest';
 export type { UpdateMortgageRequest } from './UpdateMortgageRequest';
 export type { UpdateMortgageScenarioRequest } from './UpdateMortgageScenarioRequest';
 export type { UpdatePersonalDebtRequest } from './UpdatePersonalDebtRequest';
+export type { UpdatePersonalExpenseRequest } from './UpdatePersonalExpenseRequest';
 export type { UpdatePersonalMonthLineRequest } from './UpdatePersonalMonthLineRequest';
 export type { UpdatePersonalMonthRequest } from './UpdatePersonalMonthRequest';
 export type { UpdatePersonalPaymentRequest } from './UpdatePersonalPaymentRequest';

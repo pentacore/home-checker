@@ -6,6 +6,7 @@ namespace App\Http\Requests\Api\Personal;
 
 use App\Costs\MonthKey;
 use App\Http\Rules\PersonalRules;
+use App\Http\Rules\UsableCategory;
 use App\Money\Money;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentInterval;
@@ -17,6 +18,8 @@ use Illuminate\Validation\Rule;
 
 final class StorePersonalPaymentRequest extends FormRequest
 {
+    use ReadsCategory;
+
     public function direction(): PaymentDirection
     {
         return PaymentDirection::from($this->string('direction')->toString());
@@ -66,6 +69,8 @@ final class StorePersonalPaymentRequest extends FormRequest
             'last_month' => ['sometimes', 'nullable', ...PersonalRules::month()],
             /** A comment, shown wherever the payment is. */
             'comment' => ['sometimes', ...PersonalRules::comment()],
+            /** What the money goes to, one of the household's categories that is not removed. Null or left out for none. It can always be changed. */
+            'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), null)],
             /** Whether those the caller shares picked payments with see this one. Default false, and never true for `in`. */
             'shared' => ['sometimes', 'required', 'boolean'],
         ];

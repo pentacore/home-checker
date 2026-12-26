@@ -25,4 +25,5 @@ export type PersonalDebtSummaryResource = {
   without_purchases: boolean;
   lowest_payment: MoneyResource | null;
   forecast: PersonalDebtForecastResource;
+  category_id?: number | null;
 };

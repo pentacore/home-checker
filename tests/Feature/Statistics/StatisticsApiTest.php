@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Audit\Audit;
+use App\Categories\Category;
 use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
@@ -18,6 +19,7 @@ use App\Mortgage\MortgagePart;
 use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgageScenario;
 use App\Utilities\UtilityReading;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
@@ -1050,7 +1052,7 @@ it('reads a group with text that is valid utf-8', function (): void {
 it('requires the read ability', function (): void {
     statHousehold($this->household);
 
-    foreach (['overview', 'items', 'changes?since=2026-08', 'year-over-year', 'utilities', 'interest'] as $statistic) {
+    foreach (['overview', 'items', 'changes?since=2026-08', 'year-over-year', 'utilities', 'interest', 'categories'] as $statistic) {
         $this->withHeaders(statBearer($this->sam, 'create', 'update', 'delete'))
             ->getJson('/api/v1/statistics/'.$statistic)
             ->assertForbidden();
@@ -1070,6 +1072,7 @@ it('is exposed as mcp tools', function (): void {
         'homechecker_statistics_year_over_year' => ['statistics.year-over-year', ['year']],
         'homechecker_statistics_utilities' => ['statistics.utilities', ['from', 'to']],
         'homechecker_statistics_interest' => ['statistics.interest', ['from', 'to']],
+        'homechecker_statistics_categories' => ['statistics.categories', ['from', 'to']],
     ];
 
     foreach ($tools as $name => [$route, $query]) {
@@ -1133,6 +1136,10 @@ it('refuses a query that is not valid with a 422 and never a 500', function (str
     'interest more than 240 months' => ['/api/v1/statistics/interest?from=2000-01&to=2020-01', 'to'],
     'interest from after to' => ['/api/v1/statistics/interest?from=2026-09&to=2026-08', 'to'],
     'interest to is an array' => ['/api/v1/statistics/interest?to[]=2026-08', 'to'],
+    'categories more than 240 months' => ['/api/v1/statistics/categories?from=2000-01&to=2020-01', 'to'],
+    'categories from after to' => ['/api/v1/statistics/categories?from=2026-09&to=2026-08', 'to'],
+    'categories from is an array' => ['/api/v1/statistics/categories?from[]=2026-08', 'from'],
+    'categories to is empty text' => ['/api/v1/statistics/categories?to=%20', 'to'],
     'group is an array' => ['/api/v1/statistics/items?group[]=Boende', 'group'],
     'group is too long' => ['/api/v1/statistics/items?group='.str_repeat('a', 256), 'group'],
     'year is text' => ['/api/v1/statistics/year-over-year?year=abc', 'year'],
@@ -1144,6 +1151,48 @@ it('refuses a query that is not valid with a 422 and never a 500', function (str
     'year is an array' => ['/api/v1/statistics/year-over-year?year[]=2026', 'year'],
     'since is an array' => ['/api/v1/statistics/changes?since[]=2026-08', 'since'],
 ]);
+
+it('answers with 422 and never a 500 at the edges of the months of the categories', function (string $query): void {
+    expect($this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/categories?'.$query)->getStatusCode())->toBeIn([200, 422]);
+})->with(['from=1900-01', 'to=1900-01', 'from=2100-12', 'to=2100-12', 'from=2100-12&to=2100-12']);
+
+it('tells where the money of the household went, in open and closed months', function (): void {
+    $food = Category::factory()->for($this->household)->create(['name' => 'Mat']);
+    $item = CostItem::factory()->for($this->household)->create(['category_id' => $food->id]);
+    statMonth($this->household, '2026-10', [['name' => 'El', 'group' => 'Boende', 'base' => 90000, 'item' => $item], ['name' => 'Målning', 'group' => 'Boende', 'base' => 50000, 'savings' => 20000]]);
+    statMonth($this->household, '2026-12', [['name' => 'El', 'group' => 'Boende', 'base' => 70000, 'item' => $item]], ['open' => true]);
+    // Before the twelve months up to the present one.
+    statMonth($this->household, '2025-12', [['name' => 'El', 'group' => 'Boende', 'base' => 1000, 'item' => $item]]);
+
+    $read = fn (string $query = ''): array => $this->withHeaders(statBearer($this->sam, 'read'))->getJson('/api/v1/statistics/categories'.$query)->assertOk()->json('data');
+    $money = fn (int $minor): array => ['minor' => $minor, 'currency' => 'SEK'];
+    $all = $read();
+
+    expect($all)->toBe([
+        'currency' => 'SEK',
+        'from' => '2026-01',
+        'to' => '2026-12',
+        'months' => [
+            ['month' => '2026-10', 'closed' => true, 'total' => $money(140000), 'from_savings' => $money(20000), 'incomplete' => false,
+                'rows' => [['category_id' => $food->id, 'amount' => $money(90000)], ['category_id' => null, 'amount' => $money(50000)]]],
+            ['month' => '2026-12', 'closed' => false, 'total' => $money(70000), 'from_savings' => $money(0), 'incomplete' => false,
+                'rows' => [['category_id' => $food->id, 'amount' => $money(70000)]]],
+        ],
+    ])
+        ->and(array_column($read('?to=2026-10')['months'], 'month'))->toBe(['2025-12', '2026-10'])
+        ->and($read('?from=2026-11'))->toMatchArray(['from' => '2026-11', 'to' => '2027-10'])
+        ->and($read('?from=2026-10&to=2026-10')['months'])->toBe([$all['months'][0]]);
+
+    // A cost whose rate is not known yet counts as nothing, and the month says so.
+    CostMonthLine::query()->whereHas('month', fn (Builder $month) => $month->where('month', '2026-12-01'))->update(['base_minor' => null]);
+    expect($read('?from=2026-12&to=2026-12')['months'][0])->toMatchArray(['total' => $money(0), 'incomplete' => true, 'rows' => []]);
+});
+
+it('keeps the categories from a contributor', function (): void {
+    $kim = User::factory()->inHousehold($this->household)->contributor()->create(['locale' => 'en']);
+
+    $this->withHeaders(statBearer($kim, 'read'))->getJson('/api/v1/statistics/categories')->assertForbidden();
+});
 
 it('strips a NUL byte from a month', function (): void {
     statHousehold($this->household);

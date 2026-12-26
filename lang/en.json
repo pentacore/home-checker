@@ -1244,6 +1244,7 @@
     "The month is not ready yet.": "The month is not ready yet.",
     "The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.": "The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.",
     "The month is outside the payment: it must be from its first month up to its last.": "The month is outside the payment: it must be from its first month up to its last.",
+    "The month must be no more than 12 months ahead.": "The month must be no more than 12 months ahead.",
     "The monthly income of each member decides how income-share costs are split. A change of income is a new entry from a date, never an edit.": "The monthly income of each member decides how income-share costs are split. A change of income is a new entry from a date, never an edit.",
     "The mortgage does not plan the cost this month: the mortgage has no payment then, or the cost has no version in force or is not in the base currency. Months the mortgage plans follow it.": "The mortgage does not plan the cost this month: the mortgage has no payment then, or the cost has no version in force or is not in the base currency. Months the mortgage plans follow it.",
     "The mortgage has no loan parts yet. Add one for each loan, with its balance, its rate and what you amortise each month.": "The mortgage has no loan parts yet. Add one for each loan, with its balance, its rate and what you amortise each month.",
