@@ -109,6 +109,13 @@ const explanation = computed(() => {
         );
     }
 
+    // Left for its comment: the debt is paid off or has moved, and the API takes no new amount.
+    if (isExtra.value) {
+        return t(
+            'Nothing is owed on the debt this month, so no new amount can be entered. Without a comment, the line goes away.',
+        );
+    }
+
     const amount = formatMoney(planned.value);
 
     return props.line?.due === false

@@ -165,9 +165,10 @@ final readonly class PersonalMonthEditor
     /**
      * Sets what was really paid and the note of a line, null for none. A line left without an actual amount follows its
      * payment or debt again, and goes if that is not due that month any more and there is no note. What is paid on a debt changes
-     * its lines in the other open months too.
+     * its lines in the other open months too. A line can be left for its comment in a month with nothing of the debt: it takes no
+     * new amount.
      *
-     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or not in that of the debt, or the debt has moved by then
+     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or is new and not in the currency of the debt, or the debt is not owed then or has moved
      */
     public function setLine(PersonalMonthLine $line, #[SensitiveParameter] ?Money $actual, #[SensitiveParameter] ?string $note): void
     {
@@ -178,11 +179,15 @@ final readonly class PersonalMonthEditor
             $month = $this->lockMonthOf($line);
             $current = $month->lines()->findOrFail($line->id);
             $debt = $current->debt;
-            $currencies = $debt instanceof PersonalDebt ? [$debt->currency] : [$current->currency, $month->base_currency];
-            throw_if($actual instanceof Money && ! in_array($actual->currency, $currencies, true), PersonalChangeRefused::wrongCurrency(ofDebt: $debt instanceof PersonalDebt));
 
-            // A line kept for its note when the debt moved: what is paid then is paid on the other debt.
-            throw_if($actual instanceof Money && $debt?->isMovedIn($month->month) === true, PersonalChangeRefused::debtIsMoved());
+            // The amount that is stored can stay, also when the debt has been paid off in an earlier month since.
+            if ($actual instanceof Money && $current->actual?->equals($actual) !== true) {
+                if ($debt instanceof PersonalDebt) {
+                    $this->assertTakesPayment($month, $debt, $actual, isOnLine: true);
+                } else {
+                    throw_unless(in_array($actual->currency, [$current->currency, $month->base_currency], true), PersonalChangeRefused::wrongCurrency());
+                }
+            }
 
             $current->update(['actual' => $actual, 'note' => $note]);
 
@@ -201,7 +206,7 @@ final readonly class PersonalMonthEditor
      *
      * @param  array{actual?: Money|null, note?: string|null, category_id?: int|null}  $changes
      *
-     * @throws PersonalChangeRefused when the amount is neither in the currency of the line nor in the household's, or the category cannot be chosen or the line has none of its own
+     * @throws PersonalChangeRefused when `setLine()` refuses the amount, or the category cannot be chosen or the line has none of its own
      */
     public function changeLine(PersonalMonthLine $line, #[SensitiveParameter] array $changes): void
     {
@@ -334,15 +339,15 @@ final readonly class PersonalMonthEditor
     }
 
     /**
-     * Whether something can be paid on the debt in the month at all.
+     * Whether something can be paid on the debt in the month at all. A refusal of what is typed on a line belongs to its amount.
      *
      * @throws PersonalChangeRefused when the amount is in another currency, or the debt has moved or is not owed then
      */
-    private function assertTakesPayment(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] Money $amount): void
+    private function assertTakesPayment(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] Money $amount, bool $isOnLine = false): void
     {
         throw_if($amount->currency !== $debt->currency, PersonalChangeRefused::wrongCurrency(ofDebt: true));
         throw_if($debt->isMovedIn($month->month), PersonalChangeRefused::debtIsMoved());
-        throw_unless(DebtForecasts::for($month->user)->of($debt)->month($month->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt());
+        throw_unless(DebtForecasts::for($month->user)->of($debt)->month($month->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt($isOnLine));
     }
 
     /**
