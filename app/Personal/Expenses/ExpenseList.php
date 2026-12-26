@@ -56,10 +56,10 @@ final readonly class ExpenseList
             $first,
             $baseCurrency,
             self::withCards($spending->own),
-            array_values(array_map(
+            array_map(
                 fn (MemberEntry $entry): SharedExpense => self::shared($entry, $spending, $baseCurrency, tellsTotal: $seen instanceof SeenEntries ? $seen->paid($entry) : $entry->paidByMember),
                 [...array_filter($spending->shared, $isSeen), ...$isOwn ? $spending->uncounted : []],
-            )),
+            ),
             $seen instanceof SeenEntries ? Money::of(array_sum(array_map(fn (MemberEntry $entry): int => $entry->shareMinor, $hidden)), $baseCurrency) : null,
             $spending->countsLedger,
         );
