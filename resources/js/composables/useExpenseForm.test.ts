@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { nextTick, reactive, ref } from 'vue';
+import { useApiAction } from '@/composables/useApiAction';
 import { useExpenseForm } from '@/composables/useExpenseForm';
 import type { ExpenseFormOptions } from '@/composables/useExpenseForm';
 import type { SavedPurchase } from '@/lib/expenses';
@@ -15,6 +16,8 @@ const server = vi.hoisted(() => ({
     sent: [] as unknown[],
     answers: [] as (() => Promise<unknown>)[],
     reloads: 0,
+    /** The sign-in the page on the screen was made for. */
+    mark: 'sam',
 }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -24,7 +27,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
             locale: 'en',
             translations: {},
             auth: { user: { id: 1 } },
-            signInMark: 'sam',
+            signInMark: server.mark,
         },
     }),
     router: {
@@ -135,6 +138,7 @@ beforeEach(() => {
     server.sent = [];
     server.answers = [];
     server.reloads = 0;
+    server.mark = 'sam';
     document.cookie = 'sign_in_mark=sam';
 });
 
@@ -534,6 +538,7 @@ describe('when somebody else has signed in before the answer comes', () => {
     /** The answer, with a sign-out and a sign-in before it. */
     const afterSignIn = (answer: () => Promise<unknown>) => () => {
         document.cookie = 'sign_in_mark=alex';
+        server.mark = 'alex';
 
         return answer();
     };
@@ -570,5 +575,81 @@ describe('when somebody else has signed in before the answer comes', () => {
         expect(sent()).toHaveLength(2);
         expect(server.reloads).toBe(0);
         expect(form.pending.value).toBeNull();
+    });
+});
+
+describe('when the same person has signed in again in another window', () => {
+    const signInElsewhere = (): void => {
+        document.cookie = 'sign_in_mark=again';
+    };
+    const afterSignIn = (answer: () => Promise<unknown>) => () => {
+        signInElsewhere();
+
+        return answer();
+    };
+    const again = 'You have signed in again. Reload the page and try again.';
+
+    it('sends nothing, says so and keeps what was typed', async () => {
+        const { form, open } = typed();
+        signInElsewhere();
+
+        expect(await form.save(false)).toBe('refused');
+        expect(sent()).toEqual([]);
+        expect(form.message.value).toBe(again);
+        expect(open.value).toBe(true);
+        expect(form.amountText.value).toBe('600');
+        expect(form.description.value).toBe('Middag');
+        expect(form.busy.value).toBe(false);
+        expect(server.reloads).toBe(0);
+    });
+
+    it.each([
+        ['saved', made(41)],
+        ['lost', lost],
+    ])('says that it may be saved when it was %s', async (_, answer) => {
+        const { form, open } = typed();
+        answersWith(afterSignIn(answer));
+
+        expect(await form.save(false)).toBe('refused');
+        expect(form.message.value).toBe(
+            'It may have been saved. Reload the page to see.',
+        );
+        expect(form.description.value).toBe('Middag');
+        expect(open.value).toBe(true);
+        expect(server.reloads).toBe(0);
+    });
+
+    it('never lets an entry be made twice when only its card is left', async () => {
+        const { form } = typed();
+        form.isShared.value = true;
+        form.card.value = 'card';
+        answersWith(made(41));
+        const saving = form.save(false);
+        // Between the entry and its card in the line.
+        void useApiAction().run(() => {
+            signInElsewhere();
+
+            return Promise.resolve({});
+        });
+
+        expect(await saving).toBe('card');
+        expect(sent()).toHaveLength(1);
+        // Without the entry the card can only be chosen in the list, on a page that is of this sign-in.
+        expect(form.pending.value).toMatchObject({ entry: null });
+        expect(form.message.value).toBe(again);
+        expect(server.reloads).toBe(0);
+    });
+
+    it('says that the card may be saved when its answer came after', async () => {
+        const { form } = typed();
+        form.isShared.value = true;
+        form.card.value = 'card';
+        answersWith(made(41), afterSignIn(made(41)));
+
+        expect(await form.save(false)).toBe('card');
+        expect(form.pending.value).toMatchObject({ entry: null });
+        expect(form.message.value).toBe(
+            'It may have been saved. Reload the page to see.',
+        );
     });
 });

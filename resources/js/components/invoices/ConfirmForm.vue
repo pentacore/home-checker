@@ -135,11 +135,14 @@ async function loadLines(): Promise<void> {
     const month = state.month;
     let body: unknown;
 
-    const loaded = await lineApi.run(async () => {
-        body = await linesHttp.submit(showMonth({ month }));
+    const loaded = await lineApi.run(
+        async () => {
+            body = await linesHttp.submit(showMonth({ month }));
 
-        return body;
-    });
+            return body;
+        },
+        { isReading: true },
+    );
 
     // The person may have changed the month or the target while the answer was on its way.
     if (!loaded || month !== state.month || state.targetType !== 'line') {

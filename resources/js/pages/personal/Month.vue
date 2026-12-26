@@ -127,12 +127,12 @@ async function closeMonth(): Promise<void> {
     }
 
     const month = current.value.month;
-    const isSameSignIn = rememberSignIn();
+    const signIn = rememberSignIn();
     const closed = await run(() => closeForm.submit(close({ month })), {
         onSuccess: showResult,
     });
 
-    if (!closed && isSameSignIn()) {
+    if (!closed && signIn.isSame()) {
         // The household may have changed since the page was read, and then the question is due after all.
         router.reload({
             onSuccess: () => {

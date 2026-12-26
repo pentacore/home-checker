@@ -21,6 +21,7 @@ import { partiesFor } from '@/lib/ledger';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { currencyCode } from '@/lib/personal';
 import { rememberSignIn } from '@/lib/signedOutPages';
+import type { RememberedSignIn } from '@/lib/signedOutPages';
 import { store as storeEntry } from '@/routes/ledger-entries';
 import { update as updateCard } from '@/routes/personal-card-marks';
 import { share, store, update } from '@/routes/personal-expenses';
@@ -364,28 +365,32 @@ export function useExpenseForm(
 
     /** Runs what a press started, unless something is on its way already. */
     async function once(
-        action: (isCurrent: () => boolean) => Promise<SaveResult>,
+        action: (
+            isCurrent: () => boolean,
+            signIn: RememberedSignIn,
+        ) => Promise<SaveResult>,
     ): Promise<SaveResult> {
         if (busy.value) {
             return 'nothing';
         }
 
         const mine = opening;
-        const isSameSignIn = rememberSignIn();
+        const signIn = rememberSignIn();
         const isSameOpening = (): boolean => mine === opening;
-        const isCurrent = (): boolean => isSameOpening() && isSameSignIn();
+        // Also after another sign-in, as long as the form is still in front of whoever typed in it.
+        const isCurrent = (): boolean => isSameOpening() && signIn.isDrawn();
 
         busy.value = true;
 
         try {
-            const result = await action(isCurrent);
+            const result = await action(isCurrent, signIn);
 
             if (isCurrent()) {
                 return result;
             }
 
             // The form is about something else by now, but the page can have changed.
-            if (isSameSignIn()) {
+            if (signIn.isSame()) {
                 router.reload();
             }
 
@@ -398,7 +403,7 @@ export function useExpenseForm(
     }
 
     const save = (more: boolean): Promise<SaveResult> =>
-        once(async (isCurrent) => {
+        once(async (isCurrent, signIn) => {
             const { expense } = props;
 
             if (pending.value !== null) {
@@ -437,7 +442,7 @@ export function useExpenseForm(
                       saved,
                       isCurrent,
                   )
-                : sendNew(expense, purchase, saved, more, isCurrent);
+                : sendNew(expense, purchase, saved, more, isCurrent, signIn);
         });
 
     /** What makes a new row: an own expense, an entry of the ledger, or an own expense that becomes one. */
@@ -447,6 +452,7 @@ export function useExpenseForm(
         saved: SavedPurchase,
         more: boolean,
         isCurrent: () => boolean,
+        signIn: RememberedSignIn,
     ): Promise<SaveResult> {
         const toLedger = isShared.value;
         const target =
@@ -485,7 +491,8 @@ export function useExpenseForm(
         }
 
         if (!isSaved) {
-            if (lost.value) {
+            // After another sign-in the message says what to do, and nothing is read for the next one.
+            if (lost.value && signIn.isSame()) {
                 message.value = t(
                     'It may have been saved. Look in the list before you save again.',
                 );
@@ -505,8 +512,7 @@ export function useExpenseForm(
 
             if (!isMarked) {
                 done.push(saved);
-                pending.value = left;
-                router.reload();
+                leaveCard(left, signIn);
 
                 return 'card';
             }
@@ -556,11 +562,38 @@ export function useExpenseForm(
         return run(() => form.submit(updateCard({ entry })));
     }
 
+    /** The entry is made, and only its card is left. After another sign-in it can only be chosen in the list. */
+    function leaveCard(
+        left: NonNullable<typeof pending.value>,
+        signIn: RememberedSignIn,
+    ): void {
+        if (signIn.isSame()) {
+            pending.value = left;
+            router.reload();
+        } else {
+            pending.value = { ...left, entry: null };
+        }
+    }
+
     const retryCard = (): Promise<SaveResult> =>
-        once(async (isCurrent) => {
+        once(async (isCurrent, signIn) => {
             const left = pending.value;
 
-            if (left === null || !(await saveCard(left)) || !isCurrent()) {
+            if (left === null) {
+                return 'nothing';
+            }
+
+            const isMarked = await saveCard(left);
+
+            if (!isCurrent()) {
+                return 'nothing';
+            }
+
+            if (!isMarked) {
+                if (!signIn.isSame()) {
+                    leaveCard(left, signIn);
+                }
+
                 return 'nothing';
             }
 

@@ -5,12 +5,13 @@ const server = vi.hoisted(() => ({
     sent: [] as { method: string; url: string; body: unknown }[],
     answer: (): Promise<unknown> => Promise.resolve({}),
     reloads: 0,
+    mark: 'sam',
 }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     usePage: () => ({
-        props: { locale: 'en', translations: {}, signInMark: 'sam' },
+        props: { locale: 'en', translations: {}, signInMark: server.mark },
     }),
     router: {
         reload: ({ onSuccess }: { onSuccess?: () => void } = {}) => {
@@ -43,6 +44,7 @@ describe('useExpensesAnswer', () => {
         server.reloads = 0;
         server.answer = () => Promise.resolve({});
         document.cookie = 'sign_in_mark=sam';
+        server.mark = 'sam';
     });
 
     it('sends the answer alone, in one request', async () => {
@@ -92,6 +94,7 @@ describe('useExpensesAnswer', () => {
         const done = vi.fn();
         server.answer = () => {
             document.cookie = 'sign_in_mark=alex';
+            server.mark = 'alex';
 
             return Promise.resolve(answer);
         };
@@ -102,5 +105,18 @@ describe('useExpensesAnswer', () => {
         expect(done).not.toHaveBeenCalled();
         expect(message.value).toBeNull();
         expect(busy.value).toBe(false);
+    });
+    it('says that nothing was sent when the person has signed in again elsewhere', async () => {
+        const { reply, message, about } = useExpensesAnswer();
+        document.cookie = 'sign_in_mark=again';
+
+        await reply(7, true);
+
+        expect(server.sent).toEqual([]);
+        expect(server.reloads).toBe(0);
+        expect(about.value).toBe(7);
+        expect(message.value).toBe(
+            'You have signed in again. Reload the page and try again.',
+        );
     });
 });

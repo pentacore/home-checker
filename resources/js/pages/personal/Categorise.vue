@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Lock, Users } from '@lucide/vue';
 import { computed } from 'vue';
+import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import CategoryRows from '@/components/categories/CategoryRows.vue';
 import { useCategoryChoices } from '@/composables/useCategoryChoices';
 import { useTranslate } from '@/composables/useTranslate';
@@ -57,7 +58,7 @@ const choices = useCategoryChoices(
     (row, category) =>
         router.replaceProp(...withCategory(props, row.key, category)),
 );
-const { announcement, gone } = choices;
+const { announcement, gone, outdated } = choices;
 </script>
 
 <template>
@@ -117,6 +118,7 @@ const { announcement, gone } = choices;
             {{ t('The household has no categories to choose from.') }}
         </p>
 
+        <ApiActionAlert :message="outdated" reveal />
         <p class="sr-only" role="status" data-testid="announcement">
             {{ announcement }}
         </p>

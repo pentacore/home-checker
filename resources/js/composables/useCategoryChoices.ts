@@ -31,6 +31,7 @@ type ShownPage = {
     store: (row: CategoryChoice, category: number | null) => void;
     announcement: Ref<string>;
     gone: Ref<string | null>;
+    outdated: Ref<string | null>;
     t: Translate;
     /** Sends a choice when its turn comes. Like `read`, only while the sign-in is the same (`useApiAction`). */
     send: (row: CategoryChoice, category: number | null) => Promise<Answer>;
@@ -88,15 +89,16 @@ function drop(): void {
 }
 
 /**
- * Whether a queue is of whoever is signed in now; what is left of another is dropped. Ask after every wait, before anything
- * is sent, told, read or written: the next person must neither have it done in their name nor hear of it.
+ * Whether a queue is of the sign-in that this browser has now, or of the page that is still on the screen; what is left of
+ * another is dropped. Ask after every wait, before anything is told or written: the next person must not hear of it. Nothing is
+ * sent or read for a page that is only still on the screen (`useApiAction`), and what is chosen there is told as not saved.
  */
 function isOurs(queue: Queue | null): queue is Queue {
     if (queue === null || queue !== current) {
         return false;
     }
 
-    if (isOfAnother(queue.mark)) {
+    if (isOfAnother(queue.mark) && drawnMark() !== queue.mark) {
         drop();
 
         return false;
@@ -344,6 +346,10 @@ async function work(
             continue;
         }
 
+        if (isOfAnother(queue.mark)) {
+            page.outdated.value = reason;
+        }
+
         tellAfterVisit(queue, failure);
         finish(
             page,
@@ -399,7 +405,8 @@ async function save(
  *
  * What is on its way when the page is left is finished all the same. Then the page that is shown instead is told of what was
  * not saved, and is read again if it shows categories; and the page for categories is read again when it is opened anew. All
- * this ends with the sign-in: a request that has gone may be carried out, but nothing more is sent or told.
+ * this ends with the sign-in: a request that has gone may be carried out, but nothing more is sent, and nothing told but on the
+ * page where it was chosen, if that is still on the screen.
  */
 export function useCategoryChoices(
     rows: ShownPage['rows'],
@@ -407,7 +414,7 @@ export function useCategoryChoices(
     store: ShownPage['store'],
 ) {
     const { t } = useTranslate();
-    const { message, lost, run } = useApiAction();
+    const { run } = useApiAction();
 
     let body: { category_id: number | null } = { category_id: null };
     const form = useHttp({}).transform(() => body);
@@ -420,9 +427,13 @@ export function useCategoryChoices(
         announcement: ref(''),
         /** What to say of a row that is not there any longer. */
         gone: ref(null),
+        /** Why nothing more can be saved here before the page is loaded again: there has been another sign-in. */
+        outdated: ref(null),
         t,
         send: async (row, category) => {
-            const isSaved = await run(() => {
+            // Of its own: the one behind it in the line can be refused at once, before the message of this one is read.
+            const { message, lost, run: send } = useApiAction();
+            const isSaved = await send(() => {
                 // The form is one for all rows: it is filled in when it is this one's turn.
                 body = { category_id: category };
 
@@ -560,5 +571,6 @@ export function useCategoryChoices(
         choose,
         announcement: page.announcement,
         gone: page.gone,
+        outdated: page.outdated,
     };
 }

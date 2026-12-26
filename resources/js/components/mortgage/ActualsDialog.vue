@@ -64,18 +64,21 @@ async function load(): Promise<void> {
         return;
     }
 
-    await run(async () => {
-        const body = (await list.submit(index({ part }))) as
-            | { data: MortgageActualResource[] }
-            | undefined;
+    await run(
+        async () => {
+            const body = (await list.submit(index({ part }))) as
+                | { data: MortgageActualResource[] }
+                | undefined;
 
-        if (body !== undefined) {
-            actuals.value = body.data;
-            loaded.value = true;
-        }
+            if (body !== undefined) {
+                actuals.value = body.data;
+                loaded.value = true;
+            }
 
-        return body;
-    });
+            return body;
+        },
+        { isReading: true },
+    );
 }
 
 watch(open, (isOpen) => {

@@ -376,6 +376,25 @@ it('sends nothing of someone who has signed out as the next person, and tells th
         ->and(Audit::query()->where('user_id', $this->{$next}->id)->where('event', 'updated')->count())->toBe(0);
 })->with([['alex', '/personal/expenses'], ['alex', '/ledger'], ['kim', '/personal/expenses']]);
 
+it('says that a choice is not saved after a new sign-in in another window', function (int $width): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'), $width);
+    $page->script("document.cookie = 'sign_in_mark=again; path=/'; window.isSameDocument = true");
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    categoriesWait($page, "document.querySelector('[data-testid=\"reload-page\"]')");
+    $page->screenshot(false, "categories-signed-in-again-{$width}");
+
+    expect($page->script("document.querySelector('[data-row=\"Gym\"]').innerText"))->toContain('Sparades inte. Du har loggat in på nytt.')
+        ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue()
+        ->and($this->gym->refresh()->category_id)->toBeNull();
+
+    $page->click('[data-testid="reload-page"]');
+    categoriesWait($page, "!window.isSameDocument && document.querySelector('[data-row=\"Gym\"] button')");
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    categoriesWait($page, "document.querySelector('[data-row=\"Gym\"]').innerText.includes('Sparat')");
+    expect($this->gym->refresh()->category_id)->toBe($this->categories['Hälsa']);
+})->with([375, 1280]);
+
 it('never sends a private expense that waited to be saved as the next person', function (string $next): void {
     $this->alex = $this->home->alex;
     categoriesSignIn($this, $this->sam);

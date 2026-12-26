@@ -242,12 +242,96 @@ describe('useApiAction', () => {
             expect(lost.value).toBe(false);
         });
 
-        it('sends nothing from a page of the one before that is still on the screen', async () => {
-            const send = vi.fn(() => Promise.resolve({}));
-            document.cookie = 'sign_in_mark=alex';
+        describe('while the page of the one before is still on the screen', () => {
+            // Another window signed in, perhaps the same person: only the cookie knows.
+            const signInElsewhere = (): void => {
+                document.cookie = 'sign_in_mark=again';
+            };
+            const again =
+                'You have signed in again. Reload the page and try again.';
+            const perhaps = 'It may have been saved. Reload the page to see.';
 
-            expect(await useApiAction().run(send)).toBe(false);
-            expect(send).not.toHaveBeenCalled();
+            it('sends nothing, and says so', async () => {
+                const send = vi.fn(() => Promise.resolve({}));
+                const { run, message, lost } = useApiAction();
+                signInElsewhere();
+
+                expect(await run(send)).toBe(false);
+                expect(send).not.toHaveBeenCalled();
+                expect(message.value).toBe(again);
+                expect(lost.value).toBe(false);
+            });
+
+            it('says the same of what waited in the line', async () => {
+                const slow = opened();
+                const send = vi.fn(() => Promise.resolve({}));
+                const { run, message } = useApiAction();
+                const one = useApiAction().run(() =>
+                    slow.gate.then(() => ({})),
+                );
+                const two = run(send);
+                signInElsewhere();
+                slow.open();
+                await one;
+
+                expect(await two).toBe(false);
+                expect(send).not.toHaveBeenCalled();
+                expect(message.value).toBe(again);
+            });
+
+            it('says that it may have been saved when the answer comes after', async () => {
+                const slow = opened();
+                const { run, message, lost } = useApiAction();
+                const onSuccess = vi.fn();
+                const call = run(() => slow.gate.then(() => ({})), {
+                    onSuccess,
+                });
+                await Promise.resolve();
+                signInElsewhere();
+                slow.open();
+
+                expect(await call).toBe(false);
+                expect(onSuccess).not.toHaveBeenCalled();
+                expect(message.value).toBe(perhaps);
+                expect(lost.value).toBe(true);
+            });
+
+            it.each([
+                ['refused', 409, again, false],
+                ['refused for a field', 422, again, false],
+                ['lost', 502, perhaps, true],
+            ])(
+                'says what is known when it was %s',
+                async (_, status, text, isLost) => {
+                    const slow = opened();
+                    const { run, message, lost } = useApiAction();
+                    const call = run(
+                        request('/api/x', { ...refusal, status }, slow.gate),
+                    );
+                    await Promise.resolve();
+                    signInElsewhere();
+                    slow.open();
+
+                    expect(await call).toBe(false);
+                    expect(message.value).toBe(text);
+                    expect(lost.value).toBe(isLost);
+                },
+            );
+
+            it('does not say that what only reads may have been saved', async () => {
+                const slow = opened();
+                const { run, message, lost } = useApiAction();
+                const call = run(() => slow.gate.then(() => ({})), {
+                    isReading: true,
+                });
+                await Promise.resolve();
+                signInElsewhere();
+                slow.open();
+
+                expect(await call).toBe(false);
+                expect(message.value).toBe(again);
+                expect(lost.value).toBe(false);
+            });
         });
 
         it('sends what waited, and tells it, when the browser has only lost the mark', async () => {

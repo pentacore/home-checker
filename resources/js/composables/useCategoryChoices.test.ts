@@ -775,3 +775,48 @@ describe('a choice of someone who has signed out', () => {
         expect(server.sent.at(-1)).toEqual(['/Gym', 3]);
     });
 });
+
+describe('a choice when the same person has signed in again in another window', () => {
+    const again = 'You have signed in again. Reload the page and try again.';
+    const signInElsewhere = (): void => {
+        document.cookie = 'sign_in_mark=again';
+    };
+
+    it('is not sent, and the row and the page say so', async () => {
+        const { row, choose, shown, stateOf, outdated, announcement } = page();
+        signInElsewhere();
+        choose(row('Gym'), 2);
+        await settled();
+
+        expect(server.sent).toEqual([]);
+        expect(server.reloads).toBe(0);
+        expect(stateOf('Gym')).toEqual({
+            status: 'failed',
+            text: `Not saved. ${again}`,
+        });
+        expect(shown(row('Gym'))).toBe(1);
+        expect(announcement.value).toContain('Not saved.');
+        expect(outdated.value).toBe(again);
+        expect(asks()).toBe(false);
+    });
+
+    it('says it of all that waited, and of the sent one that it may be saved', async () => {
+        const first = later();
+        server.answers = [first.answer];
+        const { row, choose, stateOf } = page();
+        choose(row('Gym'), 2);
+        choose(row('Loan'), 3);
+        await settled();
+        signInElsewhere();
+        first.come({});
+        await settled();
+
+        expect(server.sent).toEqual([['/Gym', 2]]);
+        expect(stateOf('Gym')?.text).toBe(
+            'It may have been saved. Reload the page to see.',
+        );
+        expect(stateOf('Loan')?.text).toBe(`Not saved. ${again}`);
+        expect(server.reloads).toBe(0);
+        expect(asks()).toBe(false);
+    });
+});

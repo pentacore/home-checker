@@ -115,18 +115,22 @@ const shown = computed(() => {
 let reading: Promise<void> = Promise.resolve();
 
 /** One reading at a time: an older one that came last would show a list that is no longer so. None for the next to sign in. */
-const isSameSignIn = rememberSignIn();
-const readAgain = (): Promise<void> =>
-    (reading = reading.then(
+function readAgain(): Promise<void> {
+    const signIn = rememberSignIn();
+
+    reading = reading.then(
         () =>
             new Promise((resolve) => {
-                if (isSameSignIn()) {
+                if (signIn.isSame()) {
                     router.reload({ onFinish: () => resolve() });
                 } else {
                     resolve();
                 }
             }),
-    ));
+    );
+
+    return reading;
+}
 
 const buttonOf = (id: number, step: -1 | 1): HTMLButtonElement | null =>
     document.querySelector(`[data-move="${id}:${step}"]`);

@@ -48,24 +48,27 @@ function load(): void {
         return;
     }
 
-    void run(async () => {
-        const body = (await form.submit(
-            props.ownerId === null
-                ? show({ debt: debt.id }, { query: { from } })
-                : sharedDebt(
-                      { owner: props.ownerId, sharedDebt: debt.id },
-                      { query: { from } },
-                  ),
-        )) as WrappedResource<Debt> | undefined;
+    void run(
+        async () => {
+            const body = (await form.submit(
+                props.ownerId === null
+                    ? show({ debt: debt.id }, { query: { from } })
+                    : sharedDebt(
+                          { owner: props.ownerId, sharedDebt: debt.id },
+                          { query: { from } },
+                      ),
+            )) as WrappedResource<Debt> | undefined;
 
-        // Not onto a debt that has been read again in the meantime.
-        if (body !== undefined && debt === props.debt) {
-            months.value = [...months.value, ...body.data.months];
-            nextFrom.value = body.data.next_from;
-        }
+            // Not onto a debt that has been read again in the meantime.
+            if (body !== undefined && debt === props.debt) {
+                months.value = [...months.value, ...body.data.months];
+                nextFrom.value = body.data.next_from;
+            }
 
-        return body;
-    });
+            return body;
+        },
+        { isReading: true },
+    );
 }
 </script>
 

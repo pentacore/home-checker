@@ -206,6 +206,38 @@ it('clears a tab left open when the person signs out in another', function (stri
     'shown whole from the back-forward cache' => "window.tab.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); window.tab.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))",
 ]);
 
+it('says that nothing is saved on a page from before the same person signed in again in another window', function (int $width, string $locale): void {
+    $this->sam->update(['locale' => $locale]);
+    $again = $locale === 'sv' ? 'Du har loggat in på nytt. Ladda om sidan och försök igen.' : 'You have signed in again. Reload the page and try again.';
+    $page = historyOfSam(visit('/login'), $this->sam)->resize($width, 812);
+    $noteOf = fn (): ?string => $this->sam->personalMonths()->sole()->lines()->where('name', SAMS_SECRET)->sole()->refresh()->note;
+    $type = function (string $text) use ($page): void {
+        $page->click('[data-line="'.SAMS_SECRET.'"] [data-testid="edit-line"]');
+        historyWait($page, "document.querySelector('#personal-note')");
+        $page->type('#personal-note', $text);
+    };
+    $type('Half a sentence');
+
+    // Another window side by side with this one, which is seen all the time: the browser has the mark of the new sign-in.
+    $page->script("document.cookie = 'sign_in_mark=again; path=/'; window.isSameDocument = true");
+    $page->click('[data-testid="save-line"]');
+    historyWait($page, "document.querySelector('[role=\"dialog\"] [data-testid=\"api-action-alert\"]')");
+    $page->screenshot(false, "history-signed-in-again-{$width}-{$locale}");
+
+    expect($page->script("document.querySelector('[data-testid=\"api-action-alert\"]').innerText"))->toContain($again)
+        ->and($page->script("document.querySelector('#personal-note').value"))->toBe('Half a sentence')
+        ->and($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue()
+        ->and($noteOf())->toBeNull();
+
+    // The button loads the page of whoever is signed in now, where it can be saved.
+    $page->click('[data-testid="reload-page"]');
+    historyWait($page, "!window.isSameDocument && document.querySelector('[data-testid=\"month-figures\"]')");
+    $type('A whole one');
+    $page->click('[data-testid="save-line"]');
+    historyWait($page, "!document.querySelector('[role=\"dialog\"]')");
+    expect($noteOf())->toBe('A whole one');
+})->with([[375, 'sv'], [1280, 'en']]);
+
 it('keeps what is typed when the mark was renewed for the same person', function (): void {
     $page = historyOfSam(visit('/login'), $this->sam);
     $note = function (string $text) use ($page): void {

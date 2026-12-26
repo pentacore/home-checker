@@ -159,7 +159,7 @@ async function send(
 ): Promise<void> {
     const total = bands.length;
     const savedKeys = new Set<number>();
-    const isSameSignIn = rememberSignIn();
+    const signIn = rememberSignIn();
 
     saving.value = true;
     partial.value = null;
@@ -183,7 +183,7 @@ async function send(
             ),
         );
 
-        if (!isSameSignIn()) {
+        if (!signIn.isDrawn()) {
             return;
         }
 
@@ -202,7 +202,11 @@ async function send(
                 ':saved of :total bands were saved and the rest were not. The rules from this day are incomplete until the rest are added, and the requirement flags it. Fix what is refused and save again to add the rest.',
                 { saved: result.saved, total },
             );
-            router.reload({ only: ['rules', 'amortisation'] });
+
+            // After another sign-in the message says to load the page again.
+            if (signIn.isSame()) {
+                router.reload({ only: ['rules', 'amortisation'] });
+            }
         }
     } finally {
         saving.value = false;

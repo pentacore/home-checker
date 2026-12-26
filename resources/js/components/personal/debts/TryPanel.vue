@@ -91,23 +91,26 @@ const { answer, isAsking, request, clear } = useLatestAnswer<Question, Answer>(
     async (asked, isLatest) => {
         let given: Answer | null = null;
 
-        await runTry(async () => {
-            // It may have waited for another call, and something else been typed since.
-            if (!isLatest()) {
-                return null;
-            }
+        await runTry(
+            async () => {
+                // It may have waited for another call, and something else been typed since.
+                if (!isLatest()) {
+                    return null;
+                }
 
-            question = asked;
-            const body = (await tryForm.submit(
-                tryMethod({ debt: props.debt.id }),
-            )) as WrappedResource<DebtTrial> | undefined;
+                question = asked;
+                const body = (await tryForm.submit(
+                    tryMethod({ debt: props.debt.id }),
+                )) as WrappedResource<DebtTrial> | undefined;
 
-            if (body !== undefined) {
-                given = { trial: body.data, question: asked };
-            }
+                if (body !== undefined) {
+                    given = { trial: body.data, question: asked };
+                }
 
-            return body;
-        });
+                return body;
+            },
+            { isReading: true },
+        );
 
         if (!isLatest()) {
             clearTry();

@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { useTranslate } from '@/composables/useTranslate';
 import { rememberSignIn } from '@/lib/signedOutPages';
+import type { RememberedSignIn } from '@/lib/signedOutPages';
 
 type FailedResponse = { status: number; data: string };
 
@@ -24,6 +25,8 @@ export type ApiActionOptions = {
     fields?: string[];
     /** Runs when the API accepted the change. */
     onSuccess?: () => void;
+    /** Whether it changes nothing, so that an answer that comes too late has saved nothing. */
+    isReading?: boolean;
 };
 
 export type ApiAction = {
@@ -31,11 +34,11 @@ export type ApiAction = {
     message: Ref<string | null>;
     /** The names of the lines the API named in `errors.lines`, such as those that wait for a rate on close. */
     lines: Ref<string[]>;
-    /** Whether the last call got no answer from the app, so that nobody knows whether the change was made. */
+    /** Whether nobody can say if the change was made: the app gave no answer, or gave it after another sign-in. */
     lost: Ref<boolean>;
     /**
-     * Whether the API accepted the change. Also false, with nothing in `message`, `lines` and `lost`, when somebody else has
-     * signed in or out before it was done: see `useApiAction`.
+     * Whether the API accepted the change. Also false when somebody has signed in or out before it was done, with nothing in
+     * `message`, `lines` and `lost` once the page is that of the next sign-in: see `useApiAction`.
      */
     run: (
         action: () => Promise<unknown>,
@@ -91,10 +94,12 @@ const responseOf = (error: unknown): FailedResponse | null =>
  *
  * A call belongs to the sign-in it was made in. When its turn comes after that
  * has changed, nothing is sent, as it would be in the name of the next person;
- * and what was sent before is not told or acted on when its answer comes.
- * `run` gives false then and `onSuccess` does not run. A caller that does
- * something of its own after a refusal, such as reading the page again, asks
- * `rememberSignIn` first.
+ * and what was sent before is not acted on when its answer comes. `run` gives
+ * false then and `onSuccess` does not run. While the page it was made on is
+ * still on the screen `message` says so, as it may well be the same person who
+ * has signed in again in another window; on the page of the next sign-in
+ * nothing is said. A caller that does something of its own after a refusal,
+ * such as reading the page again, asks `rememberSignIn` first.
  */
 export function useApiAction(): ApiAction {
     const { t } = useTranslate();
@@ -110,13 +115,25 @@ export function useApiAction(): ApiAction {
         lost.value = false;
     };
 
+    /** Says that there has been another sign-in, to whoever still has the page of the one before in front of them. */
+    function tellOfSignIn(signIn: RememberedSignIn, mayBeSaved: boolean): void {
+        if (signIn.isDrawn()) {
+            lost.value = mayBeSaved;
+            message.value = mayBeSaved
+                ? t('It may have been saved. Reload the page to see.')
+                : t('You have signed in again. Reload the page and try again.');
+        }
+    }
+
     async function run(
         action: () => Promise<unknown>,
         options: ApiActionOptions = {},
     ): Promise<boolean> {
         clear();
 
-        const isSameSignIn = rememberSignIn();
+        const isReading = options.isReading === true;
+
+        const signIn = rememberSignIn();
         const previous = line;
         let release: () => void = () => undefined;
 
@@ -127,8 +144,9 @@ export function useApiAction(): ApiAction {
         await previous;
 
         // Directly before the request goes: it may have waited for long.
-        if (!isSameSignIn()) {
+        if (!signIn.isSame()) {
             release();
+            tellOfSignIn(signIn, false);
 
             return false;
         }
@@ -154,7 +172,9 @@ export function useApiAction(): ApiAction {
         try {
             const result = await action();
 
-            if (!isSameSignIn()) {
+            if (!signIn.isSame()) {
+                tellOfSignIn(signIn, result !== undefined && !isReading);
+
                 return false;
             }
 
@@ -184,16 +204,20 @@ export function useApiAction(): ApiAction {
 
             return false;
         } catch (error) {
-            if (!isSameSignIn()) {
+            const response = responseOf(error) ?? failed;
+            // 502 and 504 are what a proxy says when it heard nothing.
+            const isLost =
+                response === null || [502, 504].includes(response.status);
+
+            if (!signIn.isSame()) {
+                tellOfSignIn(signIn, isLost && !isReading);
+
                 return false;
             }
 
-            const response = responseOf(error) ?? failed;
             const body = parseBody(response);
 
-            // 502 and 504 are what a proxy says when it heard nothing.
-            lost.value =
-                response === null || [502, 504].includes(response.status);
+            lost.value = isLost;
 
             // A 5xx other than a missing exchange rate (503) carries nothing for a person to act on.
             const explained =

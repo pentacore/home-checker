@@ -17,8 +17,9 @@ export function isCurrent(mark: unknown): boolean {
 }
 
 /**
- * Whether somebody else has signed in or out since a page with this mark was made. The answer to either gives the browser
- * another mark, so one that has only lost its mark still has the same person. A page that is to be drawn asks `isCurrent`.
+ * Whether somebody has signed in or out since a page with this mark was made. The answer to either gives the browser another
+ * mark, so one that has only lost its mark still has the sign-in it had. It may be the same person: every sign-in by hand has a
+ * mark of its own, and from here nobody can tell. A page that is to be drawn asks `isCurrent`.
  */
 export const isOfAnother = (mark: unknown): boolean =>
     !isCurrent(mark) &&
@@ -38,15 +39,28 @@ const documentMark = (): unknown =>
 export const drawnMark = (): unknown =>
     usePage().props?.signInMark ?? documentMark();
 
+/** A sign-in that was remembered, and what has become of it since. */
+export type RememberedSignIn = {
+    /** Whether it is still the one this browser has. */
+    isSame: () => boolean;
+    /** Whether its page is still on the screen, also when the browser has another sign-in by now. */
+    isDrawn: () => boolean;
+};
+
 /**
- * Remembers whose page is on the screen, and tells whether it is still they who are signed in. Whatever waits before it sends,
- * tells or reads something asks after the wait: a sign-out and a sign-in are visits in the same document, and the browser
- * would send it as the next person.
+ * Remembers the sign-in of the page that is on the screen. Whatever waits before it sends, tells or reads something asks after
+ * the wait: a sign-out and a sign-in are visits in the same document, and the browser would send it as the next person.
+ *
+ * Nothing is sent or read unless it `isSame`. When it is not, but its page `isDrawn`, somebody signed in in another window,
+ * often the same person: they are looking at what they typed, and are told. Only the page of the next sign-in is told nothing.
  */
-export function rememberSignIn(): () => boolean {
+export function rememberSignIn(): RememberedSignIn {
     const mark = drawnMark();
 
-    return () => !isOfAnother(mark);
+    return {
+        isSame: () => !isOfAnother(mark),
+        isDrawn: () => drawnMark() === mark,
+    };
 }
 
 /** The mark of the page Inertia keeps in a history entry, from which it would draw it. */

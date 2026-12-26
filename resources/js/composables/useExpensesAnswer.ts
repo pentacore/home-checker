@@ -44,7 +44,7 @@ export function useExpensesAnswer(): ExpensesAnswer {
             return;
         }
 
-        const isSameSignIn = rememberSignIn();
+        const signIn = rememberSignIn();
 
         busy.value = true;
         about.value = member;
@@ -54,7 +54,7 @@ export function useExpensesAnswer(): ExpensesAnswer {
             const saved = await run(() => form.submit(update({ member })));
 
             // What was refused is shown as it has become elsewhere.
-            if (isSameSignIn() && (saved || !lost.value)) {
+            if (signIn.isSame() && (saved || !lost.value)) {
                 router.reload({ onSuccess: () => onDone?.() });
             }
         } finally {
