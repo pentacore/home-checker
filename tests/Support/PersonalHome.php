@@ -13,11 +13,14 @@ use App\Households\Household;
 use App\Households\MemberIncome;
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\Debts\CollectedDraft;
 use App\Personal\Debts\DebtDraft;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtPlan;
 use App\Personal\Debts\DebtRate;
+use App\Personal\Debts\LoanDraft;
+use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentDirection;
@@ -107,6 +110,30 @@ final readonly class PersonalHome
     public static function plan(string $from = '2026-12', int $minor = 100000, PaymentInterval $interval = PaymentInterval::Month, ?string $dueFrom = null, PaymentWay $way = PaymentWay::Same, int $purchases = 0): DebtPlan
     {
         return new DebtPlan(self::month($from), $way, $minor, null, $interval, self::month($dueFrom ?? $from), $purchases);
+    }
+
+    /**
+     * Loans that the owner pays together, made through the editor: Lån A, 40 000 at 14 % with a minimum of 900, and Lån B,
+     * 15 000 at 9 % with a minimum of 400, from January 2027, paid with 1 800 a month, unless said.
+     *
+     * @param  non-empty-list<LoanDraft>|null  $loans
+     */
+    public static function collected(User $owner, ?array $loans = null, ?DebtPlan $plan = null, string $from = '2027-01', string $name = 'Samlingslånet', string $currency = 'SEK', ?PersonalPayment $replaces = null): PersonalDebt
+    {
+        return resolve(LoanEditor::class)->create($owner, new CollectedDraft(
+            $name,
+            $currency,
+            self::month($from),
+            $loans ?? [self::loan(), self::loan('Lån B', 1500000, '9', 40000)],
+            $plan ?? self::plan($from, 180000),
+            null,
+            false,
+        ), $replaces);
+    }
+
+    public static function loan(string $name = 'Lån A', int $balance = 4000000, string $percent = '14', int $minimum = 90000, string $currency = 'SEK'): LoanDraft
+    {
+        return new LoanDraft($name, Money::of($balance, $currency), $percent, $minimum);
     }
 
     public static function pay(User $owner, int $minor, string $from = '2026-01'): void

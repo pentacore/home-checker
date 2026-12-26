@@ -17,17 +17,29 @@ use App\Households\OwnTransfers;
 use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
+use App\Personal\Debts\CollectedDraft;
+use App\Personal\Debts\CollectedForecast;
+use App\Personal\Debts\CollectedProjector;
+use App\Personal\Debts\CollectedTerms;
+use App\Personal\Debts\DebtChanges;
 use App\Personal\Debts\DebtDraft;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtForecast;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\DebtLoan;
+use App\Personal\Debts\DebtLoanBalance;
+use App\Personal\Debts\DebtLoanTerms;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\DebtOutcome;
 use App\Personal\Debts\DebtPlan;
 use App\Personal\Debts\DebtProjector;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\DebtTerms;
+use App\Personal\Debts\LoanDraft;
+use App\Personal\Debts\LoanEditor;
+use App\Personal\Debts\LoanRate;
+use App\Personal\Debts\LoanTerms;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
@@ -780,14 +792,14 @@ it('marks every text and amount in the signatures as sensitive', function (strin
         }
 
         foreach ($method->getParameters() as $parameter) {
-            // An id, a currency, the name of a relation or a constant is a string and tells nothing.
-            if (in_array($parameter->getName(), ['id', 'currency', 'relation', 'twiceDivisor'], true)) {
+            // An id, a currency, the name of a relation or a field, or a constant is a string and tells nothing.
+            if (in_array($parameter->getName(), ['id', 'loanId', 'currency', 'relation', 'field', 'twiceDivisor'], true)) {
                 continue;
             }
 
             $type = mb_ltrim((string) $parameter->getType(), '?');
 
-            if ((in_array($type, ['string', 'array', Money::class], true) || str_ends_with($parameter->getName(), 'Minor') || in_array($type, [DebtRate::class, DebtPlan::class, DebtDraft::class, DebtTerms::class], true)) && $parameter->getAttributes(SensitiveParameter::class) === []) {
+            if ((in_array($type, ['string', 'array', Money::class], true) || str_ends_with($parameter->getName(), 'Minor') || in_array($type, [DebtRate::class, DebtPlan::class, DebtDraft::class, DebtTerms::class, LoanRate::class, LoanDraft::class, CollectedDraft::class, CollectedTerms::class, CollectedForecast::class], true)) && $parameter->getAttributes(SensitiveParameter::class) === []) {
                 $open[] = $method->getName().'($'.$parameter->getName().')';
             }
         }
@@ -797,4 +809,6 @@ it('marks every text and amount in the signatures as sensitive', function (strin
 })->with([
     DebtEditor::class, DebtDraft::class, DebtRate::class, DebtPlan::class, DebtTerms::class, DebtMonth::class, DebtForecast::class, DebtForecasts::class, DebtProjector::class,
     PersonalDebt::class, PersonalDebtBalance::class, PersonalDebtRate::class, PersonalDebtPlan::class,
+    DebtChanges::class, LoanEditor::class, LoanDraft::class, CollectedDraft::class, LoanRate::class, LoanTerms::class, CollectedTerms::class, CollectedForecast::class, CollectedProjector::class,
+    DebtLoan::class, DebtLoanBalance::class, DebtLoanTerms::class,
 ]);

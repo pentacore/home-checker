@@ -23,6 +23,9 @@ final class DebtForecasts
     /** @var array<string, DebtForecast> by debt id */
     private array $forecasts = [];
 
+    /** @var array<string, CollectedForecast> by the id of a collected debt */
+    private array $loans = [];
+
     /**
      * @param  list<PersonalDebt>  $debts
      * @param  array<string, array<string, int>>  $paid  by debt id and month (`Y-m`)
@@ -35,7 +38,7 @@ final class DebtForecasts
 
     public static function for(User $owner): self
     {
-        $debts = $owner->personalDebts()->with(['balances', 'rates', 'plans'])->orderBy('id')->get();
+        $debts = $owner->personalDebts()->with(['balances', 'rates', 'plans', 'loans.balances', 'loans.terms'])->orderBy('id')->get();
         $lines = PersonalMonthLine::query()->whereIn('personal_debt_id', $debts->modelKeys())->with('month')->get();
         $paid = [];
 
@@ -49,7 +52,7 @@ final class DebtForecasts
     }
 
     /**
-     * @return list<PersonalDebt> in the order they were made, each with its balances, rates and plans
+     * @return list<PersonalDebt> in the order they were made, each with its balances, rates, plans and loans
      */
     public function debts(): array
     {
@@ -61,7 +64,15 @@ final class DebtForecasts
      */
     public function of(PersonalDebt $debt): DebtForecast
     {
-        return $this->forecasts[$debt->id] ??= DebtProjector::project($this->termsOf($debt), $this->now);
+        return $this->forecasts[$debt->id] ??= $this->isCollected($debt) ? $this->loans($debt)->whole : DebtProjector::project($this->termsOf($debt), $this->now);
+    }
+
+    /**
+     * The forecast of a collected debt with that of each of its loans; `of()` is the whole of it.
+     */
+    public function loans(PersonalDebt $debt): CollectedForecast
+    {
+        return $this->loans[$debt->id] ??= CollectedProjector::project($this->collectedTermsOf($debt), $this->now);
     }
 
     /**
@@ -69,15 +80,46 @@ final class DebtForecasts
      */
     public function tried(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan): DebtForecast
     {
-        return DebtProjector::project($this->termsOf($debt)->withPlan($plan, dropLater: true), $this->now);
+        return $this->isCollected($debt)
+            ? $this->triedLoans($debt, $plan)->whole
+            : DebtProjector::project($this->termsOf($debt)->withPlan($plan, dropLater: true), $this->now);
     }
 
     /**
-     * The lowest payment that pays the debt off, as `DebtProjector::lowestPayment()`. It takes many projections.
+     * The same of a collected debt, with each of its loans.
+     */
+    public function triedLoans(PersonalDebt $debt, #[SensitiveParameter] DebtPlan $plan): CollectedForecast
+    {
+        return CollectedProjector::project($this->collectedTermsOf($debt)->withPlan($plan, dropLater: true), $this->now);
+    }
+
+    /**
+     * The loans of a collected debt that owe something in a month from the given one on that is paid by the minimums, and have
+     * none then; with a plan as in `triedLoans()`. None of any other debt.
+     *
+     * @return list<string> their ids
+     */
+    public function loansWithoutMinimum(PersonalDebt $debt, CarbonImmutable $from, #[SensitiveParameter] ?DebtPlan $plan = null): array
+    {
+        if (! $this->isCollected($debt)) {
+            return [];
+        }
+
+        $terms = $this->collectedTermsOf($debt);
+
+        return $plan instanceof DebtPlan
+            ? $terms->withPlan($plan, dropLater: true)->loansWithoutMinimum($this->triedLoans($debt, $plan), $from)
+            : $terms->loansWithoutMinimum($this->loans($debt), $from);
+    }
+
+    /**
+     * The lowest payment that pays the debt off, as `lowestPayment()` of its projector. It takes many projections.
      */
     public function lowestPayment(PersonalDebt $debt): ?Money
     {
-        $minor = DebtProjector::lowestPayment($this->termsOf($debt), $this->now);
+        $minor = $this->isCollected($debt)
+            ? CollectedProjector::lowestPayment($this->collectedTermsOf($debt), $this->now)
+            : DebtProjector::lowestPayment($this->termsOf($debt), $this->now);
 
         return $minor === null ? null : Money::of($minor, $debt->currency);
     }
@@ -121,7 +163,8 @@ final class DebtForecasts
      */
     public function isUnknownIn(PersonalDebt $debt, CarbonImmutable $month): bool
     {
-        if ($debt->ended_from instanceof CarbonImmutable && $month >= $debt->ended_from) {
+        // Nothing is owed on a card that is ended, nor on a debt that moved.
+        if (array_any([$debt->ended_from, $debt->moved_from], fn (?CarbonImmutable $end): bool => $end instanceof CarbonImmutable && $month >= $end)) {
             return false;
         }
 
@@ -134,6 +177,16 @@ final class DebtForecasts
     private function termsOf(PersonalDebt $debt): DebtTerms
     {
         return $this->stored($debt)->terms($this->paid[$debt->id] ?? []);
+    }
+
+    private function collectedTermsOf(PersonalDebt $debt): CollectedTerms
+    {
+        return $this->stored($debt)->collectedTerms($this->paid[$debt->id] ?? []);
+    }
+
+    private function isCollected(PersonalDebt $debt): bool
+    {
+        return $this->stored($debt)->kind === DebtKind::Collected;
     }
 
     private function stored(PersonalDebt $debt): PersonalDebt

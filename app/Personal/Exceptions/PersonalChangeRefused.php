@@ -171,6 +171,46 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * Enough for one payment, and few enough to divide it among them for one page.
+     */
+    public static function tooManyLoans(): self
+    {
+        return new self(__('A debt can have at most 20 loans.'));
+    }
+
+    /**
+     * Nothing would ever be paid on a loan without one.
+     */
+    public static function loanNeedsMinimum(): self
+    {
+        return new self(__('Every loan that is not cleared needs a minimum above 0 to be paid by the minimums.'));
+    }
+
+    /**
+     * Any other debt has a balance and a rate of its own.
+     */
+    public static function notCollected(): self
+    {
+        return new self(__('Loans can only be entered on a debt that is made of loans.'));
+    }
+
+    /**
+     * What is owed on collected loans is the sum of them.
+     */
+    public static function collectedHasLoans(): self
+    {
+        return new self(__('This debt is made of loans. Enter balances and rates on each loan.'));
+    }
+
+    /**
+     * A collected debt is projected from its loans, so it always has one.
+     */
+    public static function onlyLoan(): self
+    {
+        return new self(__('It is the only loan of the debt. Delete the debt instead.'));
+    }
+
+    /**
      * The kind of a debt decides how it can be paid, how often, and whether purchases are added to it.
      */
     public static function wayDoesNotFit(): self
