@@ -650,6 +650,16 @@ describe('a choice of someone who has signed out', () => {
         expect(server.reloads).toBe(0);
     });
 
+    it('is sent when the browser has only lost the mark', async () => {
+        const { row, choose, stateOf } = page();
+        document.cookie = 'sign_in_mark=; max-age=0';
+        choose(row('Gym'), 2);
+        await settled();
+
+        expect(server.sent).toEqual([['/Gym', 2]]);
+        expect(stateOf('Gym')?.status).toBe('saved');
+    });
+
     it('is not sent when it waited in line for something else', async () => {
         const { useApiAction } = await import('@/composables/useApiAction');
         const other = later();

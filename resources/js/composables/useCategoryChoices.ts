@@ -5,7 +5,7 @@ import { toast } from 'vue-sonner';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
 import type { Translate } from '@/composables/useTranslate';
-import { drawnMark, isCurrent, whenPageMustGo } from '@/lib/signedOutPages';
+import { drawnMark, isOfAnother, whenPageMustGo } from '@/lib/signedOutPages';
 import type { RouteDefinition } from '@/wayfinder';
 
 /** Something that has a category, or none, and the request that changes it. */
@@ -96,7 +96,7 @@ function isOurs(queue: Queue | null): queue is Queue {
         return false;
     }
 
-    if (!isCurrent(queue.mark)) {
+    if (isOfAnother(queue.mark)) {
         drop();
 
         return false;
@@ -132,7 +132,7 @@ function askFirst(event: BeforeUnloadEvent): void {
 
 whenPageMustGo(() => {
     // An entry from before the person's own sign-in is asked for again too, and what they chose is still theirs.
-    if (current !== null && !isCurrent(current.mark)) {
+    if (current !== null && isOfAnother(current.mark)) {
         drop();
     }
 });

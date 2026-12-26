@@ -16,6 +16,16 @@ export function isCurrent(mark: unknown): boolean {
         .includes(`${MARK_COOKIE}=${String(mark)}`);
 }
 
+/**
+ * Whether somebody else has signed in or out since a page with this mark was made. The answer to either gives the browser
+ * another mark, so one that has only lost its mark still has the same person. A page that is to be drawn asks `isCurrent`.
+ */
+export const isOfAnother = (mark: unknown): boolean =>
+    !isCurrent(mark) &&
+    document.cookie
+        .split('; ')
+        .some((cookie) => cookie.startsWith(`${MARK_COOKIE}=`));
+
 /** The mark of the document as the server sent it, which is what Inertia starts with. */
 const documentMark = (): unknown =>
     document.querySelector<HTMLMetaElement>('meta[name="sign-in-mark"]')
@@ -36,7 +46,7 @@ export const drawnMark = (): unknown =>
 export function rememberSignIn(): () => boolean {
     const mark = drawnMark();
 
-    return () => isCurrent(mark);
+    return () => !isOfAnother(mark);
 }
 
 /** The mark of the page Inertia keeps in a history entry, from which it would draw it. */

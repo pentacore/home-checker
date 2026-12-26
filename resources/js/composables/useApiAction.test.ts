@@ -250,6 +250,20 @@ describe('useApiAction', () => {
             expect(send).not.toHaveBeenCalled();
         });
 
+        it('sends what waited, and tells it, when the browser has only lost the mark', async () => {
+            const slow = opened();
+            const send = vi.fn(() => Promise.resolve({}));
+            const onSuccess = vi.fn();
+            const one = useApiAction().run(() => slow.gate.then(() => ({})));
+            const two = useApiAction().run(send, { onSuccess });
+            document.cookie = 'sign_in_mark=; max-age=0';
+            slow.open();
+
+            expect(await Promise.all([one, two])).toEqual([true, true]);
+            expect(send).toHaveBeenCalledOnce();
+            expect(onSuccess).toHaveBeenCalledOnce();
+        });
+
         it('lets the next person go on after it', async () => {
             const slow = opened();
             const send = vi.fn(() => Promise.resolve({}));
