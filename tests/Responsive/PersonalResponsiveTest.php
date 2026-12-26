@@ -650,7 +650,7 @@ it('says what the whole page includes before it is shared', function (int $width
 
 it('shows the whole page of someone with nothing to change', function (int $width, string $locale): void {
     personalMonth($this->sam);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
 
     personalSignIn($this, $this->kim, $locale);
     $page = personalPage(visit('/personal/shared'), $width);

@@ -59,7 +59,7 @@ function ofSam(User $reader, string $path): mixed
 function sharedBefore(User ...$recipients): void
 {
     foreach ($recipients as $recipient) {
-        PersonalShares::set(test()->sam, $recipient, ShareLevel::All);
+        PersonalShares::set(test()->sam, $recipient, ShareLevel::All, true);
     }
 
     PersonalShare::query()->update(['includes_expenses' => null]);
@@ -121,7 +121,7 @@ function takenBack(Closure $callback): mixed
 
 it('gives a share without a yes the same with and without anything spent', function (?bool $answer, string $who, string $state): void {
     $reader = $this->{$who};
-    PersonalShares::set($this->sam, $reader, ShareLevel::All);
+    PersonalShares::set($this->sam, $reader, ShareLevel::All, true);
     PersonalShare::query()->update(['includes_expenses' => $answer]);
 
     // The page starts with the first month that is opened, and December is then planned.
@@ -197,7 +197,7 @@ it('gives picked payments nothing of it', function (string $who): void {
 
 it('answers 422 for a month that is none, whoever asks', function (string $path): void {
     sharedBefore($this->kim);
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
 
     foreach ([$this->alex, $this->kim, $this->sam] as $reader) {
         sharedCall($reader, '/shared/'.$this->sam->id.$path.'?month=december')->assertUnprocessable()->assertJsonValidationErrors(['month']);
@@ -205,7 +205,7 @@ it('answers 422 for a month that is none, whoever asks', function (string $path)
 })->with(['/expenses', '/overview']);
 
 it('gives a manager with a yes everything but what the owner alone is told', function (string $state): void {
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     spendInAllWays();
     $this->home->open();
 
@@ -246,7 +246,7 @@ function entryWithKim(string $description = 'Med Kim', int $minor = 90000): int
 }
 
 it('gives a contributor their own entries and the rest of the ledger as one figure', function (string $state): void {
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     spendInAllWays();
     $id = entryWithKim();
     CostItem::query()->update(['category_id' => $this->food]);
@@ -307,7 +307,7 @@ it('gives a contributor their own entries and the rest of the ledger as one figu
 })->with(['open', 'closed', 'planned']);
 
 it('lets a closed month stand for a contributor when the ledger changes after it', function (): void {
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     spendInAllWays();
     $this->home->close();
     $read = fn (): array => [ofSam($this->kim, '/months/2026-12'), ofSam($this->kim, '/months'), ofSam($this->kim, '/coming')];
@@ -319,17 +319,17 @@ it('lets a closed month stand for a contributor when the ledger changes after it
 });
 
 it('tells a contributor no name of a cost, nor that some lack a figure by name', function (): void {
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     CostItem::query()->update(['name' => 'Hemlig avgift', 'category_id' => $this->food]);
     $this->home->open();
 
     expect((string) json_encode([ofSam($this->kim, '/overview'), ofSam($this->kim, '/expenses')]))->not->toContain('Hemlig avgift');
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     expect((string) json_encode(ofSam($this->alex, '/overview')))->toContain('Hemlig avgift');
 });
 
 it('goes by the role the reader has now', function (): void {
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     $this->home->entry($this->alex);
     expect(ofSam($this->alex, '/expenses'))->not->toHaveKey('ledger');
 
@@ -337,16 +337,20 @@ it('goes by the role the reader has now', function (): void {
     expect(ofSam($this->alex->refresh(), '/expenses'))->toHaveKey('ledger');
 });
 
-it('asks once, and says yes for a share that is new', function (): void {
+it('takes no answer for a yes, also for a share that is new', function (): void {
     $row = fn (): array => sharedCall($this->sam, '/shares')->assertOk()->json('data.0');
     $put = fn (array $body): TestResponse => sharedCall($this->sam, '/shares/'.$this->alex->id, 'PUT', $body);
     $told = fn (string $level, ?bool $includes): array => ['member_id' => $this->alex->id, 'name' => 'Alex', 'level' => $level, 'includes_expenses' => $includes];
     expect($row())->toBe($told('none', false));
 
-    // New, and raised from less.
-    $put(['level' => 'all'])->assertOk()->assertExactJson(['data' => $told('all', true)]);
+    // New, and raised from less: nothing of the expenses is shown until the owner has said so.
+    $put(['level' => 'all'])->assertOk()->assertExactJson(['data' => $told('all', null)]);
+    sharedCall($this->alex, '/shared/'.$this->sam->id.'/expenses')->assertNotFound();
+    $this->actingAs($this->sam)->get('/personal/expenses')->assertInertia(fn (Assert $page): Assert => $page->where('unanswered', [['member_id' => $this->alex->id, 'name' => 'Alex']])->etc());
     $put(['level' => 'picked'])->assertOk()->assertExactJson(['data' => $told('picked', false)]);
-    $put(['level' => 'all'])->assertOk()->assertExactJson(['data' => $told('all', true)]);
+    $put(['level' => 'all'])->assertOk()->assertExactJson(['data' => $told('all', null)]);
+    $put(['includes_expenses' => true])->assertOk()->assertExactJson(['data' => $told('all', true)]);
+    sharedCall($this->alex, '/shared/'.$this->sam->id.'/expenses')->assertOk();
 
     // Shared before the upgrade: unanswered until the owner says, and saying the same level again is no answer.
     sharedBefore($this->alex);
@@ -360,8 +364,8 @@ it('asks once, and says yes for a share that is new', function (): void {
     // Ended or lowered and raised again it is a new one.
     foreach (['none', 'picked'] as $lower) {
         $put(['level' => $lower])->assertOk();
-        $put(['level' => 'all'])->assertOk()->assertExactJson(['data' => $told('all', true)]);
-        sharedBefore($this->alex);
+        $put(['level' => 'all'])->assertOk()->assertExactJson(['data' => $told('all', null)]);
+        $put(['level' => 'all', 'includes_expenses' => true])->assertOk()->assertExactJson(['data' => $told('all', true)]);
     }
 
     $put(['level' => 'none'])->assertOk();
@@ -446,7 +450,7 @@ it('does not tell the reader whether they were refused or not asked about', func
     $answers = [];
 
     foreach ([null, false] as $answer) {
-        PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+        PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
         PersonalShare::query()->update(['includes_expenses' => $answer]);
         $answers[] = answersAboutSam($this->alex);
     }
@@ -489,7 +493,7 @@ it('stops at once when the answer is changed or the share ends', function (): vo
 });
 
 it('gives the web pages the same as the api', function (string $who, ?bool $answer): void {
-    PersonalShares::set($this->sam, $this->{$who}, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->{$who}, ShareLevel::All, true);
     PersonalShare::query()->update(['includes_expenses' => $answer]);
     spendInAllWays();
     $this->home->open();
@@ -502,8 +506,8 @@ it('gives the web pages the same as the api', function (string $who, ?bool $answ
 })->with(['a manager' => 'alex', 'a contributor' => 'kim'])->with(['unanswered' => null, 'yes' => true]);
 
 it('asks the database no more often the more there is', function (string $path): void {
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $count = function (User $caller, string $address): int {
         DB::flushQueryLog();
         DB::enableQueryLog();

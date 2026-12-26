@@ -6366,7 +6366,7 @@
     {
         "name": "homechecker_personal_shares_update",
         "title": "Update Personal Share",
-        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. With `includes_expenses` it also shares what the caller spends day by day, their overview per category, and which card paid what, also in the shared ledger; a contributor who reads it gets the ledger entries they have no part in as one sum. That is so for every new share of the whole page unless `includes_expenses` is false. To answer only whether the expenses go with a page that is shared already, send `includes_expenses` without `level`: it never starts a sharing, and is refused when the whole page is not shared. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Share. Sets how much of the caller's personal page another active member of the household may see, at once and until it is changed. `none` ends the sharing. `picked` shares the payments that have `shared` on, and the payment of each debt that has, as they are planned. `all` shares the whole page: every month with its history, the pay, the caller's part of the household's costs, every payment, every debt with what is owed, its rates and its forecast, and all comments and notes. With `includes_expenses` it also shares what the caller spends day by day, their overview per category, and which card paid what, also in the shared ledger; a contributor who reads it gets the ledger entries they have no part in as one sum. Ask the owner about that too and send their answer: a new share of the whole page without `includes_expenses` is unanswered, and then the member sees nothing of the expenses until the owner has said yes. To answer only whether the expenses go with a page that is shared already, send `includes_expenses` without `level`: it never starts a sharing, and is refused when the whole page is not shared. The page is private otherwise, so change this only when the owner has asked for it, naming who and how much. The token needs the `update` and `personal` abilities.",
         "route": "personal-shares.update",
         "method": "PUT",
         "uri": "api/v1/me/personal/shares/{member}",
@@ -6390,7 +6390,7 @@
                     "properties": {
                         "level": {
                             "type": "string",
-                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on and the payments of the debts that have, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment, every debt with what is owed and every comment and note, and with `includes_expenses` the expenses, the overview and which card paid. Left out, only `includes_expenses` is changed.",
+                            "description": "`none` shares nothing. `picked` shares the payments that have `shared` on and the payments of the debts that have, as they are planned, and nothing else. `all` shares the whole page: the months, the pay, the household's part, every payment, every debt with what is owed and every comment and note, and with `includes_expenses` true the expenses, the overview and which card paid. Left out, only `includes_expenses` is changed.",
                             "enum": [
                                 "none",
                                 "picked",
@@ -6399,7 +6399,7 @@
                         },
                         "includes_expenses": {
                             "type": "boolean",
-                            "description": "Only with `all`, or alone for a member who sees the whole page already, which then stays as it is: whether the whole page includes the caller's expenses, their overview per category and which card paid. Left out, it stays as it was answered for a member who sees the whole page already, unanswered too, and is true for one who did not."
+                            "description": "Only with `all`, or alone for a member who sees the whole page already, which then stays as it is: whether the whole page includes the caller's expenses, their overview per category and which card paid. Left out, it stays as it was answered for a member who sees the whole page already, and is unanswered for one who did not: nothing of it is shown then, and the caller is asked."
                         }
                     },
                     "description": "The JSON request body."

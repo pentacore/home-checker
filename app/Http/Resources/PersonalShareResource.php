@@ -26,7 +26,7 @@ final class PersonalShareResource extends JsonResource
             'name' => $this->resource['member']->name,
             /** `none`, `picked` for the payments that have `shared` on and the payments of the debts that have, or `all` for the whole page. */
             'level' => $this->resource['level']->value ?? 'none',
-            /** Whether they see the caller's expenses, overview and which card paid too; only ever true with `all`. Null when the whole page was shared before there were any and the caller has not answered: nothing of it is shown then, and the member cannot tell that from a no. */
+            /** Whether they see the caller's expenses, overview and which card paid too; only ever true with `all`. Null when the whole page is shared and the caller has not said, as when it was shared before there were any expenses: nothing of it is shown then, and the member cannot tell that from a no. */
             'includes_expenses' => $this->resource['includesExpenses'],
         ];
     }

@@ -193,7 +193,7 @@ it('shows the whole page of someone who shares it', function (): void {
     PersonalHome::payment($this->sam, 'Gym', 30000, comment: 'Säg upp i vår');
     PersonalHome::payment($this->sam, 'Barnbidrag', 125000, direction: PaymentDirection::In);
     startMonth($this->sam);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShares::set($this->sam, $this->robin, ShareLevel::Picked);
     $owner = ['id' => $this->sam->id, 'name' => 'Sam', 'expenses' => true];
 
@@ -221,7 +221,7 @@ it('shows the whole page of someone who shares it', function (): void {
 });
 
 it('shows nothing to read before someone who shares has started', function (): void {
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
 
     $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/months')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('month', null)
@@ -236,7 +236,7 @@ it('answers 404 when sharing has ended', function (): void {
     $statuses = fn (User $caller): array => array_map(fn (string $path): int => $this->actingAs($caller)->get($path)->getStatusCode(), $paths);
 
     expect($statuses($this->kim))->toBe([404, 404, 404]);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     expect($statuses($this->kim))->toBe([200, 200, 200])
         // Nobody gets in by their role, nor by sharing themselves.
         ->and($statuses($this->robin))->toBe([404, 404, 404])
@@ -249,7 +249,7 @@ it('answers 404 when sharing has ended', function (): void {
 
 it('sends no user along', function (): void {
     startMonth($this->sam);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShares::set($this->kim, $this->sam, ShareLevel::Picked);
 
     foreach (['/personal/shared', '/personal/shared/'.$this->sam->id.'/months', '/personal/shared/'.$this->sam->id.'/payments', '/personal/payments'] as $path) {

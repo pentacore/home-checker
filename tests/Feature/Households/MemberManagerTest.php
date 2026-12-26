@@ -480,7 +480,7 @@ it('ends every sign-in at deactivation and gives none back at reactivation', fun
 });
 
 it('ends the sharing to and from a member at deactivation, and only then', function (): void {
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     PersonalShares::set($this->alex, $this->kim, ShareLevel::Picked);
     PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
     $received = receivedRent($this);

@@ -557,7 +557,7 @@ it('lists what was paid wholly for someone else, with its card, and counts nothi
     $input = [...$this->home->input($this->sam, categoryId: $this->categories['Nöjen']), 'parts' => [['party' => SpendingHome::party($this->alex)]]];
     $entry = resolve(EntryRecorder::class)->record($this->home->household, $this->alex, $input);
     $this->home->open();
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     $sv = $locale === 'sv';
 
     expensesSignIn($this, $this->sam, $locale);
@@ -671,7 +671,7 @@ it('asks about each one who sees the page, and tells only that one', function (i
     expensesExample($this);
 
     foreach ([$this->alex, $this->kim] as $reader) {
-        PersonalShares::set($this->sam, $reader, ShareLevel::All);
+        PersonalShares::set($this->sam, $reader, ShareLevel::All, true);
     }
 
     PersonalShare::query()->update(['includes_expenses' => null]);
@@ -698,7 +698,7 @@ it('asks about each one who sees the page, and tells only that one', function (i
 })->with('sizes and languages');
 
 it('does not turn on a sharing that was ended elsewhere', function (): void {
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShare::query()->update(['includes_expenses' => null]);
 
     expensesSignIn($this, $this->sam);
@@ -713,7 +713,7 @@ it('does not turn on a sharing that was ended elsewhere', function (): void {
 
 it('sends one thing at a time about the sharing', function (int $width): void {
     foreach ([$this->alex, $this->kim] as $reader) {
-        PersonalShares::set($this->sam, $reader, ShareLevel::All);
+        PersonalShares::set($this->sam, $reader, ShareLevel::All, true);
     }
 
     PersonalShare::query()->where('recipient_id', $this->kim->id)->update(['includes_expenses' => null]);
@@ -805,7 +805,7 @@ it('adds an expense from the month, and says where one of another month went', f
 it('shows the page of someone who shares it, with nothing to change', function (string $reader, int $width, string $locale): void {
     expensesExample($this);
     $this->home->entry($this->alex, 30000, '2026-12-14');
-    PersonalShares::set($this->sam, $this->{$reader}, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->{$reader}, ShareLevel::All, true);
 
     expensesSignIn($this, $this->{$reader}, $locale);
     $page = expensesPage(visit('/personal/shared'), $width);
@@ -832,7 +832,7 @@ it('shows the page of someone who shares it, with nothing to change', function (
 
 it('says that what is left is before the expenses while they are not shown', function (int $width): void {
     expensesExample($this);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShare::query()->update(['includes_expenses' => null]);
 
     expensesSignIn($this, $this->kim);

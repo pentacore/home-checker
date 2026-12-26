@@ -29,7 +29,7 @@ import type { PersonalShareResource } from '@/typefinder/resources';
 
 /**
  * How much each of the others may see. A choice counts at once, but for the whole page, which first says what it includes. With
- * those who have seen the whole page since before there were expenses, it asks whether these go with it.
+ * those who see the whole page without an answer about the expenses, it asks whether these go with it.
  */
 const props = defineProps<{
     shares: PersonalShareResource[];

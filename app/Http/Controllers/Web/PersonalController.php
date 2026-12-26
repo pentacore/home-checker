@@ -544,7 +544,7 @@ final class PersonalController extends Controller
     }
 
     /**
-     * Those the whole page is shared with since before there were expenses, without the owner having said whether these go with it.
+     * Those the whole page is shared with without the owner having said whether the expenses go with it, as when it was shared before there were any.
      *
      * @return list<array{member_id: int, name: string}>
      */

@@ -280,7 +280,7 @@ it('offers to load the page again when the loading was stopped', function (): vo
 
 it('does not send the next person to the page of the one before', function (): void {
     PersonalHome::payment($this->kim, 'Gym', 30000);
-    PersonalShares::set($this->kim, $this->sam, ShareLevel::All);
+    PersonalShares::set($this->kim, $this->sam, ShareLevel::All, true);
     $page = historyOfSam(visit('/login'), $this->sam);
     $page->click('[data-sidebar="content"] a[href="/personal/shared"]');
     historyWait($page, "window.location.pathname === '/personal/shared'");

@@ -318,7 +318,7 @@ it('keeps the order payments were made in, however fast', function (): void {
 it('changes nothing on a page that is only shared', function (): void {
     $payment = PersonalHome::payment($this->sam, 'Gym', 30000);
     $month = resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
 
     foreach (personalRoutes() as $route) {
         if (in_array('owner', $route->parameterNames(), true)) {
@@ -673,8 +673,8 @@ it('answers a refused change with its reason', function (string $method, string 
 it('sets and lists what the caller shares with the other active members', function (User $caller): void {
     $gone = User::factory()->inHousehold($this->home->household)->deactivated()->create();
     [$first, $second] = $this->home->household->members()->whereNull('deactivated_at')->whereKeyNot($caller->id)->orderBy('id')->get()->all();
-    // The whole page has the expenses too, unless the caller says otherwise.
-    $row = fn (User $member, string $level): array => ['member_id' => $member->id, 'name' => $member->name, 'level' => $level, 'includes_expenses' => $level === 'all'];
+    // Whether the expenses go with the whole page is unanswered until the caller says.
+    $row = fn (User $member, string $level): array => ['member_id' => $member->id, 'name' => $member->name, 'level' => $level, 'includes_expenses' => $level === 'all' ? null : false];
 
     personalCall($caller, 'GET', '/shares')->assertExactJson(['data' => [$row($first, 'none'), $row($second, 'none')]]);
     personalCall($caller, 'PUT', '/shares/'.$first->id, ['level' => 'all'])->assertOk()->assertExactJson(['data' => $row($first, 'all')]);
@@ -731,7 +731,7 @@ it('shows the whole page as its owner sees it, until the sharing ends', function
     PersonalHome::payment($this->sam, 'Barnbidrag', 125000, direction: PaymentDirection::In);
     PersonalHome::pay($this->sam, 3000000);
     resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $paths = ['/payments', '/months', '/months/2026-12', '/coming'];
 
     personalCall($this->kim, 'GET', '/shared')->assertExactJson(['data' => [['owner_id' => $this->sam->id, 'name' => 'Sam', 'views' => ['months', 'payments', 'expenses']]]]);
@@ -758,7 +758,7 @@ it('shows the whole page as its owner sees it, until the sharing ends', function
 
 it('goes by one reading of what is shared', function (): void {
     PersonalHome::payment($this->sam, 'Gym', 30000);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $own = str_replace('"shared":false,', '', (string) personalCall($this->sam, 'GET', '/payments')->getContent());
     $done = false;
 

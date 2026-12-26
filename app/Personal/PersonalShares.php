@@ -20,7 +20,7 @@ final class PersonalShares
      * It locks the rows of both, in id order, and goes by them as they are then. A deactivation (`MemberManager`) locks the
      * member's row before it ends their sharing, so whichever comes second sees what the first did, and no share is left.
      *
-     * @param  bool|null  $includesExpenses  Whether the whole page has the expenses, the overview and the cards too. Null leaves the answer of a page that is shared already, also when there is none, and is a yes for one that is not. Anything less never has them.
+     * @param  bool|null  $includesExpenses  Whether the whole page has the expenses, the overview and the cards too. Null is no answer: a page that is shared already keeps the one it has, and for one that is not the owner is still to be asked, and nothing of them is shown. Anything less never has them.
      * @return PersonalShare|null the share as it is now
      *
      * @throws PersonalChangeRefused when the recipient is the owner, or is deactivated
@@ -38,7 +38,7 @@ final class PersonalShares
             }
 
             $share = PersonalShare::query()->firstOrNew($pair);
-            $unchanged = $share->exists && $share->level === ShareLevel::All ? $share->includes_expenses : true;
+            $unchanged = $share->exists && $share->level === ShareLevel::All ? $share->includes_expenses : null;
             $share->fill(['level' => $level, 'includes_expenses' => $level === ShareLevel::All ? $includesExpenses ?? $unchanged : false])->save();
 
             return $share;

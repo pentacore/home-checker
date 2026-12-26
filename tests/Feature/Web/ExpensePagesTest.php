@@ -138,8 +138,8 @@ it('says when the month is closed', function (): void {
 });
 
 it('names those who share is not answered for', function (): void {
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShare::query()->where('recipient_id', $this->kim->id)->update(['includes_expenses' => null]);
 
     expect(propsFor($this->sam, '/personal/expenses')['unanswered'])->toBe([['member_id' => $this->kim->id, 'name' => 'Kim']]);
@@ -148,7 +148,7 @@ it('names those who share is not answered for', function (): void {
 it('gives nothing of the expenses to others before the owner has said yes', function (?bool $answer): void {
     $this->home->withExample();
     $this->home->open();
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     PersonalShare::query()->update(['includes_expenses' => $answer]);
 
     $this->actingAs($this->alex)->get("/personal/shared/{$this->sam->id}/expenses")->assertNotFound();
@@ -173,9 +173,9 @@ it('gives a reader what SharedExpenses gives and nothing else', function (string
     $this->home->expense(5000, '2027-01-04', 'Hemlig biljett');
     // Things of the reader's own are not taken for the owner's.
     $this->home->expense(1111, description: 'Eget', owner: $this->{$reader});
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
-    PersonalShares::set($this->{$reader}, $this->sam, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+    PersonalShares::set($this->{$reader}, $this->sam, ShareLevel::All, true);
     PersonalShare::query()->where('owner_id', $this->{$reader}->id)->update(['includes_expenses' => null]);
     $this->home->close();
     $api = '/shared/'.$this->sam->id;
@@ -242,7 +242,7 @@ it('starts a new debt in the category of debts, as the API does, and tells a rea
 
     $debts = Category::factory()->for($this->home->household)->create(['name' => 'Skulder', 'key' => DefaultCategories::DEBTS]);
     PersonalHome::debt($this->sam);
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
     $shared = propsFor($this->alex, "/personal/shared/{$this->sam->id}/debts");
 
     expect(propsFor($this->sam, '/personal/debts')['newDebtCategory'])->toBe($debts->id)
@@ -254,7 +254,7 @@ it('gives a reader of the month nothing for the form', function (): void {
     $this->home->card();
     categorised($this->home->expense(5000), $this->food);
     $this->home->open();
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
 
     expect(propsFor($this->alex, "/personal/shared/{$this->sam->id}/months"))
         ->toMatchArray(['cards' => [], 'suggestions' => [], 'parties' => null, 'ledgerReaders' => [], 'categories' => []]);

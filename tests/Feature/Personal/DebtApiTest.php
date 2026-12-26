@@ -421,9 +421,9 @@ it('answers 404 for the debt of someone else', function (string $method, string 
     $this->months->open($this->kim, PersonalHome::month('2026-12'));
     // Someone else of the household shares all of it, which is no way to Sam's.
     PersonalHome::debt($this->home->robin);
-    PersonalShares::set($this->home->robin, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->home->robin, $this->kim, ShareLevel::All, true);
     // And Sam shares all of it, but not with Kim.
-    PersonalShares::set($this->sam, $this->home->robin, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->home->robin, ShareLevel::All, true);
     $body = match (true) {
         isset($body['{plan}']) => planBody(),
         isset($body['{loan}']) => loanBody(replaces_payment_id: '{id}'),
@@ -471,7 +471,7 @@ it('answers 404 for the debt of someone else', function (string $method, string 
 
 it('answers 404 for an id that is none', function (string $id): void {
     $debt = PersonalHome::debt($this->sam);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
 
     foreach ([['GET', '/debts/'], ['PATCH', '/debts/'], ['DELETE', '/debts/'.$debt->id.'/balances/'], ['DELETE', '/debts/'.$debt->id.'/rates/'], ['DELETE', '/debts/'.$debt->id.'/plans/']] as [$method, $path]) {
         debtCall($this->sam, $method, $path.$id)->assertNotFound()->assertExactJson(['message' => 'Not found.']);
@@ -543,7 +543,7 @@ it('shows the debts of a whole page as the owner sees them', function (): void {
     PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 1000000);
     PersonalHome::debt($this->sam, 'Soffan', DebtKind::Instalment, 0);
     $this->months->open($this->sam, PersonalHome::month('2026-12'));
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     expect($debt->fresh()?->shared)->toBeFalse();
 
     foreach (['/months/2026-12', '/coming'] as $path) {
@@ -565,7 +565,7 @@ it('shows the debts of a whole page as the owner sees them', function (): void {
 
 it('stops showing debts when the share is lowered', function (?ShareLevel $level): void {
     $debt = PersonalHome::debt($this->sam);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $paths = ['/debts', '/debts/'.$debt->id];
 
     foreach ($paths as $path) {
@@ -583,7 +583,7 @@ it('changes nothing on a debt that is only shared', function (): void {
     $debt = PersonalHome::debt($this->sam);
     $line = $this->months->open($this->sam, PersonalHome::month('2026-12'))->lines()->sole();
     $this->months->open($this->kim, PersonalHome::month('2026-12'));
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $before = storedRows();
 
     foreach ([

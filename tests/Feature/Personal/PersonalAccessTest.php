@@ -99,7 +99,7 @@ it('finds nothing without a share', function (): void {
         ->and(PersonalShares::with($this->kim))->toBe([]);
 
     // Neither the other way round nor for a third person, and a manager is nobody special.
-    PersonalShares::set($this->kim, $this->robin, ShareLevel::All);
+    PersonalShares::set($this->kim, $this->robin, ShareLevel::All, true);
 
     expect(accessFailure($this->kim, $this->robin->id))->toBe($missing)
         ->and(accessFailure($this->sam, $this->kim->id))->toBe($missing)
@@ -246,7 +246,7 @@ it('has no sum when a rate is missing among the shared payments only', function 
 });
 
 it('gives the whole page to someone it is shared with', function (): void {
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShares::set($this->robin, $this->kim, ShareLevel::Picked);
 
     expect(accessFailure($this->kim, $this->sam->id, ShareLevel::All))->toBeNull()
@@ -258,8 +258,8 @@ it('gives the whole page to someone it is shared with', function (): void {
 
 it('stops at once when sharing is lowered or ended', function (): void {
     $missing = accessFailure($this->kim, 999_999_999);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
-    PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+    PersonalShares::set($this->sam, $this->robin, ShareLevel::All, true);
 
     PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
 
@@ -291,7 +291,7 @@ it('refuses oneself, a deactivated member and another household', function (?Sha
 
 it('gives nothing through a share that is left with someone deactivated or in another household', function (Closure $change): void {
     $missing = accessFailure($this->kim, 999_999_999);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $caller = $this->kim->fresh();
 
     // Past the member manager, which would have deleted the share. The caller's model is from before.
@@ -313,7 +313,7 @@ it('gives nothing through a share that is left with someone deactivated or in an
 
 it('stays ended after a reactivation', function (): void {
     $alex = User::factory()->inHousehold($this->home->household)->contributor()->create(['name' => 'Alex']);
-    PersonalShares::set($this->sam, $alex, ShareLevel::All);
+    PersonalShares::set($this->sam, $alex, ShareLevel::All, true);
     PersonalShares::set($alex, $this->kim, ShareLevel::Picked);
     PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
     pickedPayment($alex, 'Gym', 30000);
@@ -343,7 +343,7 @@ it('goes by the members as they are once their rows are locked', function (strin
         }
     });
 
-    expect(fn (): ?PersonalShare => PersonalShares::set($owner, $recipient, ShareLevel::All))->toThrow($who === 'owner' ? ModelNotFoundException::class : PersonalChangeRefused::class)
+    expect(fn (): ?PersonalShare => PersonalShares::set($owner, $recipient, ShareLevel::All, true))->toThrow($who === 'owner' ? ModelNotFoundException::class : PersonalChangeRefused::class)
         ->and($done)->toBeTrue()
         ->and(PersonalShare::query()->count())->toBe(0);
 })->with(['owner', 'recipient']);
@@ -370,7 +370,7 @@ it('writes no household history', function (): void {
     $before = [Audit::query()->count(), MemberNotice::query()->count()];
 
     PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShares::set($this->sam, $this->kim, null);
 
     expect([Audit::query()->count(), MemberNotice::query()->count()])->toBe($before);
@@ -381,8 +381,8 @@ it('writes no household history', function (): void {
         $last = (int) Audit::query()->max('id');
 
         if ($shared) {
-            PersonalShares::set($this->sam, $alex, ShareLevel::All);
-            PersonalShares::set($alex, $this->sam, ShareLevel::All);
+            PersonalShares::set($this->sam, $alex, ShareLevel::All, true);
+            PersonalShares::set($alex, $this->sam, ShareLevel::All, true);
         }
 
         deactivateMember($this->sam, $alex);
@@ -407,7 +407,7 @@ it('refuses rows the database checks do not allow', function (array $values, str
 ]);
 
 it('removes the shares in both directions with the user', function (): void {
-    PersonalShares::set($this->robin, $this->sam, ShareLevel::All);
+    PersonalShares::set($this->robin, $this->sam, ShareLevel::All, true);
     PersonalShares::set($this->kim, $this->robin, ShareLevel::Picked);
     PersonalShares::set($this->kim, $this->sam, ShareLevel::Picked);
 

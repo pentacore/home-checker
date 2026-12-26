@@ -40,7 +40,7 @@ it('shows the debts and what they come to', function (): void {
     $gym = PersonalHome::payment($this->sam, 'Gym', 30000);
     PersonalHome::payment($this->sam, 'Slutade i våras', 30000, lastMonth: '2026-04');
     PersonalHome::payment($this->sam, 'Barnbidrag', 125000, direction: PaymentDirection::In);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     PersonalShares::set($this->sam, $this->robin, ShareLevel::Picked);
 
     $this->actingAs($this->sam)->get('/personal/debts')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
@@ -83,8 +83,8 @@ it('answers 404 for a debt that is not shared', function (): void {
     $debt = PersonalHome::debt($this->sam);
     $own = PersonalHome::debt($this->kim, 'Soffan');
     // Sam shares, but not with Kim, and Robin shares with Kim, which is no way to Sam's.
-    PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
-    PersonalShares::set($this->robin, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->robin, ShareLevel::All, true);
+    PersonalShares::set($this->robin, $this->kim, ShareLevel::All, true);
     $statuses = fn (User $caller, array $paths): array => array_map(fn (string $path): int => $this->actingAs($caller)->get($path)->getStatusCode(), $paths);
     $shared = ['/personal/shared/'.$this->sam->id.'/debts', '/personal/shared/'.$this->sam->id.'/debts/'.$debt->id];
 
@@ -93,7 +93,7 @@ it('answers 404 for a debt that is not shared', function (): void {
     PersonalShares::set($this->sam, $this->kim, ShareLevel::Picked);
     expect($statuses($this->kim, $shared))->toBe([404, 404]);
 
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     expect($statuses($this->kim, $shared))->toBe([200, 200])
         // Not one's own through someone else, nor an id that is none.
         ->and($statuses($this->kim, array_map(fn (string $id): string => $shared[0].'/'.$id, [$own->id, (string) Str::uuid7(), '1'])))->toBe([404, 404, 404])
@@ -109,8 +109,8 @@ it('shows shared debts without a way to change them', function (): void {
     $debt = PersonalHome::debt($this->sam, comment: 'Hos banken');
     resolve(DebtEditor::class)->change($debt, ['shared' => true]);
     PersonalHome::payment($this->sam, 'Gym', 30000);
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
-    PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+    PersonalShares::set($this->sam, $this->robin, ShareLevel::All, true);
     $owner = ['id' => $this->sam->id, 'name' => 'Sam', 'expenses' => true];
 
     $list = $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/debts')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
@@ -147,7 +147,7 @@ it('names the debts an extra payment can be made on in an open month', function 
     $student = PersonalHome::debt($this->sam, 'Studielån', DebtKind::Student, 7654300, plan: PersonalHome::plan(minor: 300000, interval: PaymentInterval::Quarter, dueFrom: '2027-02'));
     PersonalHome::debt($this->sam, 'Cykeln', DebtKind::Instalment, 0, plan: PersonalHome::plan(), percent: '0');
     PersonalHome::debt($this->sam, 'Senare', from: '2027-01');
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $offered = [['id' => $student->id, 'name' => 'Studielån', 'currency' => 'SEK']];
 
     // Before the start there is no month to put it in.
@@ -178,7 +178,7 @@ it('tells the sharing whether a debt is shown to others', function (): void {
     $sharesDebt(true);
 
     // Not something that is told of someone else.
-    PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
     $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/payments')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('sharesDebt', false));
 });
 
