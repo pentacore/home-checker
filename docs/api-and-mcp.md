@@ -94,6 +94,12 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/debts/{debt}/balances`, `/balances/{balance}` | `POST`; `DELETE` | What was owed before the payment of a month |
 | `/debts/{debt}/rates`, `/rates/{rate}` | `POST`; `DELETE` | Interest and fee from a given month |
 | `/debts/{debt}/plans`, `/plans/{plan}` | `POST`; `DELETE` | How it is paid from a given month |
+| `/collected-debts` | `POST` | Add [collected loans](#collected-loans): several loans with one payment |
+| `/debts/{debt}/loans`, `/loans/{loan}` | `POST`; `PATCH`, `DELETE` | Add loans to them; rename or delete one |
+| `/debts/{debt}/loan-balances` | `POST` | What was owed on one or more of the loans before the payment of a month |
+| `/debts/{debt}/loans/{loan}/balances/{balance}` | `DELETE` | Remove the balance of a loan |
+| `/debts/{debt}/loans/{loan}/terms`, `/terms/{terms}` | `POST`; `DELETE` | Interest and lowest amount of a loan from a given month |
+| `/debts/{debt}/moves/{month}` | `DELETE` | Undo the move of debts into collected loans that month |
 | `/months/{month}/debt-payments` | `POST` | An extra payment, in a month without a line of the debt |
 | `/expenses`, `/expenses/{expense}` | `GET`, `POST`; `PATCH`, `DELETE` | What you spent in a month, and your part of the ledger's expenses apart from it; add, change or delete one of your own |
 | `/expenses/coming` | `GET` | What is entered for a day after today |
@@ -119,13 +125,47 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 [Debts](user-guide.md#debts) in the user guide explains how they are calculated.
 
 - A balance (`balance_minor`) is what is owed before that month's payment, without interest not yet paid. For a card it is the bill.
-- `way` is `same`, `straight`, `full` or `lowest`, and `interval` is `month` or `quarter`. `percent` and `lowest_percent` are strings.
-- `forecast.outcome` is `paid_off`, `never`, `settles` or `grows`. Only `paid_off` has a `payoff_month`, `payments` and `interest`. With `never`, `lowest_payment` is the lowest payment that does pay the debt off within 100 years.
+- `way` is `same`, `straight`, `full`, `lowest` or, for collected loans only, `minimum`, and `interval` is `month` or `quarter`. `percent` and `lowest_percent` are strings.
+- `forecast.outcome` is `paid_off`, `never`, `settles`, `grows` or `moved`. Only `paid_off` has a `payoff_month`, `payments` and `interest`. With `never`, `lowest_payment` is the lowest payment that does pay the debt off within 100 years.
 - `is_over` tells whether nothing more is to be paid. It is `false` for an ended card that still owes something, though `ended_from` is set.
 - `in_use` is a card that is used on and on, so that it has no last payment: go by `after_12_months`. `without_purchases` is a card counted without new purchases, whose figures are too low if it is used.
 - To use a payment you have tried, store the same one under `plans` with `replace_later: true`. `replaces` in the answer to the try lists the later ones that go then.
 - One debt lists at most 600 months. When there are more, ask again with `from` set to `next_from`.
 - A line of a month that comes from a debt has its `debt_id`, and `debt_left` is what is owed after the payment. `asks_for_bill` is `true` when a card has no balance for that month. `cards_without_purchases` in a coming month names the cards that make `left` and `spread` too high if they are used.
+
+#### Collected loans
+
+[Collected loans](user-guide.md#collected-loans) in the user guide explains how a payment is divided. That is calculated, and the lender may do it in another way: say so when you show it.
+
+| Request | MCP tool |
+|---|---|
+| `POST /collected-debts` | `homechecker_personal_collected_debts_create` |
+| `POST /debts/{debt}/loans` | `homechecker_personal_debt_loans_create` |
+| `PATCH /debts/{debt}/loans/{loan}` | `homechecker_personal_debt_loans_update` |
+| `DELETE /debts/{debt}/loans/{loan}` | `homechecker_personal_debt_loans_delete` |
+| `POST /debts/{debt}/loan-balances` | `homechecker_personal_debt_loan_balances_create` |
+| `DELETE /debts/{debt}/loans/{loan}/balances/{balance}` | `homechecker_personal_debt_loan_balances_delete` |
+| `POST /debts/{debt}/loans/{loan}/terms` | `homechecker_personal_debt_loan_terms_create` |
+| `DELETE /debts/{debt}/loans/{loan}/terms/{terms}` | `homechecker_personal_debt_loan_terms_delete` |
+| `DELETE /debts/{debt}/moves/{month}` | `homechecker_personal_debt_moves_delete` |
+
+- They are a debt of the `kind` `collected`. Read, change, try, share and delete it as any other, but add it with `/collected-debts`: `/debts` refuses that kind.
+- `way` is `same`, with the `amount_minor` of all the loans together, or `minimum`. In `plans` and `try`, `interval` and `due_from` can be left out.
+- Its own `balances` and `rates` are empty, since the loans have them. `/loan-balances` takes several at once in `balances`, each with `loan_id` and `balance_minor`. All are stored, or none.
+- To move debts into it, send their ids in `move_debt_ids`, and `came_with_move: true` on the loans that they become. A debt can't move when it is in another currency, is collected itself, has already moved, or has something entered in that month or later.
+- `DELETE .../moves/{month}` answers with the debt, or with 204 when it had no other loans and is gone.
+
+A debt tells more than before. Unless it says so below, the fields are there for every kind of debt. Nothing that was there has changed:
+
+| Field | What |
+|---|---|
+| `loans` | Each loan with `left`, `percent`, `minimum`, what it `gets` of the next payment, `payoff_month`, `is_cleared`, `balances` and `terms`. Empty for other kinds |
+| `minimums` | The lowest amounts together in the next month. A lower fixed payment is allowed, but say so. `null` for other kinds |
+| `moved` | Where the debt went, and from which month; else `null`. `left` is then 0, and it is counted in the other one: never add the two |
+| `moves` | The debts that moved here by month, with the ids of the loans that came with them. Only for the owner, as is `came_with_move` of a loan |
+| `months[].loans`, `months[].overpaid` | The part of each loan in the month, and what was paid beyond all that was owed. Only for collected loans |
+
+The list of debts has only `minimums` and `moved` of these. The answer to a try has `loans` with the month each is paid off, `now` and `tried`.
 
 #### Expenses and the overview
 
@@ -229,7 +269,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
-| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
+| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_collected_debts`, `personal_debt_loans`, `personal_debt_loan_balances`, `personal_debt_loan_terms`, `personal_debt_moves`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Categories | `categories` |

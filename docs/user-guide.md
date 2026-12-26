@@ -245,7 +245,7 @@ A payment or an extra income is made every month, quarter, half-year or year, or
 
 ### Debts
 
-**My debts** is for your own loans, credit cards, student loans and things paid by instalments. It shows what is left, when each is paid off, and what happens if you pay another amount. The mortgage has [its own page](#mortgage), and what you owe each other is in the [ledger](#ledger).
+**My debts** is for your own loans, credit cards, student loans, things paid by instalments and [several loans with one payment](#collected-loans). It shows what is left, when each is paid off, and what happens if you pay another amount. The mortgage has [its own page](#mortgage), and what you owe each other is in the [ledger](#ledger).
 
 Say that in December 2026, before that month's payments, Sam has these:
 
@@ -277,7 +277,7 @@ You choose how it is paid:
 | **The whole bill** | Cards | All that is owed |
 | **The lowest amount** | Cards | A percent of the bill, but never less than an amount |
 
-A card is paid every month, anything else every month or every quarter. The last payment is never more than what is owed.
+A card and [collected loans](#collected-loans) are paid every month, anything else every month or every quarter. The last payment is never more than what is owed.
 
 #### How it is calculated
 
@@ -313,6 +313,40 @@ For a card used on and on, the page compares the bill in 12 months and the inter
 - **End the card** when you no longer use it, from a month when nothing is owed. If you have entered purchases on it, enter the last bill first: a purchase that no bill covers is never taken from what is left. If something is still owed after all, because you paid less than planned, the page warns you. Enter a new balance, or take the card up again.
 - Other debts move to **Paid off** by themselves. You can delete a debt added by mistake, as long as it isn't in a closed month and you haven't entered an amount or a comment on a line of it.
 
+#### Collected loans
+
+If you pay several loans with one payment, choose **Collected loans** when you add a debt. Each loan has its own balance, interest and lowest amount, but there is one payment and one line in My month. Enter at least one loan and at most 20, all in the same currency.
+
+You choose how it is paid, every month:
+
+- **Fixed amount:** the same sum all the time, also when one of the loans is paid off. A loan's lowest amount can then be left out. If the sum is less than the lowest amounts together, the page warns you, but you can still use it.
+- **The lowest amount:** the lowest amounts of the loans that are left, so the payment falls when one is paid off. Every loan then needs a lowest amount.
+
+The payment is divided in this order, each step with the highest interest first:
+
+1. The month's interest of every loan.
+2. The rest of each loan's lowest amount. The interest is part of that amount.
+3. What is left goes to the loan with the highest interest, and when that is paid off to the next.
+
+Say that you pay 1 800 kr a month from January 2027 for these two:
+
+| | Interest | Left | At least | Gets in January | Left after it | Paid off |
+|---|---|---|---|---|---|---|
+| Loan A | 14 % | 40 000 kr | 900 kr | 1 400 kr | 39 066.67 kr | November 2029 |
+| Loan B | 9 % | 15 000 kr | 400 kr | 400 kr | 14 712.50 kr | January 2030 |
+
+That is 37 payments with 11 520.39 kr in interest. With 2 500 kr a month it is 26 payments and 7 566.84 kr, and with the lowest amounts, 1 300 kr to begin with, 64 payments and 19 390.10 kr. **Try it** compares them for each loan too, and a month on the page of the debt opens to show what each loan gets.
+
+> [!NOTE]
+> The division is calculated. Lenders don't always say how they divide a payment, and yours may do it in another way. New balances put it right.
+
+- **New balance** has all the loans in one form, each beside its forecast. Enter what is owed *before* the payment of the month you choose. If you have already paid this month, choose the next. A loan you leave empty goes on as it was.
+- **Paid off:** a loan moves to **Paid off** on the page of the debt when the month of its last payment is over, or when you enter 0. A balance above 0 brings it back. When all of them are paid off, so is the debt.
+- **New interest or lowest amount** of a loan applies from a month you choose.
+- **Add a loan** at any time. A fixed amount stays as it is, so change it by itself if the lender does. A loan added by mistake can be deleted, as long as it isn't the only one and no month from its first is closed or has an actual amount.
+- **Move a debt here** is for a debt you have already entered, in the same currency, that is one of the loans or several of them. You find it when you add collected loans or one more loan. Choose the debt, enter what is owed on the new loans, and say which of them come from it. From that month the old debt has no payments and is counted only here. It is under **Paid off** as moved, with all that was entered. It can't move from a month in which it has a balance, an actual amount, a closed line or a purchase, or from an earlier one.
+- **Undo the move** brings the old debt back as it was and deletes the loans that came with it. If there are no other loans, the collected debt goes too. It can't be undone once a month from the move on is closed or has an actual amount.
+
 ### From month to month
 
 A new month opens by itself during the night, once you have started. If one was missed you can open it by hand.
@@ -336,7 +370,7 @@ Under **Sharing** on My payments you choose what each of the others may see:
 | **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest and forecasts. That includes your pay and your part of the household's costs, and your expenses unless you leave them out |
 
 - With picked payments nothing tells that there are others. What you really paid, comments on a month and extra incomes are never included.
-- A debt that is picked is shown as a payment: the next one planned, without the balance, the interest, the fee or when it is paid off. Usually that does not tell what you owe, but the last payment is whatever is left, and after it the debt is gone from the list. With straight amortisation the amounts get smaller as the interest does, so someone who follows them can work out roughly what you owe. A card can't be picked, because what is paid often tells what is owed.
+- A debt that is picked is shown as a payment: the next one planned, without the balance, the interest, the fee or when it is paid off. Usually that does not tell what you owe, but the last payment is whatever is left, and after it the debt is gone from the list. With straight amortisation the amounts get smaller as the interest does, so someone who follows them can work out roughly what you owe. Collected loans are shown as one payment, and nothing tells that there are several loans. A card can't be picked, because what is paid often tells what is owed.
 - **Show to others** is the same for everyone you share picked payments with.
 - **Expenses too, and which card you paid with** goes with the whole page, and can be turned off for each person. They then see what you have bought, where your money goes and which card you used, also for the expenses you share. Without it they see what is left *before* expenses, and the page tells them that it is before.
 - **Until you have answered**, that person sees nothing of your expenses. That is so if you shared your whole page before there were expenses, or if it was shared through the API without an answer. My expenses and Sharing ask you, by name. You can change the answer at any time.
