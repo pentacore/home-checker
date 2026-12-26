@@ -1,3 +1,14 @@
+# [2.7.0](https://github.com/pentacore/home-checker/compare/v2.6.0...v2.7.0) (2026-12-26)
+
+### Bug Fixes
+
+* do not compare months that differ in whether the ledger counts ([8f1036a](https://github.com/pentacore/home-checker/commit/8f1036a26c569c2133364bcdf62a8322673d9658))
+* keep the values of a row out of the errors of the database ([c9a9ee0](https://github.com/pentacore/home-checker/commit/c9a9ee07b5a8564921b51641952083b5949fdc05))
+
+### Features
+
+* add a category where one is chosen ([37534c0](https://github.com/pentacore/home-checker/commit/37534c0d1a32536ccf00fe8d910a6738c807563e))
+
 # [2.6.0](https://github.com/pentacore/home-checker/compare/v2.5.0...v2.6.0) (2026-12-26)
 
 ### Bug Fixes
