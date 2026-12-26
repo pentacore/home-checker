@@ -96,6 +96,7 @@ final readonly class PersonalOverview
             withoutFigure: [],
             running: self::isRunning($month),
             explanation: null,
+            sharesUnknown: false,
         );
     }
 
@@ -138,16 +139,19 @@ final readonly class PersonalOverview
 
         $rows = self::rows($placed, $base);
         $missing = array_values(array_unique($missing, SORT_REGULAR));
+        // A transfer that is settled is not incomplete itself, but the costs behind it are.
+        $withoutFigure = self::namesWithoutFigure($part);
 
         return new OverviewMonth(
             $view->month,
             $rows,
             $missing === [] ? Money::of(array_sum(array_map(fn (OverviewRow $row): int => $row->amount->minor, $rows)), $base) : null,
             $missing,
-            incomplete: $missing === [] && $part->incomplete,
-            withoutFigure: $missing === [] && $part->incomplete ? self::namesWithoutFigure($part) : [],
+            incomplete: $missing === [] && ($part->incomplete || $withoutFigure !== []),
+            withoutFigure: $missing === [] ? $withoutFigure : [],
             running: self::isRunning($view->month),
             explanation: $missing === [] ? self::explain($view, $spending, $part, $linesOut, $billsLeftOut) : null,
+            sharesUnknown: $part->sharesUnknown,
         );
     }
 

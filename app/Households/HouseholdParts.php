@@ -157,7 +157,7 @@ final class HouseholdParts
         $lines = $showsLines && $month instanceof MonthView ? self::lines($month, $isPayer ? null : $member->id) : null;
 
         if ($known instanceof Money) {
-            return new HouseholdPart(HouseholdPartState::Amount, $known, incomplete: false, stored: $stored, closed: $closed, lines: $lines);
+            return new HouseholdPart(HouseholdPartState::Amount, $known, incomplete: false, stored: $stored, closed: $closed, lines: $lines, sharesUnknown: $showsLines && $lines === null);
         }
 
         $amount = $isPayer ? $month?->split->payerRemainder : $month?->split->transferOf($member->id)?->effective;

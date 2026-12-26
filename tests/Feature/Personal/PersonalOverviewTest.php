@@ -9,6 +9,7 @@ use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\LineConverter;
+use App\Costs\MonthCloser;
 use App\Costs\MonthEditor;
 use App\Costs\MonthOpener;
 use App\Households\MemberRole;
@@ -32,8 +33,10 @@ use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
 use App\Personal\PersonalPayment;
 use App\Utilities\UtilityReading;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\Support\OverviewRule;
 use Tests\Support\PersonalHome;
 use Tests\Support\SpendingHome;
@@ -277,22 +280,23 @@ it('leaves out the total of the one month the household lacks a payer in', funct
         ->and(array_map(fn (OverviewMonth $month): ?int => $month->total?->minor, $overview->months))->toBe([...array_fill(0, 6, 600000), null, ...array_fill(0, 5, 600000)]);
 });
 
-it('has the household as one row when the shares are not known, or not to be seen', function (Closure $arrange, int $expected): void {
+it('has the household as one row when the shares are not known, or not to be seen', function (Closure $arrange, int $expected, bool $unknown): void {
     startedIn($this->alex, '2026-12');
     $month = resolve(MonthOpener::class)->open($this->home->household->refresh(), PersonalHome::month('2026-12'));
     $arrange($this->alex, $month);
 
     $overview = overviewMonth($this->alex);
     expect(overviewRows($overview))->toBe(['household' => $expected])
+        ->and($overview->sharesUnknown)->toBe($unknown)
         ->and($overview->total?->minor)->toBe($expected)
         ->and($overview->rows[0]->entries[0]->name)->toBe('The household');
 })->with([
     'a rate is missing and the transfer is set by hand' => [function (User $alex, CostMonth $month): void {
         resolve(MonthEditor::class)->update($month, $alex, ['override' => ['amount_minor' => 500000, 'reason' => 'Agreed']]);
         $month->lines()->sole()->update(['base_minor' => null]);
-    }, 500000],
-    'a contributor' => [fn (User $alex) => $alex->forceFill(['role' => MemberRole::Contributor])->save(), 600000],
-    'a fixed amount' => [fn (User $alex, CostMonth $month) => $month->participants()->sole()->update(['kind' => ContributionKind::Fixed, 'fixed_minor' => 150000]), 150000],
+    }, 500000, true],
+    'a contributor' => [fn (User $alex) => $alex->forceFill(['role' => MemberRole::Contributor])->save(), 600000, false],
+    'a fixed amount' => [fn (User $alex, CostMonth $month) => $month->participants()->sole()->update(['kind' => ContributionKind::Fixed, 'fixed_minor' => 150000]), 150000, false],
 ]);
 
 it('shows what is not in the shares as a row of its own', function (): void {
@@ -329,6 +333,52 @@ it('keeps the total when a cost has no figure yet, and names it', function (bool
     expect([$sam->incomplete, $sam->withoutFigure])->toBe([false, []])
         ->and($sam->total?->minor)->toBeGreaterThan(600000);
 })->with(['open' => false, 'closed' => true]);
+
+it('says that a cost has no figure to everyone who shares it, whatever settles the transfer', function (string $state): void {
+    $power = CostItem::factory()->electricity()->for($this->home->household)->for(CostItem::query()->sole()->group, 'group')->create(['name' => 'El']);
+    CostItemVersion::factory()->for($power, 'item')->create(['amount_minor' => null, 'valid_from' => '2026-01-01']);
+    startedIn($this->sam, '2026-12');
+    startedIn($this->alex, '2026-12');
+    $month = resolve(MonthOpener::class)->open($this->home->household->refresh(), PersonalHome::month('2026-12'));
+
+    if ($state === 'set by hand') {
+        resolve(MonthEditor::class)->update($month, $this->alex, ['override' => ['amount_minor' => 500000, 'reason' => 'Agreed']]);
+    } elseif ($state === 'closed') {
+        resolve(MonthCloser::class)->close($month, $this->sam);
+    }
+
+    foreach ([$this->sam, $this->alex] as $manager) {
+        $overview = overviewMonth($manager);
+        expect([$overview->incomplete, $overview->withoutFigure])->toBe([true, ['El']], $manager->name);
+    }
+
+    expect($overview->total?->minor)->toBe($state === 'set by hand' ? 500000 : 600000);
+})->with(['open', 'closed', 'set by hand']);
+
+it('asks once for a rate when the source is out, and not once a month', function (Closure $answer, int $requests): void {
+    Sleep::fake();
+    $asked = 0;
+    Http::fake(function () use ($answer, &$asked): mixed {
+        $asked++;
+
+        return $answer();
+    });
+    PersonalHome::payment($this->sam, 'Musik', 1000, '2026-01', currency: 'EUR');
+    PersonalHome::euro('2026-11-01', '10');
+    startedIn($this->sam, '2026-01');
+
+    $overview = PersonalOverview::of($this->sam, PersonalHome::month('2026-12'));
+    // The source is asked for one rate, and tries it as often as it always does. A rate that is stored is used all the same.
+    expect($asked)->toBe($requests)
+        // January was opened before the payment, and has no line of it.
+        ->and(array_keys(overviewMissing($overview)))->toBe(array_map(fn (int $month): string => sprintf('2026-%02d', $month), [...range(2, 10), 12]))
+        ->and(array_unique(array_merge(...array_values(overviewMissing($overview))), SORT_REGULAR))->toBe([Missing::Rate]);
+})->with([
+    'no connection' => [fn (): never => throw new ConnectionException('Timed out'), 3],
+    'a server error' => [fn () => Http::response('', 503), 3],
+    // An answer for one day says nothing of the others.
+    'no such rate' => [fn () => Http::response('', 404), 11],
+]);
 
 it('lacks a total where a rate is missing, and in the later months it can matter for', function (int $purchase, int $january, array $expected): void {
     Http::fake(['*' => Http::response('', 404)]);

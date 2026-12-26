@@ -99,7 +99,8 @@ final class PersonalMonths
 
     /**
      * Every month from one to another as `show()` has it, but for those before the first the person opened, and those to come as
-     * `coming()` has them. The queries are the same however many there are.
+     * `coming()` has them. The queries are the same however many there are, and a rate source that is out is asked once: the rates
+     * of the other months are then missing too, but for those that are stored.
      *
      * A month without a household's part or spending given has its lines right and nothing else: what is left then lacks them.
      *
@@ -128,7 +129,7 @@ final class PersonalMonths
             $months[$month->format('Y-m')] = $month;
         }
 
-        $rates = new PersonalRates(resolve(CurrencyConverter::class));
+        $rates = new PersonalRates(resolve(CurrencyConverter::class), stopsAtOutage: true);
         $rates->loadStored($baseCurrency, array_values(array_map(MonthCalculator::rateDay(...), $months)));
 
         $calculator = MonthCalculator::for($owner, $rates);

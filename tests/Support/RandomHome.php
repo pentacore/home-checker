@@ -29,10 +29,13 @@ use App\Personal\Expenses\PersonalExpense;
 use App\Personal\Overview\Explanation;
 use App\Personal\Overview\OverviewMonth;
 use App\Personal\Overview\OverviewRow;
+use App\Personal\Overview\PersonalOverview;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentInterval;
+use App\Personal\PersonalLineView;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
+use App\Personal\PersonalMonths;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -90,7 +93,10 @@ final class RandomHome
             DB::beginTransaction();
             $home = self::make($seed);
 
-            foreach (OverviewRule::read($home->owner, '2027-02', 'Seed '.$seed)->months as $month) {
+            $overview = OverviewRule::read($home->owner, '2027-02', 'Seed '.$seed);
+            $home->recountBills($overview, 'Seed '.$seed);
+
+            foreach ($overview->months as $month) {
                 foreach ($home->kindsOf($month) as $kind) {
                     $seen[$kind]++;
                 }
@@ -116,6 +122,76 @@ final class RandomHome
         $home->changeSince();
 
         return $home;
+    }
+
+    /**
+     * Counts the covered part of the cards' bills in another way than `CardCover`, which the rule cannot tell to be wrong: all
+     * that is covered so far is as much as it can be, and that is the least of what is paid so far and, for any month up to
+     * this one, what was bought before that month and all that is paid after it. For this month it is what was bought earlier. A payment that is not known is tried as nothing
+     * and as more than anything.
+     */
+    private function recountBills(PersonalOverview $overview, string $told): void
+    {
+        $views = PersonalMonths::between($this->owner, $overview->months[0]->month, array_last($overview->months)->month, [], []);
+        $covered = [];
+
+        foreach ($this->cards as $card) {
+            $bought = $this->boughtBy($card);
+            $before = fn (string $month): int => array_sum(array_filter($bought, fn (string $at): bool => $at < $month, ARRAY_FILTER_USE_KEY));
+            [$least, $most] = array_map(function (int $unknown) use ($views, $card, $before): array {
+                [$paid, $soFar, $sums] = [[], [], [0]];
+
+                foreach ($views as $key => $view) {
+                    $line = array_find($view->lines, fn (PersonalLineView $line): bool => $line->debtId === $card->id && $line->counts());
+                    $paid[$key] = $line === null ? 0 : $line->base->minor ?? $unknown;
+                    $from = array_map(fn (string $first): int => $before($first) + array_sum(array_filter($paid, fn (string $at): bool => $at > $first, ARRAY_FILTER_USE_KEY)), array_keys($paid));
+                    $soFar[$key] = min(array_sum($paid), ...$from);
+                    $sums[] = $soFar[$key];
+                }
+
+                return array_combine(array_keys($soFar), array_map(fn (int $all, int $earlier): int => $all - $earlier, array_slice($sums, 1), array_slice($sums, 0, -1)));
+            }, [10 ** 15, 0]);
+
+            foreach ($overview->months as $month) {
+                $key = $month->month->format('Y-m');
+                $covered[$key] = ($covered[$key] ?? 0) + ($most[$key] ?? 0);
+
+                foreach (array_merge(...array_column($month->rows, 'entries')) as $entry) {
+                    if ($entry->id === $card->id) {
+                        expect($entry->covered->minor ?? 0)->toBe($most[$key], $told.' '.$key)->toBe($least[$key], $told.' '.$key);
+                    }
+                }
+            }
+        }
+
+        foreach ($overview->months as $month) {
+            if ($month->explanation instanceof Explanation) {
+                expect($month->explanation->billsLeftOut->minor)->toBe($covered[$month->month->format('Y-m')], $told);
+            }
+        }
+    }
+
+    /**
+     * What a card paid in each month, read from the tables.
+     *
+     * @return array<string, int> by month (`Y-m`)
+     */
+    private function boughtBy(PersonalDebt $card): array
+    {
+        $bought = [];
+
+        foreach (PersonalExpense::query()->where('personal_debt_id', $card->id)->get() as $expense) {
+            $key = $expense->spent_on->format('Y-m');
+            $bought[$key] = ($bought[$key] ?? 0) + $expense->base_minor;
+        }
+
+        foreach (CardMark::query()->where('personal_debt_id', $card->id)->with('entry')->get() as $mark) {
+            $key = $mark->entry->occurred_on->format('Y-m');
+            $counts = $mark->entry->kind === EntryKind::Expense && $mark->entry->payer_id === $this->owner->id && ($this->stored[$key] ?? null)?->counts_ledger !== false;
+            $bought[$key] = ($bought[$key] ?? 0) + ($counts ? $mark->entry->base_total_minor : 0);
+        }
+
+        return $bought;
     }
 
     /**

@@ -294,8 +294,12 @@ it('tells what the part of a manager is made of, and changes nothing else', func
             ['Avgift', $category->id, $member->is($alex) ? 128586 : 385757],
             ...($state === 'planned' ? [] : [['Målning', null, 6667]]),
         ]);
-        // The rest is what Robin's amount takes off, and the rounding.
-        expect($with->amount?->minor - array_sum(array_column($lines, 2)))->toBeLessThan(0)->toBeGreaterThan(-75000);
+        // Robin's 1 500 is taken off in proportion to the shares. Planned: Alex has 1 285,86 less 214,29, so 1 071,57, rounded up
+        // to 1 072; Kim 3 215; Sam what is left of 9 001: 3 214. With the painting Alex pays 1 133, Kim 3 285 and Sam 3 283,01.
+        expect($with->amount?->minor - array_sum(array_column($lines, 2)))->toBe(match (true) {
+            $state === 'planned' => $member->is($alex) ? -21386 : -64357,
+            default => $member->is($alex) ? -21953 : -64123,
+        });
     }
 })->with(['planned', 'open', 'closed']);
 
@@ -309,11 +313,11 @@ it('gives no lines to a fixed amount, nor when the shares are not known', functi
     expect($part()->lines)->toHaveCount(1)->and($part()->amount?->minor)->toBe(300000);
 
     $month->lines()->sole()->update(['base_minor' => null]);
-    expect($part()->lines)->toBeNull()->and($part()->amount?->minor)->toBe(300000);
+    expect($part()->lines)->toBeNull()->and($part()->sharesUnknown)->toBeTrue()->and($part()->amount?->minor)->toBe(300000);
 
     $month->lines()->sole()->update(['base_minor' => 900100]);
     $month->participants()->where('user_id', $this->kim->id)->sole()->update(['kind' => ContributionKind::Fixed, 'fixed_minor' => 100]);
-    expect($part()->lines)->toBeNull();
+    expect($part()->lines)->toBeNull()->and($part()->sharesUnknown)->toBeFalse();
 });
 
 it('agrees with OwnTransfers and the forecast', function (): void {

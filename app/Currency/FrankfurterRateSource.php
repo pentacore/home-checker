@@ -30,11 +30,11 @@ final class FrankfurterRateSource implements RateSource
                 ->retry(3, 200, fn (Throwable $exception): bool => $this->isTransient($exception), throw: false)
                 ->get(self::URL.$day, ['base' => $from, 'symbols' => $to]);
         } catch (ConnectionException) {
-            throw RateUnavailable::for($from, $to, $day, 'the provider could not be reached');
+            throw RateUnavailable::for($from, $to, $day, 'the provider could not be reached', outage: true);
         }
 
         if (! $response->ok()) {
-            throw RateUnavailable::for($from, $to, $day, sprintf('the provider answered %d', $response->status()));
+            throw RateUnavailable::for($from, $to, $day, sprintf('the provider answered %d', $response->status()), outage: $response->serverError());
         }
 
         return $this->parse($response, $from, $to, $day);

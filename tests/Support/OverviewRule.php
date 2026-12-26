@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Households\HouseholdPart;
+use App\Households\HouseholdPartLine;
 use App\Households\HouseholdParts;
 use App\Models\User;
 use App\Money\Money;
@@ -41,7 +42,7 @@ final class OverviewRule
 
         // The months as Kvar has them.
         $spending = MonthSpending::for($reader, $months[0], $last);
-        $parts = HouseholdParts::of($reader, $months);
+        $parts = HouseholdParts::of($reader, $months, withLines: true);
         $views = PersonalMonths::between($reader, $months[0], $last, $parts, array_combine(array_keys($parts), array_map($spending->in(...), $months)));
 
         foreach ($overview->months as $each) {
@@ -78,9 +79,11 @@ final class OverviewRule
             return;
         }
 
+        $names = array_column(array_filter($part->lines ?? [], fn (HouseholdPartLine $line): bool => $line->lacksFigure), 'name');
         expect($month->total?->minor)->toBe(array_sum(array_map($minor, $month->rows)), $told)
             ->and($month->explanation)->toBeInstanceOf(Explanation::class, $told)
-            ->and($month->incomplete)->toBe($part->incomplete, $told);
+            ->and($month->incomplete)->toBe($part->incomplete || $names !== [], $told)
+            ->and($month->withoutFigure)->toBe($names, $told);
 
         [$total, $why] = [$month->total, $month->explanation];
         assert($why instanceof Explanation && $view instanceof PersonalMonthView);

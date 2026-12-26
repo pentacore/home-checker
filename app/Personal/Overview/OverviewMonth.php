@@ -13,9 +13,13 @@ use SensitiveParameter;
  * total nor an explanation. `running` says that it is the present month.
  *
  * `incomplete` says that a cost of the household has no figure yet and counts as zero, as in Kvar: the total is shown, with
- * that said. `withoutFigure` names those costs, for whoever sees the household's costs. Never compare an incomplete month
+ * that said. `withoutFigure` names those costs, for whoever sees the household's costs. A person whose transfer is settled, by
+ * hand or by the household's closing, is told too when they see them. Never compare an incomplete month
  * with another one, nor one without a total or the running one: the difference would be of what is known and not of what was
  * spent.
+ *
+ * `sharesUnknown` says that the household is one row because its costs cannot be shared out yet. It is false when the row is all
+ * there is to see, as for a contributor or a fixed amount.
  */
 final readonly class OverviewMonth
 {
@@ -33,5 +37,6 @@ final readonly class OverviewMonth
         #[SensitiveParameter] public array $withoutFigure,
         public bool $running,
         #[SensitiveParameter] public ?Explanation $explanation,
+        public bool $sharesUnknown,
     ) {}
 }

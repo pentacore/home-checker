@@ -15,7 +15,8 @@ use SensitiveParameter;
 
 /**
  * The exchange rates of one calculation. Each is asked for once per currency and day and then kept, also when it cannot be
- * had: the source may take long to say so. Before a lock is taken, `seal()` makes sure that nothing more is fetched.
+ * had: the source may take long to say so. A calculation of many months does not wait for a source that is out once for each
+ * (`$stopsAtOutage`): after the first time nothing more is fetched. Before a lock is taken, `seal()` makes sure that nothing more is fetched.
  */
 final class PersonalRates
 {
@@ -24,7 +25,7 @@ final class PersonalRates
 
     private bool $sealed = false;
 
-    public function __construct(private readonly CurrencyConverter $converter) {}
+    public function __construct(private readonly CurrencyConverter $converter, private readonly bool $stopsAtOutage = false) {}
 
     /**
      * From now on a rate that has not been asked for already is one that cannot be had.
@@ -95,8 +96,12 @@ final class PersonalRates
             try {
                 // Nothing converted: only the rate is wanted, and zero is never too large.
                 $this->rates[$key] = $this->converter->convert(Money::zero($from), $to, $day);
-            } catch (RateUnavailable) {
+            } catch (RateUnavailable $rateUnavailable) {
                 $this->rates[$key] = null;
+
+                if ($this->stopsAtOutage && $rateUnavailable->outage) {
+                    $this->seal();
+                }
             }
         }
 

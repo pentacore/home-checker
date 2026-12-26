@@ -13,7 +13,8 @@ use App\Money\Money;
  * month, whatever the state is.
  *
  * `lines` is what the member's part is made of. It is null when it was not asked for, for a contributor or a fixed amount, who
- * do not see the costs behind it, and when the shares cannot be worked out although the amount is known. The shares need not add
+ * do not see the costs behind it, and when the shares cannot be worked out although the amount is known, which `sharesUnknown`
+ * says. The shares need not add
  * up to the amount: a transfer is rounded, lowered by fixed contributions or set by hand.
  */
 final readonly class HouseholdPart
@@ -28,5 +29,6 @@ final readonly class HouseholdPart
         public bool $stored,
         public bool $closed,
         public ?array $lines = null,
+        public bool $sharesUnknown = false,
     ) {}
 }
