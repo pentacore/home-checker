@@ -2,8 +2,8 @@ name: release
 
 # Runs after `ci` passed for a push to main: reads the conventional commits since the last tag, decides the next version
 # (feat: minor, fix and perf: patch, BREAKING CHANGE: major; none of them: no release), writes CHANGELOG.md, pushes the
-# `vX.Y.Z` tag and makes the GitHub release (.releaserc.json). Then it starts `ci` on the tag, which publishes the versioned
-# image.
+# `vX.Y.Z` tag and makes the GitHub release (.releaserc.json). Then it starts `ci` on the tag, which builds, smoke-tests and
+# publishes the versioned image, without the tests that already passed on main.
 
 on:
   workflow_run:

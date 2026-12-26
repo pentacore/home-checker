@@ -138,6 +138,6 @@ On `main`, a passing run publishes the `main` image. After that, [semantic-relea
 | A `BREAKING CHANGE:` footer | Major, `1.2.3` → `2.0.0` |
 | `docs:`, `chore:`, `test:`, `ci:`, `refactor:` | None |
 
-A release updates `CHANGELOG.md`, creates the tag and the GitHub release, and publishes the versioned image. Don't edit the changelog or create tags by hand.
+A release updates `CHANGELOG.md`, creates the tag and the GitHub release, and publishes the versioned image. The run on the tag doesn't repeat the tests: the release commit adds only the changelog to a commit that passed on `main`. If `.github/scripts/release-is-tested.sh` can't prove that, they run there too. Don't edit the changelog or create tags by hand.
 
 The release job needs the secret `RELEASE_DISPATCH_PAT` in the GitHub environment of the same name. It is a fine-grained token from an administrator, limited to this repository, with read and write access to Contents and Actions. Releases stop when it expires.
