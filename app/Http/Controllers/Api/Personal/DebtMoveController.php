@@ -22,7 +22,7 @@ final class DebtMoveController extends Controller
     /**
      * Undo Personal Debt Move
      *
-     * Undoes the move of a month into one of the caller's own collected debts: the debts that moved are back as they were, and the loans that came with them are deleted, with all that is entered about them. `moves` of the debt names both, so tell the owner first. The answer is the collected debt in full (200); when it has no other loan it is deleted too, and there is no answer (204). It is refused (422) when the collected debt has a closed line or an actual amount in that month or later. It is private to the token's owner. The token needs the `delete` and `personal` abilities.
+     * Undoes the move of a month into one of the caller's own collected debts: the debts that moved are back as they were, and the loans that came with them are deleted, with all that is entered about them. `moves` of the debt names both, so tell the owner first. The answer is the collected debt in full (200); when it has no other loan it is deleted too, and there is no answer (204): a payment it replaced does not come back. It is refused (422) when the collected debt has a closed line or an actual amount in that month or later: reopen the month or take the amount away first. It is private to the token's owner. The token needs the `delete` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts, one that is made of loans.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[PathParameter('moveMonth', 'The month of the move as `YYYY-MM`.', type: 'string', example: '2027-01')]

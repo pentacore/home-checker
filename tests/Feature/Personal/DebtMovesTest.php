@@ -567,6 +567,29 @@ it('refuses to undo a move that is paid on', function (Closure $settle): void {
     'paid in a later month' => [fn (PersonalDebt $debt) => test()->months->setLine(moveLine($debt, '2027-02'), Money::zero('SEK'), null)],
 ]);
 
+it('says what to do about a move that cannot be undone, and undoes it then', function (): void {
+    $collected = PersonalHome::collected($this->sam);
+    $debt = PersonalHome::debt($this->sam);
+    openMoveMonths('2027-01');
+    $this->months->setLine(moveLine($collected, '2027-01'), Money::of(180000, 'SEK'), null);
+    // Only the collected debt is paid that month, so the other one can still move.
+    $this->loans->add($collected, PersonalHome::month('2027-01'), [PersonalHome::loan('Lån C', cameWithMove: true)], [$debt]);
+    $undo = fn (): ?PersonalDebt => $this->moves->undo($collected, PersonalHome::month('2027-01'));
+    $advice = 'so the move cannot be undone. Take away the actual amount or reopen the month first.';
+
+    expect($undo)->toThrow(PersonalChangeRefused::class, $advice);
+    $this->months->setLine(moveLine($collected, '2027-01'), null, null);
+    $january = PersonalMonth::query()->where('month', '2027-01-01')->sole();
+    $this->months->close($january, true);
+
+    expect($undo)->toThrow(PersonalChangeRefused::class, $advice);
+    $this->months->reopen($january->refresh());
+
+    expect($undo()?->id)->toBe($collected->id)
+        ->and($debt->refresh()->isMoved())->toBeFalse()
+        ->and($collected->loans()->pluck('name')->all())->toBe(['Lån A', 'Lån B']);
+});
+
 it('undoes a move when only an earlier month is paid', function (): void {
     $collected = PersonalHome::collected($this->sam);
     $debt = PersonalHome::debt($this->sam);

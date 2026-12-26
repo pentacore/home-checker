@@ -272,6 +272,9 @@ const moves = (): Entry[] =>
                                       'No other loan is left then, so :name is deleted too.',
                                       { name: props.debt.name },
                                   ),
+                                  t(
+                                      'A payment it took the place of does not come back.',
+                                  ),
                               ]
                             : []),
                     ].join(' '),

@@ -843,6 +843,39 @@ it('keeps a payment that was picked to be replaced while the currency changes', 
         ->and(PersonalPayment::query()->sole()->last_month)->toBeNull();
 })->with('debt screens');
 
+it('says nothing of the picked payment while the currency is half typed', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    PersonalHome::payment($this->sam, 'Mobilavbetalning', 5000, currency: 'EUR');
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit('/personal/debts'), $width);
+    $page->click('[data-testid="add-debt"]');
+    $page->click('[data-testid="kind-instalment"]');
+    waitForDebts($page, "document.querySelector('#debt-currency')");
+    $page->type('#debt-name', 'Mobilen')
+        ->type('#debt-amount', '300')
+        ->type('#debt-plan-amount', '50')
+        ->clear('#debt-currency')
+        ->type('#debt-currency', 'EUR');
+    waitForDebts($page, "document.querySelector('#debt-replaces')");
+    chooseDebt($page, '#debt-replaces', 'Mobilavbetalning');
+    $page->clear('#debt-currency')->type('#debt-currency', 'EU')->wait(0.5);
+
+    // The household's own currency is not what is meant.
+    expect(debtsText($page, '[role="dialog"]'))->not->toContain($sv ? 'Betalningen är i EUR' : 'The payment is in EUR')
+        ->and($page->script("document.querySelector('#debt-replaces').getAttribute('aria-invalid')"))->not->toBe('true');
+
+    $page->click('[data-testid="save-debt"]');
+    waitForDebtsText($page, '[role="dialog"]', $sv ? 'Ange en valutakod som SEK.' : 'Enter a currency code like SEK.');
+
+    expect(PersonalDebt::query()->count())->toBe(0);
+
+    $page->clear('#debt-currency')->type('#debt-currency', 'EUR');
+    saveDebt($page, 'save-debt');
+
+    expect(PersonalDebt::query()->sole()->currency)->toBe('EUR')
+        ->and(PersonalPayment::query()->sole()->last_month?->format('Y-m'))->toBe('2026-11');
+})->with('debt screens');
+
 it('shows the debts of someone else without a way to change them', function (int $width, string $locale): void {
     $sv = $locale === 'sv';
     $debt = PersonalHome::debt($this->sam, comment: 'Till köket');

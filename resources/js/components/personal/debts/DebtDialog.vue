@@ -125,9 +125,11 @@ const currency = computed(
 const month = computed(() =>
     isPaid.value ? shiftMonth(props.currentMonth, 1) : props.currentMonth,
 );
-/** Why the payment that is picked cannot be replaced; null when it can. */
+/** Why the payment that is picked cannot be replaced; null when it can, and while the currency is not a code, which its own field says. */
 const replacesError = computed(() =>
-    replaceProblem(t, props.replaceable, replaces.value, currency.value),
+    currencyCode(currencyText.value) === null
+        ? null
+        : replaceProblem(t, props.replaceable, replaces.value, currency.value),
 );
 
 const rate = computed(() => parseDecimalInput(percent.value, RATE_LIMITS));

@@ -250,7 +250,7 @@ final class PersonalChangeRefused extends RuntimeException
      */
     public static function moveIsPaid(): self
     {
-        return new self(__('The debt has a line that is closed or already paid in the month of the move or later, so the move cannot be undone.'));
+        return new self(__('The debt has a line that is closed or already paid in the month of the move or later, so the move cannot be undone. Take away the actual amount or reopen the month first.'));
     }
 
     /**

@@ -497,7 +497,9 @@ it('moves a debt in and undoes it', function (int $width, string $locale): void 
     waitForLoans($moved, "document.querySelector('[role=\"dialog\"]')");
 
     expect(loansText($moved, '[role="dialog"]'))->toContain($sv ? 'Det här kommer tillbaka som det var: Privatlån.' : 'This comes back as it was: Privatlån.')
-        ->and(loansText($moved, '[role="dialog"]'))->toContain($sv ? 'med allt som är angivet om det: Lån A.' : 'with all that is entered about it: Lån A.');
+        ->and(loansText($moved, '[role="dialog"]'))->toContain($sv ? 'med allt som är angivet om det: Lån A.' : 'with all that is entered about it: Lån A.')
+        // Another loan is left, and so is the debt.
+        ->and(loansText($moved, '[role="dialog"]'))->not->toContain($sv ? 'kommer inte tillbaka' : 'does not come back');
     loansShot($moved, 'undo', $width, $locale);
 
     $moved->click('[data-testid="confirm-delete"]');
@@ -505,6 +507,22 @@ it('moves a debt in and undoes it', function (int $width, string $locale): void 
 
     expect($loan->refresh()->isMoved())->toBeFalse()
         ->and($moved->script(LOANS_FIT))->toBeTrue();
+})->with('loan screens');
+
+it('says that a replaced payment does not come back when the debt goes with the move', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $loan = PersonalHome::debt($this->sam);
+    $collected = PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], from: '2027-01', moves: [$loan]);
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts/'.$collected->id), $width);
+    waitForLoans($page, "document.querySelector('[data-testid=\"undo-move\"]')");
+    $page->click('[data-testid="undo-move"]');
+    waitForLoans($page, "document.querySelector('[role=\"dialog\"]')");
+
+    expect(loansText($page, '[role="dialog"]'))->toContain($sv
+        ? 'så Samlingslånet tas också bort. En betalning som den ersatte kommer inte tillbaka.'
+        : 'so Samlingslånet is deleted too. A payment it took the place of does not come back.')
+        ->and($page->script(LOANS_FIT))->toBeTrue();
 })->with('loan screens');
 
 it('keeps a debt that was picked to move while the month changes, and says when it cannot', function (int $width, string $locale): void {
@@ -603,6 +621,39 @@ it('keeps a payment that was picked to be replaced while the currency changes', 
 
     // The debt took its place.
     expect(PersonalDebt::query()->sole()->currency)->toBe('SEK')
+        ->and(PersonalPayment::query()->sole()->last_month?->format('Y-m'))->toBe('2026-12');
+})->with('loan screens');
+
+it('says nothing of the picked payment while the currency is half typed', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    PersonalHome::payment($this->sam, 'Samlad faktura', 18000, currency: 'EUR');
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts'), $width);
+    openLoans($page, 'add-debt', '[data-testid="kind-collected"]');
+    openLoans($page, 'kind-collected', '#collected-name');
+    $page->type('#collected-name', 'Samlingslånet')
+        ->type('#collected-loan-1-name', 'Lån A')
+        ->type('#collected-loan-1-balance', '4000')
+        ->type('#collected-loan-1-percent', '14')
+        ->type('#collected-plan-amount', '180')
+        ->clear('#collected-currency')
+        ->type('#collected-currency', 'EUR');
+    chooseLoans($page, '#collected-replaces', 'Samlad faktura');
+    $page->clear('#collected-currency')->type('#collected-currency', 'EU')->wait(0.5);
+
+    // The household's own currency is not what is meant.
+    expect(loansText($page, '[role="dialog"]'))->not->toContain($sv ? 'Betalningen är i EUR' : 'The payment is in EUR')
+        ->and($page->script("document.querySelector('#collected-replaces').getAttribute('aria-invalid')"))->not->toBe('true');
+
+    $page->click('[data-testid="save-collected"]');
+    waitForLoansText($page, '[role="dialog"]', $sv ? 'Ange en valutakod som SEK.' : 'Enter a currency code like SEK.');
+
+    expect(PersonalDebt::query()->count())->toBe(0);
+
+    $page->clear('#collected-currency')->type('#collected-currency', 'EUR');
+    saveLoans($page, 'save-collected');
+
+    expect(PersonalDebt::query()->sole()->currency)->toBe('EUR')
         ->and(PersonalPayment::query()->sole()->last_month?->format('Y-m'))->toBe('2026-12');
 })->with('loan screens');
 
