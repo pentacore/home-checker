@@ -7,6 +7,7 @@
 import type { DebtKind, PaymentInterval, PaymentWay } from '../enums';
 import type { MoneyResource } from './MoneyResource';
 import type { PersonalDebtForecastResource } from './PersonalDebtForecastResource';
+import type { PersonalDebtLoanResource } from './PersonalDebtLoanResource';
 
 export type PersonalDebtResource = {
   id: string;
@@ -16,10 +17,12 @@ export type PersonalDebtResource = {
   comment: string | null;
   shared?: boolean;
   ended_from: string | null;
+  moved: { to_id?: string; to_name: string; from: string } | null;
   left: MoneyResource;
   counted_from: string | null;
   next_payment: { month: string; amount: MoneyResource; interval: PaymentInterval } | null;
   next_due: string | null;
+  minimums: MoneyResource | null;
   is_over: boolean;
   in_use: boolean;
   without_purchases: boolean;
@@ -29,6 +32,8 @@ export type PersonalDebtResource = {
   balances: { id: string; month: string; amount: MoneyResource }[];
   rates: { id: string; from: string; percent: string; fee: MoneyResource }[];
   plans: { id: string; from: string; way: PaymentWay; amount: MoneyResource; lowest_percent: string | null; interval: PaymentInterval; due_from: string; purchases: MoneyResource }[];
-  months: { month: string; owed: MoneyResource; interest: MoneyResource; fee: MoneyResource; due: boolean; planned: MoneyResource; paid: MoneyResource; left: MoneyResource }[];
+  loans: PersonalDebtLoanResource[];
+  moves?: { month: string; debts: { id: string; name: string }[]; loan_ids: string[] }[];
+  months: { month: string; owed: MoneyResource; interest: MoneyResource; fee: MoneyResource; due: boolean; planned: MoneyResource; paid: MoneyResource; left: MoneyResource; loans?: { id: string; interest: MoneyResource; paid: MoneyResource; left: MoneyResource }[]; overpaid?: MoneyResource }[];
   next_from: string | null;
 };

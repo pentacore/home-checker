@@ -60,7 +60,7 @@ final class UpdatePersonalDebtRequest extends FormRequest
             'comment' => ['sometimes', ...PersonalRules::comment()],
             /** Whether those the caller shares picked payments with see the payment of this debt, without the balance: the last payment is what was left, and with straight amortisation the amounts tell roughly what is owed. Refused as true for a card. Send it only to change it. */
             'shared' => ['sometimes', 'required', 'boolean'],
-            /** For a card only: the first month it is no longer used, as `YYYY-MM`, when nothing is owed on it by then; null takes the card up again. */
+            /** For a card only: the first month it is no longer used, as `YYYY-MM`, when nothing is owed on it by then; null takes the card up again. Refused, null too, for a debt that has moved into another: undo the move first. */
             'ended_from' => ['sometimes', 'nullable', ...PersonalRules::month()],
             /** What the payments go to, one of the household's categories that is not removed, or the one it has; null takes it away. It counts for every month, closed ones too. */
             'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), $this->currentCategoryId())],

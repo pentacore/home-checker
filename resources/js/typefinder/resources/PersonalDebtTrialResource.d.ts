@@ -14,4 +14,5 @@ export type PersonalDebtTrialResource = {
   months_earlier: number | null;
   interest_less: MoneyResource | null;
   replaces: string[];
+  loans: { id: string; name: string; now: string | null; tried: string | null }[];
 };

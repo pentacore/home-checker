@@ -65,6 +65,7 @@ const trial = (changes: Partial<DebtTrial> = {}): DebtTrial => ({
     months_earlier: 8,
     interest_less: sek(85293),
     replaces: [],
+    loans: [],
     ...changes,
 });
 

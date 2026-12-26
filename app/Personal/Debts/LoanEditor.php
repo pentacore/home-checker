@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Personal\Debts;
 
+use App\Costs\LineConverter;
 use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
@@ -36,7 +37,7 @@ final readonly class LoanEditor
      * @param  list<PersonalDebt>  $moves  the debts that the loans marked `cameWithMove` were before; none when none is
      *
      * @throws CurrencyMismatch when a loan is not in the currency of the debt
-     * @throws PersonalChangeRefused when there are too many debts or loans, the plan or the category does not fit, a loan lacks a minimum, the payment cannot be replaced, or a debt cannot move or lacks a loan
+     * @throws PersonalChangeRefused when there are too many debts or loans, the loans are too large together, the plan or the category does not fit, a loan lacks a minimum, the payment cannot be replaced, or a debt cannot move or lacks a loan
      * @throws ModelNotFoundException when the person, the payment or a debt that moves is gone by now
      */
     public function create(User $owner, #[SensitiveParameter] CollectedDraft $draft, ?PersonalPayment $replaces = null, #[SensitiveParameter] array $moves = []): PersonalDebt
@@ -53,7 +54,7 @@ final readonly class LoanEditor
             $debt = $this->changes->create($owner, $draft, DebtKind::Collected, $draft->currency);
             $this->putLoans($debt, $draft->month, $draft->loans);
             $this->moves->move($debt, $draft->month, $moves);
-            $this->assertCountable($debt, $draft->month);
+            $this->refuseIfTooLarge($debt, $draft->month);
             $this->changes->refuseWithoutMinimum($debt, $draft->month, before: []);
             $this->changes->start($debt, $draft->plan->dueFrom, $replaces);
 
@@ -69,7 +70,7 @@ final readonly class LoanEditor
      * @return list<DebtLoan>
      *
      * @throws CurrencyMismatch when a loan is not in the currency of the debt
-     * @throws PersonalChangeRefused when the debt is not collected or gets too many loans, the month is before it or its line is closed, a loan would lack a minimum, or a debt cannot move or lacks a loan
+     * @throws PersonalChangeRefused when the debt is not collected or gets too many loans, or too large ones together, the month is before it or its line is closed, a loan would lack a minimum, or a debt cannot move or lacks a loan
      * @throws ModelNotFoundException when the debt, or one that moves, is gone by now
      */
     public function add(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $loans, #[SensitiveParameter] array $moves = []): array
@@ -88,7 +89,7 @@ final readonly class LoanEditor
             $before = $this->changes->withoutMinimum($current, $month);
             $added = $this->putLoans($current, $month, $loans);
             $this->moves->move($current, $month, $moves);
-            $this->assertCountable($current, $month);
+            $this->refuseIfTooLarge($current, $month);
             $this->changes->refuseWithoutMinimum($current, $month, $before);
             $this->changes->follow($current);
 
@@ -185,40 +186,44 @@ final readonly class LoanEditor
      * left out go on as they were. All are stored, or none.
      *
      * @param  array<string, Money>  $balances  by the loan's id
+     * @return bool whether any was added, and not only put in place of another
      *
      * @throws CurrencyMismatch when an amount is not in the currency of the debt
-     * @throws PersonalChangeRefused when the debt is not collected, the month is before a loan or its line is closed, or a loan lacks a minimum
+     * @throws PersonalChangeRefused when the debt is not collected, the month is before a loan or its line is closed, the loans are too large together, or one lacks a minimum
      * @throws ModelNotFoundException when the debt or a loan is gone by now, or a loan is that of another debt
      */
-    public function setBalances(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $balances): void
+    public function setBalances(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $balances): bool
     {
         $month = $month->startOfMonth();
         PersonalLimits::assertMonth($month);
         array_walk($balances, fn (#[SensitiveParameter] Money $balance) => PersonalLimits::assertAmount($balance));
 
-        DB::transaction(function () use ($debt, $month, $balances): void {
+        return DB::transaction(function () use ($debt, $month, $balances): bool {
             $current = $this->collected($this->changes->lock($debt->id));
             $this->changes->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
             $loans = $current->loans()->with('terms')->get()->keyBy('id');
             $before = $this->changes->withoutMinimum($current, $month, ...array_values($loans->only(array_keys($balances))->all()));
+            $isAdded = false;
 
             foreach ($balances as $id => $balance) {
                 $loan = $loans->get($id) ?? throw new ModelNotFoundException()->setModel(DebtLoan::class);
                 $this->assertCurrency($current->currency, [$balance]);
                 $this->changes->refuseBeforeStart($loan, $month, 'month');
-                $this->putBalance($loan, $month, $balance);
+                $isAdded = $this->putBalance($loan, $month, $balance)->wasRecentlyCreated || $isAdded;
             }
 
-            $this->assertCountable($current, $month);
+            $this->refuseIfTooLarge($current, $month);
             $this->changes->refuseWithoutMinimum($current, $month, $before);
             $this->changes->follow($current);
+
+            return $isAdded;
         });
     }
 
     /**
      * Deletes a balance, so that the loan goes on from the one before it.
      *
-     * @throws PersonalChangeRefused when it is the first of the loan, the line of its month is closed, or a loan would lack a minimum
+     * @throws PersonalChangeRefused when it is the first of the loan, the line of its month is closed, the loans would be too large together, or one would lack a minimum
      * @throws ModelNotFoundException when the balance is gone by now
      */
     public function removeBalance(DebtLoanBalance $balance): void
@@ -232,7 +237,7 @@ final readonly class LoanEditor
 
             $before = $this->changes->withoutMinimum($current, $stored->month, $loan);
             $stored->delete();
-            $this->assertCountable($current, $stored->month);
+            $this->refuseIfTooLarge($current, $stored->month);
             $this->changes->refuseWithoutMinimum($current, $stored->month, $before);
             $this->changes->follow($current);
         });
@@ -272,9 +277,9 @@ final readonly class LoanEditor
         return $loans;
     }
 
-    private function putBalance(DebtLoan $loan, CarbonImmutable $month, #[SensitiveParameter] Money $balance): void
+    private function putBalance(DebtLoan $loan, CarbonImmutable $month, #[SensitiveParameter] Money $balance): DebtLoanBalance
     {
-        $loan->balances()->updateOrCreate(['month' => $month->toDateString()], ['balance_minor' => $balance->minor]);
+        return $loan->balances()->updateOrCreate(['month' => $month->toDateString()], ['balance_minor' => $balance->minor]);
     }
 
     private function putTerms(DebtLoan $loan, #[SensitiveParameter] LoanRate $terms): DebtLoanTerms
@@ -289,9 +294,9 @@ final readonly class LoanEditor
      * The loans together owe no more than can be counted in any month from the given one on that has a balance: the forecast
      * would end there. The others are as the month before left them, and count as nothing when that is not known.
      *
-     * @throws InvalidArgumentException
+     * @throws PersonalChangeRefused
      */
-    private function assertCountable(PersonalDebt $debt, CarbonImmutable $from): void
+    private function refuseIfTooLarge(PersonalDebt $debt, CarbonImmutable $from): void
     {
         $forecast = DebtForecasts::for($debt->user)->loans($debt);
         $entered = [];
@@ -306,7 +311,8 @@ final readonly class LoanEditor
 
         foreach ($entered as $month => $balances) {
             $before = CarbonImmutable::parse($month)->subMonth();
-            PersonalLimits::assertMinor(array_sum(array_map(fn (string $id): int => $balances[$id] ?? $forecast->loanIn($id, $before)->leftMinor ?? 0, $ids)));
+            $together = array_sum(array_map(fn (string $id): int => $balances[$id] ?? $forecast->loanIn($id, $before)->leftMinor ?? 0, $ids));
+            throw_if($together > LineConverter::MAX_BASE_MINOR, PersonalChangeRefused::loansTooLarge());
         }
     }
 

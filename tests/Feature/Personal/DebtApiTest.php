@@ -122,10 +122,12 @@ it('runs a debt from start to paid off through the API', function (): void {
             'comment' => 'Hos banken',
             'shared' => false,
             'ended_from' => null,
+            'moved' => null,
             'left' => kronor(2000000),
             'counted_from' => '2026-12',
             'next_payment' => ['month' => '2026-12', 'amount' => kronor(100000), 'interval' => 'month'],
             'next_due' => '2026-12',
+            'minimums' => null,
             'is_over' => false,
             'in_use' => false,
             'without_purchases' => false,
@@ -145,6 +147,8 @@ it('runs a debt from start to paid off through the API', function (): void {
                 'id' => $debt->plans->sole()->id, 'from' => '2026-12', 'way' => 'same', 'amount' => kronor(100000), 'lowest_percent' => null,
                 'interval' => 'month', 'due_from' => '2026-12', 'purchases' => kronor(0),
             ]],
+            'loans' => [],
+            'moves' => [],
             'next_from' => null,
         ]);
 
@@ -298,7 +302,7 @@ it('tries a payment without storing anything', function (): void {
 
     expect($writes)->toBe([])
         ->and(storedRows())->toBe($before)
-        ->and(array_keys($answer))->toBe(['counted_from', 'now', 'tried', 'months_earlier', 'interest_less', 'replaces'])
+        ->and(array_keys($answer))->toBe(['counted_from', 'now', 'tried', 'months_earlier', 'interest_less', 'replaces', 'loans'])
         ->and($answer['now'])->toMatchArray(['outcome' => 'paid_off', 'payoff_month' => '2028-10', 'payments' => 23, 'interest' => kronor(242696)])
         ->and($answer['tried'])->toMatchArray(['outcome' => 'paid_off', 'payoff_month' => '2028-02', 'payments' => 15, 'interest' => kronor(157403)])
         ->and([$answer['counted_from'], $answer['months_earlier'], $answer['interest_less'], $answer['replaces']])->toBe(['2026-12', 8, kronor(85293), []])
@@ -553,8 +557,8 @@ it('shows the debts of a whole page as the owner sees them', function (): void {
     }
 
     foreach (['/debts', '/debts/'.$debt->id, '/debts/'.$debt->id.'?from=2027-03'] as $path) {
-        // All but whether others see it, which would tell what the owner shares with them.
-        $own = str_replace('"shared":false,', '', (string) debtCall($this->sam, 'GET', $path)->assertOk()->getContent());
+        // All but whether others see it, which would tell what the owner shares with them, and what moved into it.
+        $own = str_replace(['"shared":false,', '"moves":[],'], '', (string) debtCall($this->sam, 'GET', $path)->assertOk()->getContent());
 
         expect(debtCall($this->kim, 'GET', '/shared/'.$this->sam->id.$path)->assertOk()->getContent())->toBe($own);
     }
@@ -760,7 +764,7 @@ it('refuses what is not valid with a text, and never repeats it', function (stri
 
     yield 'kind' => ['POST', '/debts', loanBody(kind: 'Hemlig'), 'kind'];
     yield 'way' => ['POST', '/debts/{debt}/plans', planBody(way: 'Hemlig'), 'way'];
-    // Collected loans can be projected but not yet stored.
+    // Collected loans have a request of their own, and their way of paying is for no other debt.
     yield 'kind of collected loans' => ['POST', '/debts', loanBody(kind: 'collected'), 'kind'];
     yield 'first way of collected loans' => ['POST', '/debts', loanBody(way: 'minimum'), 'way'];
     yield 'way of collected loans' => ['POST', '/debts/{debt}/plans', planBody(way: 'minimum'), 'way'];

@@ -264,6 +264,10 @@ function householdParameters(Household $household, CostItem $item, User $sam, Us
         'debtBalance' => [$none],
         'debtRate' => [$none],
         'debtPlan' => [$none],
+        'debtLoan' => [$none],
+        'loanBalance' => [$none],
+        'loanTerms' => [$none],
+        'moveMonth' => ['2026-12'],
         'sharedDebt' => [$none],
     ];
 }

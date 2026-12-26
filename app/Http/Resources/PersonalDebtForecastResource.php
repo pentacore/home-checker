@@ -36,7 +36,7 @@ final class PersonalDebtForecastResource extends JsonResource
         $months = $this->resource['months'] ?? null;
 
         return [
-            /** `paid_off` when it is paid off some time. `never` when these payments never pay it off within 100 years: say so, there is no month or sum of interest to give. For a card with new purchases, which never stays at zero, `settles` when the bill stops growing and `grows` when it does not. */
+            /** `paid_off` when it is paid off some time. `never` when these payments never pay it off within 100 years: say so, there is no month or sum of interest to give. For a card with new purchases, which never stays at zero, `settles` when the bill stops growing and `grows` when it does not. `moved` for a debt that is or will be part of a collected one: it goes on there, and has no last payment of its own. */
             'outcome' => $forecast->outcome,
             /** The month of the last payment as `YYYY-MM`; null unless `outcome` is `paid_off`. */
             'payoff_month' => $payoff instanceof CarbonImmutable ? MonthKey::format($payoff) : null,
@@ -46,7 +46,7 @@ final class PersonalDebtForecastResource extends JsonResource
             'interest' => $interest === null ? null : $money($interest),
             /** What the bill of a card stays at with `settles`; null when it is still falling after 100 years, and with any other `outcome`. */
             'settles_at' => $settlesAt === null ? null : $money($settlesAt),
-            /** What is owed twelve months on, and the interest until then: what to go by for a card in use. */
+            /** What is owed twelve months on, and the interest until then: what to go by for a card in use. Nothing is owed on a debt that is `moved`. */
             'after_12_months' => ['owed' => $money($after['owed']), 'interest' => $money($after['interest'])],
             /** Only when a payment is tried: whether the debt is then a card in use, paid in full or with new purchases, for which the last payment and the interest say nothing. */
             ...($inUse === null ? [] : ['in_use' => $inUse]),

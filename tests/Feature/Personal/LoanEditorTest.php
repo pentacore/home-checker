@@ -619,7 +619,7 @@ it('refuses loans that together are more than can be counted', function (Closure
     $debt = PersonalHome::collected($this->sam, [PersonalHome::loan(balance: $half, percent: '0', minimum: 0), PersonalHome::loan('Lån B', $half, '0', 0)], PersonalHome::plan('2027-01', 0));
     $before = loanRows();
 
-    expect(fn () => $write($debt, $half))->toThrow(InvalidArgumentException::class, 'The amount is below zero or too large.')
+    expect(fn () => $write($debt, $half))->toThrow(PersonalChangeRefused::class, 'The loans are too large together.')
         ->and(loanRows())->toEqual($before);
 })->with([
     'create' => [fn (PersonalDebt $debt, int $half): PersonalDebt => PersonalHome::collected(test()->sam, [PersonalHome::loan(balance: $half), PersonalHome::loan(balance: $half + 1)])],
@@ -640,7 +640,7 @@ it('refuses to remove a balance when the loans together are then more than can b
     $this->loans->setBalances($debt, PersonalHome::month('2027-02'), [loanNamed($debt)->id => Money::zero('SEK')]);
     $this->loans->setBalances($debt, PersonalHome::month('2027-03'), [loanNamed($debt, 'Lån B')->id => Money::of($half + 1, 'SEK')]);
 
-    expect(fn () => $this->loans->removeBalance(loanNamed($debt)->balances()->get()->last()))->toThrow(InvalidArgumentException::class, 'The amount is below zero or too large.')
+    expect(fn () => $this->loans->removeBalance(loanNamed($debt)->balances()->get()->last()))->toThrow(PersonalChangeRefused::class, 'The loans are too large together.')
         ->and(loanBalances(loanNamed($debt)))->toBe([['2027-01', $half], ['2027-02', 0]]);
 });
 
@@ -675,7 +675,7 @@ it('refuses values the columns are not for without repeating them', function (Cl
     'no loans' => [fn (): PersonalDebt => PersonalHome::collected(test()->sam, [])],
     'a month before 1900' => [fn (): PersonalDebt => PersonalHome::collected(test()->sam, from: '1899-12')],
     'a loan after 2100' => [fn (LoanEditor $editor, PersonalDebt $debt): array => $editor->add($debt, PersonalHome::month('2101-01'), [PersonalHome::loan()])],
-    'a balance after 2100' => [fn (LoanEditor $editor, PersonalDebt $debt) => $editor->setBalances($debt, PersonalHome::month('2101-01'), [])],
+    'a balance after 2100' => [fn (LoanEditor $editor, PersonalDebt $debt): bool => $editor->setBalances($debt, PersonalHome::month('2101-01'), [])],
     'a percent with five decimals' => [fn (LoanEditor $editor, PersonalDebt $debt): DebtLoanTerms => $editor->setTerms(loanNamed($debt), loanTermsFrom('2027-02', '0.77777'))],
     'a percent above a hundred' => [fn (LoanEditor $editor, PersonalDebt $debt): array => $editor->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan(percent: '177')])],
     'a minimum below zero' => [fn (LoanEditor $editor, PersonalDebt $debt): DebtLoanTerms => $editor->setTerms(loanNamed($debt), loanTermsFrom('2027-02', minimum: -77))],
@@ -774,7 +774,7 @@ it('locks the row of the owner before anything else, and no household table', fu
 
         return fn () => $editor->removeTerms($terms);
     }],
-    'setBalances' => [fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): Closure => fn () => $editor->setBalances($debt, PersonalHome::month('2027-03'), [$loan->id => Money::zero('SEK')])],
+    'setBalances' => [fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): Closure => fn (): bool => $editor->setBalances($debt, PersonalHome::month('2027-03'), [$loan->id => Money::zero('SEK')])],
     'removeBalance' => [function (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): Closure {
         $balance = $loan->balances()->get()->last();
 
@@ -863,7 +863,7 @@ it('keeps the texts and amounts of a failed change out of the log', function (st
     'add' => ['add', 'personal_debt_loan_terms', fn (LoanEditor $editor, PersonalDebt $debt): array => $editor->add($debt, PersonalHome::month('2027-02'), [PersonalHome::loan('Hemligt lån', 7654321, '77.77')])],
     'rename' => ['rename', 'personal_debt_loans', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan) => $editor->rename($loan, 'Hemligt lån')],
     'setTerms' => ['setTerms', 'personal_debt_loan_terms', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): DebtLoanTerms => $editor->setTerms($loan, loanTermsFrom('2027-02', '77.77', 7654321))],
-    'setBalances' => ['setBalances', 'personal_debt_loan_balances', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan) => $editor->setBalances($debt, PersonalHome::month('2027-02'), [$loan->id => Money::of(7654321, 'SEK')])],
+    'setBalances' => ['setBalances', 'personal_debt_loan_balances', fn (LoanEditor $editor, PersonalDebt $debt, DebtLoan $loan): bool => $editor->setBalances($debt, PersonalHome::month('2027-02'), [$loan->id => Money::of(7654321, 'SEK')])],
 ]);
 
 it('tells a refusal in the language of the caller, without a name or an amount', function (string $method, string $swedish): void {

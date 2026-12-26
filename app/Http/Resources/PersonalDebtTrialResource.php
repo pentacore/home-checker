@@ -22,13 +22,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtTrialResource extends JsonResource
 {
     /**
-     * @return array{counted_from: string|null, now: PersonalDebtForecastResource, tried: PersonalDebtForecastResource, months_earlier: int|null, interest_less: MoneyResource|null, replaces: list<string>}
+     * @return array{counted_from: string|null, now: PersonalDebtForecastResource, tried: PersonalDebtForecastResource, months_earlier: int|null, interest_less: MoneyResource|null, replaces: list<string>, loans: list<array{id: string, name: string, now: string|null, tried: string|null}>}
      */
     public function toArray(Request $request): array
     {
         $trial = $this->resource;
         $from = $trial->countedFrom();
         $less = $trial->interestLess();
+        $month = fn (?CarbonImmutable $month): ?string => $month instanceof CarbonImmutable ? MonthKey::format($month) : null;
         $forecast = fn (DebtForecast $forecast, bool $isInUse): PersonalDebtForecastResource => PersonalDebtForecastResource::make([
             'forecast' => $forecast,
             'currency' => $trial->currency,
@@ -49,6 +50,8 @@ final class PersonalDebtTrialResource extends JsonResource
             'interest_less' => $less instanceof Money ? MoneyResource::make($less) : null,
             /** The months (`YYYY-MM`) of the stored plans that start later, which must go for the forecast to hold: store the plan with `replace_later` set to true, and tell the owner first. */
             'replaces' => array_map(MonthKey::format(...), $trial->replaces),
+            /** For a collected debt, the month (`YYYY-MM`) each loan is paid off as it is paid now and with the plan tried, null for never; empty for any other. */
+            'loans' => array_map(fn (array $loan): array => ['id' => $loan['id'], 'name' => $loan['name'], 'now' => $month($loan['now']), 'tried' => $month($loan['tried'])], $trial->loans),
         ];
     }
 }

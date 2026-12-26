@@ -24,6 +24,9 @@ final readonly class DebtView
 
     private CarbonImmutable $month;
 
+    /** @var list<LoanView> those of a collected debt, in the order they were added */
+    private array $loans;
+
     /**
      * @param  bool  $isOwn  whether the owner looks; anyone else is not told whether the debt is shown to others
      * @param  CarbonImmutable|null  $from  the first month to list; null for the first of the debt
@@ -33,6 +36,9 @@ final readonly class DebtView
     {
         $this->forecast = $forecasts->of($debt);
         $this->month = CarbonImmutable::now()->startOfMonth();
+        $this->loans = $debt->kind === DebtKind::Collected
+            ? array_values($debt->loans->map(fn (DebtLoan $loan): LoanView => LoanView::of($forecasts->loans($debt), $loan, $debt->currency, $this->month, $isOwn))->all())
+            : [];
     }
 
     public static function of(DebtForecasts $forecasts, #[SensitiveParameter] PersonalDebt $debt, bool $isOwn = true, bool $tellsCategory = true): self
@@ -54,15 +60,106 @@ final readonly class DebtView
     }
 
     /**
-     * What is owed before the first payment still to come, without interest not yet paid. A loan of a collected debt that starts
-     * after that month counts with its first balance, as a debt entered to start later does.
+     * What is owed before the first payment still to come, without interest not yet paid. For a collected debt it is the sum of
+     * its loans, where one that starts after that month counts with its first balance, as a debt entered to start later does.
      */
     public function left(): Money
     {
+        if ($this->loans !== []) {
+            return $this->money(array_sum(array_map(fn (LoanView $loan): int => $loan->left->minor, $this->loans)));
+        }
+
         $next = $this->forecast->nextUnpaid();
 
         // With no month to come it is what the last one left, as on a card that ended with something owed.
-        return $this->money($next instanceof DebtMonth ? $next->owedMinor + $this->startingAfter($next->month) : $this->forecast->after12()['owed']);
+        return $this->money($next instanceof DebtMonth ? $next->owedMinor : $this->forecast->after12()['owed']);
+    }
+
+    /**
+     * The loans of a collected debt, in the order they were added; none for any other.
+     *
+     * @return list<LoanView>
+     */
+    public function loans(): array
+    {
+        return $this->loans;
+    }
+
+    /**
+     * @throws ModelNotFoundException when the debt has no such loan
+     */
+    public function loan(string $id): LoanView
+    {
+        return array_find($this->loans, fn (LoanView $view): bool => $view->loan->id === $id) ?? throw new ModelNotFoundException()->setModel(DebtLoan::class);
+    }
+
+    /**
+     * The shares of the loans in a month in which they owe something, in the order they were added.
+     *
+     * @return list<array{DebtLoan, LoanMonth}>
+     */
+    public function sharesIn(CarbonImmutable $month): array
+    {
+        $shares = [];
+
+        foreach ($this->loans as $view) {
+            $row = $this->forecasts->loans($this->debt)->loanIn($view->loan->id, $month);
+
+            if ($row instanceof LoanMonth) {
+                $shares[] = [$view->loan, $row];
+            }
+        }
+
+        return $shares;
+    }
+
+    /**
+     * What the lowest amounts of the loans come to in the next month without a payment, none more than its loan with the
+     * month's interest; null for a debt that has no loans, or no such month.
+     */
+    public function minimums(): ?Money
+    {
+        $next = $this->forecast->nextUnpaid();
+
+        if ($this->loans === [] || ! $next instanceof DebtMonth) {
+            return null;
+        }
+
+        $lowest = array_map(function (LoanView $view) use ($next): int {
+            $row = $this->forecasts->loans($this->debt)->loanIn($view->loan->id, $next->month);
+
+            return $row instanceof LoanMonth ? min($view->terms->minimumMinor, $row->owedMinor + $row->interestMinor) : 0;
+        }, $this->loans);
+
+        return $this->money(array_sum($lowest));
+    }
+
+    /**
+     * What was paid on a collected debt in a month beyond all that was owed, which is no loan's; null when nothing was.
+     */
+    public function overpaidIn(DebtMonth $month): ?Money
+    {
+        $over = $this->loans === [] ? 0 : ($this->forecasts->countedIn($this->debt, $month->month)->minor ?? 0) - $month->paidMinor;
+
+        return $over > 0 ? $this->money($over) : null;
+    }
+
+    /**
+     * The collected debt that this one became part of, or will; null for one that has not moved.
+     */
+    public function movedTo(): ?PersonalDebt
+    {
+        return array_find($this->forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->id === $this->debt->moved_to_id);
+    }
+
+    /**
+     * What moved into a collected debt, as `DebtMoves::in()` has it.
+     *
+     * @return list<array{month: CarbonImmutable, debts: list<PersonalDebt>, loans: list<DebtLoan>}> the earliest first
+     */
+    public function moves(): array
+    {
+        return $this->loans === [] ? [] : resolve(DebtMoves::class)->in($this->debt);
     }
 
     /**
@@ -101,8 +198,9 @@ final readonly class DebtView
 
     /**
      * Whether nothing more is to be paid: a card once it has ended, and any other debt once its last payment is in a month that
-     * has passed, or a balance of 0 was entered. An ended card that owes something is not. One that moves into another is from
-     * when that is entered, as the other one is counted with all that is owed.
+     * has passed, or a balance of 0 was entered: for a collected debt once all its loans are cleared. An ended card that owes
+     * something is not. One that moves into another is from when that is entered, as the other one is counted with all that is
+     * owed.
      */
     public function isOver(): bool
     {
@@ -116,6 +214,10 @@ final readonly class DebtView
 
         if ($this->debt->kind->isCard()) {
             return $this->hasEnded();
+        }
+
+        if ($this->loans !== []) {
+            return array_all($this->loans, fn (LoanView $loan): bool => $loan->isCleared);
         }
 
         $entered = $this->debt->balances->last();
@@ -188,16 +290,6 @@ final readonly class DebtView
     public function money(#[SensitiveParameter] int $minor): Money
     {
         return Money::of($minor, $this->debt->currency);
-    }
-
-    /**
-     * The first balances of the loans that start after a month; 0 for a debt that has no loans.
-     */
-    private function startingAfter(CarbonImmutable $month): int
-    {
-        $later = $this->debt->loans->filter(fn (DebtLoan $loan): bool => $loan->startsFrom() > $month);
-
-        return array_sum($later->map(fn (DebtLoan $loan): int => $loan->balances->firstOrFail()->balance_minor)->all());
     }
 
     private function hasEnded(): bool

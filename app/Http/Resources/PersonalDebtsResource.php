@@ -30,7 +30,7 @@ final class PersonalDebtsResource extends JsonResource
         return [
             /** The debts there is something left of, and every card that is not ended, in the order they were made. */
             'debts' => $list($overview->debts),
-            /** The debts that are paid off, and the cards that are ended with nothing owed. */
+            /** The debts that are paid off, the cards that are ended with nothing owed, and the debts that are part of a collected one (`moved`). */
             'paid_off' => $list($overview->paidOff),
             /** What is left of them all, in the household's currency at the rates of today; null when an exchange rate cannot be had. */
             'total_left' => $overview->left instanceof Money ? MoneyResource::make($overview->left) : null,

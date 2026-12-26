@@ -143,6 +143,18 @@ it('gives picked payments only what was picked', function (): void {
     expect(json_encode(SharedPayments::of($this->sam)))->toBe(json_encode($seen));
 });
 
+it('gives a picked collected debt as it gives any other payment', function (): void {
+    $shape = fn (string $name): array => array_map(get_debug_type(...), seenPayment($this->sam, $name));
+    PersonalHome::debt($this->sam)->update(['shared' => true]);
+    $debt = PersonalHome::collected($this->sam, [PersonalHome::loan('Hemlig A'), PersonalHome::loan('Hemlig B', 1500000, '9', 40000)], from: '2026-12');
+    $debt->update(['shared' => true]);
+
+    expect($shape('Samlingslånet'))->toBe($shape('Privatlån'))
+        ->and(seenPayment($this->sam, 'Samlingslånet')['amount'])->toBe([180000, 'SEK'])
+        ->and(json_encode(SharedPayments::of($this->sam)))->not->toContain('Hemlig')
+        ->and(json_encode(SharedPayments::of($this->sam)))->not->toContain('collected');
+});
+
 it('gives an empty answer when nothing is picked', function (): void {
     PersonalHome::payment($this->sam, 'Hemlig', 7654321, currency: 'EUR');
 

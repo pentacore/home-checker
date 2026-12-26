@@ -759,6 +759,238 @@
         },
         "description": "The JSON request body."
     },
+    "homechecker_personal_collected_debts_create": {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "What the debt is, such as who sends the invoice.",
+                "maxLength": 100
+            },
+            "currency": {
+                "type": "string",
+                "description": "The ISO 4217 currency code in capitals of every amount of the debt and its loans. It cannot be changed afterwards.",
+                "pattern": "^[A-Z]{3}$"
+            },
+            "month": {
+                "type": "string",
+                "description": "The month of the balances as `YYYY-MM`, where the payments start too: the current one, or the next when this month's payment is already made.",
+                "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+            },
+            "loans": {
+                "type": "array",
+                "description": "The loans, 1 to 20, and no more than 20 in the debt. Of two at the same interest, the one added first is paid first.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "What the loan is, for example `Loan A`.",
+                            "maxLength": 100
+                        },
+                        "balance_minor": {
+                            "type": "integer",
+                            "description": "What is owed on the loan before the payment of `month`, in minor units (öre, cent) of the debt's currency, without interest not yet paid.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The yearly interest in percent as a string from `0` to `100` with up to four decimals, for example `12` or `6.25`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "minimum_minor": {
+                            "type": "integer",
+                            "description": "The least that is paid on the loan each month, with the interest in it, in minor units. 0 when left out, which only a debt paid by a fixed amount can have.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "came_with_move": {
+                            "type": "boolean",
+                            "description": "Whether the loan was, or was part of, a debt in `move_debt_ids`. Default false. At least one loan is when debts move, and none otherwise."
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "balance_minor",
+                        "percent"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 20
+            },
+            "move_debt_ids": {
+                "type": "array",
+                "description": "The ids of the caller's own debts that these loans take the place of: from `month` on they make no lines and owe nothing, so that nothing is counted twice. Each is in the same currency, not made of loans or moved already, and has nothing closed, paid, entered or bought in `month` or later.",
+                "items": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "maxItems": 50,
+                "uniqueItems": true
+            },
+            "way": {
+                "type": "string",
+                "description": "How it is paid, every month: `same` for a fixed amount for all the loans, which stays when one is cleared, or `minimum` for the minimums of those not cleared, which then all need one above 0.",
+                "enum": [
+                    "same",
+                    "minimum"
+                ]
+            },
+            "amount_minor": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "description": "With `same`, and then required: each payment for all the loans together, in minor units. It may be less than their minimums, but then say so. Not used with `minimum`.",
+                "minimum": 0,
+                "maximum": 1000000000000
+            },
+            "comment": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "description": "A comment, shown wherever the debt is.",
+                "maxLength": 500
+            },
+            "category_id": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "description": "What the payments go to, one of the household's categories that is not removed; null for none. Left out, the debt gets the category of debts when the household has it."
+            },
+            "shared": {
+                "type": "boolean",
+                "description": "Whether those the caller shares picked payments with see the payment of this debt, as any other payment: not that it is made of loans, nor the balances. Default false."
+            },
+            "replaces_payment_id": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "format": "uuid",
+                "description": "The id of one of the caller's own payments that this debt takes the place of, so that nothing is counted twice. It ends before `month`, or is deleted when nothing of it is left. It must be money out in the same currency."
+            }
+        },
+        "required": [
+            "name",
+            "currency",
+            "month",
+            "loans",
+            "way"
+        ],
+        "description": "The JSON request body."
+    },
+    "homechecker_personal_debt_loan_balances_create": {
+        "type": "object",
+        "properties": {
+            "month": {
+                "type": "string",
+                "description": "The month the balances are for as `YYYY-MM`: from the first month of each loan on, and not a closed one.",
+                "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+            },
+            "balances": {
+                "type": "array",
+                "description": "The new balances, 1 to 20 and no loan twice. A loan that is left out goes on as it was.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "loan_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The id of one of the loans of the debt."
+                        },
+                        "balance_minor": {
+                            "type": "integer",
+                            "description": "What is owed on the loan before the payment of `month`, in minor units of the debt's currency, without interest not yet paid. 0 when it is paid off; above 0 brings a cleared one back.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "loan_id",
+                        "balance_minor"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 20
+            }
+        },
+        "required": [
+            "month",
+            "balances"
+        ],
+        "description": "The JSON request body."
+    },
+    "homechecker_personal_debt_loans_create": {
+        "type": "object",
+        "properties": {
+            "month": {
+                "type": "string",
+                "description": "The first month of the loans as `YYYY-MM`, whose payment their balances are before: from the first month of the debt on, and not a closed one.",
+                "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+            },
+            "loans": {
+                "type": "array",
+                "description": "The loans, 1 to 20, and no more than 20 in the debt. Of two at the same interest, the one added first is paid first.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "What the loan is, for example `Loan A`.",
+                            "maxLength": 100
+                        },
+                        "balance_minor": {
+                            "type": "integer",
+                            "description": "What is owed on the loan before the payment of `month`, in minor units (öre, cent) of the debt's currency, without interest not yet paid.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "percent": {
+                            "type": "string",
+                            "description": "The yearly interest in percent as a string from `0` to `100` with up to four decimals, for example `12` or `6.25`.",
+                            "pattern": "^(?:100(?:\\.0{1,4})?|\\d{1,2}(?:\\.\\d{1,4})?)$"
+                        },
+                        "minimum_minor": {
+                            "type": "integer",
+                            "description": "The least that is paid on the loan each month, with the interest in it, in minor units. 0 when left out, which only a debt paid by a fixed amount can have.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "came_with_move": {
+                            "type": "boolean",
+                            "description": "Whether the loan was, or was part of, a debt in `move_debt_ids`. Default false. At least one loan is when debts move, and none otherwise."
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "balance_minor",
+                        "percent"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 20
+            },
+            "move_debt_ids": {
+                "type": "array",
+                "description": "The ids of the caller's own debts that these loans take the place of: from `month` on they make no lines and owe nothing, so that nothing is counted twice. Each is in the same currency, not made of loans or moved already, and has nothing closed, paid, entered or bought in `month` or later.",
+                "items": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "maxItems": 50,
+                "uniqueItems": true
+            }
+        },
+        "required": [
+            "month",
+            "loans"
+        ],
+        "description": "The JSON request body."
+    },
     "homechecker_personal_expenses_share": {
         "type": "object",
         "description": "The entry of the ledger an own expense becomes: the body of a new entry, and the card that paid. The category the expense has\nmay be a removed one, and is kept when none is mentioned.",

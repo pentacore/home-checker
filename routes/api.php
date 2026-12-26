@@ -35,8 +35,13 @@ use App\Http\Controllers\Api\MyLedgerController;
 use App\Http\Controllers\Api\MyTransferController;
 use App\Http\Controllers\Api\Personal;
 use App\Http\Controllers\Api\Personal\CardMarkController;
+use App\Http\Controllers\Api\Personal\CollectedDebtController;
 use App\Http\Controllers\Api\Personal\DebtBalanceController;
 use App\Http\Controllers\Api\Personal\DebtController;
+use App\Http\Controllers\Api\Personal\DebtLoanBalanceController;
+use App\Http\Controllers\Api\Personal\DebtLoanController;
+use App\Http\Controllers\Api\Personal\DebtLoanTermsController;
+use App\Http\Controllers\Api\Personal\DebtMoveController;
 use App\Http\Controllers\Api\Personal\DebtPaymentController;
 use App\Http\Controllers\Api\Personal\DebtPlanController;
 use App\Http\Controllers\Api\Personal\DebtRateController;
@@ -151,6 +156,35 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
         Route::delete('debts/{debt}/plans/{debtPlan}', [DebtPlanController::class, 'destroy'])
             ->middleware('ability:delete')
             ->name('personal-debt-plans.destroy');
+        // Several loans with one payment for all.
+        Route::post('collected-debts', [CollectedDebtController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-collected-debts.store');
+        Route::post('debts/{debt}/loans', [DebtLoanController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-loans.store');
+        Route::patch('debts/{debt}/loans/{debtLoan}', [DebtLoanController::class, 'update'])
+            ->middleware('ability:update')
+            ->name('personal-debt-loans.update');
+        Route::delete('debts/{debt}/loans/{debtLoan}', [DebtLoanController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-loans.destroy');
+        Route::post('debts/{debt}/loan-balances', [DebtLoanBalanceController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-loan-balances.store');
+        Route::delete('debts/{debt}/loans/{debtLoan}/balances/{loanBalance}', [DebtLoanBalanceController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-loan-balances.destroy');
+        Route::post('debts/{debt}/loans/{debtLoan}/terms', [DebtLoanTermsController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-loan-terms.store');
+        Route::delete('debts/{debt}/loans/{debtLoan}/terms/{loanTerms}', [DebtLoanTermsController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-loan-terms.destroy');
+        Route::delete('debts/{debt}/moves/{moveMonth}', [DebtMoveController::class, 'destroy'])
+            ->where('moveMonth', MonthKey::ROUTE_PATTERN)
+            ->middleware('ability:delete')
+            ->name('personal-debt-moves.destroy');
 
         Route::get('pay', [PayController::class, 'index'])->middleware('ability:read')->name('personal-pay.index');
         Route::post('pay', [PayController::class, 'store'])->middleware('ability:create')->name('personal-pay.store');

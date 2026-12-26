@@ -144,6 +144,7 @@ final class CollectedProjector
             ),
             $months,
             $cleared,
+            array_combine(array_map(fn (LoanTerms $loan): string => $loan->id, $terms->loans), $owed),
         );
     }
 

@@ -129,7 +129,7 @@ it('refuses a token without an explicit ability on every tool', function (string
     $arguments = [
         ...array_fill_keys($tool['path'], (string) $this->sam->id),
         // A month in a path is a `YYYY-MM`; any other value is a 404 before the ability is checked.
-        ...(in_array('month', $tool['path'], true) ? ['month' => '2026-08'] : []),
+        ...array_fill_keys(array_intersect(['month', 'moveMonth'], $tool['path']), '2026-08'),
         ...($tool['has_body'] ? ['body' => incomeBody()] : []),
     ];
 

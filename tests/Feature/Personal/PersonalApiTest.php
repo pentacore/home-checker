@@ -90,7 +90,7 @@ function usualAbilities(RoutingRoute $route): array
 function personalPath(RoutingRoute $route): string
 {
     return '/'.preg_replace_callback('/\{(\w+)}/', fn (array $match): string => match ($match[1]) {
-        'month' => '2026-12',
+        'month', 'moveMonth' => '2026-12',
         'member', 'owner', 'entry' => '1',
         default => (string) Str::uuid7(),
     }, $route->uri());
@@ -115,7 +115,7 @@ function sek(int $minor): array
 it('needs the personal ability besides the usual one on every personal route', function (): void {
     $routes = personalRoutes();
 
-    expect($routes)->toHaveCount(51);
+    expect($routes)->toHaveCount(60);
 
     foreach ($routes as $route) {
         [$method, $path, $usual, $name] = [$route->methods()[0], personalPath($route), usualAbilities($route), (string) $route->getName()];
@@ -797,5 +797,5 @@ it('has every personal operation as a tool', function (): void {
 
     expect(array_diff($names, array_keys(ToolMap::NAMES)))->toBe([])
         ->and(array_filter($names, fn (string $name): bool => ! str_starts_with(ToolMap::NAMES[$name] ?? '', 'homechecker_personal_')))->toBe([])
-        ->and($names)->toHaveCount(51);
+        ->and($names)->toHaveCount(60);
 });

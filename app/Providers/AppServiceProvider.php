@@ -48,6 +48,9 @@ use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgageScenario;
 use App\Mortgage\Property;
 use App\Mortgage\PropertyValuation;
+use App\Personal\Debts\DebtLoan;
+use App\Personal\Debts\DebtLoanBalance;
+use App\Personal\Debts\DebtLoanTerms;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
 use App\Personal\Debts\PersonalDebtPlan;
@@ -288,8 +291,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // What is personal is looked up through the caller alone, never through the household: someone else's is a 404 for a
-        // manager too. A price is one of the payment, a line one of the month, and a balance, rate or plan one of the debt of the
-        // same route, which are bound before it.
+        // manager too. A price is one of the payment, a line one of the month, and a balance, rate, plan or loan one of the debt, and
+        // the balances and terms of a loan its own, of the same route, which are bound before it.
         // Their ids are UUIDs and their routes have no pattern: anything else is refused here, where the abilities have been
         // checked and the language is the caller's, and never reaches PostgreSQL, which would fail on it.
         // An `{owner}` is no binding: `PersonalAccess` asks for what the route shows, and a `{sharedDebt}` is one of theirs.
@@ -349,6 +352,27 @@ class AppServiceProvider extends ServiceProvider
             return $debt->plans()->findOrFail($id);
         });
 
+        Route::bind('debtLoan', function (string $id, RoutingRoute $route): DebtLoan {
+            $debt = $route->parameter('debt');
+            throw_unless($debt instanceof PersonalDebt && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $debt->loans()->findOrFail($id);
+        });
+
+        Route::bind('loanBalance', function (string $id, RoutingRoute $route): DebtLoanBalance {
+            $loan = $route->parameter('debtLoan');
+            throw_unless($loan instanceof DebtLoan && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $loan->balances()->findOrFail($id);
+        });
+
+        Route::bind('loanTerms', function (string $id, RoutingRoute $route): DebtLoanTerms {
+            $loan = $route->parameter('debtLoan');
+            throw_unless($loan instanceof DebtLoan && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $loan->terms()->findOrFail($id);
+        });
+
         Route::bind('personalLine', function (string $id, RoutingRoute $route): PersonalMonthLine {
             $caller = request()->user();
             $month = $route->parameter('month');
@@ -357,14 +381,17 @@ class AppServiceProvider extends ServiceProvider
             return PersonalMonth::openedBy($caller, $month)->lines()->findOrFail($id);
         });
 
-        // A `{month}` is the first day of a month given as `YYYY-MM`: anything else is a 404. The routes constrain it too.
-        Route::bind('month', function (string $key): CarbonImmutable {
-            try {
-                return MonthKey::parse($key);
-            } catch (InvalidArgumentException) {
-                throw new ModelNotFoundException;
-            }
-        });
+        // A `{month}` is the first day of a month given as `YYYY-MM`: anything else is a 404. The routes constrain it too. That of
+        // a move is a `{moveMonth}`.
+        foreach (['month', 'moveMonth'] as $parameter) {
+            Route::bind($parameter, function (string $key): CarbonImmutable {
+                try {
+                    return MonthKey::parse($key);
+                } catch (InvalidArgumentException) {
+                    throw new ModelNotFoundException;
+                }
+            });
+        }
     }
 
     /**

@@ -179,6 +179,15 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * More than can be counted, so that there would be no forecast. The loans that are not changed count too. How much it is, is
+     * not told.
+     */
+    public static function loansTooLarge(): self
+    {
+        return new self(__('The loans are too large together. Check what is owed on each of them.'));
+    }
+
+    /**
      * Nothing would ever be paid on a loan without one. Which loan it is is not told, only that it may not be the one that was
      * changed: they share one payment.
      */

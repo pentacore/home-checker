@@ -16,10 +16,12 @@ export type PersonalDebtSummaryResource = {
   comment: string | null;
   shared?: boolean;
   ended_from: string | null;
+  moved: { to_id?: string; to_name: string; from: string } | null;
   left: MoneyResource;
   counted_from: string | null;
   next_payment: { month: string; amount: MoneyResource; interval: PaymentInterval } | null;
   next_due: string | null;
+  minimums: MoneyResource | null;
   is_over: boolean;
   in_use: boolean;
   without_purchases: boolean;

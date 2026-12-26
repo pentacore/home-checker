@@ -267,6 +267,12 @@ final readonly class DebtEditor
             $last instanceof PersonalDebtPlan && DebtView::isUsedOn($debt, $now, $last->way, $last->purchases_minor),
             DebtView::isUsedOn($debt, $tried, $plan->way, $plan->purchasesMinor),
             array_values($later->map(fn (PersonalDebtPlan $plan): CarbonImmutable => $plan->valid_from)->all()),
+            $loans instanceof CollectedForecast ? array_values($debt->loans->map(fn (DebtLoan $loan): array => [
+                'id' => $loan->id,
+                'name' => $loan->name,
+                'now' => $forecasts->loans($debt)->clearedIn($loan->id),
+                'tried' => $loans->clearedIn($loan->id),
+            ])->all()) : [],
         );
     }
 

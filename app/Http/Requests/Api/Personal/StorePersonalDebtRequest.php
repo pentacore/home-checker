@@ -13,6 +13,7 @@ use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\PaymentInterval;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -59,8 +60,8 @@ final class StorePersonalDebtRequest extends FormRequest
         return [
             /** What the debt is, for example `Car loan`. */
             'name' => ['required', ...PersonalRules::name()],
-            /** `card` for a credit card, `student` for a student loan, `instalment` for something paid by instalments, `loan` for any other. It cannot be changed afterwards. */
-            'kind' => ['required', Rule::enum(DebtKind::class)->except([DebtKind::Collected])],
+            /** `card` for a credit card, `student` for a student loan, `instalment` for something paid by instalments, `loan` for any other. It cannot be changed afterwards. Several loans with one payment for all, the kind `collected`, are added as a collected debt instead. */
+            'kind' => ['bail', 'required', $this->notCollected(), Rule::enum(DebtKind::class)->except([DebtKind::Collected])],
             /** The ISO 4217 currency code in capitals of every amount of the debt. It cannot be changed afterwards. */
             'currency' => ['required', ...PersonalRules::currency()],
             /** The month of the balance as `YYYY-MM`, where the rate and the plan start too: the current one, or the next when this month's payment is already made. */
@@ -92,5 +93,19 @@ final class StorePersonalDebtRequest extends FormRequest
             /** The id of one of the caller's own payments that this debt takes the place of, so that nothing is counted twice. It ends before `due_from`, or is deleted when nothing of it is left. It must be money out in the same currency. */
             'replaces_payment_id' => ['sometimes', 'nullable', 'uuid'],
         ];
+    }
+
+    /**
+     * Collected loans have balances and rates of their own, which this request has no place for.
+     *
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    private function notCollected(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === DebtKind::Collected->value) {
+                $fail(__('Loans that are paid together are added in another way: POST /api/v1/me/personal/collected-debts, or the tool homechecker_personal_collected_debts_create.'));
+            }
+        };
     }
 }

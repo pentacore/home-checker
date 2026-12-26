@@ -1,0 +1,1242 @@
+{
+    "list": {
+        "debts": [
+            {
+                "id": "id 1",
+                "name": "Privatlån",
+                "kind": "loan",
+                "currency": "SEK",
+                "comment": "Hos banken",
+                "shared": false,
+                "ended_from": null,
+                "left": {
+                    "minor": 300000,
+                    "currency": "SEK"
+                },
+                "counted_from": "2026-12",
+                "next_payment": {
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "interval": "month"
+                },
+                "next_due": "2026-12",
+                "is_over": false,
+                "in_use": false,
+                "without_purchases": false,
+                "lowest_payment": null,
+                "forecast": {
+                    "outcome": "paid_off",
+                    "payoff_month": "2027-03",
+                    "payments": 4,
+                    "interest": {
+                        "minor": 6141,
+                        "currency": "SEK"
+                    },
+                    "settles_at": null,
+                    "after_12_months": {
+                        "owed": {
+                            "minor": 0,
+                            "currency": "SEK"
+                        },
+                        "interest": {
+                            "minor": 6141,
+                            "currency": "SEK"
+                        }
+                    }
+                },
+                "category_id": null
+            },
+            {
+                "id": "id 2",
+                "name": "Studielån",
+                "kind": "student",
+                "currency": "SEK",
+                "comment": null,
+                "shared": false,
+                "ended_from": null,
+                "left": {
+                    "minor": 900000,
+                    "currency": "SEK"
+                },
+                "counted_from": "2026-12",
+                "next_payment": {
+                    "month": "2027-02",
+                    "amount": {
+                        "minor": 305625,
+                        "currency": "SEK"
+                    },
+                    "interval": "quarter"
+                },
+                "next_due": "2027-02",
+                "is_over": false,
+                "in_use": false,
+                "without_purchases": false,
+                "lowest_payment": null,
+                "forecast": {
+                    "outcome": "paid_off",
+                    "payoff_month": "2027-08",
+                    "payments": 3,
+                    "interest": {
+                        "minor": 11250,
+                        "currency": "SEK"
+                    },
+                    "settles_at": null,
+                    "after_12_months": {
+                        "owed": {
+                            "minor": 0,
+                            "currency": "SEK"
+                        },
+                        "interest": {
+                            "minor": 11250,
+                            "currency": "SEK"
+                        }
+                    }
+                },
+                "category_id": null
+            },
+            {
+                "id": "id 3",
+                "name": "Soffan",
+                "kind": "instalment",
+                "currency": "SEK",
+                "comment": null,
+                "shared": false,
+                "ended_from": null,
+                "left": {
+                    "minor": 300000,
+                    "currency": "SEK"
+                },
+                "counted_from": "2026-12",
+                "next_payment": {
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 50000,
+                        "currency": "SEK"
+                    },
+                    "interval": "month"
+                },
+                "next_due": "2026-12",
+                "is_over": false,
+                "in_use": false,
+                "without_purchases": false,
+                "lowest_payment": null,
+                "forecast": {
+                    "outcome": "paid_off",
+                    "payoff_month": "2027-05",
+                    "payments": 6,
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "settles_at": null,
+                    "after_12_months": {
+                        "owed": {
+                            "minor": 0,
+                            "currency": "SEK"
+                        },
+                        "interest": {
+                            "minor": 0,
+                            "currency": "SEK"
+                        }
+                    }
+                },
+                "category_id": null
+            },
+            {
+                "id": "id 4",
+                "name": "Kreditkort",
+                "kind": "card",
+                "currency": "SEK",
+                "comment": null,
+                "shared": false,
+                "ended_from": null,
+                "left": {
+                    "minor": 250000,
+                    "currency": "SEK"
+                },
+                "counted_from": "2026-12",
+                "next_payment": {
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "interval": "month"
+                },
+                "next_due": "2026-12",
+                "is_over": false,
+                "in_use": false,
+                "without_purchases": true,
+                "lowest_payment": null,
+                "forecast": {
+                    "outcome": "paid_off",
+                    "payoff_month": "2027-02",
+                    "payments": 3,
+                    "interest": {
+                        "minor": 3034,
+                        "currency": "SEK"
+                    },
+                    "settles_at": null,
+                    "after_12_months": {
+                        "owed": {
+                            "minor": 0,
+                            "currency": "SEK"
+                        },
+                        "interest": {
+                            "minor": 3034,
+                            "currency": "SEK"
+                        }
+                    }
+                },
+                "category_id": null
+            },
+            {
+                "id": "id 5",
+                "name": "Matkort",
+                "kind": "card",
+                "currency": "SEK",
+                "comment": null,
+                "shared": false,
+                "ended_from": null,
+                "left": {
+                    "minor": 100000,
+                    "currency": "SEK"
+                },
+                "counted_from": "2026-12",
+                "next_payment": {
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "interval": "month"
+                },
+                "next_due": "2026-12",
+                "is_over": false,
+                "in_use": true,
+                "without_purchases": false,
+                "lowest_payment": null,
+                "forecast": {
+                    "outcome": "settles",
+                    "payoff_month": null,
+                    "payments": null,
+                    "interest": null,
+                    "settles_at": {
+                        "minor": 150000,
+                        "currency": "SEK"
+                    },
+                    "after_12_months": {
+                        "owed": {
+                            "minor": 150000,
+                            "currency": "SEK"
+                        },
+                        "interest": {
+                            "minor": 0,
+                            "currency": "SEK"
+                        }
+                    }
+                },
+                "category_id": null
+            },
+            {
+                "id": "id 6",
+                "name": "Billån",
+                "kind": "loan",
+                "currency": "SEK",
+                "comment": null,
+                "shared": false,
+                "ended_from": null,
+                "left": {
+                    "minor": 2000000,
+                    "currency": "SEK"
+                },
+                "counted_from": "2026-12",
+                "next_payment": {
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 20000,
+                        "currency": "SEK"
+                    },
+                    "interval": "month"
+                },
+                "next_due": "2026-12",
+                "is_over": false,
+                "in_use": false,
+                "without_purchases": false,
+                "lowest_payment": {
+                    "minor": 20100,
+                    "currency": "SEK"
+                },
+                "forecast": {
+                    "outcome": "never",
+                    "payoff_month": null,
+                    "payments": null,
+                    "interest": null,
+                    "settles_at": null,
+                    "after_12_months": {
+                        "owed": {
+                            "minor": 2000000,
+                            "currency": "SEK"
+                        },
+                        "interest": {
+                            "minor": 240000,
+                            "currency": "SEK"
+                        }
+                    }
+                },
+                "category_id": null
+            }
+        ],
+        "paid_off": [],
+        "total_left": {
+            "minor": 3850000,
+            "currency": "SEK"
+        },
+        "total_this_month": {
+            "minor": 370000,
+            "currency": "SEK"
+        },
+        "debt_free_month": null,
+        "never": [
+            "Billån"
+        ],
+        "in_use": [
+            "Matkort"
+        ]
+    },
+    "debts": [
+        {
+            "id": "id 1",
+            "name": "Privatlån",
+            "kind": "loan",
+            "currency": "SEK",
+            "comment": "Hos banken",
+            "shared": false,
+            "ended_from": null,
+            "left": {
+                "minor": 300000,
+                "currency": "SEK"
+            },
+            "counted_from": "2026-12",
+            "next_payment": {
+                "month": "2026-12",
+                "amount": {
+                    "minor": 100000,
+                    "currency": "SEK"
+                },
+                "interval": "month"
+            },
+            "next_due": "2026-12",
+            "is_over": false,
+            "in_use": false,
+            "without_purchases": false,
+            "lowest_payment": null,
+            "forecast": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-03",
+                "payments": 4,
+                "interest": {
+                    "minor": 6141,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 6141,
+                        "currency": "SEK"
+                    }
+                }
+            },
+            "category_id": null,
+            "balances": [
+                {
+                    "id": "id 7",
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 300000,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "rates": [
+                {
+                    "id": "id 8",
+                    "from": "2026-12",
+                    "percent": "12.0000",
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "plans": [
+                {
+                    "id": "id 9",
+                    "from": "2026-12",
+                    "way": "same",
+                    "amount": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "lowest_percent": null,
+                    "interval": "month",
+                    "due_from": "2026-12",
+                    "purchases": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "months": [
+                {
+                    "month": "2026-12",
+                    "owed": {
+                        "minor": 300000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 3000,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": true,
+                    "planned": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 203000,
+                        "currency": "SEK"
+                    }
+                },
+                {
+                    "month": "2027-01",
+                    "owed": {
+                        "minor": 203000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 2030,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": true,
+                    "planned": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 105030,
+                        "currency": "SEK"
+                    }
+                },
+                "4 months f0aae79929e410a55c72de3a3b84a4575a2db2e4"
+            ],
+            "next_from": null
+        },
+        {
+            "id": "id 2",
+            "name": "Studielån",
+            "kind": "student",
+            "currency": "SEK",
+            "comment": null,
+            "shared": false,
+            "ended_from": null,
+            "left": {
+                "minor": 900000,
+                "currency": "SEK"
+            },
+            "counted_from": "2026-12",
+            "next_payment": {
+                "month": "2027-02",
+                "amount": {
+                    "minor": 305625,
+                    "currency": "SEK"
+                },
+                "interval": "quarter"
+            },
+            "next_due": "2027-02",
+            "is_over": false,
+            "in_use": false,
+            "without_purchases": false,
+            "lowest_payment": null,
+            "forecast": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-08",
+                "payments": 3,
+                "interest": {
+                    "minor": 11250,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 11250,
+                        "currency": "SEK"
+                    }
+                }
+            },
+            "category_id": null,
+            "balances": [
+                {
+                    "id": "id 10",
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 900000,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "rates": [
+                {
+                    "id": "id 11",
+                    "from": "2026-12",
+                    "percent": "2.5000",
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "plans": [
+                {
+                    "id": "id 12",
+                    "from": "2026-12",
+                    "way": "straight",
+                    "amount": {
+                        "minor": 300000,
+                        "currency": "SEK"
+                    },
+                    "lowest_percent": null,
+                    "interval": "quarter",
+                    "due_from": "2027-02",
+                    "purchases": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "months": [
+                {
+                    "month": "2026-12",
+                    "owed": {
+                        "minor": 900000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": false,
+                    "planned": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 900000,
+                        "currency": "SEK"
+                    }
+                },
+                {
+                    "month": "2027-01",
+                    "owed": {
+                        "minor": 900000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": false,
+                    "planned": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 900000,
+                        "currency": "SEK"
+                    }
+                },
+                "9 months 91350379859eebf5fdd6ceb842d498aacfd9fa07"
+            ],
+            "next_from": null
+        },
+        {
+            "id": "id 3",
+            "name": "Soffan",
+            "kind": "instalment",
+            "currency": "SEK",
+            "comment": null,
+            "shared": false,
+            "ended_from": null,
+            "left": {
+                "minor": 300000,
+                "currency": "SEK"
+            },
+            "counted_from": "2026-12",
+            "next_payment": {
+                "month": "2026-12",
+                "amount": {
+                    "minor": 50000,
+                    "currency": "SEK"
+                },
+                "interval": "month"
+            },
+            "next_due": "2026-12",
+            "is_over": false,
+            "in_use": false,
+            "without_purchases": false,
+            "lowest_payment": null,
+            "forecast": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-05",
+                "payments": 6,
+                "interest": {
+                    "minor": 0,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            },
+            "category_id": null,
+            "balances": [
+                {
+                    "id": "id 13",
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 300000,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "rates": [
+                {
+                    "id": "id 14",
+                    "from": "2026-12",
+                    "percent": "0.0000",
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "plans": [
+                {
+                    "id": "id 15",
+                    "from": "2026-12",
+                    "way": "same",
+                    "amount": {
+                        "minor": 50000,
+                        "currency": "SEK"
+                    },
+                    "lowest_percent": null,
+                    "interval": "month",
+                    "due_from": "2026-12",
+                    "purchases": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "months": [
+                {
+                    "month": "2026-12",
+                    "owed": {
+                        "minor": 300000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": true,
+                    "planned": {
+                        "minor": 50000,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 50000,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 250000,
+                        "currency": "SEK"
+                    }
+                },
+                {
+                    "month": "2027-01",
+                    "owed": {
+                        "minor": 250000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": true,
+                    "planned": {
+                        "minor": 50000,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 50000,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 200000,
+                        "currency": "SEK"
+                    }
+                },
+                "6 months a2c678b4eb41a6ba4f7454dc140d90af90356b0d"
+            ],
+            "next_from": null
+        },
+        {
+            "id": "id 4",
+            "name": "Kreditkort",
+            "kind": "card",
+            "currency": "SEK",
+            "comment": null,
+            "shared": false,
+            "ended_from": null,
+            "left": {
+                "minor": 250000,
+                "currency": "SEK"
+            },
+            "counted_from": "2026-12",
+            "next_payment": {
+                "month": "2026-12",
+                "amount": {
+                    "minor": 100000,
+                    "currency": "SEK"
+                },
+                "interval": "month"
+            },
+            "next_due": "2026-12",
+            "is_over": false,
+            "in_use": false,
+            "without_purchases": true,
+            "lowest_payment": null,
+            "forecast": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-02",
+                "payments": 3,
+                "interest": {
+                    "minor": 3034,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 3034,
+                        "currency": "SEK"
+                    }
+                }
+            },
+            "category_id": null,
+            "balances": [
+                {
+                    "id": "id 16",
+                    "month": "2026-12",
+                    "amount": {
+                        "minor": 250000,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "rates": [
+                {
+                    "id": "id 17",
+                    "from": "2026-12",
+                    "percent": "18.0000",
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "plans": [
+                {
+                    "id": "id 18",
+                    "from": "2026-12",
+                    "way": "same",
+                    "amount": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "lowest_percent": null,
+                    "interval": "month",
+                    "due_from": "2026-12",
+                    "purchases": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                }
+            ],
+            "months": [
+                {
+                    "month": "2026-12",
+                    "owed": {
+                        "minor": 250000,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 2250,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": true,
+                    "planned": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 150000,
+                        "currency": "SEK"
+                    }
+                },
+                {
+                    "month": "2027-01",
+                    "owed": {
+                        "minor": 152250,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 784,
+                        "currency": "SEK"
+                    },
+                    "fee": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "due": true,
+                    "planned": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "paid": {
+                        "minor": 100000,
+                        "currency": "SEK"
+                    },
+                    "left": {
+                        "minor": 52250,
+                        "currency": "SEK"
+                    }
+                },
+                "600 months e6d2ba1adf90c62f16cff9633ca1030be525b8c7"
+            ],
+            "next_from": "2076-12"
+        }
+    ],
+    "tries": [
+        {
+            "counted_from": "2026-12",
+            "now": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-03",
+                "payments": 4,
+                "interest": {
+                    "minor": 6141,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 6141,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 203000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 105030,
+                            "currency": "SEK"
+                        }
+                    },
+                    "4 months 44dae5aa2db81bd3683792823192507b620b35e3"
+                ]
+            },
+            "tried": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-02",
+                "payments": 3,
+                "interest": {
+                    "minor": 5880,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 5880,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 203000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 85030,
+                            "currency": "SEK"
+                        }
+                    },
+                    "3 months 327b1671c9cb0a10bf7207632123d0dd6832b629"
+                ]
+            },
+            "months_earlier": 1,
+            "interest_less": {
+                "minor": 261,
+                "currency": "SEK"
+            },
+            "replaces": []
+        },
+        {
+            "counted_from": "2026-12",
+            "now": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-08",
+                "payments": 3,
+                "interest": {
+                    "minor": 11250,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 11250,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 900000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 900000,
+                            "currency": "SEK"
+                        }
+                    },
+                    "9 months 31ca24e8555a9224c2a81441f3d1a47f3953527a"
+                ]
+            },
+            "tried": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-08",
+                "payments": 8,
+                "interest": {
+                    "minor": 9982,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 9982,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 900000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 783750,
+                            "currency": "SEK"
+                        }
+                    },
+                    "9 months 5b72abb6dd2cc20898c21fea00fb30813647a23b"
+                ]
+            },
+            "months_earlier": 0,
+            "interest_less": {
+                "minor": 1268,
+                "currency": "SEK"
+            },
+            "replaces": []
+        },
+        {
+            "counted_from": "2026-12",
+            "now": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-05",
+                "payments": 6,
+                "interest": {
+                    "minor": 0,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 250000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 200000,
+                            "currency": "SEK"
+                        }
+                    },
+                    "6 months fff8a915ff112535cb0905e24121526662b55286"
+                ]
+            },
+            "tried": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-03",
+                "payments": 4,
+                "interest": {
+                    "minor": 0,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 250000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 130000,
+                            "currency": "SEK"
+                        }
+                    },
+                    "4 months 5612008c26ddbdfdf88bca7e8a0a2f3de4d081d8"
+                ]
+            },
+            "months_earlier": 2,
+            "interest_less": {
+                "minor": 0,
+                "currency": "SEK"
+            },
+            "replaces": []
+        },
+        {
+            "counted_from": "2026-12",
+            "now": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-02",
+                "payments": 3,
+                "interest": {
+                    "minor": 3034,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 3034,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 150000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 52250,
+                            "currency": "SEK"
+                        }
+                    },
+                    "600 months a319da7beb66596c9685f17df5ae98a3315bfb51"
+                ]
+            },
+            "tried": {
+                "outcome": "paid_off",
+                "payoff_month": "2027-02",
+                "payments": 3,
+                "interest": {
+                    "minor": 2734,
+                    "currency": "SEK"
+                },
+                "settles_at": null,
+                "after_12_months": {
+                    "owed": {
+                        "minor": 0,
+                        "currency": "SEK"
+                    },
+                    "interest": {
+                        "minor": 2734,
+                        "currency": "SEK"
+                    }
+                },
+                "in_use": false,
+                "months": [
+                    {
+                        "month": "2026-12",
+                        "left": {
+                            "minor": 150000,
+                            "currency": "SEK"
+                        }
+                    },
+                    {
+                        "month": "2027-01",
+                        "left": {
+                            "minor": 32250,
+                            "currency": "SEK"
+                        }
+                    },
+                    "600 months 0794aeb6c46ffe0cf3577ae61f36bab6d0363187"
+                ]
+            },
+            "months_earlier": 0,
+            "interest_less": {
+                "minor": 300,
+                "currency": "SEK"
+            },
+            "replaces": []
+        }
+    ]
+}

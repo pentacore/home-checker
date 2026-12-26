@@ -32,6 +32,8 @@ final class HomeCheckerServer extends Server
 
         A personal debt (`homechecker_personal_debts_*`) goes by the balances, rates and plans entered on it. A balance is what is owed before that month's payment, without interest not yet paid; for a card it is the bill. Its payments are lines in the owner's months by themselves, so never add them as payments too. What is to come is a forecast at the rates entered: say so, name a debt that is never paid off, and say when a card is counted without new purchases. `homechecker_personal_debts_try` shows what another payment would do and stores nothing; only storing the plan changes it, so ask the owner first.
 
+        A debt of the kind `collected` is several loans with one payment for all (`homechecker_personal_collected_debts_create`, `homechecker_personal_debt_loans_*`). Its balances, interest and minimums are on the loans, and it is one line in a month. How a payment is divided among the loans is calculated, and the lender may do it in another way: say so, and correct it with new balances. Say when a fixed payment is below the `minimums`. A debt that has `moved` is part of a collected one and counted there: never add the two.
+
         A tool's schema lists the fields nested inside a `body` field by name only, and long field descriptions only up to their first part: read the resource `homechecker://schema/tools/{tool}` for the full schema of a tool's body.
         MARKDOWN;
 

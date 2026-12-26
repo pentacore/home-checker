@@ -15,11 +15,13 @@ final readonly class CollectedForecast
     /**
      * @param  array<string, array<string, LoanMonth>>  $months  by the loan's id and the month (`Y-m`), the earliest first
      * @param  array<string, CarbonImmutable>  $cleared  by the loan's id
+     * @param  array<string, int>  $end  by the loan's id: what it owes after the last month
      */
     public function __construct(
         #[SensitiveParameter] public DebtForecast $whole,
         #[SensitiveParameter] private array $months,
         #[SensitiveParameter] private array $cleared,
+        #[SensitiveParameter] private array $end,
     ) {}
 
     /**
@@ -43,5 +45,13 @@ final readonly class CollectedForecast
     public function clearedIn(string $loanId): ?CarbonImmutable
     {
         return $this->cleared[$loanId] ?? null;
+    }
+
+    /**
+     * What the loan owes after the last month; 0 for one that has not started by then.
+     */
+    public function endOf(string $loanId): int
+    {
+        return $this->end[$loanId] ?? 0;
     }
 }
