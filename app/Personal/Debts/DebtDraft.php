@@ -19,6 +19,7 @@ final readonly class DebtDraft
     /**
      * @param  Money  $balance  what is owed before the payment of `$month`
      * @param  bool  $choosesCategory  whether `$categoryId` was chosen, null for none; otherwise it is not given, and the debt gets the category of debts
+     * @param  bool  $isNew  whether it was taken in `$month`, and not only followed from then
      *
      * @throws InvalidArgumentException when a category is given that is not said to be chosen
      */
@@ -33,6 +34,7 @@ final readonly class DebtDraft
         public bool $shared,
         #[SensitiveParameter] public ?int $categoryId = null,
         public bool $choosesCategory = false,
+        public bool $isNew = false,
     ) {
         throw_if($categoryId !== null && ! $choosesCategory, InvalidArgumentException::class, 'A category is given and not chosen.');
 

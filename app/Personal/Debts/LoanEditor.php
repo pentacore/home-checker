@@ -37,7 +37,7 @@ final readonly class LoanEditor
      * @param  list<PersonalDebt>  $moves  the debts that the loans marked `cameWithMove` were before; none when none is
      *
      * @throws CurrencyMismatch when a loan is not in the currency of the debt
-     * @throws PersonalChangeRefused when there are too many debts or loans, the loans are too large together, the plan or the category does not fit, a loan lacks a minimum, the payment cannot be replaced, or a debt cannot move or lacks a loan
+     * @throws PersonalChangeRefused when there are too many debts or loans, the loans are too large together, the plan or the category does not fit, a loan lacks a minimum, the payment cannot be replaced, a debt cannot move or lacks a loan, or a loan that came with a move is marked as new
      * @throws ModelNotFoundException when the person, the payment or a debt that moves is gone by now
      */
     public function create(User $owner, #[SensitiveParameter] CollectedDraft $draft, ?PersonalPayment $replaces = null, #[SensitiveParameter] array $moves = []): PersonalDebt
@@ -70,7 +70,7 @@ final readonly class LoanEditor
      * @return list<DebtLoan>
      *
      * @throws CurrencyMismatch when a loan is not in the currency of the debt
-     * @throws PersonalChangeRefused when the debt is not collected or gets too many loans, or too large ones together, the month is before it or its line is closed, a loan would lack a minimum, or a debt cannot move or lacks a loan
+     * @throws PersonalChangeRefused when the debt is not collected or gets too many loans, or too large ones together, the month is before it or its line is closed, a loan would lack a minimum, a debt cannot move or lacks a loan, or a loan that came with a move is marked as new
      * @throws ModelNotFoundException when the debt, or one that moves, is gone by now
      */
     public function add(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $loans, #[SensitiveParameter] array $moves = []): array
@@ -108,6 +108,31 @@ final readonly class LoanEditor
             $current = $this->changes->lockOf('loans', $loan->id);
             $current->loans()->findOrFail($loan->id)->update(['name' => $name]);
             $this->changes->follow($current);
+        });
+    }
+
+    /**
+     * Tells whether the loan was taken in its first month, and not only followed from then. It is only for the history, so it can
+     * be changed whatever is closed, and no line follows it.
+     *
+     * The older balances of the debt have in them what was owed on the loans it began with, so none of those is marked as new
+     * while there are any. A loan added later is in none of them.
+     *
+     * @throws PersonalChangeRefused when it would be new, but came with a move or is in older balances
+     * @throws ModelNotFoundException when the loan is gone by now
+     */
+    public function mark(DebtLoan $loan, bool $isNew): void
+    {
+        DB::transaction(function () use ($loan, $isNew): void {
+            $current = $this->changes->lockOf('loans', $loan->id);
+            $stored = $current->loans()->findOrFail($loan->id);
+
+            if ($isNew && ! $stored->is_new) {
+                throw_if($stored->came_with_move, PersonalChangeRefused::loanCameWithMoveIsNotNew());
+                throw_if($current->firstLoans()->contains($stored) && $current->olderBalances()->exists(), PersonalChangeRefused::newDebtHasOlder(isMarked: true));
+            }
+
+            $stored->update(['is_new' => $isNew]);
         });
     }
 
@@ -182,23 +207,28 @@ final readonly class LoanEditor
     }
 
     /**
-     * Sets what is owed on some of the loans before the payment of a month, in place of balances of the same month. The loans
-     * left out go on as they were. All are stored, or none.
+     * Sets what is owed on some of the loans before the payment of a month, in place of balances of the same month and what was
+     * borrowed with those. The loans left out go on as they were. All are stored, or none.
      *
      * @param  array<string, Money>  $balances  by the loan's id
+     * @param  array<string, Money>  $borrowed  by the loan's id, for loans in `$balances`: how much of the balance is new borrowing, for the history alone
      * @return bool whether any was added, and not only put in place of another
      *
      * @throws CurrencyMismatch when an amount is not in the currency of the debt
-     * @throws PersonalChangeRefused when the debt is not collected, the month is before a loan or its line is closed, the loans are too large together, or one lacks a minimum
+     * @throws PersonalChangeRefused when the debt is not collected, the month is before a loan or its line is closed, the loans are too large together, one lacks a minimum, or something is borrowed with the first balance of a loan or above its balance
      * @throws ModelNotFoundException when the debt or a loan is gone by now, or a loan is that of another debt
      */
-    public function setBalances(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $balances): bool
+    public function setBalances(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] array $balances, #[SensitiveParameter] array $borrowed = []): bool
     {
         $month = $month->startOfMonth();
         PersonalLimits::assertMonth($month);
-        array_walk($balances, fn (#[SensitiveParameter] Money $balance) => PersonalLimits::assertAmount($balance));
+        throw_if(array_diff_key($borrowed, $balances) !== [], InvalidArgumentException::class, 'What is borrowed is part of a balance.');
 
-        return DB::transaction(function () use ($debt, $month, $balances): bool {
+        foreach ([...array_values($balances), ...array_values($borrowed)] as $amount) {
+            PersonalLimits::assertAmount($amount);
+        }
+
+        return DB::transaction(function () use ($debt, $month, $balances, $borrowed): bool {
             $current = $this->collected($this->changes->lock($debt->id));
             $this->changes->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
             $loans = $current->loans()->with('terms')->get()->keyBy('id');
@@ -209,7 +239,8 @@ final readonly class LoanEditor
                 $loan = $loans->get($id) ?? throw new ModelNotFoundException()->setModel(DebtLoan::class);
                 $this->assertCurrency($current->currency, [$balance]);
                 $this->changes->refuseBeforeStart($loan, $month, 'month');
-                $isAdded = $this->putBalance($loan, $month, $balance)->wasRecentlyCreated || $isAdded;
+                $this->changes->refuseUnlessCanBorrow($loan, $month, $balance, $borrowed[$id] ?? null);
+                $isAdded = $this->putBalance($loan, $month, $balance, $borrowed[$id] ?? null)->wasRecentlyCreated || $isAdded;
             }
 
             $this->refuseIfTooLarge($current, $month);
@@ -268,7 +299,7 @@ final readonly class LoanEditor
         $loans = [];
 
         foreach ($drafts as $draft) {
-            $loan = $debt->loans()->create(['name' => $draft->name, 'position' => $position++, 'came_with_move' => $draft->cameWithMove]);
+            $loan = $debt->loans()->create(['name' => $draft->name, 'position' => $position++, 'came_with_move' => $draft->cameWithMove, 'is_new' => $draft->isNew]);
             $this->putBalance($loan, $month, $draft->balance);
             $this->putTerms($loan, new LoanRate($month, $draft->percent, $draft->minimumMinor));
             $loans[] = $loan;
@@ -277,9 +308,9 @@ final readonly class LoanEditor
         return $loans;
     }
 
-    private function putBalance(DebtLoan $loan, CarbonImmutable $month, #[SensitiveParameter] Money $balance): DebtLoanBalance
+    private function putBalance(DebtLoan $loan, CarbonImmutable $month, #[SensitiveParameter] Money $balance, #[SensitiveParameter] ?Money $borrowed = null): DebtLoanBalance
     {
-        return $loan->balances()->updateOrCreate(['month' => $month->toDateString()], ['balance_minor' => $balance->minor]);
+        return $loan->balances()->updateOrCreate(['month' => $month->toDateString()], ['balance_minor' => $balance->minor, 'borrowed_minor' => $borrowed->minor ?? 0]);
     }
 
     private function putTerms(DebtLoan $loan, #[SensitiveParameter] LoanRate $terms): DebtLoanTerms
@@ -345,7 +376,7 @@ final readonly class LoanEditor
 
     /**
      * A mark without a debt that moves would be a loan that cannot be told from a new one, and a debt without a loan would be
-     * gone.
+     * gone. One that came with a move was a debt before, so it is not new.
      *
      * @param  list<LoanDraft>  $loans
      * @param  list<PersonalDebt>  $moves
@@ -355,6 +386,7 @@ final readonly class LoanEditor
     private function refuseUnlessMarked(#[SensitiveParameter] array $loans, #[SensitiveParameter] array $moves): void
     {
         throw_if(array_any($loans, fn (LoanDraft $loan): bool => $loan->cameWithMove) === ($moves === []), PersonalChangeRefused::moveNeedsLoan());
+        throw_if(array_any($loans, fn (LoanDraft $loan): bool => $loan->cameWithMove && $loan->isNew), PersonalChangeRefused::loanCameWithMoveIsNotNew());
     }
 
     private function assertTerms(#[SensitiveParameter] LoanRate $terms): void

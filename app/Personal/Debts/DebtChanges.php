@@ -6,6 +6,8 @@ namespace App\Personal\Debts;
 
 use App\Costs\MonthStatus;
 use App\Models\User;
+use App\Money\CurrencyMismatch;
+use App\Money\Money;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use App\Personal\Expenses\CardMark;
 use App\Personal\Expenses\PersonalExpense;
@@ -24,7 +26,7 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
- * What `DebtEditor` and `LoanEditor` have in common, and only they use: the lock a change starts with, what is refused of any
+ * What `DebtEditor`, `LoanEditor` and those beside them have in common, and only they use: the lock a change starts with, what is refused of any
  * debt, and the lines of the open months that follow. Call it inside the transaction of the change.
  */
 final readonly class DebtChanges
@@ -52,6 +54,8 @@ final readonly class DebtChanges
             'comment' => $draft->comment,
             'shared' => $draft->shared,
             'category_id' => $draft->choosesCategory ? $draft->categoryId : PersonalCategory::ofDebts($current),
+            // Of a collected debt it is told of each loan.
+            'is_new' => $draft instanceof DebtDraft && $draft->isNew,
         ]);
         $this->putPlan($debt, $draft->plan);
 
@@ -89,7 +93,7 @@ final readonly class DebtChanges
     /**
      * The debt that something entered about it belongs to, read as `lock()` does.
      *
-     * @param  'balances'|'rates'|'plans'|'loans'|'loans.balances'|'loans.terms'  $relation
+     * @param  'balances'|'olderBalances'|'rates'|'plans'|'loans'|'loans.balances'|'loans.terms'  $relation
      *
      * @throws ModelNotFoundException when it is gone by now
      */
@@ -124,6 +128,30 @@ final readonly class DebtChanges
         $isCard = $entered instanceof PersonalDebt && $entered->kind->isCard();
 
         throw_if($month < $entered->startsFrom(), PersonalChangeRefused::beforeDebt($isCard, $field));
+    }
+
+    /**
+     * New borrowing is part of a balance that comes after another. What is bought on a card is known from its bills, and all of
+     * a first balance is either new or old.
+     *
+     * @throws CurrencyMismatch when it is not in the currency of the balance
+     * @throws PersonalChangeRefused
+     */
+    public function refuseUnlessCanBorrow(PersonalDebt|DebtLoan $entered, CarbonImmutable $month, #[SensitiveParameter] Money $balance, #[SensitiveParameter] ?Money $borrowed): void
+    {
+        if (! $borrowed instanceof Money) {
+            return;
+        }
+
+        throw_if($borrowed->currency !== $balance->currency, CurrencyMismatch::between($balance->currency, $borrowed->currency));
+
+        if ($borrowed->minor === 0) {
+            return;
+        }
+
+        $isCard = $entered instanceof PersonalDebt && $entered->kind->isCard();
+        $isFirst = $entered->balances()->where('month', '<', $month->toDateString())->doesntExist();
+        throw_if($isCard || $isFirst || $borrowed->minor > $balance->minor, PersonalChangeRefused::borrowedNotHere());
     }
 
     /**

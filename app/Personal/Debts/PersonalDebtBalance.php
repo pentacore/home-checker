@@ -15,16 +15,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * What was owed before the payment of `month`, the first day of a month, in the currency of the debt; for a debt that is not a
- * card without interest not yet paid. Not `Audited`, as the debt.
+ * card without interest not yet paid. `borrowed_minor` is how much of it the person says is new borrowing, for the history alone.
+ * Not `Audited`, as the debt.
  *
  * @property string $id
  * @property string $personal_debt_id
  * @property CarbonImmutable $month
  * @property int $balance_minor
+ * @property int $borrowed_minor
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['month', 'balance_minor'])]
+#[Fillable(['month', 'balance_minor', 'borrowed_minor'])]
 #[UseFactory(PersonalDebtBalanceFactory::class)]
 class PersonalDebtBalance extends Model
 {

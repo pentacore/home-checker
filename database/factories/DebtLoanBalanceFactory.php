@@ -26,6 +26,7 @@ class DebtLoanBalanceFactory extends Factory
             'loan_id' => DebtLoan::factory(),
             'month' => '2027-01-01',
             'balance_minor' => 4000000,
+            'borrowed_minor' => 0,
         ];
     }
 }

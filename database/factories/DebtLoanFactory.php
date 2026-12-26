@@ -28,6 +28,7 @@ class DebtLoanFactory extends Factory
             'name' => 'Lån A',
             'position' => 0,
             'came_with_move' => false,
+            'is_new' => false,
         ];
     }
 }

@@ -13,15 +13,18 @@ export type PersonalDebtBalance = {
   balance_minor: number;
   created_at: string | null;
   updated_at: string | null;
+  borrowed_minor: number;
   debt?: PersonalDebt | null;
 };
 
 export type PersonalDebtBalanceCreate = {
   month: string;
   balance_minor: number;
+  borrowed_minor?: number;
 };
 
 export type PersonalDebtBalanceUpdate = {
   month?: string;
   balance_minor?: number;
+  borrowed_minor?: number;
 };

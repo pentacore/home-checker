@@ -258,7 +258,9 @@ it('goes back to the version without loans, and forward again', function (): voi
     DB::statement('SET CONSTRAINTS ALL DEFERRED');
 
     $migration = require database_path('migrations/2026_12_29_100000_create_personal_debt_loans_tables.php');
-    $rows = fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (stdClass $row): array => array_diff_key((array) $row, ['moved_to_id' => true, 'moved_from' => true]))->all();
+    // It adds columns to the tables of this one, so it goes back first.
+    $later = require database_path('migrations/2026_12_30_100000_add_history_to_personal_debts.php');
+    $rows = fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (stdClass $row): array => array_diff_key((array) $row, ['moved_to_id' => true, 'moved_from' => true, 'is_new' => true]))->all();
     $others = fn (): array => [
         array_values(array_filter($rows('personal_debts'), fn (array $row): bool => $row['id'] !== $collected->id)),
         array_values(array_filter($rows('personal_debt_plans'), fn (array $row): bool => $row['personal_debt_id'] !== $collected->id)),
@@ -268,6 +270,7 @@ it('goes back to the version without loans, and forward again', function (): voi
     $before = $others();
     expect($before[2])->toHaveCount(2);
 
+    $later->down();
     $migration->down();
 
     expect([$rows('personal_debts'), $rows('personal_debt_plans'), $rows('personal_month_lines'), $rows('personal_months')])->toEqual($before)
@@ -280,6 +283,7 @@ it('goes back to the version without loans, and forward again', function (): voi
         ->toThrow(QueryException::class, 'personal_debt_plans_way_known');
 
     $migration->up();
+    $later->up();
 
     expect($others())->toEqual($before)
         ->and($loan->fresh()?->only(['moved_to_id', 'moved_from']))->toBe(['moved_to_id' => null, 'moved_from' => null])

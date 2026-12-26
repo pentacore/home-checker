@@ -31,6 +31,7 @@ class PersonalDebtFactory extends Factory
             'comment' => null,
             'shared' => false,
             'ended_from' => null,
+            'is_new' => false,
         ];
     }
 }

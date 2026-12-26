@@ -70,11 +70,12 @@ final readonly class DebtEditor
 
     /**
      * Changes the given fields of a debt, and leaves the others as they are stored: what another request changed in the
-     * meantime is not put back. `ended_from` is the first month a card is no longer used, or null to take it up again.
+     * meantime is not put back. `ended_from` is the first month a card is no longer used, or null to take it up again. `is_new`
+     * is only for the history, so it can be changed whatever is closed, and no line follows it.
      *
-     * @param  array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null, category_id?: int|null}  $changes
+     * @param  array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null, category_id?: int|null, is_new?: bool}  $changes
      *
-     * @throws PersonalChangeRefused when a card would be shared, or cannot be ended from the month or has moved, or the category cannot be chosen
+     * @throws PersonalChangeRefused when a card would be shared, or cannot be ended from the month or has moved, the category cannot be chosen, or it would be new but is collected or has older balances
      * @throws ModelNotFoundException when the debt is gone by now
      */
     public function change(PersonalDebt $debt, #[SensitiveParameter] array $changes): void
@@ -96,6 +97,13 @@ final readonly class DebtEditor
             PersonalCategory::refuseUnlessUsable($current->user, $categoryId, $current->category_id);
             throw_if($shared && $current->kind->isCard(), PersonalChangeRefused::cardIsNotShared());
 
+            $isNew = $changes['is_new'] ?? $current->is_new;
+
+            if ($isNew && ! $current->is_new) {
+                $this->refuseCollected($current->kind);
+                throw_if($current->olderBalances()->exists(), PersonalChangeRefused::newDebtHasOlder(isMarked: true));
+            }
+
             // An end that stays what it was is not judged again.
             $ends = $endedFrom instanceof CarbonImmutable && $current->ended_from?->equalTo($endedFrom) !== true;
 
@@ -109,39 +117,49 @@ final readonly class DebtEditor
                 'shared' => $shared,
                 'ended_from' => array_key_exists('ended_from', $changes) ? $endedFrom?->toDateString() : $current->ended_from,
                 'category_id' => $categoryId,
+                'is_new' => $isNew,
             ]);
 
             if ($ends) {
                 $this->changes->refuseIfEndedOwing($current, PersonalChangeRefused::cardHasDebt());
             }
 
-            $this->sync->debt($current);
+            if (array_keys($changes) !== ['is_new']) {
+                $this->sync->debt($current);
+            }
         });
     }
 
     /**
-     * Sets what is owed before the payment of a month, in place of a balance of the same month.
+     * Sets what is owed before the payment of a month, in place of a balance of the same month and what was borrowed with that.
      *
-     * @throws CurrencyMismatch when the amount is not in the currency of the debt
-     * @throws PersonalChangeRefused when the debt is collected, the month is before it or its line is closed, a card has ended by then, or an ended one would owe
+     * @param  Money|null  $borrowed  how much of it is new borrowing, for the history alone; null for nothing
+     *
+     * @throws CurrencyMismatch when an amount is not in the currency of the debt
+     * @throws PersonalChangeRefused when the debt is collected, the month is before it or its line is closed, a card has ended by then, an ended one would owe, or something is borrowed on a card, with the first balance or above the balance
      * @throws ModelNotFoundException when the debt is gone by now
      */
-    public function setBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance): PersonalDebtBalance
+    public function setBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance, #[SensitiveParameter] ?Money $borrowed = null): PersonalDebtBalance
     {
         $month = $month->startOfMonth();
         PersonalLimits::assertAmount($balance);
         PersonalLimits::assertMonth($month);
 
-        return DB::transaction(function () use ($debt, $month, $balance): PersonalDebtBalance {
+        if ($borrowed instanceof Money) {
+            PersonalLimits::assertAmount($borrowed);
+        }
+
+        return DB::transaction(function () use ($debt, $month, $balance, $borrowed): PersonalDebtBalance {
             $current = $this->changes->lock($debt->id);
             $this->refuseCollected($current->kind);
             throw_if($balance->currency !== $current->currency, CurrencyMismatch::between($current->currency, $balance->currency));
             $this->changes->refuseBeforeStart($current, $month, 'month');
             throw_if($current->ended_from instanceof CarbonImmutable && $month >= $current->ended_from, PersonalChangeRefused::cardHasEnded());
-
             $this->changes->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
 
-            $stored = $this->putBalance($current, $month, $balance);
+            $this->changes->refuseUnlessCanBorrow($current, $month, $balance, $borrowed);
+
+            $stored = $this->putBalance($current, $month, $balance, $borrowed);
             $this->changes->follow($current);
 
             return $stored;
@@ -149,7 +167,8 @@ final readonly class DebtEditor
     }
 
     /**
-     * Deletes a balance, so that the debt goes on from the one before it.
+     * Deletes a balance, so that the debt goes on from the one before it. When it was the first, the next one is, and nothing is
+     * borrowed with a first balance.
      *
      * @throws PersonalChangeRefused when it is the only one, the line of its month is closed, or an ended card would owe
      * @throws ModelNotFoundException when the balance is gone by now
@@ -164,6 +183,7 @@ final readonly class DebtEditor
             $this->changes->refuseIfSettled($current, [$stored->month->toDateString()], whenPaid: false);
 
             $stored->delete();
+            $current->balances()->firstOrFail()->update(['borrowed_minor' => 0]);
             $this->changes->follow($current);
         });
     }
@@ -356,9 +376,9 @@ final readonly class DebtEditor
         }
     }
 
-    private function putBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance): PersonalDebtBalance
+    private function putBalance(PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] Money $balance, #[SensitiveParameter] ?Money $borrowed = null): PersonalDebtBalance
     {
-        return $debt->balances()->updateOrCreate(['month' => $month->toDateString()], ['balance_minor' => $balance->minor]);
+        return $debt->balances()->updateOrCreate(['month' => $month->toDateString()], ['balance_minor' => $balance->minor, 'borrowed_minor' => $borrowed->minor ?? 0]);
     }
 
     private function putRate(PersonalDebt $debt, #[SensitiveParameter] DebtRate $rate): PersonalDebtRate

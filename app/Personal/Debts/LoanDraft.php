@@ -17,6 +17,7 @@ final readonly class LoanDraft
      * @param  string  $percent  the yearly interest, a decimal string
      * @param  int  $minimumMinor  the least that is paid on it each month, with the interest in it; 0 for none
      * @param  bool  $cameWithMove  whether it was a debt of its own before, which moves in with it
+     * @param  bool  $isNew  whether it was taken in its first month, and not only followed from then; never when it came with a move
      */
     public function __construct(
         #[SensitiveParameter] public string $name,
@@ -24,5 +25,6 @@ final readonly class LoanDraft
         #[SensitiveParameter] public string $percent,
         #[SensitiveParameter] public int $minimumMinor,
         public bool $cameWithMove = false,
+        public bool $isNew = false,
     ) {}
 }

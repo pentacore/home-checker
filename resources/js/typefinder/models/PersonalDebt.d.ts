@@ -6,6 +6,7 @@
 
 import type { DebtKind } from '../enums';
 import type { DebtLoan } from './DebtLoan';
+import type { OlderBalance } from './OlderBalance';
 import type { PersonalDebtBalance } from './PersonalDebtBalance';
 import type { PersonalDebtPlan } from './PersonalDebtPlan';
 import type { PersonalDebtRate } from './PersonalDebtRate';
@@ -25,10 +26,12 @@ export type PersonalDebt = {
   category_id: number | null;
   moved_to_id: string | null;
   moved_from: string | null;
+  is_new: boolean;
   user?: User | null;
   moved_to?: PersonalDebt | null;
   loans?: DebtLoan[];
   balances?: PersonalDebtBalance[];
+  older_balances?: OlderBalance[];
   rates?: PersonalDebtRate[];
   plans?: PersonalDebtPlan[];
 };
@@ -43,6 +46,7 @@ export type PersonalDebtCreate = {
   category_id?: number | null;
   moved_to_id?: string | null;
   moved_from?: string | null;
+  is_new?: boolean;
 };
 
 export type PersonalDebtUpdate = {
@@ -55,4 +59,5 @@ export type PersonalDebtUpdate = {
   category_id?: number | null;
   moved_to_id?: string | null;
   moved_from?: string | null;
+  is_new?: boolean;
 };
