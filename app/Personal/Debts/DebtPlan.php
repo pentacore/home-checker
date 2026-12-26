@@ -35,4 +35,17 @@ final readonly class DebtPlan
         $this->from = $from->startOfMonth();
         $this->dueFrom = $dueFrom->startOfMonth();
     }
+
+    /**
+     * The plans with this one, which replaces one from the same month, and with `$dropLater` every later one too.
+     *
+     * @param  list<self>  $plans
+     * @return list<self>
+     */
+    public function putInto(#[SensitiveParameter] array $plans, bool $dropLater): array
+    {
+        $kept = array_filter($plans, fn (self $other): bool => $other->from < $this->from || (! $dropLater && $other->from > $this->from));
+
+        return [...array_values($kept), $this];
+    }
 }

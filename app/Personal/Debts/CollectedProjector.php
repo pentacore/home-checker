@@ -31,10 +31,9 @@ final class CollectedProjector
      */
     public static function lowestPayment(#[SensitiveParameter] CollectedTerms $terms, CarbonImmutable $now): ?int
     {
-        $whole = self::project($terms, $now)->whole;
-        $next = $whole->nextUnpaid();
+        $next = self::project($terms, $now)->whole->nextToPay();
 
-        if (! $next instanceof DebtMonth || $whole->payoffMonth()?->lessThan($next->month) === true || ($next->owedMinor === 0 && $whole->payments() === 0)) {
+        if (! $next instanceof DebtMonth) {
             return null;
         }
 
@@ -64,7 +63,7 @@ final class CollectedProjector
         $lastChange = max($lastBalance, ...array_keys($paid), ...array_keys($plans), ...array_merge(...array_map(array_keys(...), $rates)));
         $end = DebtMath::index($now) + DebtProjector::MAX_MONTHS;
 
-        $month = CarbonImmutable::parse(sprintf('%04d-%02d-01', intdiv($first - 1, 12), ($first - 1) % 12 + 1));
+        $month = DebtMath::month($first);
         $rows = [];
         $intervals = [];
         $months = [];

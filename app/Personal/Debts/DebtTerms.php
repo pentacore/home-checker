@@ -43,8 +43,6 @@ final readonly class DebtTerms
      */
     public function withPlan(#[SensitiveParameter] DebtPlan $plan, bool $dropLater): self
     {
-        $kept = array_filter($this->plans, fn (DebtPlan $other): bool => $other->from < $plan->from || (! $dropLater && $other->from > $plan->from));
-
-        return new self($this->kind, $this->currency, $this->balances, $this->rates, [...array_values($kept), $plan], $this->paid, $this->endedFrom, $this->movedFrom);
+        return new self($this->kind, $this->currency, $this->balances, $this->rates, $plan->putInto($this->plans, $dropLater), $this->paid, $this->endedFrom, $this->movedFrom);
     }
 }

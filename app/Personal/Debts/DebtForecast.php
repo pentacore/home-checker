@@ -85,6 +85,20 @@ final readonly class DebtForecast
     }
 
     /**
+     * The month of `nextUnpaid()`, but null when nothing is left to pay from then on.
+     */
+    public function nextToPay(): ?DebtMonth
+    {
+        $next = $this->nextUnpaid();
+
+        if (! $next instanceof DebtMonth || $this->payoffMonth()?->lessThan($next->month) === true) {
+            return null;
+        }
+
+        return $next->owedMinor === 0 && $this->payments() === 0 ? null : $next;
+    }
+
+    /**
      * The first month after whose payment nothing is owed for good.
      */
     public function payoffMonth(): ?CarbonImmutable

@@ -36,10 +36,9 @@ final class DebtProjector
      */
     public static function lowestPayment(#[SensitiveParameter] DebtTerms $terms, CarbonImmutable $now): ?int
     {
-        $forecast = self::project($terms, $now);
-        $next = $forecast->nextUnpaid();
+        $next = self::project($terms, $now)->nextToPay();
 
-        if (! $next instanceof DebtMonth || $forecast->payoffMonth()?->lessThan($next->month) === true || ($next->owedMinor === 0 && $forecast->payments() === 0)) {
+        if (! $next instanceof DebtMonth) {
             return null;
         }
 
@@ -87,7 +86,7 @@ final class DebtProjector
         $end = DebtMath::index($now) + self::MAX_MONTHS;
         $stop = min($end, $ended ?? $end, $moved ?? $end);
 
-        $month = CarbonImmutable::parse(sprintf('%04d-%02d-01', intdiv($first - 1, 12), ($first - 1) % 12 + 1));
+        $month = DebtMath::month($first);
         $rows = [];
         $intervals = [];
         $before = 0;

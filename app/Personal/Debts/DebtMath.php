@@ -56,6 +56,14 @@ final class DebtMath
     }
 
     /**
+     * The month with this number: the inverse of `index()`.
+     */
+    public static function month(int $index): CarbonImmutable
+    {
+        return CarbonImmutable::parse(sprintf('%04d-%02d-01', intdiv($index - 1, 12), ($index - 1) % 12 + 1));
+    }
+
+    /**
      * @template T of DebtRate|DebtPlan|LoanRate
      *
      * @param  list<T>  $entries
