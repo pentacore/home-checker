@@ -254,11 +254,11 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
-     * From then on it is part of another debt.
+     * From then on it is part of another debt. On a line of a month it is about the actual amount.
      */
-    public static function debtIsMoved(): self
+    public static function debtIsMoved(bool $isOnLine = false): self
     {
-        return new self(__('The debt has been moved to another one, so it cannot be changed from the month of the move. Undo the move first, or choose an earlier month.'));
+        return new self(__('The debt has been moved to another one, so it cannot be changed from the month of the move. Undo the move first, or choose an earlier month.'), $isOnLine ? 'actual_minor' : null);
     }
 
     /**
@@ -318,6 +318,14 @@ final class PersonalChangeRefused extends RuntimeException
     public static function outsideDebt(bool $isOnLine = false): self
     {
         return new self(__('The month is outside the debt. Nothing can be entered before its first month, and a card ends after its last balance.'), $isOnLine ? 'actual_minor' : null);
+    }
+
+    /**
+     * Nothing is paid on a line that is left for its comment once the debt is paid off.
+     */
+    public static function paidOffByThen(): self
+    {
+        return new self(__('The debt is already paid off this month, so no amount can be entered. If something is owed after all, enter it as a new balance.'), 'actual_minor');
     }
 
     /**

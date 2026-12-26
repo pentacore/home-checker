@@ -1173,7 +1173,7 @@ it('says why nothing can be chosen, and shows a reader no way to', function (int
     }
 })->with([375, 1280]);
 
-it('says at the amount that nothing can be paid on a debt that is paid off', function (int $width, string $locale): void {
+it('says at the amount that nothing can be paid on a debt that is paid off or has moved', function (int $width, string $locale, bool $moves): void {
     $sv = $locale === 'sv';
     $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
     $months = resolve(PersonalMonthEditor::class);
@@ -1181,19 +1181,30 @@ it('says at the amount that nothing can be paid on a debt that is paid off', fun
     $this->travelTo('2027-01-17 10:00:00');
     $january = $months->open($this->sam, PersonalHome::month('2027-01'));
     $months->payDebt($january, $debt, ['note' => 'Fråga banken']);
-    $months->payDebt($december, $debt, ['amount' => Money::of(1212000, 'SEK')]);
+
+    if ($moves) {
+        PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], moves: [$debt]);
+    } else {
+        $months->payDebt($december, $debt, ['amount' => Money::of(1212000, 'SEK')]);
+    }
+
+    $refused = match (true) {
+        $moves => $sv ? 'Skulden är flyttad till en annan' : 'The debt has been moved to another one',
+        $sv => 'Skulden är redan slutbetald den här månaden',
+        default => 'The debt is already paid off this month',
+    };
     debtsSignIn($this, $this->sam, $locale);
     $page = debtsPage(visit('/personal/months/2027-01'), $width);
 
     $page->click('[data-line="Billånet"] [data-testid="edit-line"]');
     waitForDebts($page, "document.querySelector('#personal-actual')");
     expect(debtsText($page, '[role="dialog"]'))->toContain($sv
-        ? 'Inget är kvar att betala på skulden den här månaden, så inget nytt belopp kan anges. Utan kommentar försvinner raden.'
-        : 'Nothing is owed on the debt this month, so no new amount can be entered. Without a comment, the line goes away.');
+        ? 'Inget nytt belopp kan anges på skulden den här månaden. Utan kommentar försvinner raden.'
+        : 'No new amount can be entered on the debt this month. Without a comment, the line goes away.');
     $page->type('#personal-actual', '500');
     $page->click('[data-testid="save-line"]');
-    waitForDebts($page, "document.querySelector('#personal-actual').parentElement.innerText.includes('".($sv ? 'Månaden ligger utanför skulden' : 'The month is outside the debt')."')");
-    debtsShot($page, 'line-refused', $width, $locale);
+    waitForDebts($page, "document.querySelector('#personal-actual').parentElement.innerText.includes('{$refused}')");
+    debtsShot($page, $moves ? 'line-refused-moved' : 'line-refused', $width, $locale);
     // At the amount only, not once more at the top.
     expect($page->script("document.querySelectorAll('[role=\"dialog\"] [data-slot=\"alert\"]').length"))->toBe(0)
         ->and($page->script(DEBT_DIALOG_FITS))->toBeTrue();
@@ -1202,8 +1213,8 @@ it('says at the amount that nothing can be paid on a debt that is paid off', fun
     $page->fill('#personal-note', 'Klart');
     saveDebt($page, 'save-line');
     waitForDebtsText($page, '[data-line="Billånet"]', 'Klart');
-    expect($january->lines()->sole()->only(['actual_minor', 'note']))->toBe(['actual_minor' => null, 'note' => 'Klart']);
-})->with('debt screens');
+    expect($january->lines()->whereBelongsTo($debt, 'debt')->sole()->only(['actual_minor', 'note']))->toBe(['actual_minor' => null, 'note' => 'Klart']);
+})->with('debt screens')->with(['paid off' => false, 'moved' => true]);
 
 it('keeps a comment in the month from storing a payment', function (int $width): void {
     $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);

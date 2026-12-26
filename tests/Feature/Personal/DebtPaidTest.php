@@ -299,7 +299,7 @@ it('refuses a new amount on a line where nothing is owed, by its id too', functi
     $token = $this->sam->createToken('t', ['read', 'update', 'personal'])->plainTextToken;
     resolve('auth')->forgetGuards();
     $patch = fn (array $body): TestResponse => $this->patchJson("/api/v1/me/personal/months/2027-01/lines/{$line->id}", $body, ['Authorization' => 'Bearer '.$token]);
-    $refused = PersonalChangeRefused::outsideDebt()->getMessage();
+    $refused = 'The debt is already paid off this month, so no amount can be entered. If something is owed after all, enter it as a new balance.';
 
     foreach ([7654321, 0] as $minor) {
         $patch(['actual_minor' => $minor, 'actual_currency' => 'SEK', 'note' => 'Ny'])->assertUnprocessable()->assertExactJson(['message' => $refused, 'errors' => ['actual_minor' => [$refused]]]);
@@ -313,6 +313,38 @@ it('refuses a new amount on a line where nothing is owed, by its id too', functi
     $patch(['note' => null])->assertOk();
     expect($stored())->toBeNull();
 });
+
+it('says why at the amount when a line of a debt that has moved or a card that has ended takes none', function (Closure $prepare, string $refused): void {
+    $line = $prepare($this);
+
+    try {
+        $this->months->changeLine($line, ['actual' => Money::of(7654321, 'SEK')]);
+        $this->fail('The amount was stored.');
+    } catch (PersonalChangeRefused $personalChangeRefused) {
+        expect($personalChangeRefused->getMessage())->toStartWith($refused)->not->toContain('7654321')
+            ->and($personalChangeRefused->field)->toBe('actual_minor');
+    }
+
+    expect($line->refresh()->only(['actual_minor', 'note']))->toBe(['actual_minor' => null, 'note' => 'Fråga banken']);
+})->with([
+    'moved' => [function ($test): PersonalMonthLine {
+        $debt = carLoan();
+        openPaidMonths('2026-12', '2027-01');
+        $test->months->payDebt(paidMonth('2027-01'), $debt, ['note' => 'Fråga banken']);
+        PersonalHome::collected($test->sam, [PersonalHome::loan(cameWithMove: true)], moves: [$debt]);
+
+        return paidLine($debt, '2027-01') ?? throw new LogicException;
+    }, 'The debt has been moved to another one'],
+    'a card that has ended and still owes' => [function ($test): PersonalMonthLine {
+        $card = PersonalHome::debt($test->sam, 'Kreditkort', DebtKind::Card, 1000000, plan: PersonalHome::plan(minor: 0, way: PaymentWay::Full));
+        openPaidMonths('2026-12', '2027-01');
+        $test->months->payDebt(paidMonth('2027-01'), $card, ['note' => 'Fråga banken']);
+        $test->debts->end($card, PersonalHome::month('2027-01'));
+        $test->months->payDebt(paidMonth(), $card, ['amount' => Money::of(600000, 'SEK')]);
+
+        return paidLine($card, '2027-01') ?? throw new LogicException;
+    }, 'The month is outside the debt.'],
+]);
 
 it('keeps an amount that was entered before the debt was paid off earlier', function (): void {
     $debt = carLoan();

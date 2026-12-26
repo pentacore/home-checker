@@ -109,10 +109,10 @@ const explanation = computed(() => {
         );
     }
 
-    // Left for its comment: the debt is paid off or has moved, and the API takes no new amount.
+    // Left for its comment: the debt is paid off or has moved, or the card is ended. The API takes no new amount and says why.
     if (isExtra.value) {
         return t(
-            'Nothing is owed on the debt this month, so no new amount can be entered. Without a comment, the line goes away.',
+            'No new amount can be entered on the debt this month. Without a comment, the line goes away.',
         );
     }
 
