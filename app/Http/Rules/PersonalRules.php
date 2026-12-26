@@ -47,6 +47,16 @@ final class PersonalRules
     }
 
     /**
+     * What was borrowed from the start, in minor units: at most as much as can be owed on a loan.
+     *
+     * @return list<string|Closure(string, mixed, Closure(string): mixed): void>
+     */
+    public static function loanAmount(): array
+    {
+        return ['integer', MortgageRules::wholeNumber(), 'min:1', 'max:'.LineConverter::MAX_BASE_MINOR];
+    }
+
+    /**
      * @return list<string|KnownCurrency>
      */
     public static function currency(): array

@@ -111,6 +111,104 @@ export function readLoans(
     return { loans: Object.keys(errors).length > 0 ? [] : loans, errors };
 }
 
+/** What is typed to work out the lowest amount of a loan from. */
+export type InstalmentInput = {
+    original: string;
+    percent: string;
+    months: string;
+    /** How many payments are made; empty when it is not said. */
+    paid: string;
+};
+
+export type InstalmentBody = {
+    original_minor: number;
+    currency: string;
+    percent: string;
+    months: number;
+    paid?: number;
+};
+
+/** What was worked out, as the fields of a loan hold it. The balance is null when the payments made are not known. */
+export type UsedInstalment = {
+    percent: string;
+    minimum: string;
+    balance: string | null;
+};
+
+/** The longest time a loan is worked out for, as in the API. */
+const MAX_INSTALMENT_MONTHS = 600;
+
+/** A whole number of months or payments; null when it is not one. */
+const parseCount = (text: string): number | null => {
+    const compact = text.replace(/\s/g, '');
+
+    return /^\d{1,4}$/.test(compact) ? Number(compact) : null;
+};
+
+/**
+ * What to work out a lowest amount from as the API takes it, or null while something is missing or wrong. A field that is still
+ * empty is not wrong yet.
+ */
+export function readInstalment(
+    t: Translate,
+    currency: string,
+    input: InstalmentInput,
+): { body: InstalmentBody | null; errors: Record<string, string> } {
+    const errors: Record<string, string> = {};
+    const isTyped = (text: string): boolean => text.trim() !== '';
+
+    const original = parseMoneyInput(input.original, currency);
+    const percent = parseDecimalInput(input.percent, RATE_LIMITS);
+    const months = parseCount(input.months);
+    const paid = parseCount(input.paid);
+
+    if (isTyped(input.original) && (original === null || original === 0)) {
+        errors.original_minor =
+            original === null
+                ? amountError(t)
+                : t('Enter an amount above zero, like 100 or 50,50.');
+    }
+
+    if (isTyped(input.percent) && percent === null) {
+        errors.percent = rateError(t);
+    }
+
+    const isTime =
+        months !== null && months > 0 && months <= MAX_INSTALMENT_MONTHS;
+
+    if (isTyped(input.months) && !isTime) {
+        errors.months = t('Enter a whole number from 1 to :max.', {
+            max: MAX_INSTALMENT_MONTHS,
+        });
+    }
+
+    if (isTyped(input.paid) && (paid === null || (isTime && paid > months))) {
+        errors.paid = isTime
+            ? t('Enter a whole number from 0 to :max.', { max: months })
+            : t('Enter a whole number.');
+    }
+
+    if (
+        Object.keys(errors).length > 0 ||
+        original === null ||
+        percent === null ||
+        months === null
+    ) {
+        return { body: null, errors };
+    }
+
+    return {
+        body: {
+            original_minor: original,
+            currency,
+            percent,
+            months,
+            ...(paid === null ? {} : { paid }),
+        },
+        errors,
+    };
+}
+
 /** The names the API has for the fields of so many new loans. */
 export const loanFields = (count: number): string[] =>
     Array.from({ length: count }, (_value, index) =>

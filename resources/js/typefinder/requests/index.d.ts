@@ -21,6 +21,7 @@ export type { ListMyLedgerEntriesRequest, ListMyLedgerEntriesRequestQuery } from
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { SharePersonalExpenseRequest } from './SharePersonalExpenseRequest';
+export type { ShowLoanInstalmentRequest } from './ShowLoanInstalmentRequest';
 export type { ShowMortgageProjectionRequest, ShowMortgageProjectionRequestQuery } from './ShowMortgageProjectionRequest';
 export type { ShowPersonalDebtRequest, ShowPersonalDebtRequestQuery } from './ShowPersonalDebtRequest';
 export type { ShowPersonalExpensesRequest, ShowPersonalExpensesRequestQuery } from './ShowPersonalExpensesRequest';

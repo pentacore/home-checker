@@ -120,7 +120,8 @@ it('says what a balance is where one is entered or read, and that a try stores n
         expect($tools[$tool])->toContain("what is owed before that month's payment")->toContain('without interest not yet paid');
     }
 
-    expect($tools['homechecker_personal_debts_try'])->toContain('stores nothing');
+    expect($tools['homechecker_personal_debts_try'])->toContain('stores nothing')
+        ->and($tools['homechecker_personal_debt_instalment_show'])->toContain('stores nothing');
 });
 
 it('tries a payment through mcp', function (): void {
@@ -157,6 +158,6 @@ it('says in every personal tool that it is private and needs the personal abilit
     $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))
         ->filter(fn (array $tool): bool => str_starts_with((string) $tool['name'], 'homechecker_personal_'));
 
-    expect($tools)->toHaveCount(61)
+    expect($tools)->toHaveCount(62)
         ->and($tools->reject(fn (array $tool): bool => str_contains((string) $tool['description'], '`personal` abilities') && str_contains(mb_strtolower((string) $tool['description']), 'private'))->pluck('name')->all())->toBe([]);
 });

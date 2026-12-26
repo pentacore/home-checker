@@ -2,10 +2,11 @@
 import { Plus, Trash2 } from '@lucide/vue';
 import { nextTick } from 'vue';
 import TextField from '@/components/mortgage/TextField.vue';
+import InstalmentDialog from '@/components/personal/debts/InstalmentDialog.vue';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
 import { emptyLoan } from '@/lib/loans';
-import type { LoanInput } from '@/lib/loans';
+import type { LoanInput, UsedInstalment } from '@/lib/loans';
 
 /** The loans of a debt as they are first entered, one at least: what each is, what is owed on it, its interest and its lowest amount. */
 const props = defineProps<{
@@ -15,6 +16,7 @@ const props = defineProps<{
     errors: Record<string, string | undefined>;
     /** How many there can be. */
     max: number;
+    currency: string;
 }>();
 
 const rows = defineModel<LoanInput[]>({ required: true });
@@ -34,6 +36,18 @@ function set(
 ): void {
     rows.value = rows.value.map((row, place) =>
         place === index ? { ...row, [field]: value } : row,
+    );
+}
+
+/** Fills in what was worked out for a loan; the rest of what is typed stays. */
+function use(
+    index: number,
+    { percent, minimum, balance }: UsedInstalment,
+): void {
+    rows.value = rows.value.map((row, place) =>
+        place === index
+            ? { ...row, percent, minimum, balance: balance ?? row.balance }
+            : row,
     );
 }
 
@@ -109,15 +123,23 @@ function remove(index: number): void {
                     :error="errors[`loans.${index}.percent`]"
                     @update:model-value="set(index, 'percent', $event)"
                 />
-                <TextField
-                    :id="fieldId(row.key, 'minimum')"
-                    :model-value="row.minimum"
-                    class="content-start"
-                    :label="t('Lowest amount')"
-                    inputmode="decimal"
-                    :error="errors[`loans.${index}.minimum_minor`]"
-                    @update:model-value="set(index, 'minimum', $event)"
-                />
+                <div class="grid min-w-0 content-start gap-2">
+                    <TextField
+                        :id="fieldId(row.key, 'minimum')"
+                        :model-value="row.minimum"
+                        :label="t('Lowest amount')"
+                        inputmode="decimal"
+                        :error="errors[`loans.${index}.minimum_minor`]"
+                        @update:model-value="set(index, 'minimum', $event)"
+                    />
+                    <InstalmentDialog
+                        :id="fieldId(row.key, 'instalment')"
+                        :currency="currency"
+                        :percent="row.percent"
+                        asks-paid
+                        @use="use(index, $event)"
+                    />
+                </div>
             </div>
         </div>
         <Button

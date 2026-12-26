@@ -83,7 +83,7 @@ function usualAbilities(RoutingRoute $route): array
 {
     return ['personal-expenses.share' => ['create', 'delete'], 'personal-debt-paid.update' => ['create', 'update']][$route->getName()] ?? [match (true) {
         Str::endsWith($route->uri(), ['/close', '/reopen']) => 'update',
-        Str::endsWith($route->uri(), '/try') => 'read',
+        Str::endsWith($route->uri(), ['/try', '/instalment']) => 'read',
         default => ['GET' => 'read', 'POST' => 'create', 'PATCH' => 'update', 'PUT' => 'update', 'DELETE' => 'delete'][$route->methods()[0]],
     }];
 }
@@ -116,7 +116,7 @@ function sek(int $minor): array
 it('needs the personal ability besides the usual one on every personal route', function (): void {
     $routes = personalRoutes();
 
-    expect($routes)->toHaveCount(61);
+    expect($routes)->toHaveCount(62);
 
     foreach ($routes as $route) {
         [$method, $path, $usual, $name] = [$route->methods()[0], personalPath($route), usualAbilities($route), (string) $route->getName()];
@@ -799,5 +799,5 @@ it('has every personal operation as a tool', function (): void {
 
     expect(array_diff($names, array_keys(ToolMap::NAMES)))->toBe([])
         ->and(array_filter($names, fn (string $name): bool => ! str_starts_with(ToolMap::NAMES[$name] ?? '', 'homechecker_personal_')))->toBe([])
-        ->and($names)->toHaveCount(61);
+        ->and($names)->toHaveCount(62);
 });

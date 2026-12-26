@@ -85,6 +85,7 @@ it('names the tools as the public contract says', function (): void {
         'personal-debts.update' => 'homechecker_personal_debts_update',
         'personal-debts.destroy' => 'homechecker_personal_debts_delete',
         'personal-debts.try' => 'homechecker_personal_debts_try',
+        'personal-debt-instalment.show' => 'homechecker_personal_debt_instalment_show',
         'personal-debt-balances.store' => 'homechecker_personal_debt_balances_create',
         'personal-debt-balances.destroy' => 'homechecker_personal_debt_balances_delete',
         'personal-debt-rates.store' => 'homechecker_personal_debt_rates_create',
@@ -276,6 +277,7 @@ it('marks a try as a read, and a plan that can take the place of later ones as d
     $hints = fn (string $name): array => array_slice(generatedTool($name)['annotations'], 0, 2);
 
     expect($hints('homechecker_personal_debts_try'))->toBe(['readOnlyHint' => true, 'destructiveHint' => false])
+        ->and($hints('homechecker_personal_debt_instalment_show'))->toBe(['readOnlyHint' => true, 'destructiveHint' => false])
         ->and($hints('homechecker_personal_debt_plans_create'))->toBe(['readOnlyHint' => false, 'destructiveHint' => true])
         ->and($hints('homechecker_personal_debt_rates_create'))->toBe(['readOnlyHint' => false, 'destructiveHint' => false]);
 });
