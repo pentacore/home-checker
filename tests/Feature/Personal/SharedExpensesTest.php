@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Categories\Category;
 use App\Costs\CostItem;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Ledger\EntryKind;
 use App\Ledger\EntryRecorder;
 use App\Ledger\Party;
@@ -97,8 +98,15 @@ function answersAboutSam(User $reader): array
         $answers[$path] = $answer->getStatusCode().' '.$answer->getContent();
     }
 
+    // As the page asks itself. Null where nothing is built, as in the job of CI that runs these.
+    $version = (string) resolve(HandleInertiaRequests::class)->version(request());
+
     foreach (['', '/months', '/months/2026-12', '/payments', '/debts', ...array_map(fn (string $id): string => '/debts/'.$id, $debts)] as $path) {
-        $answer = test()->actingAs($reader)->get('/personal/shared'.($path === '' ? '' : '/'.test()->sam->id.$path), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) hash_file('xxh128', public_path('build/manifest.json'))]);
+        $answer = test()->actingAs($reader)->get('/personal/shared'.($path === '' ? '' : '/'.test()->sam->id.$path), ['X-Inertia' => 'true', 'X-Inertia-Version' => $version]);
+
+        // Another version is answered with the same empty 409 whatever there is to tell.
+        expect($answer->getStatusCode())->not->toBe(409);
+
         $answers['web'.$path] = $answer->getStatusCode().' '.preg_replace('/"signInMark":"\w+"/', '', (string) $answer->getContent());
     }
 
