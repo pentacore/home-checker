@@ -1495,6 +1495,7 @@
     "The payment cannot be replaced by this debt. It must be money out in the same currency, and from the first payment of the debt it must not be in a closed month or have an amount in another currency.": "Betalningen kan inte ersättas av skulden. Den måste vara en utgift i samma valuta, och från skuldens första betalning får den inte finnas i en stängd månad eller ha ett belopp i en annan valuta.",
     "The payment has been used in a month. Give it a last month instead.": "Betalningen har använts i en månad. Ge den en sista månad i stället.",
     "The payment is changed.": "Betalningen är ändrad.",
+    "The payment is in :currency and the debt in :other. Choose No, or a payment in the same currency.": "Betalningen är i :currency och skulden i :other. Välj Nej, eller en betalning i samma valuta.",
     "The payment is in a closed month. Reopen the month to change the amount.": "Betalningen finns i en stängd månad. Öppna månaden igen för att ändra beloppet.",
     "The payment must be more than the fee.": "Betalningen måste vara större än avgiften.",
     "The payment stays as it is. Change that by itself if the lender does.": "Betalningen ändras inte. Ändra den för sig om långivaren gör det.",

@@ -1495,6 +1495,7 @@
     "The payment cannot be replaced by this debt. It must be money out in the same currency, and from the first payment of the debt it must not be in a closed month or have an amount in another currency.": "The payment cannot be replaced by this debt. It must be money out in the same currency, and from the first payment of the debt it must not be in a closed month or have an amount in another currency.",
     "The payment has been used in a month. Give it a last month instead.": "The payment has been used in a month. Give it a last month instead.",
     "The payment is changed.": "The payment is changed.",
+    "The payment is in :currency and the debt in :other. Choose No, or a payment in the same currency.": "The payment is in :currency and the debt in :other. Choose No, or a payment in the same currency.",
     "The payment is in a closed month. Reopen the month to change the amount.": "The payment is in a closed month. Reopen the month to change the amount.",
     "The payment must be more than the fee.": "The payment must be more than the fee.",
     "The payment stays as it is. Change that by itself if the lender does.": "The payment stays as it is. Change that by itself if the lender does.",

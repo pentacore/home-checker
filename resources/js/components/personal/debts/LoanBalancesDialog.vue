@@ -62,16 +62,28 @@ const shown = computed(() => [
     ...(showsCleared.value ? cleared.value : []),
 ]);
 const rows = computed(() =>
-    shown.value.map((loan) => ({
-        id: loan.id,
-        name: loan.name,
-        forecast: forecastIn(props.debt, loan, month.value),
-        /** Null once it has started. */
-        startsIn:
+    shown.value.map((loan) => {
+        const startsIn =
             isMonthKey(month.value) && startOf(loan) > month.value
                 ? formatMonth(startOf(loan))
-                : null,
-    })),
+                : null;
+        const isTyped = (typed.value[loan.id] ?? '').trim() !== '';
+
+        return {
+            id: loan.id,
+            name: loan.name,
+            forecast: forecastIn(props.debt, loan, month.value),
+            /** Null once it has started. */
+            startsIn,
+            /** What is typed for a loan that has not started is not dropped without a word, and can be cleared. */
+            tooEarly:
+                startsIn !== null && isTyped
+                    ? t('The loan has not started. Choose :month or later.', {
+                          month: startsIn,
+                      })
+                    : null,
+        };
+    }),
 );
 
 /** By the id of the loan: the API goes by the place among those that were sent. */
@@ -88,6 +100,11 @@ const errors = computed<Record<string, string | undefined>>(() => {
             ]),
         ),
         ...localErrors.value,
+        ...Object.fromEntries(
+            rows.value
+                .filter(({ tooEarly }) => tooEarly !== null)
+                .map(({ id, tooEarly }) => [id, tooEarly ?? undefined]),
+        ),
     };
 });
 
@@ -132,26 +149,15 @@ async function save(): Promise<void> {
         props.debt.currency,
     );
 
-    // What is typed for a loan that has not started is not dropped without a word.
-    const tooEarly = rows.value
-        .filter(
-            ({ id, startsIn }) =>
-                startsIn !== null && (typed.value[id] ?? '').trim() !== '',
-        )
-        .map(({ id, startsIn }) => [
-            id,
-            t('The loan has not started. Choose :month or later.', {
-                month: startsIn ?? '',
-            }),
-        ]);
-
     localErrors.value = {
         ...read.errors,
-        ...Object.fromEntries(tooEarly),
         ...(isMonthKey(month.value) ? {} : { month: t('Choose a month.') }),
     };
 
-    if (Object.keys(localErrors.value).length > 0) {
+    if (
+        Object.keys(localErrors.value).length > 0 ||
+        rows.value.some(({ tooEarly }) => tooEarly !== null)
+    ) {
         await showFieldError(formElement.value);
 
         return;
@@ -260,7 +266,10 @@ async function save(): Promise<void> {
                                 :model-value="typed[row.id] ?? ''"
                                 inputmode="decimal"
                                 autocomplete="off"
-                                :disabled="row.startsIn !== null"
+                                :disabled="
+                                    row.startsIn !== null &&
+                                    row.tooEarly === null
+                                "
                                 :aria-invalid="
                                     errors[row.id] ? 'true' : undefined
                                 "

@@ -40,7 +40,7 @@ trait ChangesDebtPlan
             /** How it is paid: `same` for a fixed amount with interest and fee in it, `straight` for a fixed amortisation with them on top (not for a card), `full` for the whole bill of a card, `lowest` for a percent of the bill of a card, at least an amount, `minimum` for the minimums of the loans of a collected debt. A collected debt takes `same`, for all its loans together, and `minimum`. */
             'way' => ['required', Rule::enum(PaymentWay::class), $this->minimumOnlyForLoans()],
             /** In minor units of the debt's currency: each payment with `same`, the amortisation with `straight`, the least that is paid with `lowest`. Required but with `full` and `minimum`, which do not use it. */
-            'amount_minor' => ['required_unless:way,full,minimum', 'nullable', ...PersonalRules::amount()],
+            'amount_minor' => ['required_unless:way,'.implode(',', $this->waysWithoutAmount()), 'nullable', ...PersonalRules::amount()],
             /** With `lowest` only, and then required: how much of the bill is paid, in percent as a string from `0` to `100` with up to two decimals, for example `3.5`. */
             'lowest_percent' => ['required_if:way,lowest', 'prohibited_unless:way,lowest', 'nullable', ...PersonalRules::percent()],
             /** How often it is paid: `month`, or `quarter` for a debt that is not a card or a collected one. Required, but for a collected debt, which is paid every month. */
@@ -50,6 +50,19 @@ trait ChangesDebtPlan
             /** In minor units of the debt's currency: the new purchases expected on the card each month. Required for a card, where 0 means that the forecast is counted without new purchases. Any other debt has none. */
             'purchases_minor' => [Rule::requiredIf($this->isForCard()), ...PersonalRules::amount()],
         ];
+    }
+
+    /**
+     * As the refusal of a missing amount names them: `minimum` only for a debt that can be paid so. On any other the way itself
+     * is refused, so that the amount is not asked for.
+     *
+     * @return non-empty-list<string>
+     */
+    private function waysWithoutAmount(): array
+    {
+        $namesMinimum = $this->isForLoans() || $this->input('way') === PaymentWay::Minimum->value;
+
+        return [PaymentWay::Full->value, ...($namesMinimum ? [PaymentWay::Minimum->value] : [])];
     }
 
     /**

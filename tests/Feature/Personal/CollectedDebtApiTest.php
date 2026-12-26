@@ -47,7 +47,8 @@ function loansCall(User $user, string $method, string $path, array $body = []): 
 }
 
 /**
- * What the API says of a debt of each kind but collected loans, and of trying another payment. The ids are numbered as they come,
+ * What the API says of a debt of each kind but collected loans, of a loan that is paid off and a card that has ended, and of
+ * trying another payment. The ids are numbered as they come,
  * and of each list of months, which is long for a card, there are the first two and a hash of all.
  *
  * @return array{list: array<string, mixed>, debts: list<array<string, mixed>>, tries: list<array<string, mixed>>}
@@ -63,11 +64,16 @@ function answersOfEachKind(User $user): array
     ];
     PersonalHome::debt($user, 'Matkort', DebtKind::Card, 100000, plan: PersonalHome::plan(minor: 0, way: PaymentWay::Full, purchases: 150000), percent: '18');
     PersonalHome::debt($user, 'Billån', plan: PersonalHome::plan(minor: 20000));
+    $over = [
+        PersonalHome::debt($user, 'Gammalt lån', balance: 100000, from: '2026-10', plan: PersonalHome::plan('2026-10', 60000)),
+        PersonalHome::debt($user, 'Gammalt kort', DebtKind::Card, 50000, '2026-10', PersonalHome::plan('2026-10', 0, way: PaymentWay::Full), '18'),
+    ];
+    resolve(DebtEditor::class)->end($over[1], PersonalHome::month('2026-12'));
     $get = fn (string $path): array => loansCall($user, 'GET', $path)->assertOk()->json('data');
     $try = ['from' => '2027-01', 'way' => 'same', 'amount_minor' => 120000, 'interval' => 'month', 'due_from' => '2027-01', 'purchases_minor' => 0];
     $answers = [
         'list' => $get('/debts'),
-        'debts' => array_map(fn (PersonalDebt $debt): array => $get('/debts/'.$debt->id), $debts),
+        'debts' => array_map(fn (PersonalDebt $debt): array => $get('/debts/'.$debt->id), [...$debts, ...$over]),
         'tries' => array_map(fn (PersonalDebt $debt): array => loansCall($user, 'POST', '/debts/'.$debt->id.'/try', $try)->assertOk()->json('data'), $debts),
     ];
     $ids = [];
@@ -269,13 +275,18 @@ it('answers as before for the other kinds', function (): void {
     $summary = ['minimums' => null, 'moved' => null];
     $full = [...$summary, 'loans' => [], 'moves' => []];
 
-    foreach ([[$answers['list']['debts'], $summary], [$answers['debts'], $full], [$answers['tries'], ['loans' => []]]] as [$each, $new]) {
+    expect(array_column($answers['list']['paid_off'], 'name'))->toBe(['Gammalt lån', 'Gammalt kort']);
+
+    foreach ([[$answers['list']['debts'], $summary], [$answers['list']['paid_off'], $summary], [$answers['debts'], $full], [$answers['tries'], ['loans' => []]]] as [$each, $new]) {
         foreach ($each as $answer) {
             expect(array_intersect_key($answer, $new))->toEqual($new);
         }
     }
 
-    $answers['list']['debts'] = array_map(fn (array $debt): array => $of($debt, $summary), $answers['list']['debts']);
+    foreach (['debts', 'paid_off'] as $list) {
+        $answers['list'][$list] = array_map(fn (array $debt): array => $of($debt, $summary), $answers['list'][$list]);
+    }
+
     $answers['debts'] = array_map(fn (array $debt): array => $of($debt, $full), $answers['debts']);
     $answers['tries'] = array_map(fn (array $try): array => $of($try, ['loans' => []]), $answers['tries']);
 
@@ -602,7 +613,9 @@ it('takes the minimums for collected loans only, and points to the way to add th
     foreach (['/try', '/plans'] as $path) {
         loansCall($this->sam, 'POST', "/debts/{$loan->id}{$path}", [...$minimum, 'interval' => 'month', 'due_from' => '2027-02'])->assertUnprocessable()->assertExactJson(['message' => $way, 'errors' => ['way' => [$way]]]);
         loansCall($this->sam, 'POST', "/debts/{$loan->id}{$path}", ['from' => '2027-02', 'way' => 'same', 'amount_minor' => 1])->assertUnprocessable()->assertOnlyJsonValidationErrors(['interval', 'due_from']);
-        loansCall($this->sam, 'POST', "/debts/{$collected->id}{$path}", ['from' => '2027-02', 'way' => 'same'])->assertUnprocessable()->assertOnlyJsonValidationErrors(['amount_minor']);
+        loansCall($this->sam, 'POST', "/debts/{$collected->id}{$path}", ['from' => '2027-02', 'way' => 'same'])->assertUnprocessable()->assertOnlyJsonValidationErrors(['amount_minor' => 'required unless way is in full, minimum.']);
+        // Of another debt the minimums are not named, as it cannot be paid by them.
+        loansCall($this->sam, 'POST', "/debts/{$loan->id}{$path}", ['from' => '2027-02', 'way' => 'same', 'interval' => 'month', 'due_from' => '2027-02'])->assertUnprocessable()->assertOnlyJsonValidationErrors(['amount_minor' => 'required unless way is in full.']);
         loansCall($this->sam, 'POST', "/debts/{$collected->id}{$path}", ['from' => '2027-02', 'way' => 'same', 'amount_minor' => 1, 'interval' => 'quarter'])->assertUnprocessable()->assertExactJson(['message' => $way]);
     }
 

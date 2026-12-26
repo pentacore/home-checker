@@ -23,8 +23,8 @@ import {
 import { Label } from '@/components/ui/label';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
-import { hasAmount, readPlan } from '@/lib/debts';
-import type { PlanInput } from '@/lib/debts';
+import { hasAmount, readPlan, replaceProblem } from '@/lib/debts';
+import type { PlanInput, ReplaceablePayment } from '@/lib/debts';
 import {
     MAX_LOANS,
     emptyLoan,
@@ -49,7 +49,7 @@ const props = defineProps<{
     baseCurrency: string;
     currentMonth: string;
     /** The payments a new debt can take the place of. */
-    replaceable: { id: string; name: string; currency: string }[];
+    replaceable: ReplaceablePayment[];
     /** The debts that can move into it. */
     movable: MovableDebt[];
     /** Those who see the whole page. */
@@ -102,8 +102,9 @@ const currency = computed(
 const month = computed(() =>
     isPaid.value ? shiftMonth(props.currentMonth, 1) : props.currentMonth,
 );
-const candidates = computed(() =>
-    props.replaceable.filter((payment) => payment.currency === currency.value),
+/** Why the payment that is picked cannot be replaced; null when it can. */
+const replacesError = computed(() =>
+    replaceProblem(t, props.replaceable, replaces.value, currency.value),
 );
 const minimums = computed(() => {
     const minor = minimumsOf(loans.value, currency.value);
@@ -171,6 +172,10 @@ function read(): Record<string, unknown> | null {
         !rows.some(({ cameWithMove }) => cameWithMove)
             ? { moves: t('Choose at least one loan.') }
             : {}),
+        // Said at the choice as long as it is so.
+        ...(replacesError.value === null
+            ? {}
+            : { replaces: replacesError.value }),
     };
 
     if (Object.keys(localErrors.value).length > 0) {
@@ -217,7 +222,7 @@ async function save(): Promise<void> {
             ...loanFields(loans.value.length),
             'way',
             ...(hasAmount(plan.value.way) ? ['amount_minor'] : []),
-            ...(candidates.value.length > 0 ? ['replaces_payment_id'] : []),
+            ...(replaces.value === null ? [] : ['replaces_payment_id']),
             'category_id',
             'comment',
             'shared',
@@ -324,8 +329,9 @@ async function save(): Promise<void> {
                 <ReplacesField
                     id="collected-replaces"
                     v-model="replaces"
-                    :candidates="candidates"
-                    :error="errors.replaces_payment_id"
+                    :payments="replaceable"
+                    :currency="currency"
+                    :error="replacesError ?? errors.replaces_payment_id"
                 />
 
                 <CategorySelect

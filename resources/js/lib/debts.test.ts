@@ -10,6 +10,7 @@ import {
     planInForce,
     planText,
     readPlan,
+    replaceProblem,
     paidText,
     rateInForce,
     trialDifferences,
@@ -453,6 +454,24 @@ describe('readPlan', () => {
         expect(waysFor('collected')).toEqual(['same', 'minimum']);
         expect(waysFor('card')).toEqual(['full', 'lowest', 'same']);
         expect(waysFor('instalment')).toEqual(['same', 'straight']);
+    });
+});
+
+describe('replaceProblem', () => {
+    const payments = [
+        { id: 'a', name: 'Lån', currency: 'SEK' },
+        { id: 'b', name: 'Musik', currency: 'EUR' },
+    ];
+
+    it('says why the payment that is picked cannot be replaced', () => {
+        expect(replaceProblem(t, payments, 'a', 'SEK')).toBeNull();
+        expect(replaceProblem(t, payments, 'a', 'EUR')).toBe(
+            'The payment is in SEK and the debt in EUR. Choose No, or a payment in the same currency.',
+        );
+    });
+
+    it('has nothing to say when none is picked', () => {
+        expect(replaceProblem(t, payments, null, 'EUR')).toBeNull();
     });
 });
 

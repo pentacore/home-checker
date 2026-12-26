@@ -812,6 +812,37 @@ it('replaces a payment, so that nothing is counted twice', function (int $width)
         ->and(PersonalPayment::query()->where('name', 'Mobilavbetalning')->sole()->last_month?->format('Y-m'))->toBe('2026-11');
 })->with([375, 1280]);
 
+it('keeps a payment that was picked to be replaced while the currency changes', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    PersonalHome::payment($this->sam, 'Mobilavbetalning', 50000);
+    debtsSignIn($this, $this->sam, $locale);
+    $page = debtsPage(visit('/personal/debts'), $width);
+    $page->click('[data-testid="add-debt"]');
+    $page->click('[data-testid="kind-instalment"]');
+    waitForDebts($page, "document.querySelector('#debt-replaces')");
+    chooseDebt($page, '#debt-replaces', 'Mobilavbetalning');
+    $page->type('#debt-name', 'Mobilen')
+        ->type('#debt-amount', '3000')
+        ->type('#debt-plan-amount', '500')
+        ->clear('#debt-currency')
+        ->type('#debt-currency', 'EUR');
+    waitForDebtsText($page, '[role="dialog"]', $sv ? 'Betalningen är i SEK och skulden i EUR.' : 'The payment is in SEK and the debt in EUR.');
+
+    expect(debtsText($page, '#debt-replaces'))->toBe('Mobilavbetalning')
+        ->and($page->script(DEBTS_FIT))->toBeTrue();
+
+    $page->click('[data-testid="save-debt"]')->wait(1);
+
+    expect(PersonalDebt::query()->count())->toBe(0);
+
+    // Without the payment the debt is saved as it is, and the payment stays.
+    chooseDebt($page, '#debt-replaces', $sv ? 'Nej' : 'No');
+    saveDebt($page, 'save-debt');
+
+    expect(PersonalDebt::query()->sole()->currency)->toBe('EUR')
+        ->and(PersonalPayment::query()->sole()->last_month)->toBeNull();
+})->with('debt screens');
+
 it('shows the debts of someone else without a way to change them', function (int $width, string $locale): void {
     $sv = $locale === 'sv';
     $debt = PersonalHome::debt($this->sam, comment: 'Till köket');

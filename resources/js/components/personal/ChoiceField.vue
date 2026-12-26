@@ -15,6 +15,8 @@ defineProps<{
     label: string;
     choices: { value: T; label: string }[];
     error?: string;
+    /** Whether the error can come from a change elsewhere in the form, so that it is announced. */
+    alerts?: boolean;
 }>();
 
 const model = defineModel<T>({ required: true });
@@ -42,6 +44,10 @@ const model = defineModel<T>({ required: true });
                 </SelectItem>
             </SelectContent>
         </Select>
-        <InputError :id="`${id}-error`" :message="error" />
+        <InputError
+            :id="`${id}-error`"
+            :role="alerts ? 'alert' : undefined"
+            :message="error"
+        />
     </div>
 </template>

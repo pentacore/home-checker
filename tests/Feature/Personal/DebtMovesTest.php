@@ -284,6 +284,27 @@ it('lists the moves of each month apart', function (): void {
         ->and($this->moves->in(PersonalHome::collected($this->sam)))->toBe([]);
 });
 
+it('asks the database the same number of times however many months have a move', function (): void {
+    $count = function (PersonalDebt $debt): int {
+        $view = DebtView::find($this->sam, $debt->id);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $moves = $view->moves();
+        DB::disableQueryLog();
+        expect($moves)->toHaveCount($debt->loans()->where('came_with_move', true)->count());
+
+        return count(DB::getQueryLog());
+    };
+    $collected = collectedFrom('2027-02', PersonalHome::debt($this->sam));
+    $one = $count($collected);
+
+    foreach (['2027-03' => 'Lån C', '2027-04' => 'Lån D'] as $month => $name) {
+        $this->loans->add($collected, PersonalHome::month($month), [PersonalHome::loan($name, cameWithMove: true)], [PersonalHome::debt($this->sam, $name)]);
+    }
+
+    expect($count($collected))->toBe($one);
+});
+
 it('refuses a debt that cannot move', function (Closure $arrange): void {
     $into = PersonalHome::collected($this->sam);
     $debt = $arrange();

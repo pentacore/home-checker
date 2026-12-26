@@ -34,9 +34,10 @@ import {
     kindLabel,
     rateError,
     readPlan,
+    replaceProblem,
     waysFor,
 } from '@/lib/debts';
-import type { Debt, PlanInput } from '@/lib/debts';
+import type { Debt, PlanInput, ReplaceablePayment } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { shiftMonth } from '@/lib/months';
 import { parseMoneyInput } from '@/lib/parseMoneyInput';
@@ -57,7 +58,7 @@ const props = defineProps<{
     baseCurrency: string;
     currentMonth: string;
     /** The payments a new debt can take the place of. */
-    replaceable: { id: string; name: string; currency: string }[];
+    replaceable: ReplaceablePayment[];
     /** Those who see the whole page. */
     seenBy: string[];
     categories: CategoryResource[];
@@ -124,8 +125,9 @@ const currency = computed(
 const month = computed(() =>
     isPaid.value ? shiftMonth(props.currentMonth, 1) : props.currentMonth,
 );
-const candidates = computed(() =>
-    props.replaceable.filter((payment) => payment.currency === currency.value),
+/** Why the payment that is picked cannot be replaced; null when it can. */
+const replacesError = computed(() =>
+    replaceProblem(t, props.replaceable, replaces.value, currency.value),
 );
 
 const rate = computed(() => parseDecimalInput(percent.value, RATE_LIMITS));
@@ -291,6 +293,10 @@ function read(): Record<string, unknown> | null {
         ...(rate.value === null ? { percent: rateError(t) } : {}),
         ...(feeMinor.value === null ? { fee_minor: amountError(t) } : {}),
         ...readPayment.errors,
+        // Said at the choice as long as it is so.
+        ...(replacesError.value === null
+            ? {}
+            : { replaces: replacesError.value }),
     };
 
     if (minor === null && !counts.value) {
@@ -350,7 +356,7 @@ const fields = computed(() => [
                   ? ['interval']
                   : []),
               ...(plan.value.interval === 'quarter' ? ['due_from'] : []),
-              ...(candidates.value.length > 0 ? ['replaces_payment_id'] : []),
+              ...(replaces.value === null ? [] : ['replaces_payment_id']),
           ]
         : []),
 ]);
@@ -622,8 +628,11 @@ async function save(): Promise<void> {
                         <ReplacesField
                             id="debt-replaces"
                             v-model="replaces"
-                            :candidates="candidates"
-                            :error="errorOf('replaces_payment_id')"
+                            :payments="replaceable"
+                            :currency="currency"
+                            :error="
+                                replacesError ?? errorOf('replaces_payment_id')
+                            "
                         />
                     </template>
 

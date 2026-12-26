@@ -26,17 +26,19 @@ final readonly class DebtMoves
     public function __construct(private DebtChanges $changes, private OpenMonthSync $sync) {}
 
     /**
-     * The debts that moved into a collected one, with the loans that came with them.
+     * The debts that moved into a collected one, with the loans that came with them: those of `$collected->loans`, which are
+     * loaded if they are not.
      *
      * @return list<array{month: CarbonImmutable, debts: list<PersonalDebt>, loans: list<DebtLoan>}> the earliest first
      */
     public function in(PersonalDebt $collected): array
     {
         $moves = [];
+        $loans = $collected->loans->loadMissing('terms');
 
         foreach ($this->movedTo($collected)->get()->groupBy(fn (PersonalDebt $debt): string => (string) $debt->moved_from?->toDateString()) as $day => $debts) {
             $month = CarbonImmutable::parse($day);
-            $moves[] = ['month' => $month, 'debts' => array_values($debts->all()), 'loans' => $this->loansFrom($collected, $month)];
+            $moves[] = ['month' => $month, 'debts' => array_values($debts->all()), 'loans' => $this->startingWithMove($loans, $month)];
         }
 
         return $moves;
@@ -49,9 +51,7 @@ final readonly class DebtMoves
      */
     public function loansFrom(PersonalDebt $collected, CarbonImmutable $month): array
     {
-        $marked = $collected->loans()->where('came_with_move', true)->with('terms')->get();
-
-        return array_values($marked->filter(fn (DebtLoan $loan): bool => $loan->startsFrom()->equalTo($month))->all());
+        return $this->startingWithMove($collected->loans()->with('terms')->get(), $month);
     }
 
     /**
@@ -135,6 +135,15 @@ final readonly class DebtMoves
     public function releaseAll(PersonalDebt $collected): void
     {
         $this->release($this->movedTo($collected)->get());
+    }
+
+    /**
+     * @param  Collection<int, DebtLoan>  $loans  with their terms
+     * @return list<DebtLoan>
+     */
+    private function startingWithMove(#[SensitiveParameter] Collection $loans, CarbonImmutable $month): array
+    {
+        return array_values($loans->filter(fn (DebtLoan $loan): bool => $loan->came_with_move && $loan->startsFrom()->equalTo($month))->all());
     }
 
     /**

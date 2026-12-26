@@ -462,6 +462,26 @@ export const owedAtStart = (
     debt.months.find(({ month }) => month === debt.counted_from)?.owed ??
     debt.left;
 
+/** One of the person's payments, which a new debt can take the place of. */
+export type ReplaceablePayment = { id: string; name: string; currency: string };
+
+/** Why the payment that is picked cannot be replaced by a debt in a currency; null when it can, or none is picked. */
+export function replaceProblem(
+    t: Translate,
+    payments: ReplaceablePayment[],
+    picked: string | null,
+    currency: string,
+): string | null {
+    const payment = payments.find(({ id }) => id === picked);
+
+    return payment === undefined || payment.currency === currency
+        ? null
+        : t(
+              'The payment is in :currency and the debt in :other. Choose No, or a payment in the same currency.',
+              { currency: payment.currency, other: currency },
+          );
+}
+
 /** What a debt may ask before something is removed from it, and where to go on after. */
 export type Removal = {
     title: string;
