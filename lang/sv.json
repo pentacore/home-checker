@@ -223,6 +223,8 @@
     "An exchange rate is missing for a payment that is not due this month.": "Växelkurs saknas för en betalning som inte förfaller den här månaden.",
     "An exchange rate is missing right now.": "Växelkurs saknas just nu.",
     "An expense needs someone besides the payer who holds a share.": "En utgift behöver någon utöver betalaren som har en andel.",
+    "An expense still to come counts as paid.": "En kommande utgift räknas som betald.",
+    "An expense still to come counts as paid. Confirm to close anyway.": "En kommande utgift räknas som betald. Bekräfta för att stänga ändå.",
     "An expired token stops working. Make a new one when it does.": "En token som har upphört slutar fungera. Skapa en ny när det händer.",
     "An extra payment on the debt. Without an actual amount and a comment, the line goes away.": "En extra betalning på skulden. Utan faktiskt belopp och kommentar försvinner raden.",
     "An income that a stored month rests on cannot be deleted. Only an income that starts after the latest stored month can.": "En inkomst som en sparad månad vilar på kan inte tas bort. Bara en inkomst som börjar efter den senaste sparade månaden kan det.",

@@ -14,14 +14,15 @@ use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
+use App\Personal\Expenses\SpendingOfMonth;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use SensitiveParameter;
 
 /**
  * Calculates one person's months that are not closed, and stores nothing. `for()` reads the payments, the debts and the pay,
- * the same few queries however many months follow; the household's part is given. A debt is projected once, and not before a
- * month is calculated.
+ * the same few queries however many months follow; the household's part and what was spent are given. A debt is projected
+ * once, and not before a month is calculated.
  *
  * A stored month is converted at the rate of its first day, as is one that could be opened, and a month to come at today's.
  * An amount is converted before it is divided into its monthly part.
@@ -61,7 +62,7 @@ final readonly class MonthCalculator
      * A month that is not stored, with a line for each payment and debt due. A card's line of 0 says that nothing is known to be
      * owed on it, and is left out of a month to come.
      */
-    public function planned(CarbonImmutable $first, #[SensitiveParameter] string $baseCurrency, HouseholdPart $household): PersonalMonthView
+    public function planned(CarbonImmutable $first, #[SensitiveParameter] string $baseCurrency, HouseholdPart $household, SpendingOfMonth $spending): PersonalMonthView
     {
         $month = new PersonalMonth(['month' => $first, 'status' => MonthStatus::Planned, 'base_currency' => $baseCurrency]);
         $lines = [];
@@ -82,15 +83,15 @@ final readonly class MonthCalculator
             }
         }
 
-        return $this->calculate($month, $lines, $household);
+        return $this->calculate($month, $lines, $household, $spending);
     }
 
     /**
      * An open month, with the lines it has.
      */
-    public function open(PersonalMonth $month, HouseholdPart $household): PersonalMonthView
+    public function open(PersonalMonth $month, HouseholdPart $household, SpendingOfMonth $spending): PersonalMonthView
     {
-        return $this->calculate($month, array_values($month->lines->loadMissing(['payment', 'debt'])->all()), $household);
+        return $this->calculate($month, array_values($month->lines->loadMissing(['payment', 'debt'])->all()), $household, $spending);
     }
 
     /**
@@ -126,7 +127,7 @@ final readonly class MonthCalculator
     /**
      * @param  list<PersonalMonthLine>  $lines
      */
-    private function calculate(PersonalMonth $month, #[SensitiveParameter] array $lines, HouseholdPart $household): PersonalMonthView
+    private function calculate(PersonalMonth $month, #[SensitiveParameter] array $lines, HouseholdPart $household, SpendingOfMonth $spending): PersonalMonthView
     {
         $first = $month->month;
         $base = $month->base_currency;
@@ -134,7 +135,8 @@ final readonly class MonthCalculator
         $pay = $this->payIn($month);
 
         $views = [];
-        $left = [$pay->effective(), $household->state === HouseholdPartState::NoPart ? Money::zero($base) : $household->amount?->negate()];
+        [$expenses, $moves] = [Money::of($spending->expensesMinor, $base), Money::of($spending->movesMinor, $base)];
+        $left = [$pay->effective(), $household->state === HouseholdPartState::NoPart ? Money::zero($base) : $household->amount?->negate(), $expenses->negate(), $moves];
         $spread = $left;
         $hasMoney = $pay->effective() instanceof Money;
         $withLine = [];
@@ -184,13 +186,30 @@ final readonly class MonthCalculator
             }
         }
 
-        // Without a pay, a month with other money in still has a figure. `unknownReasons` in `resources/js/lib/personal.ts` has
+        // Without a pay, a month with other money in still has a figure. A loan or a repayment of the ledger is no such money: someone
+        // else can enter it, and the figure would look like a whole one. `unknownReasons` in `resources/js/lib/personal.ts` has
         // the same rule.
         if ($hasMoney && ! $pay->effective() instanceof Money) {
             $left[0] = $spread[0] = Money::zero($base);
         }
 
-        return new PersonalMonthView($first, $month->status, $base, $pay, $household, $views, $this->sum($left), $this->sum($spread), householdChanged: false, cardsWithoutPurchases: $this->cardsWithoutPurchases($first));
+        return new PersonalMonthView(
+            $first,
+            $month->status,
+            $base,
+            $pay,
+            $household,
+            $views,
+            $this->sum($left),
+            $this->sum($spread),
+            householdChanged: false,
+            expenses: $expenses,
+            moves: $moves,
+            upcoming: Money::of($spending->upcomingMinor, $base),
+            onCard: Money::of($spending->onCardMinor, $base),
+            ledgerChange: null,
+            cardsWithoutPurchases: $this->cardsWithoutPurchases($first),
+        );
     }
 
     /**

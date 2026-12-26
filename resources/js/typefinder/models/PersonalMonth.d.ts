@@ -25,6 +25,9 @@ export type PersonalMonth = {
   spread_minor: number | null;
   created_at: string | null;
   updated_at: string | null;
+  counts_ledger: boolean;
+  expenses_minor: number | null;
+  moves_minor: number | null;
   user?: User | null;
   lines?: PersonalMonthLine[];
 };
@@ -42,6 +45,8 @@ export type PersonalMonthCreate = {
   household_incomplete?: boolean | null;
   left_minor?: number | null;
   spread_minor?: number | null;
+  expenses_minor?: number | null;
+  moves_minor?: number | null;
 };
 
 export type PersonalMonthUpdate = {
@@ -57,4 +62,6 @@ export type PersonalMonthUpdate = {
   household_incomplete?: boolean | null;
   left_minor?: number | null;
   spread_minor?: number | null;
+  expenses_minor?: number | null;
+  moves_minor?: number | null;
 };

@@ -18,6 +18,7 @@ use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Exceptions\PersonalChangeRefused;
+use App\Personal\Expenses\MonthSpending;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -72,15 +73,17 @@ final readonly class PersonalMonthEditor
     }
 
     /**
-     * Closes a month, which freezes its lines, the pay, the household's part and both figures.
+     * Closes a month, which freezes its lines, the pay, the household's part, what was spent and moved in the ledger, and both figures.
      *
      * The household's part and the rates are looked up before anything is locked, since a rate may have to be fetched, and
      * none is fetched after that. The part that is frozen is the one read by this call, which may be another than the person
      * saw when they confirmed. Should it change after it was read, the closed month says so.
+     * What was spent is read once the month is locked. The ledger is not locked, since nobody else may notice, so what changes in
+     * it from then on is told in the same way.
      *
-     * @param  bool  $confirmed  Whether the person knows that the household's part can still change.
+     * @param  bool  $confirmed  Whether the person knows that the household's part can still change, and that an expense still to come counts as paid.
      *
-     * @throws PersonalChangeRefused when the household's part or a rate is not known, or when the part can still change and that is not confirmed
+     * @throws PersonalChangeRefused when the household's part or a rate is not known, or when the part can still change or an expense is still to come and that is not confirmed
      * @throws MonthIsClosed when the month is closed already
      */
     public function close(PersonalMonth $month, bool $confirmed): void
@@ -95,10 +98,10 @@ final readonly class PersonalMonthEditor
 
         DB::transaction(function () use ($month, $confirmed, $household, $rates): void {
             $current = $this->lockOpenMonth($month->id);
-            $view = MonthCalculator::for($current->user, $rates)->open($current, $household);
+            $view = MonthCalculator::for($current->user, $rates)->open($current, $household, MonthSpending::for($current->user, $current->month, $current->month)->in($current->month));
 
             $this->refuseUnlessKnown($view);
-            throw_if(! $confirmed && $household->state === HouseholdPartState::Amount && ! $household->closed, $this->canStillChange($household));
+            $this->refuseUnlessFinal($view, $confirmed);
 
             foreach ($view->lines as $position => $line) {
                 $current->lines[$position]->update(['base_minor' => $line->base?->minor, 'rate' => $line->rate, 'rate_date' => $line->rateDate, 'debt_left_minor' => $line->debtLeft?->minor]);
@@ -114,6 +117,8 @@ final readonly class PersonalMonthEditor
                 'household_incomplete' => $household->incomplete,
                 'left_minor' => $view->left?->minor,
                 'spread_minor' => $view->spread?->minor,
+                'expenses_minor' => $view->expenses?->minor,
+                'moves_minor' => $view->moves?->minor,
             ]);
         });
     }
@@ -132,7 +137,7 @@ final readonly class PersonalMonthEditor
 
             $current->update([
                 'status' => MonthStatus::Open,
-                ...array_fill_keys(['closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor', 'household_incomplete', 'left_minor', 'spread_minor'], null),
+                ...array_fill_keys(['closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor', 'household_incomplete', 'left_minor', 'spread_minor', 'expenses_minor', 'moves_minor'], null),
             ]);
             $current->lines()->update(array_fill_keys(['base_minor', 'rate', 'rate_date', 'debt_left_minor'], null));
             $this->sync->month($current);
@@ -363,6 +368,19 @@ final readonly class PersonalMonthEditor
         $spreadLacksRate = $view->left instanceof Money && ! $view->spread instanceof Money;
 
         throw_if($unconverted || $spreadLacksRate, PersonalChangeRefused::rateUnavailable());
+    }
+
+    /**
+     * Asks once for everything that needs a confirmation.
+     *
+     * @throws PersonalChangeRefused
+     */
+    private function refuseUnlessFinal(PersonalMonthView $view, bool $confirmed): void
+    {
+        $part = $view->household->state === HouseholdPartState::Amount && ! $view->household->closed ? $this->canStillChange($view->household) : null;
+        $refusal = $view->upcoming->isZero() ? $part : PersonalChangeRefused::expenseToCome($part);
+
+        throw_if(! $confirmed && $refusal instanceof PersonalChangeRefused, $refusal);
     }
 
     private function canStillChange(HouseholdPart $household): PersonalChangeRefused

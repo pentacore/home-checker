@@ -194,7 +194,8 @@ function householdParameters(Household $household, CostItem $item, User $sam, Us
         'group' => [$item->cost_group_id],
         'category' => [Category::factory()->for($household)->create()->id],
         'contact' => [Contact::factory()->for($household)->create()->id],
-        'entry' => [LedgerEntry::factory()->for($household)->create(['payer_id' => $sam->id])->id],
+        // Paid by Alex: what Sam pays counts in Sam's months.
+        'entry' => [LedgerEntry::factory()->for($household)->create(['payer_id' => $alex->id])->id],
         'import' => [InvoiceFixtures::import($household)->id],
         'item' => [$item->id],
         'version' => [$item->versions()->sole()->id],

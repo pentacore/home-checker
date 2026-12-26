@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Personal\Expenses;
+
+use App\Ledger\MemberEntry;
+use SensitiveParameter;
+
+/**
+ * What a person wrote down for one month, and what the ledger says about them that month. The sums are in the household's
+ * base currency.
+ *
+ * `expensesMinor` is what left their money: own expenses, and the whole of the shared ones they paid. What a card paid is not
+ * in it but in `onCardMinor`, since it leaves with the bill. `upcomingMinor` is the part of `expensesMinor` whose day has not
+ * come. `movesMinor` is what was lent and paid back, above zero for money in.
+ */
+final readonly class SpendingOfMonth
+{
+    /**
+     * @param  list<PersonalExpense>  $own
+     * @param  list<MemberEntry>  $shared  Every expense they paid or have a share of, also what someone else paid.
+     * @param  list<MemberEntry>  $moves  Loans and repayments.
+     */
+    public function __construct(
+        #[SensitiveParameter] public array $own,
+        #[SensitiveParameter] public array $shared,
+        #[SensitiveParameter] public array $moves,
+        #[SensitiveParameter] public int $expensesMinor,
+        #[SensitiveParameter] public int $movesMinor,
+        #[SensitiveParameter] public int $upcomingMinor,
+        #[SensitiveParameter] public int $onCardMinor,
+    ) {}
+}

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Override;
 use SensitiveParameter;
 
 /**
@@ -25,6 +26,10 @@ use SensitiveParameter;
  *
  * `base_currency` is the household's when the month opened, and every amount here is in it. `pay_actual_minor` is typed. The
  * columns after `closed_at` are frozen when the month closes, and null while it is open and calculated each time it is shown.
+ *
+ * `counts_ledger` says whether loans, repayments and shared expenses of the ledger count in the month. It is false in the months
+ * from before they did, also when one is opened again, and nothing changes it. `expenses_minor` and `moves_minor` are frozen too,
+ * and null in a month closed before there were any.
  *
  * It is private, so it is not `Audited`: the trail is the household's. Only `PersonalMonthEditor` writes it.
  *
@@ -42,6 +47,9 @@ use SensitiveParameter;
  * @property bool|null $household_incomplete
  * @property int|null $left_minor
  * @property int|null $spread_minor
+ * @property bool $counts_ledger
+ * @property int|null $expenses_minor
+ * @property int|null $moves_minor
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User $user
@@ -49,13 +57,17 @@ use SensitiveParameter;
  */
 #[Fillable([
     'month', 'status', 'base_currency', 'pay_actual_minor', 'closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor',
-    'household_incomplete', 'left_minor', 'spread_minor',
+    'household_incomplete', 'left_minor', 'spread_minor', 'expenses_minor', 'moves_minor',
 ])]
 #[UseFactory(PersonalMonthFactory::class)]
 class PersonalMonth extends Model
 {
     /** @use HasFactory<PersonalMonthFactory> */
     use HasFactory;
+
+    /** As the table has it, so that a month that was just opened says it too. */
+    #[Override]
+    protected $attributes = ['counts_ledger' => true];
 
     /**
      * A month the person has opened.
@@ -113,6 +125,7 @@ class PersonalMonth extends Model
             'pay_source' => PaySource::class,
             'household_state' => HouseholdPartState::class,
             'household_incomplete' => 'boolean',
+            'counts_ledger' => 'boolean',
         ];
     }
 }

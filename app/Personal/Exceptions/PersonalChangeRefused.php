@@ -109,6 +109,17 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * Asked once: an expense of the month has a day ahead. The other thing to confirm, if there is one, is told with it, as one
+     * answer confirms both.
+     */
+    public static function expenseToCome(?self $other = null): self
+    {
+        return new self($other instanceof self
+            ? __('An expense still to come counts as paid.').' '.$other->getMessage()
+            : __('An expense still to come counts as paid. Confirm to close anyway.'));
+    }
+
+    /**
      * What was really paid is given as it was agreed or as the bank statement has it. On a debt it also changes what is left,
      * so there it is only in the currency of the debt.
      */

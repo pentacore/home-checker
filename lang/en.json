@@ -223,6 +223,8 @@
     "An exchange rate is missing for a payment that is not due this month.": "An exchange rate is missing for a payment that is not due this month.",
     "An exchange rate is missing right now.": "An exchange rate is missing right now.",
     "An expense needs someone besides the payer who holds a share.": "An expense needs someone besides the payer who holds a share.",
+    "An expense still to come counts as paid.": "An expense still to come counts as paid.",
+    "An expense still to come counts as paid. Confirm to close anyway.": "An expense still to come counts as paid. Confirm to close anyway.",
     "An expired token stops working. Make a new one when it does.": "An expired token stops working. Make a new one when it does.",
     "An extra payment on the debt. Without an actual amount and a comment, the line goes away.": "An extra payment on the debt. Without an actual amount and a comment, the line goes away.",
     "An income that a stored month rests on cannot be deleted. Only an income that starts after the latest stored month can.": "An income that a stored month rests on cannot be deleted. Only an income that starts after the latest stored month can.",

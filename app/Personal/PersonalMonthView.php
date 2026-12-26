@@ -8,6 +8,7 @@ use App\Costs\MonthStatus;
 use App\Households\HouseholdPart;
 use App\Households\HouseholdPartState;
 use App\Money\Money;
+use App\Personal\Expenses\SpendingOfMonth;
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
@@ -15,11 +16,17 @@ use SensitiveParameter;
  * One person's month as it is shown. `left` is what comes in less what goes out that month, and `spread` the same with every
  * payment counted by its monthly part. Either is null when a part of it is not known, and never too high instead.
  *
+ * `expenses` is what was spent and left the person's money, `upcoming` the part of it that is still to come, and `onCard` what a
+ * card paid, which is in neither figure. `moves` is what the ledger says was lent and paid back, above zero for money in.
+ *
  * `cardsWithoutPurchases` names the cards counted as if nothing new were bought with them, in a month to come: what is left is
  * then no more than a guess.
  *
  * In a closed month everything is what was frozen, and `householdChanged` says that the household's part is another one
- * today. Its `household` says stored and closed, since it does not follow the household any more.
+ * today. Its `household` says stored and closed, since it does not follow the household any more. `expenses` and
+ * `moves` are null when it was closed before they counted, and nothing is `upcoming`: closing counted it as paid. `ledgerChange`
+ * is what the two would add to what is left if they were counted today, less what they did; null when that is nothing. `onCard`
+ * is that of today.
  */
 final readonly class PersonalMonthView
 {
@@ -38,6 +45,11 @@ final readonly class PersonalMonthView
         #[SensitiveParameter] public ?Money $left,
         #[SensitiveParameter] public ?Money $spread,
         public bool $householdChanged,
+        #[SensitiveParameter] public ?Money $expenses,
+        #[SensitiveParameter] public ?Money $moves,
+        #[SensitiveParameter] public Money $upcoming,
+        #[SensitiveParameter] public Money $onCard,
+        #[SensitiveParameter] public ?Money $ledgerChange,
         #[SensitiveParameter] public array $cardsWithoutPurchases = [],
     ) {}
 
@@ -45,8 +57,9 @@ final readonly class PersonalMonthView
      * A closed month from what it froze alone.
      *
      * @param  HouseholdPart  $today  The household's part as it is now, only to tell whether it has changed.
+     * @param  SpendingOfMonth  $spending  What was spent in the month as it is stored now, to tell the same of the ledger.
      */
-    public static function frozen(PersonalMonth $month, HouseholdPart $today): self
+    public static function frozen(PersonalMonth $month, HouseholdPart $today, SpendingOfMonth $spending): self
     {
         $household = new HouseholdPart(
             $month->household_state ?? HouseholdPartState::NotReady,
@@ -73,6 +86,25 @@ final readonly class PersonalMonthView
             spread: $month->money($month->spread_minor),
             householdChanged: $today->state !== HouseholdPartState::NotReady
                 && ($today->state !== $household->state || $today->amount?->minor !== $household->amount?->minor),
+            expenses: $month->money($month->expenses_minor),
+            moves: $month->money($month->moves_minor),
+            upcoming: Money::zero($month->base_currency),
+            onCard: Money::of($spending->onCardMinor, $month->base_currency),
+            ledgerChange: self::ledgerChange($month, $spending),
         );
+    }
+
+    /**
+     * Own expenses cannot change in a closed month, so whatever differs is the ledger's.
+     */
+    private static function ledgerChange(PersonalMonth $month, SpendingOfMonth $spending): ?Money
+    {
+        if ($month->expenses_minor === null || $month->moves_minor === null) {
+            return null;
+        }
+
+        $change = ($spending->movesMinor - $spending->expensesMinor) - ($month->moves_minor - $month->expenses_minor);
+
+        return $change === 0 ? null : Money::of($change, $month->base_currency);
     }
 }

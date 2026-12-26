@@ -8,6 +8,7 @@ use App\Costs\MonthStatus;
 use App\Currency\CurrencyConverter;
 use App\Households\HouseholdParts;
 use App\Models\User;
+use App\Personal\Expenses\MonthSpending;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -35,16 +36,17 @@ final class PersonalMonths
         }
 
         $household = HouseholdParts::of($owner, [$first])[$first->format('Y-m')];
+        $spending = MonthSpending::for($owner, $first, $first)->in($first);
 
         if ($stored?->status === MonthStatus::Closed) {
-            return PersonalMonthView::frozen($stored, $household);
+            return PersonalMonthView::frozen($stored, $household, $spending);
         }
 
         $calculator = self::calculator($owner);
 
         return $stored instanceof PersonalMonth
-            ? $calculator->open($stored, $household)
-            : $calculator->planned($first, $owner->householdOrFail()->base_currency, $household);
+            ? $calculator->open($stored, $household, $spending)
+            : $calculator->planned($first, $owner->householdOrFail()->base_currency, $household, $spending);
     }
 
     /**
@@ -85,9 +87,10 @@ final class PersonalMonths
         $months = array_map(fn (int $offset): CarbonImmutable => $current->addMonths($offset), range(1, self::COMING));
         $baseCurrency = $owner->householdOrFail()->base_currency;
         $households = HouseholdParts::of($owner, $months);
+        $spending = MonthSpending::for($owner, $months[0], $months[self::COMING - 1]);
         $calculator = self::calculator($owner);
 
-        return array_map(fn (CarbonImmutable $month): PersonalMonthView => $calculator->planned($month, $baseCurrency, $households[$month->format('Y-m')]), $months);
+        return array_map(fn (CarbonImmutable $month): PersonalMonthView => $calculator->planned($month, $baseCurrency, $households[$month->format('Y-m')], $spending->in($month)), $months);
     }
 
     /**

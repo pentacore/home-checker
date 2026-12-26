@@ -19,6 +19,9 @@ use App\Models\User;
 use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use App\Personal\Exceptions\PersonalChangeRefused;
+use App\Personal\Expenses\CardCover;
+use App\Personal\Expenses\MonthSpending;
+use App\Personal\Expenses\SpendingOfMonth;
 use App\Personal\MonthCalculator;
 use App\Personal\OpenMonthSync;
 use App\Personal\PayLine;
@@ -554,6 +557,7 @@ it('marks every text and amount in the signatures as sensitive', function (strin
     PaymentEditor::class, PaymentPrice::class, PaymentSchedule::class, PersonalMonthEditor::class, OpenMonthSync::class, PersonalMonths::class,
     MonthCalculator::class, PersonalRates::class, PersonalLimits::class, PersonalMonth::class, PersonalMonthLine::class, PersonalMonthView::class,
     PersonalLineView::class, PersonalPaymentView::class, PayLine::class, PersonalShares::class, PersonalAccess::class, SharedPayments::class,
+    MonthSpending::class, SpendingOfMonth::class, CardCover::class,
 ]);
 
 it('does not report a refusal', function (): void {
