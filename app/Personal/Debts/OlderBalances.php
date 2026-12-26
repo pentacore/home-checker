@@ -84,10 +84,8 @@ final readonly class OlderBalances
     {
         throw_if($debt->is_new, PersonalChangeRefused::newDebtHasOlder());
 
-        if ($debt->kind === DebtKind::Collected) {
-            $loans = $debt->firstLoans()->where('came_with_move', false);
-            throw_if($loans->isEmpty(), PersonalChangeRefused::nothingOlderHere());
-            throw_if($loans->every('is_new', true), PersonalChangeRefused::newDebtHasOlder());
+        if ($debt->kind === DebtKind::Collected && $debt->loansWithOlder()->isEmpty()) {
+            throw $debt->firstLoans()->contains('is_new', true) ? PersonalChangeRefused::newDebtHasOlder() : PersonalChangeRefused::nothingOlderHere();
         }
     }
 }

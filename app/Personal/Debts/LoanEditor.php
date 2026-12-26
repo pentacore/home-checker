@@ -139,7 +139,7 @@ final readonly class LoanEditor
     /**
      * Deletes a loan entered by mistake, with its balances and terms.
      *
-     * @throws PersonalChangeRefused when it is the only one, or the only one that came with a move, the debt has a line that is closed or paid in its first month or later, or another loan would lack a minimum
+     * @throws PersonalChangeRefused when it is the only one, or the only one that came with a move, the debt has a line that is closed or paid in its first month or later, it is the last one that the older balances are about, or another loan would lack a minimum
      * @throws ModelNotFoundException when the loan is gone by now
      */
     public function remove(DebtLoan $loan): void
@@ -154,6 +154,7 @@ final readonly class LoanEditor
             // Its minimum may have paid interest of the others.
             $before = $this->changes->withoutMinimum($current, $stored->startsFrom());
             $stored->delete();
+            throw_if($current->load('loans')->loansWithOlder()->isEmpty() && $current->olderBalances()->exists(), PersonalChangeRefused::loanHasOlder());
             $this->changes->refuseWithoutMinimum($current, $stored->startsFrom(), $before);
             $this->changes->follow($current);
         });

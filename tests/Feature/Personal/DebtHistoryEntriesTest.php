@@ -10,6 +10,7 @@ use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtLoan;
+use App\Personal\Debts\DebtMoves;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\LoanDraft;
 use App\Personal\Debts\LoanEditor;
@@ -341,8 +342,55 @@ it('takes older balances on a moved debt, and on a collected one for the loans t
     expect($debt->isMoved())->toBeTrue()
         ->and(olderOf($debt))->toBe(['2026-06' => 2400000, '2026-07' => 2300000])
         ->and(olderOf($mixed))->toBe(['2026-06' => 4100000])
-        ->and(fn () => $this->older->put($moved, ['2026-06' => wholeMoney(24000)]))->toThrow(PersonalChangeRefused::class, 'Everything this debt began with was moved here from other debts.')
+        ->and(fn () => $this->older->put($moved, ['2026-06' => wholeMoney(24000)]))->toThrow(PersonalChangeRefused::class, 'This debt has no loan of its own from its first month')
         ->and(olderOf($moved))->toBe([]);
+});
+
+it('keeps the last loan that the older balances are about', function (Closure $begin): void {
+    $debt = $begin();
+    $loan = historyLoanOf($debt, 'Lån B');
+    $this->loans->add($debt, PersonalHome::month('2027-02'), [historyLoan('Lån C')]);
+    $this->older->put($debt, ['2026-06' => wholeMoney(16000), '2026-07' => wholeMoney(15500)]);
+    $tables = ['personal_debts', 'personal_debt_loans', 'personal_debt_loan_balances', 'personal_debt_loan_terms', 'personal_debt_older_balances', 'personal_month_lines'];
+    $before = historyRows(...$tables);
+
+    expect(fn () => $this->loans->remove($loan))->toThrow(PersonalChangeRefused::class, 'The older balances of the debt are what was owed on this loan.')
+        ->and(historyRows(...$tables))->toBe($before);
+
+    $debt->olderBalances()->get()->each($this->older->remove(...));
+    $this->loans->remove($loan);
+    expect($debt->loans()->pluck('name')->all())->toBe(['Lån A', 'Lån C']);
+})->with([
+    'beside one that was moved here' => [fn (): PersonalDebt => PersonalHome::collected(test()->sam, [historyLoan(cameWithMove: true), historyLoan('Lån B')], moves: [PersonalHome::debt(test()->sam)])],
+    'beside a new one' => [fn (): PersonalDebt => PersonalHome::collected(test()->sam, [historyLoan(isNew: true), historyLoan('Lån B')])],
+]);
+
+it('removes a loan while the older balances are about another', function (): void {
+    $debt = PersonalHome::collected($this->sam);
+    $this->loans->add($debt, PersonalHome::month('2027-02'), [historyLoan('Lån C')]);
+    $this->older->put($debt, ['2026-06' => wholeMoney(60000)]);
+    $this->loans->remove(historyLoanOf($debt, 'Lån C'));
+    $this->loans->remove(historyLoanOf($debt, 'Lån B'));
+
+    expect($debt->loans()->pluck('name')->all())->toBe(['Lån A'])
+        ->and(olderOf($debt))->toBe(['2026-06' => 6000000]);
+});
+
+it('keeps older balances when a move is undone, and takes none when no first loan is left', function (): void {
+    $january = PersonalHome::month('2027-01');
+    $moves = resolve(DebtMoves::class);
+    $mixed = PersonalHome::collected($this->sam, [historyLoan(cameWithMove: true), historyLoan('Lån B')], moves: [PersonalHome::debt($this->sam)]);
+    $this->older->put($mixed, ['2026-06' => wholeMoney(41000)]);
+    $moves->undo($mixed, $january);
+
+    $moved = PersonalHome::collected($this->sam, [historyLoan(cameWithMove: true)], moves: [PersonalHome::debt($this->sam)]);
+    $this->loans->add($moved, PersonalHome::month('2027-02'), [historyLoan('Lån B')]);
+    $moves->undo($moved, $january);
+
+    expect($mixed->loans()->pluck('name')->all())->toBe(['Lån B'])
+        ->and(olderOf($mixed))->toBe(['2026-06' => 4100000])
+        ->and($moved->loans()->pluck('name')->all())->toBe(['Lån B'])
+        ->and(fn () => $this->older->put($moved, ['2026-06' => wholeMoney(1)]))->toThrow(PersonalChangeRefused::class, 'This debt has no loan of its own from its first month');
 });
 
 it('changes no month, forecast or line', function (): void {
@@ -528,7 +576,7 @@ it('refuses rows the database checks do not allow', function (string $table, arr
     'a second older balance in a month' => ['personal_debt_older_balances', ['month' => '2026-06-01'], 'personal_debt_older_balances_personal_debt_id_month_unique'],
 ]);
 
-it('tells a refusal in the language of the caller, with its field', function (Closure $refusal, string $swedish, string $field): void {
+it('tells a refusal in the language of the caller, with its field', function (Closure $refusal, string $swedish, ?string $field): void {
     app()->setLocale('en');
     $english = $refusal()->getMessage();
     app()->setLocale('sv');
@@ -540,8 +588,9 @@ it('tells a refusal in the language of the caller, with its field', function (Cl
     [fn (): PersonalChangeRefused => PersonalChangeRefused::newDebtHasOlder(isMarked: true), 'Äldre saldon är inlagda, så det kan inte vara en ny skuld. Ta bort dem först.', 'is_new'],
     [PersonalChangeRefused::olderNotBefore(...), 'Ett äldre saldo måste vara från en månad före skuldens första månad.', 'balances'],
     [PersonalChangeRefused::olderTooFarBack(...), 'Ett äldre saldo kan vara från högst 10 år tillbaka.', 'balances'],
-    [PersonalChangeRefused::nothingOlderHere(...), 'Allt som skulden började med flyttades hit från andra skulder. Lägg in äldre saldon på dem.', 'balances'],
+    [PersonalChangeRefused::nothingOlderHere(...), 'Skulden har inget eget lån från sin första månad, så den tar inga äldre saldon. Vad du var skyldig på en skuld som har flyttats hit lägger du in på den skulden.', 'balances'],
     [PersonalChangeRefused::borrowedNotHere(...), 'Vad du har lånat mer kan inte anges på ett kort, vid det första saldot eller som mer än saldot.', 'borrowed_minor'],
+    [PersonalChangeRefused::loanHasOlder(...), 'Skuldens äldre saldon är vad du var skyldig på det här lånet. Ta bort dem innan du tar bort lånet.', null],
     [PersonalChangeRefused::loanCameWithMoveIsNotNew(...), 'Lånet var en del av en skuld som flyttades hit, så det kan inte vara nytt.', 'is_new'],
 ]);
 

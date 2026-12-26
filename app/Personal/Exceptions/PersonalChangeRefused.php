@@ -305,11 +305,20 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
-     * What was owed before is entered on the debts that moved, and would be counted twice here.
+     * What was owed before is entered on the debts that moved, and would be counted twice here. A loan that was added later was
+     * not there before either.
      */
     public static function nothingOlderHere(): self
     {
-        return new self(__('Everything this debt began with was moved here from other debts. Enter older balances on those.'), 'balances');
+        return new self(__('This debt has no loan of its own from its first month, so it takes no older balances. What was owed on a debt that was moved here is entered on that debt.'), 'balances');
+    }
+
+    /**
+     * They would be left without a loan, and be counted beside those of a debt that moved here.
+     */
+    public static function loanHasOlder(): self
+    {
+        return new self(__('The older balances of the debt are what was owed on this loan. Remove them before you delete the loan.'));
     }
 
     /**

@@ -26,8 +26,8 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
- * What `DebtEditor`, `LoanEditor` and those beside them have in common, and only they use: the lock a change starts with, what is refused of any
- * debt, and the lines of the open months that follow. Call it inside the transaction of the change.
+ * What `DebtEditor`, `LoanEditor` and those beside them have in common, and only they use: the lock a change starts with, what
+ * is refused of any debt, and the lines of the open months that follow. Call it inside the transaction of the change.
  */
 final readonly class DebtChanges
 {
