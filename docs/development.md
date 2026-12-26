@@ -73,7 +73,7 @@ To run one file:
 vendor/bin/sail artisan test tests/Feature/Invoices/InvoiceConfirmApiTest.php
 ```
 
-CI splits both runs over several runners with Pest's `--shard`, and balances them by how long each test class took: `tests/.pest/shards.json` for the unit and feature tests, `tests/.pest/shards-responsive.json` for the browser tests. A class that is missing there still runs, but the shard's log says that the file is out of date. Refresh the file and commit it when you add, rename or remove test files, when a log says so, or when the shards take very different times:
+CI splits both runs over several runners with Pest's `--shard`, and balances them by how long each test class took: `tests/.pest/shards.json` for the unit and feature tests, `tests/.pest/shards-responsive.json` for the browser tests. A class that is missing there still runs, but the shard's log says that the file is out of date. Refresh the file of the suite and commit it whenever you add, change or remove tests, in the same pull request. A new test in a class that is already there gives no warning, so don't wait for one. Refresh it too when a log says so, or when the shards take very different times:
 
 ```bash
 vendor/bin/sail pest --parallel --exclude-testsuite=Responsive --update-shards
