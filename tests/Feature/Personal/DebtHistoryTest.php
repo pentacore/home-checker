@@ -197,6 +197,17 @@ it('tells the interest of a quarterly debt in the month it is due', function ():
     ]);
 });
 
+it('corrects a quarterly debt between its payments, with the interest of the new balance', function (): void {
+    $debt = historyDebt(plan: PersonalHome::plan('2026-10', 300000, PaymentInterval::Quarter, '2026-12'));
+    balanceOf($debt, '2026-11', 1000000);
+
+    expect(toldIn(historyOf($debt)))->toBe([
+        '2026-10' => ['started' => 1200000, 'after' => 1200000],
+        '2026-11' => ['before' => 1200000, 'correction' => -200000, 'after' => 1000000],
+        '2026-12' => ['before' => 1000000, 'costs' => 30000, 'paid' => 300000, 'after' => 730000],
+    ]);
+});
+
 it('takes an extra payment as above the plan', function (): void {
     $debt = historyDebt(plan: PersonalHome::plan('2026-10', 300000, PaymentInterval::Quarter, '2026-12'));
     openHistoryMonths('2026-10', '2026-11', '2026-12');
@@ -463,6 +474,34 @@ it('goes by the plan in a month that passes with nothing entered', function (): 
         ->and(historyOf($debt)->belowPlan())->toEqual([PersonalHome::month('2026-12')]);
 });
 
+it('says by plan only where a payment is guessed', function (): void {
+    $byPlan = fn (PersonalDebt|DebtLoan $entered): array => eachMonth(historyOf($entered), fn (HistoryMonth $month): bool => $month->byPlan);
+    $quarterly = historyDebt(plan: PersonalHome::plan('2026-10', 300000, PaymentInterval::Quarter, '2026-12'));
+    openHistoryMonths('2026-10', '2026-11', '2026-12');
+
+    // Nothing is due before December.
+    expect($byPlan($quarterly))->toBe(['2026-10' => false, '2026-11' => false, '2026-12' => true]);
+
+    $this->months->close(historyMonthOf('2026-10'), true);
+    expect(historyMonthOf('2026-10')->lines()->where('personal_debt_id', $quarterly->id)->doesntExist())->toBeTrue()
+        ->and($byPlan($quarterly))->toBe(['2026-10' => false, '2026-11' => false, '2026-12' => true]);
+
+    // These have no line in October either, as it was closed when they were added.
+    $late = historyDebt(name: 'Sent lån');
+    $collected = PersonalHome::collected($this->sam, from: '2026-10');
+    $expected = ['2026-10' => false, '2026-11' => true, '2026-12' => true];
+    expect($byPlan($late))->toBe($expected)
+        ->and(historyOf($late)->belowPlan())->toBe([])
+        ->and($byPlan($collected))->toBe($expected)
+        ->and($byPlan(historyLoanNamed($collected, 'Lån A')))->toBe($expected);
+
+    // With a line that the closed month has frozen.
+    $this->months->close(historyMonthOf('2026-11'), true);
+    $expected = ['2026-10' => false, '2026-11' => false, '2026-12' => true];
+    expect($byPlan($collected))->toBe($expected)
+        ->and($byPlan(historyLoanNamed($collected, 'Lån A')))->toBe($expected);
+});
+
 it('gives what is owed after each of the twelve months to come', function (): void {
     $debt = historyDebt(300000);
     $coming = historyOf($debt)->coming();
@@ -509,6 +548,10 @@ it('has no history of the loan of someone else', function (): void {
     $loan = historyLoanNamed(PersonalHome::collected($other), 'Lån A');
 
     historyOf($loan);
+})->throws(ModelNotFoundException::class);
+
+it('has no history of the debt of someone else', function (): void {
+    historyOf(PersonalHome::debt(User::factory()->create()));
 })->throws(ModelNotFoundException::class);
 
 it('asks one question more than the forecasts, however much there is', function (): void {

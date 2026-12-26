@@ -71,12 +71,18 @@ function heldToFacts(DebtForecasts $forecasts, PersonalDebt $debt, array $months
         expect($month->afterMinor)->toBe($after, $at)
             ->and($month->paidMinor)->toBe($row->paidMinor, $at)
             ->and($month->paidMinor + $month->overpaidMinor)->toBe(max($counted, $row->paidMinor), $at)
-            ->and($month->costsMinor)->toBeIn([$row->interestMinor + $row->feeMinor, $debt->ended_from === null ? -1 : 0], $at);
+            ->and($month->costsMinor)->toBe($isEnded ? 0 : $row->interestMinor + $row->feeMinor, $at);
 
-        if (! $debt->kind->isCard() && ! $debt->is_new) {
+        if (! $debt->kind->isCard()) {
             $borrowed = $debt->balances->concat($debt->loans->flatMap->balances)->filter(fn ($balance): bool => $balance->month->equalTo($month->month))->sum('borrowed_minor');
             $new = $debt->loans->filter(fn (DebtLoan $loan): bool => $loan->is_new && $loan->startsFrom()->equalTo($month->month))->sum(fn (DebtLoan $loan): int => $loan->balances->firstOrFail()->balance_minor);
+            $new += $debt->is_new && $key === array_key_first($months) ? $row->owedMinor : 0;
             expect($month->newMinor)->toBeLessThanOrEqual($borrowed + $new, $at)->toBeGreaterThanOrEqual($new, $at);
+        }
+
+        if ($month->byPlan) {
+            expect($month->plannedMinor)->toBeGreaterThan(0, $at)
+                ->and($month->paidMinor + $month->overpaidMinor)->toBe($month->plannedMinor, $at);
         }
 
         if ($month->correctionMinor !== 0) {

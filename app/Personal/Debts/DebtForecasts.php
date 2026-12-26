@@ -35,6 +35,7 @@ final class DebtForecasts
      * @param  list<PersonalDebt>  $debts
      * @param  array<string, array<string, int>>  $paid  by debt id and month (`Y-m`)
      * @param  array<string, array<string, int>>  $planned  the same: what its line has as planned, 0 when the debt was not due
+     * @param  list<string>  $closedMonths  as `Y-m`
      * @param  list<CarbonImmutable>  $openMonths  the present one first, then the latest
      * @param  array<string, array<string, PersonalMonthLine>>  $openLines  those of the open months, by debt id and month (`Y-m`)
      */
@@ -42,6 +43,7 @@ final class DebtForecasts
         #[SensitiveParameter] private readonly array $debts,
         #[SensitiveParameter] private readonly array $paid,
         #[SensitiveParameter] private readonly array $planned,
+        #[SensitiveParameter] private readonly array $closedMonths,
         #[SensitiveParameter] private readonly array $openMonths,
         #[SensitiveParameter] private readonly array $openLines,
         public readonly CarbonImmutable $now,
@@ -76,7 +78,9 @@ final class DebtForecasts
         $open = $months->where('status', MonthStatus::Open)->map(fn (PersonalMonth $month): CarbonImmutable => $month->month);
         [$present, $others] = $open->partition(fn (CarbonImmutable $month): bool => $month->isSameMonth($now));
 
-        return new self(array_values($debts->all()), $paid, $planned, [...$present->values(), ...$others->values()], $openLines, $now);
+        $closed = $months->where('status', MonthStatus::Closed)->map(fn (PersonalMonth $month): string => $month->month->format('Y-m'));
+
+        return new self(array_values($debts->all()), $paid, $planned, array_values($closed->all()), [...$present->values(), ...$others->values()], $openLines, $now);
     }
 
     /**
@@ -108,6 +112,14 @@ final class DebtForecasts
     }
 
     /**
+     * Whether the person has closed the month, with or without a line of any debt.
+     */
+    public function isClosed(CarbonImmutable $month): bool
+    {
+        return in_array($month->format('Y-m'), $this->closedMonths, true);
+    }
+
+    /**
      * What was owed on a debt before it was followed, which only its history asks for. Those of all debts are read at once, the
      * first time.
      *
@@ -118,14 +130,6 @@ final class DebtForecasts
         new Collection($this->debts)->loadMissing('olderBalances');
 
         return $this->stored($debt)->olderBalances->mapWithKeys(fn (OlderBalance $balance): array => [$balance->month->format('Y-m') => $balance->balance_minor])->all();
-    }
-
-    /**
-     * The debt as `for()` read it, with all that is entered about it.
-     */
-    public function stored(PersonalDebt $debt): PersonalDebt
-    {
-        return array_find($this->debts, fn (PersonalDebt $stored): bool => $stored->id === $debt->id) ?? $debt;
     }
 
     /**
@@ -346,5 +350,10 @@ final class DebtForecasts
     private function isCollected(PersonalDebt $debt): bool
     {
         return $this->stored($debt)->kind === DebtKind::Collected;
+    }
+
+    private function stored(PersonalDebt $debt): PersonalDebt
+    {
+        return array_find($this->debts, fn (PersonalDebt $stored): bool => $stored->id === $debt->id) ?? $debt;
     }
 }
