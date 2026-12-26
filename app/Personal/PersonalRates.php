@@ -35,6 +35,21 @@ final class PersonalRates
     }
 
     /**
+     * Reads the stored rates of many days at once, so that none of them is looked up by itself. One that is not stored is asked
+     * for as ever.
+     *
+     * @param  list<CarbonImmutable>  $days
+     */
+    public function loadStored(#[SensitiveParameter] string $to, #[SensitiveParameter] array $days): void
+    {
+        foreach ($this->converter->storedRates($to, $days) as $day => $rates) {
+            foreach ($rates as $from => $rate) {
+                $this->rates[$from.$to.$day] = $rate;
+            }
+        }
+    }
+
+    /**
      * Whether an amount can only be counted in another currency at a rate: one in that currency already does not need it, and
      * nothing is nothing in every currency.
      */

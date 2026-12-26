@@ -20,10 +20,17 @@ use App\Money\CurrencyMismatch;
 use App\Money\Money;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use App\Personal\Expenses\CardCover;
+use App\Personal\Expenses\CardPurchases;
 use App\Personal\Expenses\MonthSpending;
 use App\Personal\Expenses\SpendingOfMonth;
 use App\Personal\MonthCalculator;
 use App\Personal\OpenMonthSync;
+use App\Personal\Overview\CardBills;
+use App\Personal\Overview\Explanation;
+use App\Personal\Overview\OverviewEntry;
+use App\Personal\Overview\OverviewMonth;
+use App\Personal\Overview\OverviewRow;
+use App\Personal\Overview\PersonalOverview;
 use App\Personal\PayLine;
 use App\Personal\PaymentDirection;
 use App\Personal\PaymentEditor;
@@ -557,7 +564,8 @@ it('marks every text and amount in the signatures as sensitive', function (strin
     PaymentEditor::class, PaymentPrice::class, PaymentSchedule::class, PersonalMonthEditor::class, OpenMonthSync::class, PersonalMonths::class,
     MonthCalculator::class, PersonalRates::class, PersonalLimits::class, PersonalMonth::class, PersonalMonthLine::class, PersonalMonthView::class,
     PersonalLineView::class, PersonalPaymentView::class, PayLine::class, PersonalShares::class, PersonalAccess::class, SharedPayments::class,
-    MonthSpending::class, SpendingOfMonth::class, CardCover::class,
+    MonthSpending::class, SpendingOfMonth::class, CardCover::class, CardPurchases::class,
+    PersonalOverview::class, OverviewMonth::class, OverviewRow::class, OverviewEntry::class, Explanation::class, CardBills::class,
 ]);
 
 it('does not report a refusal', function (): void {

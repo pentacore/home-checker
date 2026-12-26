@@ -28,8 +28,9 @@ use SensitiveParameter;
  * columns after `closed_at` are frozen when the month closes, and null while it is open and calculated each time it is shown.
  *
  * `counts_ledger` says whether loans, repayments and shared expenses of the ledger count in the month. It is false in the months
- * from before they did, also when one is opened again, and nothing changes it. `expenses_minor` and `moves_minor` are frozen too,
- * and null in a month closed before there were any.
+ * from before they did, also when one is opened again, and nothing changes it. `expenses_minor`, `moves_minor` and
+ * `moves_out_minor` (what was lent and paid back by the person, which the net sum cannot tell) are frozen too, and null in a month
+ * closed before there were any.
  *
  * It is private, so it is not `Audited`: the trail is the household's. Only `PersonalMonthEditor` writes it.
  *
@@ -50,6 +51,7 @@ use SensitiveParameter;
  * @property bool $counts_ledger
  * @property int|null $expenses_minor
  * @property int|null $moves_minor
+ * @property int|null $moves_out_minor
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User $user
@@ -57,7 +59,7 @@ use SensitiveParameter;
  */
 #[Fillable([
     'month', 'status', 'base_currency', 'pay_actual_minor', 'closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor',
-    'household_incomplete', 'left_minor', 'spread_minor', 'expenses_minor', 'moves_minor',
+    'household_incomplete', 'left_minor', 'spread_minor', 'expenses_minor', 'moves_minor', 'moves_out_minor',
 ])]
 #[UseFactory(PersonalMonthFactory::class)]
 class PersonalMonth extends Model

@@ -119,6 +119,7 @@ final readonly class PersonalMonthEditor
                 'spread_minor' => $view->spread?->minor,
                 'expenses_minor' => $view->expenses?->minor,
                 'moves_minor' => $view->moves?->minor,
+                'moves_out_minor' => $view->movesOut?->minor,
             ]);
         });
     }
@@ -137,7 +138,7 @@ final readonly class PersonalMonthEditor
 
             $current->update([
                 'status' => MonthStatus::Open,
-                ...array_fill_keys(['closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor', 'household_incomplete', 'left_minor', 'spread_minor', 'expenses_minor', 'moves_minor'], null),
+                ...array_fill_keys(['closed_at', 'pay_minor', 'pay_source', 'household_state', 'household_minor', 'household_incomplete', 'left_minor', 'spread_minor', 'expenses_minor', 'moves_minor', 'moves_out_minor'], null),
             ]);
             $current->lines()->update(array_fill_keys(['base_minor', 'rate', 'rate_date', 'debt_left_minor'], null));
             $this->sync->month($current);

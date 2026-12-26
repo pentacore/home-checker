@@ -2,20 +2,24 @@
 
 declare(strict_types=1);
 
+use App\Categories\Category;
 use App\Costs\ContributionKind;
 use App\Costs\CostGroup;
 use App\Costs\CostItem;
 use App\Costs\CostItemVersion;
 use App\Costs\CostMonth;
 use App\Costs\Forecast;
+use App\Costs\LineEditor;
 use App\Costs\MonthCloser;
 use App\Costs\MonthOpener;
 use App\Costs\SplitRule;
 use App\Households\Household;
 use App\Households\HouseholdPart;
+use App\Households\HouseholdPartLine;
 use App\Households\HouseholdParts;
 use App\Households\HouseholdPartState;
 use App\Households\MemberIncome;
+use App\Households\MemberRole;
 use App\Households\OwnTransfers;
 use App\Models\User;
 use App\Money\Money;
@@ -255,6 +259,63 @@ it('marks a month with a utility without readings as incomplete', function (bool
     expect(partIn($this->sam, '2027-01')->incomplete)->toBeFalse();
 })->with(['planned' => false, 'stored' => true]);
 
+it('tells what the part of a manager is made of, and changes nothing else', function (string $state): void {
+    $alex = User::factory()->inHousehold($this->household)->create(['name' => 'Alex']);
+    MemberIncome::factory()->for($alex)->create(['amount' => Money::of(1000000, 'SEK'), 'valid_from' => '2026-08-01']);
+    $category = Category::factory()->for($this->household)->create();
+    $this->rent->update(['category_id' => $category->id]);
+
+    if ($state !== 'planned') {
+        $month = openPartMonth('2026-12');
+        $line = resolve(LineEditor::class)->add($month, ['name' => 'Målning', 'group_name' => 'Boende', 'split_rule' => SplitRule::Equal, 'currency' => 'SEK', 'amount_minor' => 30001, 'from_savings_minor' => 10000, 'occurred_on' => '2026-12-05']);
+        expect($line->item_name)->toBe('Målning');
+    }
+
+    if ($state === 'closed') {
+        resolve(MonthCloser::class)->close($month, $this->sam);
+    }
+
+    foreach ([$this->sam, $alex, $this->kim, $this->robin] as $member) {
+        $without = HouseholdParts::of($member->refresh(), partMonths('2026-12', 1))['2026-12'];
+        $with = HouseholdParts::of($member, partMonths('2026-12', 1), withLines: true)['2026-12'];
+        expect($without->lines)->toBeNull()
+            ->and(new HouseholdPart($with->state, $with->amount, $with->incomplete, $with->stored, $with->closed))->toEqual($without);
+
+        // Kim shares and Robin pays a fixed amount, and neither sees the costs.
+        if (! $member->isManager()) {
+            expect($with->lines)->toBeNull();
+
+            continue;
+        }
+
+        $lines = array_map(fn (HouseholdPartLine $line): array => [$line->name, $line->categoryId, $line->share->minor], $with->lines ?? []);
+        // Sam and Kim earn 30 000 and Alex 10 000; what is paid from savings is nobody's share: 200,01 among three.
+        expect($lines)->toBe([
+            ['Avgift', $category->id, $member->is($alex) ? 128586 : 385757],
+            ...($state === 'planned' ? [] : [['Målning', null, 6667]]),
+        ]);
+        // The rest is what Robin's amount takes off, and the rounding.
+        expect($with->amount?->minor - array_sum(array_column($lines, 2)))->toBeLessThan(0)->toBeGreaterThan(-75000);
+    }
+})->with(['planned', 'open', 'closed']);
+
+it('gives no lines to a fixed amount, nor when the shares are not known', function (): void {
+    $this->kim->forceFill(['role' => MemberRole::Manager])->save();
+    $month = openPartMonth('2026-12');
+    $part = fn (): HouseholdPart => HouseholdParts::of($this->kim->refresh(), partMonths('2026-12', 1), withLines: true)['2026-12'];
+    expect($part()->lines)->toHaveCount(1);
+
+    $month->participants()->where('user_id', $this->kim->id)->sole()->update(['override_minor' => 300000, 'override_reason' => 'Agreed']);
+    expect($part()->lines)->toHaveCount(1)->and($part()->amount?->minor)->toBe(300000);
+
+    $month->lines()->sole()->update(['base_minor' => null]);
+    expect($part()->lines)->toBeNull()->and($part()->amount?->minor)->toBe(300000);
+
+    $month->lines()->sole()->update(['base_minor' => 900100]);
+    $month->participants()->where('user_id', $this->kim->id)->sole()->update(['kind' => ContributionKind::Fixed, 'fixed_minor' => 100]);
+    expect($part()->lines)->toBeNull();
+});
+
 it('agrees with OwnTransfers and the forecast', function (): void {
     // Closed long ago, closed with the rules above, open with an override, and planned from December on.
     StatisticsFixtures::months($this->household, '2026-06', '2026-09', '2026-07');
@@ -309,6 +370,10 @@ it('asks no more queries for 13 months than for 2', function (): void {
         $many = partQueries(fn (): array => HouseholdParts::of(User::query()->findOrFail($member->id), partMonths('2026-06', 13)));
 
         expect($two)->toBeGreaterThan(0)->and($many)->toBe($two);
+
+        $two = partQueries(fn (): array => HouseholdParts::of(User::query()->findOrFail($member->id), partMonths('2026-12', 2), withLines: true));
+        $many = partQueries(fn (): array => HouseholdParts::of(User::query()->findOrFail($member->id), partMonths('2026-06', 13), withLines: true));
+        expect($many)->toBe($two);
     }
 });
 

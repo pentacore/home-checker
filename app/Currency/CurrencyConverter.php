@@ -86,6 +86,35 @@ final readonly class CurrencyConverter
     }
 
     /**
+     * The rates to a currency that are stored for any of the days, in one query and without fetching any: each as `convert()`
+     * gives it for nothing.
+     *
+     * @param  list<CarbonImmutable>  $days
+     * @return array<string, array<string, Conversion>> by day (`Y-m-d`) and source currency
+     */
+    public function storedRates(string $to, array $days): array
+    {
+        $rows = DB::table('exchange_rates')
+            ->whereIn('date', array_values(array_unique(array_map(fn (CarbonImmutable $day): string => $day->toDateString(), $days))))
+            ->where('quote', $to)
+            ->get(['date', 'base', 'rate', 'source_date']);
+        $rates = [];
+
+        foreach ($rows as $row) {
+            $from = (string) $row->base;
+            $rates[CarbonImmutable::parse((string) $row->date)->toDateString()][$from] = new Conversion(
+                Money::zero($from),
+                Money::zero($to),
+                $this->normalise((string) $row->rate),
+                CarbonImmutable::parse((string) $row->source_date),
+                overridden: false,
+            );
+        }
+
+        return $rates;
+    }
+
+    /**
      * An earlier fixing may stand in for a day that is over (a weekend, a holiday), but
      * not for today or the future: the ECB publishes around 16:00 CET, so the real rate
      * for that day may still come and a stored stand-in would freeze the wrong one.

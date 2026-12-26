@@ -20,13 +20,15 @@ return new class extends Migration
             // Frozen when the month closes, and null while it is open and in those closed before this.
             $table->bigInteger('expenses_minor')->nullable();
             $table->bigInteger('moves_minor')->nullable();
+            // The part of the moves that went out; `moves_minor` is the net of it and what came in.
+            $table->bigInteger('moves_out_minor')->nullable();
         });
 
         DB::statement('ALTER TABLE personal_months ALTER COLUMN counts_ledger SET DEFAULT true');
         DB::statement(<<<'SQL'
             ALTER TABLE personal_months ADD CONSTRAINT personal_months_spending_frozen CHECK (
-                (expenses_minor IS NULL) = (moves_minor IS NULL)
-                AND (expenses_minor IS NULL OR (status = 'closed' AND expenses_minor >= 0))
+                num_nulls(expenses_minor, moves_minor, moves_out_minor) IN (0, 3)
+                AND (expenses_minor IS NULL OR (status = 'closed' AND expenses_minor >= 0 AND moves_out_minor >= 0 AND moves_minor >= -moves_out_minor))
             )
             SQL);
     }
@@ -39,7 +41,7 @@ return new class extends Migration
         DB::statement('ALTER TABLE personal_months DROP CONSTRAINT personal_months_spending_frozen');
 
         Schema::table('personal_months', function (Blueprint $table): void {
-            $table->dropColumn(['counts_ledger', 'expenses_minor', 'moves_minor']);
+            $table->dropColumn(['counts_ledger', 'expenses_minor', 'moves_minor', 'moves_out_minor']);
         });
     }
 };

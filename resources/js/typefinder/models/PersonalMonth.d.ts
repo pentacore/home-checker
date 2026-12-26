@@ -28,6 +28,7 @@ export type PersonalMonth = {
   counts_ledger: boolean;
   expenses_minor: number | null;
   moves_minor: number | null;
+  moves_out_minor: number | null;
   user?: User | null;
   lines?: PersonalMonthLine[];
 };
@@ -47,6 +48,7 @@ export type PersonalMonthCreate = {
   spread_minor?: number | null;
   expenses_minor?: number | null;
   moves_minor?: number | null;
+  moves_out_minor?: number | null;
 };
 
 export type PersonalMonthUpdate = {
@@ -64,4 +66,5 @@ export type PersonalMonthUpdate = {
   spread_minor?: number | null;
   expenses_minor?: number | null;
   moves_minor?: number | null;
+  moves_out_minor?: number | null;
 };

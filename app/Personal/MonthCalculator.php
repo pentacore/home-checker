@@ -119,7 +119,7 @@ final readonly class MonthCalculator
 
         foreach (array_filter($amounts) as $amount) {
             if (PersonalRates::isNeededFor($amount, $month->base_currency)) {
-                $this->rates->convert($amount, $month->base_currency, $this->rateDay($month->month));
+                $this->rates->convert($amount, $month->base_currency, self::rateDay($month->month));
             }
         }
     }
@@ -131,7 +131,7 @@ final readonly class MonthCalculator
     {
         $first = $month->month;
         $base = $month->base_currency;
-        $day = $this->rateDay($first);
+        $day = self::rateDay($first);
         $pay = $this->payIn($month);
 
         $views = [];
@@ -140,6 +140,7 @@ final readonly class MonthCalculator
         $spread = $left;
         $hasMoney = $pay->effective() instanceof Money;
         $withLine = [];
+        $unknownDebts = [];
 
         foreach ($lines as $line) {
             if (! $line->counts()) {
@@ -177,6 +178,7 @@ final readonly class MonthCalculator
         foreach ($this->forecasts->debts() as $debt) {
             if ($this->forecasts->isUnknownIn($debt, $first)) {
                 $left[] = $spread[] = null;
+                $unknownDebts[] = $debt->id;
             }
 
             [$amount, $plan] = isset($withLine[$debt->id]) ? [null, null] : $this->forecasts->coveringIn($debt, $first) ?? [null, null];
@@ -205,10 +207,12 @@ final readonly class MonthCalculator
             householdChanged: false,
             expenses: $expenses,
             moves: $moves,
+            movesOut: Money::of($spending->movesOutMinor, $base),
             upcoming: Money::of($spending->upcomingMinor, $base),
             onCard: Money::of($spending->onCardMinor, $base),
             ledgerChange: null,
             cardsWithoutPurchases: $this->cardsWithoutPurchases($first),
+            unknownDebts: $unknownDebts,
         );
     }
 
@@ -236,7 +240,7 @@ final readonly class MonthCalculator
     /**
      * The day a month is converted at.
      */
-    private function rateDay(CarbonImmutable $first): CarbonImmutable
+    public static function rateDay(CarbonImmutable $first): CarbonImmutable
     {
         return $first->isFuture() ? CarbonImmutable::today() : $first;
     }

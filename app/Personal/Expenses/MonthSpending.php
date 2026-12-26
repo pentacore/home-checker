@@ -113,6 +113,7 @@ final readonly class MonthSpending
             $moves,
             $expensesMinor,
             array_sum(array_map(fn (MemberEntry $entry): int => $entry->paidByMember ? -$entry->totalMinor : $entry->shareMinor, $moves)),
+            array_sum(array_map(fn (MemberEntry $entry): int => $entry->paidByMember ? $entry->totalMinor : 0, $moves)),
             $upcomingMinor,
             $onCardMinor,
         );

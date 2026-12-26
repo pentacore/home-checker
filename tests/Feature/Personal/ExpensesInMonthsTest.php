@@ -233,18 +233,19 @@ it('freezes the sums when the month closes, and drops them when it opens', funct
     $this->home->expense(1000);
     $this->home->entry($this->sam);
     $this->home->entry($this->alex, 500, kind: EntryKind::Debt);
+    $this->home->entry($this->sam, 200, kind: EntryKind::Payment);
 
-    $frozen = fn (): array => PersonalMonth::query()->sole()->only(['counts_ledger', 'expenses_minor', 'moves_minor', 'left_minor']);
+    $frozen = fn (): array => PersonalMonth::query()->sole()->only(['counts_ledger', 'expenses_minor', 'moves_minor', 'moves_out_minor', 'left_minor']);
 
     $this->home->open();
-    expect($frozen())->toBe(['counts_ledger' => true, 'expenses_minor' => null, 'moves_minor' => null, 'left_minor' => null]);
+    expect($frozen())->toBe(['counts_ledger' => true, 'expenses_minor' => null, 'moves_minor' => null, 'moves_out_minor' => null, 'left_minor' => null]);
     $month = $this->home->close();
-    expect($frozen())->toBe(['counts_ledger' => true, 'expenses_minor' => 61000, 'moves_minor' => 500, 'left_minor' => 1839500]);
+    expect($frozen())->toBe(['counts_ledger' => true, 'expenses_minor' => 61000, 'moves_minor' => 300, 'moves_out_minor' => 200, 'left_minor' => 1839300]);
 
     $this->home->entry($this->sam, 200);
     $this->months->reopen($month);
-    expect($frozen())->toBe(['counts_ledger' => true, 'expenses_minor' => null, 'moves_minor' => null, 'left_minor' => null])
-        ->and(countedIn($this->home->month()))->toBe([1839300, 61200, 500, 0, 0, null]);
+    expect($frozen())->toBe(['counts_ledger' => true, 'expenses_minor' => null, 'moves_minor' => null, 'moves_out_minor' => null, 'left_minor' => null])
+        ->and(countedIn($this->home->month()))->toBe([1839100, 61200, 300, 0, 0, null]);
 });
 
 it('freezes what is stored when the month is locked, not what was read before', function (): void {
@@ -391,7 +392,7 @@ it('gives no notice when what is changed cancels out or was paid by card', funct
 
 it('never says that a month closed before the upgrade has changed', function (): void {
     $month = openedBeforeUpgrade($this->home->close());
-    DB::table('personal_months')->where('id', $month->id)->update(['expenses_minor' => null, 'moves_minor' => null]);
+    DB::table('personal_months')->where('id', $month->id)->update(['expenses_minor' => null, 'moves_minor' => null, 'moves_out_minor' => null]);
     $this->home->entry($this->sam);
 
     expect(countedIn($this->home->month()))->toBe([1900000, null, null, 0, 0, null]);
@@ -403,7 +404,7 @@ it('upgrades a database with months, down and up again', function (): void {
     $open = $this->months->open($this->alex, PersonalHome::month('2026-12'));
     // What the commits would have checked.
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
-    $new = ['counts_ledger' => 1, 'expenses_minor' => 1, 'moves_minor' => 1];
+    $new = ['counts_ledger' => 1, 'expenses_minor' => 1, 'moves_minor' => 1, 'moves_out_minor' => 1];
     $rows = fn (): array => DB::table('personal_months')->orderBy('id')->get()->map(fn (object $row): array => array_diff_key((array) $row, $new))->all();
     $before = $rows();
 
@@ -414,8 +415,8 @@ it('upgrades a database with months, down and up again', function (): void {
     $migration->up();
 
     expect($rows())->toBe($before)
-        ->and($closed->refresh()->only(array_keys($new)))->toBe(['counts_ledger' => false, 'expenses_minor' => null, 'moves_minor' => null])
-        ->and($open->refresh()->only(array_keys($new)))->toBe(['counts_ledger' => false, 'expenses_minor' => null, 'moves_minor' => null]);
+        ->and($closed->refresh()->only(array_keys($new)))->toBe(['counts_ledger' => false, 'expenses_minor' => null, 'moves_minor' => null, 'moves_out_minor' => null])
+        ->and($open->refresh()->only(array_keys($new)))->toBe(['counts_ledger' => false, 'expenses_minor' => null, 'moves_minor' => null, 'moves_out_minor' => null]);
 
     // A dinner of an old month changes nothing, and one of a new month does.
     $this->home->entry($this->sam);
@@ -434,7 +435,10 @@ it('keeps in the database that the sums are frozen together, and only when close
 
     expect(fn () => DB::transaction(fn () => DB::table('personal_months')->where('id', $month->id)->update($values)))->toThrow(QueryException::class, 'personal_months_spending_frozen');
 })->with([
-    'open' => [false, ['expenses_minor' => 1, 'moves_minor' => 1]],
+    'open' => [false, ['expenses_minor' => 1, 'moves_minor' => 1, 'moves_out_minor' => 0]],
     'one of them' => [true, ['moves_minor' => null]],
+    'without what went out' => [true, ['moves_out_minor' => null]],
     'less than nothing spent' => [true, ['expenses_minor' => -1]],
+    'less than nothing went out' => [true, ['moves_out_minor' => -1, 'moves_minor' => 1]],
+    'more net than went out' => [true, ['moves_out_minor' => 1, 'moves_minor' => -2]],
 ]);

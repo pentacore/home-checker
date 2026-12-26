@@ -320,3 +320,17 @@ it('lets the failure of the rate source propagate and stores nothing', function 
 it('binds the rate source to the Frankfurter implementation', function (): void {
     expect(resolve(RateSource::class))->toBeInstanceOf(FrankfurterRateSource::class);
 });
+
+it('reads the stored rates of many days in one query, and fetches none', function (): void {
+    Http::fake();
+    $row = ['base' => 'EUR', 'quote' => 'SEK', 'rate' => '11.00000000', 'date' => '2026-12-06', 'source_date' => '2026-12-04'];
+    DB::table('exchange_rates')->insert([$row, [...$row, 'quote' => 'USD'], [...$row, 'date' => '2026-12-07']]);
+    DB::enableQueryLog();
+
+    $rates = converter()->storedRates('SEK', array_map(CarbonImmutable::parse(...), ['2026-12-06', '2026-12-08']));
+
+    expect(DB::getQueryLog())->toHaveCount(1)
+        ->and(array_map(array_keys(...), $rates))->toBe(['2026-12-06' => ['EUR']])
+        ->and($rates['2026-12-06']['EUR'])->toEqual(converter()->convert(Money::zero('EUR'), 'SEK', CarbonImmutable::parse('2026-12-06')));
+    Http::assertNothingSent();
+});

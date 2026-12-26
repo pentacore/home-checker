@@ -13,7 +13,8 @@ use SensitiveParameter;
  *
  * `expensesMinor` is what left their money: own expenses, and the whole of the shared ones they paid. What a card paid is not
  * in it but in `onCardMinor`, since it leaves with the bill. `upcomingMinor` is the part of `expensesMinor` whose day has not
- * come. `movesMinor` is what was lent and paid back, above zero for money in.
+ * come. `movesMinor` is what was lent and paid back, above zero for money in, and
+ * `movesOutMinor` the part of it that went out.
  */
 final readonly class SpendingOfMonth
 {
@@ -28,7 +29,13 @@ final readonly class SpendingOfMonth
         #[SensitiveParameter] public array $moves,
         #[SensitiveParameter] public int $expensesMinor,
         #[SensitiveParameter] public int $movesMinor,
+        #[SensitiveParameter] public int $movesOutMinor,
         #[SensitiveParameter] public int $upcomingMinor,
         #[SensitiveParameter] public int $onCardMinor,
     ) {}
+
+    public static function nothing(): self
+    {
+        return new self([], [], [], 0, 0, 0, 0, 0);
+    }
 }

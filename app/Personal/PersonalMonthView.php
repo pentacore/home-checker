@@ -17,14 +17,15 @@ use SensitiveParameter;
  * payment counted by its monthly part. Either is null when a part of it is not known, and never too high instead.
  *
  * `expenses` is what was spent and left the person's money, `upcoming` the part of it that is still to come, and `onCard` what a
- * card paid, which is in neither figure. `moves` is what the ledger says was lent and paid back, above zero for money in.
+ * card paid, which is in neither figure. `moves` is what the ledger says was lent and paid back, above zero for money in, and
+ * `movesOut` the part of it that went out.
  *
  * `cardsWithoutPurchases` names the cards counted as if nothing new were bought with them, in a month to come: what is left is
- * then no more than a guess.
+ * then no more than a guess. `unknownDebts` has the ids of the debts too large to say what is paid on them.
  *
  * In a closed month everything is what was frozen, and `householdChanged` says that the household's part is another one
- * today. Its `household` says stored and closed, since it does not follow the household any more. `expenses` and
- * `moves` are null when it was closed before they counted, and nothing is `upcoming`: closing counted it as paid. `ledgerChange`
+ * today. Its `household` says stored and closed, since it does not follow the household any more. `expenses`,
+ * `moves` and `movesOut` are null when it was closed before they counted, and nothing is `upcoming`: closing counted it as paid. `ledgerChange`
  * is what the two would add to what is left if they were counted today, less what they did; null when that is nothing. `onCard`
  * is that of today.
  */
@@ -34,6 +35,7 @@ final readonly class PersonalMonthView
      * @param  string  $baseCurrency  The household's currency, which every figure but those of a line as it was agreed is in.
      * @param  list<PersonalLineView>  $lines
      * @param  list<string>  $cardsWithoutPurchases
+     * @param  list<string>  $unknownDebts
      */
     public function __construct(
         public CarbonImmutable $month,
@@ -47,10 +49,12 @@ final readonly class PersonalMonthView
         public bool $householdChanged,
         #[SensitiveParameter] public ?Money $expenses,
         #[SensitiveParameter] public ?Money $moves,
+        #[SensitiveParameter] public ?Money $movesOut,
         #[SensitiveParameter] public Money $upcoming,
         #[SensitiveParameter] public Money $onCard,
         #[SensitiveParameter] public ?Money $ledgerChange,
         #[SensitiveParameter] public array $cardsWithoutPurchases = [],
+        #[SensitiveParameter] public array $unknownDebts = [],
     ) {}
 
     /**
@@ -88,6 +92,7 @@ final readonly class PersonalMonthView
                 && ($today->state !== $household->state || $today->amount?->minor !== $household->amount?->minor),
             expenses: $month->money($month->expenses_minor),
             moves: $month->money($month->moves_minor),
+            movesOut: $month->money($month->moves_out_minor),
             upcoming: Money::zero($month->base_currency),
             onCard: Money::of($spending->onCardMinor, $month->base_currency),
             ledgerChange: self::ledgerChange($month, $spending),

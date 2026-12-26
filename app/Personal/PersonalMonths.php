@@ -6,11 +6,15 @@ namespace App\Personal;
 
 use App\Costs\MonthStatus;
 use App\Currency\CurrencyConverter;
+use App\Households\HouseholdPart;
 use App\Households\HouseholdParts;
+use App\Households\HouseholdPartState;
 use App\Models\User;
 use App\Personal\Expenses\MonthSpending;
+use App\Personal\Expenses\SpendingOfMonth;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use SensitiveParameter;
 
 /**
  * One person's months: a closed one as it was frozen, an open one and those to come calculated each time. Nothing is
@@ -91,6 +95,66 @@ final class PersonalMonths
         $calculator = self::calculator($owner);
 
         return array_map(fn (CarbonImmutable $month): PersonalMonthView => $calculator->planned($month, $baseCurrency, $households[$month->format('Y-m')], $spending->in($month)), $months);
+    }
+
+    /**
+     * Every month from one to another as `show()` has it, but for those before the first the person opened, and those to come as
+     * `coming()` has them. The queries are the same however many there are.
+     *
+     * A month without a household's part or spending given has its lines right and nothing else: what is left then lacks them.
+     *
+     * @param  CarbonImmutable  $from  The first day of a month, as `$to`.
+     * @param  array<string, HouseholdPart>  $households  by month (`Y-m`)
+     * @param  array<string, SpendingOfMonth>  $spending  by month (`Y-m`)
+     * @return array<string, PersonalMonthView> by month (`Y-m`)
+     */
+    public static function between(User $owner, CarbonImmutable $from, CarbonImmutable $to, #[SensitiveParameter] array $households, #[SensitiveParameter] array $spending): array
+    {
+        $started = self::firstOpened($owner);
+
+        if (! $started instanceof CarbonImmutable) {
+            return [];
+        }
+
+        $baseCurrency = $owner->householdOrFail()->base_currency;
+        $stored = $owner->personalMonths()
+            ->with(['lines.payment', 'lines.debt'])
+            ->whereBetween('month', [$from->toDateString(), $to->toDateString()])
+            ->get()
+            ->keyBy(fn (PersonalMonth $month): string => $month->month->format('Y-m'));
+        $months = [];
+
+        for ($month = $from->max($started); $month <= $to; $month = $month->addMonth()) {
+            $months[$month->format('Y-m')] = $month;
+        }
+
+        $rates = new PersonalRates(resolve(CurrencyConverter::class));
+        $rates->loadStored($baseCurrency, array_values(array_map(MonthCalculator::rateDay(...), $months)));
+
+        $calculator = MonthCalculator::for($owner, $rates);
+        $none = new HouseholdPart(HouseholdPartState::NoPart, null, incomplete: false, stored: false, closed: false);
+
+        foreach ($months as $key => $first) {
+            $month = $stored->get($key);
+            $household = $households[$key] ?? $none;
+            $spent = $spending[$key] ?? SpendingOfMonth::nothing();
+
+            $months[$key] = match (true) {
+                ! $month instanceof PersonalMonth => $calculator->planned($first, $baseCurrency, $household, $spent),
+                $month->status === MonthStatus::Closed => PersonalMonthView::frozen($month, $household, $spent),
+                default => $calculator->open($month, $household, $spent),
+            };
+        }
+
+        return $months;
+    }
+
+    /**
+     * The first month the person opened, from which their months count; null when they have not started.
+     */
+    public static function firstOpened(User $owner): ?CarbonImmutable
+    {
+        return $owner->personalMonths()->oldest('month')->first(['month'])?->month;
     }
 
     /**

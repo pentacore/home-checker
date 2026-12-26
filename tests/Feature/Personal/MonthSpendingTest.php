@@ -120,7 +120,8 @@ it('sums what left the money of the owner, what a card paid and what was lent', 
         ->and(array_map(fn (PersonalExpense $expense): string => $expense->id, $sams->own))->toEqualCanonicalizing(array_column($own, 'id'))
         ->and(array_map(fn (MemberEntry $entry): int => $entry->id, $sams->shared))->toBe(array_column($shared, 'id'))
         ->and(array_map(fn (MemberEntry $entry): int => $entry->id, $sams->moves))->toBe(array_column($moves, 'id'))
-        ->and(sumsOf(spendingOf($this->alex)))->toBe([9007, 583, 0, 0]);
+        ->and(sumsOf(spendingOf($this->alex)))->toBe([9007, 583, 0, 0])
+        ->and([$sams->movesOutMinor, spendingOf($this->alex)->movesOutMinor])->toBe([703, 120]);
 });
 
 it('stops calling an expense coming when its day is there, and changes no sum', function (): void {

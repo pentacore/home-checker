@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Households;
 
+use App\Costs\ContributionKind;
 use App\Costs\CostMonth;
 use App\Costs\CostMonthMember;
 use App\Costs\Exceptions\MonthCannotBePlanned;
@@ -34,9 +35,10 @@ final class HouseholdParts
 {
     /**
      * @param  list<CarbonImmutable>  $months  Any date in each month; the queries are the same however many there are.
+     * @param  bool  $withLines  Whether to tell what each part is made of; it changes nothing else.
      * @return array<string, HouseholdPart> By month (`Y-m`), in the order asked for.
      */
-    public static function of(User $member, array $months): array
+    public static function of(User $member, array $months, bool $withLines = false): array
     {
         if ($months === []) {
             return [];
@@ -60,7 +62,7 @@ final class HouseholdParts
             $storedMonth = $stored->get($key);
 
             if ($storedMonth instanceof CostMonth) {
-                $parts[$key] = self::stored($storedMonth, $member, fn (): MonthView => StoredMonthView::of($storedMonth, $incomes));
+                $parts[$key] = self::stored($storedMonth, $member, fn (): MonthView => StoredMonthView::of($storedMonth, $incomes), $withLines);
 
                 continue;
             }
@@ -71,7 +73,7 @@ final class HouseholdParts
                 $planner ??= MonthPlanner::for($household);
 
                 return MonthView::fromPlanned($planner->plan($month));
-            });
+            }, $withLines);
         }
 
         return $parts;
@@ -98,7 +100,7 @@ final class HouseholdParts
     /**
      * @param  Closure(): MonthView  $view
      */
-    private static function stored(CostMonth $month, User $member, Closure $view): HouseholdPart
+    private static function stored(CostMonth $month, User $member, Closure $view, bool $withLines): HouseholdPart
     {
         $own = $month->participants->firstWhere('user_id', $member->id);
 
@@ -109,13 +111,14 @@ final class HouseholdParts
             $view,
             stored: true,
             closed: $month->status === MonthStatus::Closed,
+            withLines: $withLines,
         );
     }
 
     /**
      * @param  Closure(): MonthView  $view
      */
-    private static function planned(HouseholdParticipants $participants, CarbonImmutable $month, User $member, Closure $view): HouseholdPart
+    private static function planned(HouseholdParticipants $participants, CarbonImmutable $month, User $member, Closure $view, bool $withLines): HouseholdPart
     {
         try {
             $parties = $participants->inMonth($month);
@@ -131,14 +134,15 @@ final class HouseholdParts
             $view,
             stored: false,
             closed: false,
+            withLines: $withLines,
         );
     }
 
     /**
      * @param  Participant|null  $own  The member as a contributor of the month.
-     * @param  Closure(): MonthView  $view  The month calculated; called only when the amount is not known without it.
+     * @param  Closure(): MonthView  $view  The month calculated; called only when the amount is not known without it, or the lines are asked for.
      */
-    private static function part(User $member, int $payerId, ?Participant $own, Closure $view, bool $stored, bool $closed): HouseholdPart
+    private static function part(User $member, int $payerId, ?Participant $own, Closure $view, bool $stored, bool $closed, bool $withLines): HouseholdPart
     {
         $isPayer = $payerId === $member->id;
 
@@ -148,11 +152,14 @@ final class HouseholdParts
 
         $known = $isPayer ? null : $own->known();
 
+        $showsLines = $withLines && $member->isManager() && ($isPayer || $own->kind === ContributionKind::Share);
+        $month = $known instanceof Money && ! $showsLines ? null : self::ready($view);
+        $lines = $showsLines && $month instanceof MonthView ? self::lines($month, $isPayer ? null : $member->id) : null;
+
         if ($known instanceof Money) {
-            return new HouseholdPart(HouseholdPartState::Amount, $known, incomplete: false, stored: $stored, closed: $closed);
+            return new HouseholdPart(HouseholdPartState::Amount, $known, incomplete: false, stored: $stored, closed: $closed, lines: $lines);
         }
 
-        $month = self::ready($view);
         $amount = $isPayer ? $month?->split->payerRemainder : $month?->split->transferOf($member->id)?->effective;
 
         if (! $month instanceof MonthView || ! $amount instanceof Money) {
@@ -162,9 +169,31 @@ final class HouseholdParts
         return new HouseholdPart(
             HouseholdPartState::Amount,
             $amount,
-            incomplete: array_any($month->lines, fn (MonthLineView $line): bool => $line->basis === 'no_data'),
+            incomplete: array_any($month->lines, self::lacksFigure(...)),
             stored: $stored,
             closed: $closed,
+            lines: $lines,
         );
+    }
+
+    /**
+     * What each line of the month is for one person, from the split the amount comes from.
+     *
+     * @param  int|null  $sharerId  null for the payer
+     * @return list<HouseholdPartLine>
+     */
+    private static function lines(MonthView $month, ?int $sharerId): array
+    {
+        return array_map(fn (MonthLineView $line): HouseholdPartLine => new HouseholdPartLine(
+            $line->name,
+            $line->categoryId,
+            $sharerId === null ? $line->share->payerPart : $line->share->parts[$sharerId] ?? Money::zero($line->share->shared->currency),
+            self::lacksFigure($line),
+        ), $month->lines);
+    }
+
+    private static function lacksFigure(MonthLineView $line): bool
+    {
+        return $line->basis === 'no_data';
     }
 }
