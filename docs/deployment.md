@@ -182,9 +182,13 @@ Database changes are applied before the new version starts. The running version 
 
 To go back a version, set the older tag **and** restore the backup from before the upgrade. An older version doesn't undo database changes.
 
+### Going back from the version with expenses
+
+Going back to 2.5.0 or earlier takes the backup from before the upgrade. What was entered after it is lost, for the whole household. An older version does start on the new database, but what is left each month is then wrong, and some changes on the personal page fail; see [Development](development.md#going-back-a-version).
+
 ### Going back from the version with personal debts
 
-This is an exception: going back to 2.3.0 or 2.4.0 needs neither the backup nor a database change. Set the older tag and run `docker compose up -d`. Never run `migrate:rollback`, which deletes the debts. Back up before the upgrade all the same.
+This is an exception: going back from 2.5.0 to 2.3.0 or 2.4.0 needs neither the backup nor a database change. Set the older tag and run `docker compose up -d`. Never run `migrate:rollback`, which deletes the debts. Back up before the upgrade all the same.
 
 On the older version:
 

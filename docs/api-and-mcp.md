@@ -17,16 +17,16 @@ Go to **Settings → API tokens**, choose what the token may do and how long it 
 | `create` | Adding new records |
 | `update` | Changing existing records |
 | `delete` | Removing records |
-| `personal` | Your personal page, with your debts, and what others share with you of theirs, together with the abilities above |
+| `personal` | Your personal page, with your expenses and debts, and what others share with you of theirs, together with the abilities above |
 
 - No ability includes another. A token with only `update` can't create anything.
-- A token with `personal` also reaches your debts: what you owe, the interest and the forecasts. That goes for tokens made before debts existed too.
+- A token with `personal` also reaches your debts and what you spend: what you owe, the interest and the forecasts, each expense, and which card paid. That goes for tokens made before those existed too.
 - `personal` does nothing by itself: reading your personal page needs `personal` and `read`, and changing it `personal` and the ability for the change. It is off unless you choose it when you create the token, and tokens made before it existed don't have it. Create a new token to get it.
 - Confirming an invoice needs both `create` and `update`, because it can also add a cost.
 - A token lasts 30 days, 90 days (the default), a year, or until you revoke it.
 - Give a token only the abilities it needs. For an agent that should only answer questions, that is `read`.
 
-A token acts as the member who created it, with that member's role. A contributor's token can only use `me`, the four reads under [Your own figures](#your-own-figures) and the [personal page](#your-personal-page).
+A token acts as the member who created it, with that member's role. A contributor's token can only use `me`, the four reads under [Your own figures](#your-own-figures), the list of [categories](#categories) and the [personal page](#your-personal-page), except sharing an expense.
 
 Tokens, passwords, two-factor authentication, passkeys and your own name and email can only be managed in the web app. So can the accounts of others: adding a member, changing an email or role, making a password link, removing two-factor login, deactivating and reactivating. A token that leaks therefore can't create or take over an account. Through the API a manager can list members, change a member's name and language, and set contributions and incomes.
 
@@ -95,12 +95,18 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/debts/{debt}/rates`, `/rates/{rate}` | `POST`; `DELETE` | Interest and fee from a given month |
 | `/debts/{debt}/plans`, `/plans/{plan}` | `POST`; `DELETE` | How it is paid from a given month |
 | `/months/{month}/debt-payments` | `POST` | An extra payment, in a month without a line of the debt |
+| `/expenses`, `/expenses/{expense}` | `GET`, `POST`; `PATCH`, `DELETE` | What you spent in a month, and your part of the ledger's expenses apart from it; add, change or delete one of your own |
+| `/expenses/coming` | `GET` | What is entered for a day after today |
+| `/expenses/{expense}/share` | `POST` | Move your own expense to the household's ledger. Needs `create` and `delete`, and is only for managers. It can't be undone |
+| `/ledger-entries/{entry}/card` | `PUT` | Which of your cards paid an expense in the ledger that you paid |
+| `/overview` | `GET` | Where your money went, by category, in twelve months |
 | `/pay`, `/pay/{pay}` | `GET`, `POST`; `DELETE` | Pay after tax |
-| `/shares`, `/shares/{member}` | `GET`; `PUT` | Who may see what: `none`, `picked` or `all` |
+| `/shares`, `/shares/{member}` | `GET`; `PUT` | Who may see what: `none`, `picked` or `all`, and whether `all` includes the expenses |
 | `/shared` | `GET` | Who shares with you |
 | `/shared/{owner}/payments` | `GET` | Their payments: the picked ones, or all of them |
 | `/shared/{owner}/months`, `/months/{month}`, `/coming` | `GET` | Their months, when they share the whole page |
 | `/shared/{owner}/debts`, `/debts/{debt}` | `GET` | Their debts, when they share the whole page |
+| `/shared/{owner}/expenses`, `/overview` | `GET` | Their expenses and overview, when they share those too |
 
 - A figure that isn't known is `null`, never zero.
 - `left` is what is left in the month, and `spread` the same with yearly payments spread out.
@@ -120,6 +126,48 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 - To use a payment you have tried, store the same one under `plans` with `replace_later: true`. `replaces` in the answer to the try lists the later ones that go then.
 - One debt lists at most 600 months. When there are more, ask again with `from` set to `next_from`.
 - A line of a month that comes from a debt has its `debt_id`, and `debt_left` is what is owed after the payment. `asks_for_bill` is `true` when a card has no balance for that month. `cards_without_purchases` in a coming month names the cards that make `left` and `spread` too high if they are used.
+
+#### Expenses and the overview
+
+[What counts where](user-guide.md#what-counts-where) in the user guide explains why the two differ.
+
+- `left` of a month is after the expenses. `expenses` is what has left your money, the whole of the shared ones you paid included. `upcoming` is the part of it whose day has not come. `on_card` is what cards paid, and is in neither.
+- `moves` is what the ledger says was lent and paid back, above zero for money in, and `moves_out` the part that went out. `ledger_change` is what `left` of a closed month would differ by with the ledger as it is today; `null` when that is nothing.
+- `expenses` and `moves` are `null` in a month that was closed before they counted. In one that was opened before that, `expenses` has your own alone and `moves` is 0.
+- The overview gives twelve months that end with `month`. Only the last has the `entries` of each row; ask for another month to see its.
+- `total` is `null` as long as something is `missing`: `household`, `rate`, `debt` or `before_start`. `incomplete` means that a cost without a figure counts as zero, and `without_figure` names those. Never compare a month that is `running`, `incomplete` or without a `total` with another.
+- `explanation` is the difference between the total and what went out of `left`, to the öre.
+- A request that adds an expense has no key against repeats. If the answer is lost, read the list before you send it again.
+- In a closed month only the category of an expense can be changed; anything else answers 409.
+
+#### Sharing the expenses
+
+- `includes_expenses` in `/shares` is `true`, `false` or `null`. `null` means that the page was shared before there were expenses and you haven't answered. The member then sees nothing of them, and can't tell that from a no.
+- Send `level: "all"` alone to share the whole page with someone new, or to raise it to that, and the expenses are included. Send `includes_expenses: false` with it to leave them out. For a page that is shared already, `level: "all"` alone keeps the answer as it was.
+- Send `includes_expenses` alone to answer. It never starts a sharing: when the whole page isn't shared, it answers 422, and so does `includes_expenses` with less than `all`.
+- `views` in `/shared` has `expenses` when there are any to ask for.
+- In a shared month, `left_before_expenses` is `true` when the owner doesn't share the expenses. `left` and `spread` are then before them, and the fields of the expenses aren't there. Nor is `category_id` on lines, payments and debts.
+- `ledger_change` is never in a shared month.
+
+A contributor who may see someone's expenses doesn't see the household's ledger, so the answers have another shape:
+
+| | A manager gets | A contributor gets |
+|---|---|---|
+| Month | `expenses` with the whole of the shared ones the owner paid, `moves` and `moves_out` | `expenses`, `upcoming` and `on_card` of the owner's own alone, and `ledger`, all that the ledger adds to `left`, as one figure |
+| Overview | `explanation`, and `covered` on a card's bill | Neither. The household is one row, and so are the shares of entries they have no part in, with `kind` `ledger` and no `entries` |
+| Expenses | All of them | The owner's own, and the shared ones they have a part in themselves |
+
+### Categories
+
+| Request | MCP tool | What |
+|---|---|---|
+| `GET /api/v1/categories` | `homechecker_categories_list` | The household's categories, the removed ones last. For contributors too |
+| `POST /api/v1/categories` | `homechecker_categories_create` | Add one. The name of a removed one brings that back, with its id |
+| `PATCH /api/v1/categories/{category}` | `homechecker_categories_update` | Rename, move, remove or bring back |
+| `DELETE /api/v1/categories/{category}` | `homechecker_categories_delete` | Remove. What has it keeps it |
+| `GET /api/v1/statistics/categories` | `homechecker_statistics_categories` | Where the household's money went, in each month it has opened |
+
+`category_id` is on costs, month lines, ledger entries, and personal payments, debts, lines and expenses. `null` takes it away. It can only be set on a month line that is not of a cost, a payment or a debt: any other has the category of that.
 
 ### Changes in 2.0.0
 
@@ -180,9 +228,10 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
-| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_pay`, `personal_shares`, `personal_shared` |
+| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
+| Categories | `categories` |
 | Ledger | `ledger_entries`, `ledger_balances`, `ledger_parties` |
 | Invoices | `invoice_imports` |
 | Mortgage | `mortgage`, `mortgage_parts`, `mortgage_part_terms`, `mortgage_actuals`, `mortgage_scenarios`, `mortgage_projection`, `property`, `property_valuations`, `amortisation_rules`, `amortisation_status` |
@@ -193,4 +242,4 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 - **History:** every change an agent makes to the household's data is recorded with the token and tool it used. Changes to your personal page aren't recorded.
 
 > [!CAUTION]
-> An agent whose token has both `create` and `update` can confirm invoices itself. Leave out one of them if a person should always do that.
+> An agent whose token has both `create` and `update` can confirm invoices itself. Leave out one of them if a person should always do that. With `create`, `delete` and `personal` it can move a private expense to the ledger, where others read it.

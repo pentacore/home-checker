@@ -11,6 +11,7 @@ It was built to replace a shared spreadsheet, and it assumes a Swedish household
 - **Months.** Each month gets a line for every recurring cost. Enter what was actually paid, add one-off costs, and close the month to freeze it. HomeChecker works out what each person transfers to the one who pays the bills.
 - **Members.** Managers add and deactivate people in the app. Each person who contributes pays a share of the costs or a fixed amount, and someone who only contributes, such as an older child, sees only their own part.
 - **Personal page.** Everyone has a private page with their own payments, loans and credit cards, what is left each month, and when each debt is paid off. Nobody else sees it unless they share it.
+- **Expenses and categories.** Write down what you buy, for yourself or shared, and see where the money goes: your own on your private page, and the household's in the statistics.
 - **Costs.** A cost is split equally or by income. A new amount or split applies from a month you choose, so history never changes.
 - **Utilities.** Electricity is calculated from prices and usage, and other metered supplies from a unit price and quantity.
 - **Ledger.** Shared expenses, debts and payments, between members or with other people, netted to one balance per pair.

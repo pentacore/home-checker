@@ -30,6 +30,9 @@ vendor/bin/sail pnpm run dev
 - **Every change is audited.** Write household data through models that use `Audited`, never with bulk queries. What is on a personal page is the exception: it is in no history.
 - **What is personal starts from the caller.** Look it up through the signed-in person, never through the household. `App\Personal\PersonalAccess` is the only way to someone else's, and it asks what is shared now. Personal texts and amounts are marked `#[SensitiveParameter]` and never logged.
 - **A debt is projected in one place,** `App\Personal\Debts\DebtProjector`, for the pages, the months and the API alike. The frontend never works out interest or a month to come. Debts are changed only through `DebtEditor`, which keeps the lines of the open months in step.
+- **The categories and Left are tied to the öre.** `App\Personal\Overview\Explanation` holds the rule. Anything new that takes from Left, or counts in a category, needs its place there. Read overviews in tests through `Tests\Support\OverviewRule`, which checks it; `tests/Feature/Personal/RandomHomes` does so for households made at random.
+- **Personal changes take one lock first.** `App\Personal\OwnerLock` locks the owner's row in `users`, then come their months, in month order. Personal code neither locks nor writes a table of the household. `ExpenseSharer` is the exception: it locks the household first and then the owner, and whatever takes both must do it in that order. Fetch exchange rates before any lock.
+- **What others see of the expenses goes through `App\Personal\SharedExpenses`.** A card that paid an entry of the ledger is kept in `personal_card_marks`, and nothing of the household may tell that it is there.
 - **Every text is translated.** Add it to both `lang/sv.json` and `lang/en.json`.
 - **Every page works from 375 px wide**, without scrolling sideways.
 
@@ -58,7 +61,7 @@ vendor/bin/sail pnpm exec playwright install chromium
 vendor/bin/sail composer test:responsive
 ```
 
-`tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails. The page it searches for has payments, a debt that is shown to others, one that isn't and a card. If you add a figure or a text to a personal page, add it there, with a value that occurs nowhere else.
+`tests/Feature/Personal/LeakTest.php` asks for every page, API route and reading MCP tool as someone else, and searches the answers for what is on a personal page. It goes by the router, so a new route is included by itself. If the route has a parameter of a new name, give it a value in `householdParameters()`; until then the test fails. The page it searches for has payments, a debt that is shown to others, one that isn't, a card, expenses and shared expenses. It also compares whole answers with and without what is private, so a count, an order or a sum that gives something away fails too. If you add a figure or a text to a personal page, add it there, with a value that occurs nowhere else.
 
 To run one file:
 
@@ -79,6 +82,22 @@ To check the production image:
 docker build -f docker/production/Dockerfile -t home-checker:local .
 docker/production/smoke-test.sh home-checker:local
 ```
+
+## Going back a version
+
+An older version runs on the newer database, since it doesn't undo migrations, and `migrate:rollback` is refused in production. So write a migration with that in mind, and try the code of the latest release against it. The steps for whoever runs a server are in [Deployment](deployment.md#upgrade).
+
+2.5.0 on the database of the version with expenses starts and shows what it did before, but these fail with an error, because the new constraints refuse what it writes:
+
+| What | Why |
+|---|---|
+| Sharing picked payments, new or instead of the whole page | `personal_shares_expenses_with_all` wants `includes_expenses` to be false then, and 2.5.0 leaves it as it is |
+| Reopening a personal month that the newer version closed | `personal_months_spending_frozen` allows frozen sums only in a closed month, and 2.5.0 doesn't clear them |
+| Deleting a card that expenses are marked with | The foreign keys of `personal_expenses` and `personal_card_marks` |
+
+It also knows nothing of the expenses, so Left is too high in open months, and in a closed one it isn't the sum of what is shown. That is why going back takes the backup.
+
+In a development database, `migrate:rollback` undoes the four migrations. It deletes the expenses, the card marks, the categories and every answer about sharing.
 
 ## CI and releases
 

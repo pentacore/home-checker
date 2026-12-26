@@ -111,11 +111,12 @@ Someone living alone, or the only one on a share, carries all the costs apart fr
 
 ## Personal page
 
-Everyone, contributors included, has a page of their own for what they pay themselves, such as a phone or a gym, and what is left each month. Only you see it, until you [share it](#share-your-page). Nothing you do there changes a figure of the household or shows in its history.
+Everyone, contributors included, has a page of their own for what they pay themselves, such as a phone or a gym, and what is left each month. Only you see it, until you [share it](#share-your-page). Nothing you do there changes a figure of the household or shows in its history, except an expense you choose to [share in the ledger](#shared-expenses).
 
 You find it in the menu under **Personal**:
 
 - **My month:** what comes in, what goes out and what is left.
+- **My expenses:** what you buy, and where your money goes.
 - **My payments:** your payments, extra incomes and pay, and who may see them.
 - **My debts:** your loans, credit cards and instalments, and when they are paid off.
 - **Shared with me:** what others share with you. It is only there while someone does.
@@ -138,7 +139,7 @@ Say that Sam's pay is 30 000 kr, and that Sam's part of the household is 10 958.
 - **Left** counts what falls due that month. In March it is 2 400 kr less.
 - **With yearly payments spread out** counts a part of each payment every month instead: 2 400 / 12 = 200 kr for the insurance. Payments every quarter and half-year are spread the same way, and so are debts paid every quarter. When a debt changes between monthly and quarterly payments, this figure can be a little off in the months around the change. **Left** is right all the time.
 
-Both are before food and other daily spending. If more goes out than comes in, the page shows a shortfall.
+Both are after the [expenses](#expenses) you have entered for the month. As long as there are none, they are before food and other daily spending, and the page says so. If more goes out than comes in, the page shows a shortfall.
 
 - **Pay** is **My pay after tax** on My payments. Until you enter it, your income under **Settings → Household** is used, which may be before tax. Your own pay never changes how the costs are split.
 - **The household** is what you transfer. For the payer it is what remains of the costs when the others have transferred theirs. Someone who doesn't contribute has no such line.
@@ -146,6 +147,90 @@ Both are before food and other daily spending. If more goes out than comes in, t
 - **Incomplete** by the household's line means that a utility has no reading yet, and counts as zero.
 
 Below the current month are the 12 coming ones, so that you see the expensive months in time.
+
+### Expenses
+
+**My expenses** is for what you buy, day by day. Choose **Add expense**, there or on My month, and enter the amount, what it was, the day and a category. If you have bought the same thing before, its category is suggested. **Save and add another** keeps the form open for the next one.
+
+- **Upcoming:** the day can be up to a year ahead. The expense counts in the month of its day already now.
+- **Paid with:** choose one of your credit cards if you paid with it. See [Paid by card](#paid-by-card).
+- **What comes back** every month, such as a phone, belongs on [My payments](#payments) instead.
+- **In a closed month** only the category can be changed. Reopen the month to change the rest.
+- **If the answer is lost**, because the connection broke, the page says that the expense may have been saved. Look in the list before you enter it again.
+
+The page shows the total of the month, how it is divided by category, and twelve months side by side. Your payments, debts and part of the household's costs are there too, not only what you have entered.
+
+#### Shared expenses
+
+A manager can choose **Shared expense** for something that is split with others. It is then written in the [ledger](#ledger), and the form says who sees it there. An expense that was only yours can be made shared later, but not the other way round.
+
+A contributor can't add to the ledger, but sees the shared expenses they paid or have a share of.
+
+If you have entered the same purchase both as your own and in the ledger, it counts twice. When the amounts are the same and the days close, the page asks **Is it the same purchase?** Nobody else is told.
+
+#### What counts where
+
+**Left** is about money that comes and goes. The **categories** are about what was your own to pay. That is why the total on My expenses is seldom the same as what went out of Left:
+
+| | Takes from Left | Counts in a category |
+|---|---|---|
+| Your own expense | The amount | The amount |
+| A shared expense you paid | All of it | Your share |
+| A shared expense someone else paid | Nothing, until you pay them back | Your share |
+| Either of the first two, paid by card | Nothing: the card's bill does | The same as without the card |
+| You are paid back | Adds to Left | Nothing |
+| You pay someone back | What you pay | Nothing |
+| You lend money, or borrow it | Out when you lend, in when you borrow | Nothing |
+| Payments, debts and the household | The same as before | The same, each in its category |
+
+Say that Sam's pay is 25 000 kr, the household 6 000 kr, subscriptions 640 kr and a loan 1 000 kr. Sam buys food for 3 200 kr and has fun for 850 kr. Sam also pays 600 kr for a dinner and shares it equally with Alex:
+
+| | Left | Categories |
+|---|---|---|
+| The household | −6 000 kr | Boende 6 000 kr |
+| Food, and the dinner | −3 200 kr and −600 kr | Mat 3 500 kr |
+| Loan | −1 000 kr | Skulder 1 000 kr |
+| Fun | −850 kr | Nöjen 850 kr |
+| Subscriptions | −640 kr | Abonnemang 640 kr |
+| **Together** | **−12 290 kr**, so 12 710 kr is left | **11 990 kr** |
+
+The difference of 300 kr is Alex's half, which Sam has laid out. When Alex pays it back, Left rises by 300 kr that month and the categories don't change. For Alex the dinner is 300 kr in Mat at once, and nothing in Left until Sam is paid back.
+
+**Why is it not the same as Left?** on the page shows the sum for your month.
+
+#### Paid by card
+
+A purchase by card counts in its category in the month you buy it. It leaves your money when the bill is paid, so Left goes down then and not before.
+
+The bill is not counted again. What you pay to the card first covers the purchases you have entered in earlier months, and only the rest counts, in the category of the card. Say that you enter purchases of 2 000 kr in December:
+
+| | You pay | In the card's category |
+|---|---|---|
+| January | 1 500 kr | Nothing. 500 kr of the purchases waits |
+| February | 1 500 kr | 1 000 kr, as 500 kr covers the rest |
+
+So you don't have to enter everything you buy by card: what you leave out counts with the bill. Don't add what is on the bill to My payments as well. What you paid to a card before your first month here isn't known, so the first bill can be taken for purchases it had nothing to do with.
+
+An expense never changes what you owe on the card. A card you have paid expenses with can be ended, but not deleted.
+
+#### When a figure is missing
+
+- **A dash** instead of the total means that something isn't known, such as the household's month or an exchange rate. The page says what.
+- **No figure yet:** a cost of the household that has no reading counts as zero. The total is shown with the names of those costs, and the month is not compared with another.
+- **Before your first month** only the expenses you entered are shown, without a total.
+
+#### Months from before the upgrade
+
+The ledger counts only in months opened after the version with expenses was installed. In a month that was open by then, your own expenses count, but not shared expenses, loans or repayments, since you may have added those as lines by hand. That doesn't change if you reopen the month.
+
+### Categories
+
+Everyone in the household has the same list of categories. It starts with Boende (housing), Mat (food), Transport, Hälsa (health), Kläder (clothes), Nöjen (fun), Abonnemang (subscriptions), Skulder (debts) and Övrigt (other). Managers change it under **Settings → Categories**, up to 50.
+
+- **Remove** a category and it can't be chosen any more, but what has it keeps it. **Bring back** undoes that, and so does adding one with the same name.
+- **Choose categories**, on My expenses, lists your payments, debts and one-off lines, so that you can give each a category. A debt starts in Skulder. A manager can do the same for the household's costs there.
+- A choice counts for earlier months too, closed ones included. No amount changes.
+- Which category you choose for your own things is private. What a manager chooses for the household's costs is seen by all managers, and is in the history.
 
 ### Payments
 
@@ -155,7 +240,7 @@ A payment or an extra income is made every month, quarter, half-year or year, or
 - **Final month:** for a payment that ends. The page then shows when the last payment is.
 - **Delete:** for a payment added by mistake. Once it is in a closed month, or you have entered something on it, give it a final month instead.
 
-**Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. By amount, a credit card without its bill comes last, until you enter the bill or what you actually paid, or close the month. Each browser remembers its own choice.
+**Sort the list** by the order added, next payment, amount per month or name, and turn it round with the arrow. By amount, a yearly payment counts as a twelfth, one made once counts in full, and each currency is kept together. The lines on My month can be sorted by the order added, amount or name; the pay and the household stay on top. By amount, a credit card without its bill comes last, until you enter the bill or what you actually paid, or close the month. In a coming month it stands by the amount that is expected. Each browser remembers its own choice.
 
 ### Debts
 
@@ -231,13 +316,13 @@ For a card used on and on, the page compares the bill in 12 months and the inter
 
 A new month opens by itself during the night, once you have started. If one was missed you can open it by hand.
 
-**In an open month** you can enter what you really paid or were paid, write a comment, and add a line for something in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt.
+**In an open month** you can enter what you really paid or were paid, write a comment, add an [expense](#expenses), and add money that comes in that month only. What you really paid in another currency can be entered in the household's currency, as on the bank statement, except on the line of a debt.
 
 A [debt](#debts) has a line in each month a payment is due, with what is left after it. The line follows the debt until you enter an actual amount or close the month. A card that isn't ended has a line in every month you open, also when nothing is owed.
 
 If you change a payment so that it is no longer due that month, its line goes away. If you have written a comment on the line it stays, but it doesn't count unless you have also entered an actual amount.
 
-**Close the month** if you want to freeze it. You never have to. A closed month keeps its figures whatever changes later, and you can reopen it. If the household's month isn't closed yet, your part can still change, so the page asks you first. If your part has changed since, the closed month says so. The month can't be closed while your part, or an exchange rate, isn't known.
+**Close the month** if you want to freeze it. You never have to. A closed month keeps its figures whatever changes later, and you can reopen it. If the ledger has changed since, the page says by how much. If the household's month isn't closed yet, your part can still change, so the page asks you first. If your part has changed since, the closed month says so. The month can't be closed while your part, or an exchange rate, isn't known.
 
 ### Share your page
 
@@ -246,12 +331,15 @@ Under **Sharing** on My payments you choose what each of the others may see:
 | | They see |
 |---|---|
 | **Nothing** | Nothing. This is how it starts |
-| **Picked payments** | The payments with **Show to others** turned on: name, planned amount, how often, next and last payment and comment, and what they add up to this month. A debt can be one of them |
-| **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest and forecasts. That includes your pay and your part of the household's costs |
+| **Picked payments** | The payments with **Show to others** turned on: name, planned amount, how often, next and last payment and comment, and what they add up to this month. A debt can be one of them, without its last payment |
+| **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest and forecasts. That includes your pay and your part of the household's costs, and your expenses unless you leave them out |
 
 - With picked payments nothing tells that there are others. What you really paid, comments on a month and extra incomes are never included.
 - A debt that is picked is shown as a payment: the next one planned, without the balance, the interest, the fee or when it is paid off. Usually that does not tell what you owe, but the last payment is whatever is left, and after it the debt is gone from the list. With straight amortisation the amounts get smaller as the interest does, so someone who follows them can work out roughly what you owe. A card can't be picked, because what is paid often tells what is owed.
 - **Show to others** is the same for everyone you share picked payments with.
+- **Expenses too, and which card you paid with** goes with the whole page, and can be turned off for each person. They then see what you have bought, where your money goes and which card you used, also for the expenses you share. Without it they see what is left *before* expenses, and the page tells them that it is before.
+- **If you shared your whole page before there were expenses**, that person sees nothing of them until you have answered. My expenses and Sharing ask you, by name. You can change the answer at any time.
+- **A contributor** you share the expenses with doesn't see the household's costs or ledger, so those are one sum each: the household, and the shared expenses that person has no part in. They are told no text, category or number of those, but someone who compares your figures can work out what they come to, and how much of it was paid by card. If there was only one, that is its amount.
 - Those you share with can look, but not change anything or try another payment.
 - Nobody gets a notice when you start or stop. You can stop at any time and it works at once, though a browser where that person is still signed in may show a page it has already loaded.
 - An API token that covers your personal page also reaches your debts; see [Create a token](api-and-mcp.md#create-a-token).
@@ -285,6 +373,8 @@ The ledger is for money outside the monthly costs. It covers the members, and co
 - **Expense:** one person paid, and the cost is split equally, by amount or by percentage.
 - **Debt:** one person owes another an amount.
 - **Payment:** someone paid back what they owed.
+
+**Debt** is for money that was handed over. If you bought something for someone, use **Expense** with the whole share on them, so that it lands in the right [category](#what-counts-where).
 
 Each pair has one balance, with debts in both directions set off against each other. Only a payment can name a deactivated member.
 
@@ -324,6 +414,7 @@ You can then:
 
 - **Forecast** shows coming months, calculated from today's costs, incomes and exchange rates.
 - **Statistics** covers closed months: totals per group and person, each cost over time, what has changed since a given month, year over year, utilities, and mortgage interest.
+- **Statistics → Categories** shows where the household's money goes, in open months too. It holds the costs in full, and the expenses in the ledger that at least two members share. Nobody's own expenses are in it, nor which card paid. A month where a cost lacks its figure is marked, and not compared with another.
 - **History** lists every change to the household's data: who made it, when, and whether it came from the web app, the API, an AI agent or the server. Entries can't be edited or removed.
 
 ## Language
