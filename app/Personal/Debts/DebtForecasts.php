@@ -10,6 +10,7 @@ use App\Money\Money;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthLine;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use SensitiveParameter;
 
 /**
@@ -33,15 +34,17 @@ final class DebtForecasts
     /**
      * @param  list<PersonalDebt>  $debts
      * @param  array<string, array<string, int>>  $paid  by debt id and month (`Y-m`)
+     * @param  array<string, array<string, int>>  $planned  the same: what its line has as planned, 0 when the debt was not due
      * @param  list<CarbonImmutable>  $openMonths  the present one first, then the latest
      * @param  array<string, array<string, PersonalMonthLine>>  $openLines  those of the open months, by debt id and month (`Y-m`)
      */
     private function __construct(
         #[SensitiveParameter] private readonly array $debts,
         #[SensitiveParameter] private readonly array $paid,
+        #[SensitiveParameter] private readonly array $planned,
         #[SensitiveParameter] private readonly array $openMonths,
         #[SensitiveParameter] private readonly array $openLines,
-        private readonly CarbonImmutable $now,
+        public readonly CarbonImmutable $now,
     ) {}
 
     public static function for(User $owner): self
@@ -52,11 +55,14 @@ final class DebtForecasts
         $months = $owner->personalMonths()->orderByDesc('month')->get()->keyBy('id');
         $now = CarbonImmutable::now();
         $paid = [];
+        $planned = [];
         $openLines = [];
 
         foreach ($lines as $line) {
             $month = $months[$line->personal_month_id];
             $key = $month->month->format('Y-m');
+            // One that is not due keeps an amount that is only shown: what is paid then is extra.
+            $planned[$line->personal_debt_id ?? ''][$key] = $line->due ? $line->planned_minor : 0;
 
             if ($line->actual_minor !== null || $month->status === MonthStatus::Closed) {
                 $paid[$line->personal_debt_id ?? ''][$key] = $line->counts() ? $line->effective()->minor : 0;
@@ -70,7 +76,7 @@ final class DebtForecasts
         $open = $months->where('status', MonthStatus::Open)->map(fn (PersonalMonth $month): CarbonImmutable => $month->month);
         [$present, $others] = $open->partition(fn (CarbonImmutable $month): bool => $month->isSameMonth($now));
 
-        return new self(array_values($debts->all()), $paid, [...$present->values(), ...$others->values()], $openLines, $now);
+        return new self(array_values($debts->all()), $paid, $planned, [...$present->values(), ...$others->values()], $openLines, $now);
     }
 
     /**
@@ -79,6 +85,47 @@ final class DebtForecasts
     public function debts(): array
     {
         return $this->debts;
+    }
+
+    /**
+     * What was paid on a debt in the months in which that is known: something was entered, or a line was closed.
+     *
+     * @return array<string, int> by month (`Y-m`), in any order
+     */
+    public function paidOn(PersonalDebt $debt): array
+    {
+        return $this->paid[$debt->id] ?? [];
+    }
+
+    /**
+     * What was to be paid on a debt in the months it has a line in, as a closed one froze it.
+     *
+     * @return array<string, int> by month (`Y-m`), in any order
+     */
+    public function plannedOn(PersonalDebt $debt): array
+    {
+        return $this->planned[$debt->id] ?? [];
+    }
+
+    /**
+     * What was owed on a debt before it was followed, which only its history asks for. Those of all debts are read at once, the
+     * first time.
+     *
+     * @return array<string, int> by month (`Y-m`), the earliest first
+     */
+    public function olderBalancesOf(PersonalDebt $debt): array
+    {
+        new Collection($this->debts)->loadMissing('olderBalances');
+
+        return $this->stored($debt)->olderBalances->mapWithKeys(fn (OlderBalance $balance): array => [$balance->month->format('Y-m') => $balance->balance_minor])->all();
+    }
+
+    /**
+     * The debt as `for()` read it, with all that is entered about it.
+     */
+    public function stored(PersonalDebt $debt): PersonalDebt
+    {
+        return array_find($this->debts, fn (PersonalDebt $stored): bool => $stored->id === $debt->id) ?? $debt;
     }
 
     /**
@@ -299,10 +346,5 @@ final class DebtForecasts
     private function isCollected(PersonalDebt $debt): bool
     {
         return $this->stored($debt)->kind === DebtKind::Collected;
-    }
-
-    private function stored(PersonalDebt $debt): PersonalDebt
-    {
-        return array_find($this->debts, fn (PersonalDebt $stored): bool => $stored->id === $debt->id) ?? $debt;
     }
 }

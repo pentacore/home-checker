@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Personal\Debts\DebtForecasts;
+use App\Personal\Debts\DebtHistory;
+use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\DebtLoan;
+use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\HistoryMonth;
+use App\Personal\Debts\LoanMonth;
+use App\Personal\Debts\PersonalDebt;
+use App\Personal\PaymentInterval;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\RandomDebts;
+use Tests\Support\RandomHome;
+
+const HISTORY_TERMS = ['started', 'moved', 'new', 'correction', 'costs', 'paid', 'overpaid'];
+
+/**
+ * Holds every month to the formula, and to the month before it.
+ *
+ * @return array<string, HistoryMonth> by month
+ */
+function heldToFormula(DebtHistory $history, string $told): array
+{
+    $before = 0;
+    $months = [];
+
+    foreach ($history->months() as $month) {
+        $key = $month->month->format('Y-m');
+        $at = $told.' '.$key;
+        $change = $month->newMinor + $month->correctionMinor + $month->costsMinor - $month->paidMinor;
+        expect($month->beforeMinor)->toBe($before, $at)
+            ->and($month->afterMinor)->toBe($before + $month->startedMinor + $month->movedMinor + $change, $at)
+            ->and($month->changeMinor())->toBe($change, $at)
+            ->and(min($month->startedMinor, $month->newMinor, $month->costsMinor, $month->paidMinor, $month->overpaidMinor, $month->afterMinor))->toBeGreaterThanOrEqual(0, $at);
+        $before = $month->afterMinor;
+        $months[$key] = $month;
+    }
+
+    return $months;
+}
+
+/**
+ * Holds the months of a debt to what the forecast and the entries say, so that no term is what happened to be left over.
+ *
+ * @param  array<string, HistoryMonth>  $months
+ */
+function heldToFacts(DebtForecasts $forecasts, PersonalDebt $debt, array $months, string $told): void
+{
+    $balances = $debt->balances->concat($debt->loans->flatMap->balances)->map(fn ($balance): string => $balance->month->format('Y-m'))->all();
+
+    foreach ($months as $key => $month) {
+        $at = $told.' '.$key;
+        $row = $forecasts->of($debt)->month($month->month);
+
+        if (! $row instanceof DebtMonth) {
+            // The month it moved in, or a payment on a debt that was paid off.
+            expect($debt->isMovedIn($month->month) || $month->overpaidMinor > 0)->toBeTrue($at)
+                ->and([$month->paidMinor, $month->newMinor, $month->correctionMinor, $month->costsMinor])->toBe([0, 0, 0, 0], $at);
+
+            continue;
+        }
+
+        $next = $debt->kind->isCard() ? $forecasts->of($debt)->month($month->month->addMonth()) : null;
+        $counted = $forecasts->countedIn($debt, $month->month)->minor;
+        // The bill after the last month of a card is only known to be expected, unless it ended.
+        $isEnded = $debt->ended_from?->isSameMonth($month->month->addMonth()) === true;
+        $after = $debt->kind->isCard() && ! $isEnded ? $next->owedMinor ?? $month->afterMinor : $row->leftMinor;
+        expect($month->afterMinor)->toBe($after, $at)
+            ->and($month->paidMinor)->toBe($row->paidMinor, $at)
+            ->and($month->paidMinor + $month->overpaidMinor)->toBe(max($counted, $row->paidMinor), $at)
+            ->and($month->costsMinor)->toBeIn([$row->interestMinor + $row->feeMinor, $debt->ended_from === null ? -1 : 0], $at);
+
+        if (! $debt->kind->isCard() && ! $debt->is_new) {
+            $borrowed = $debt->balances->concat($debt->loans->flatMap->balances)->filter(fn ($balance): bool => $balance->month->equalTo($month->month))->sum('borrowed_minor');
+            $new = $debt->loans->filter(fn (DebtLoan $loan): bool => $loan->is_new && $loan->startsFrom()->equalTo($month->month))->sum(fn (DebtLoan $loan): int => $loan->balances->firstOrFail()->balance_minor);
+            expect($month->newMinor)->toBeLessThanOrEqual($borrowed + $new, $at)->toBeGreaterThanOrEqual($new, $at);
+        }
+
+        if ($month->correctionMinor !== 0) {
+            expect($balances)->toContain($debt->kind->isCard() ? $month->month->addMonth()->format('Y-m') : $key);
+        }
+    }
+}
+
+it('holds the formula in every home made at random', function (): void {
+    $seen = array_fill_keys([...HISTORY_TERMS, 'left by a move', 'corrected down', 'expected', 'by the plan', 'above the plan', 'below the plan', 'collected', 'quarterly', 'ended', 'loan'], 0);
+
+    foreach (range(1, 25) as $seed) {
+        DB::beginTransaction();
+        $owner = RandomHome::make($seed)->owner;
+        RandomDebts::addTo($owner, $seed);
+        $forecasts = DebtForecasts::for($owner);
+        $moved = 0;
+
+        foreach ($forecasts->debts() as $debt) {
+            $told = 'Seed '.$seed.' '.$debt->name;
+            $history = DebtHistory::of($forecasts, $debt);
+            $months = heldToFormula($history, $told);
+            heldToFacts($forecasts, $debt, $months, $told);
+            $moved += array_sum(array_map(fn (HistoryMonth $month): int => $month->movedMinor, $months));
+            $loans = $debt->loans->map(fn ($loan): array => heldToFormula(DebtHistory::ofLoan($forecasts, $loan), $told.' '.$loan->name))->all();
+
+            foreach ($debt->kind === DebtKind::Collected ? $months : [] as $key => $month) {
+                $sum = fn (string $figure): int => array_sum(array_map(fn (array $loan): int => ($loan[$key] ?? null)?->{$figure.'Minor'} ?? 0, $loans));
+                expect($sum('moved') + $sum('correction'))->toBe($month->movedMinor + $month->correctionMinor, $told.' '.$key);
+
+                foreach (['before', 'started', 'new', 'costs', 'paid', 'after'] as $figure) {
+                    expect($sum($figure))->toBe($month->{$figure.'Minor'}, $told.' '.$key.' '.$figure);
+                }
+
+                foreach ($debt->loans as $loan) {
+                    $seen['loan'] += $forecasts->loans($debt)->loanIn($loan->id, $month->month) instanceof LoanMonth ? 1 : 0;
+                }
+            }
+
+            foreach ($months as $month) {
+                foreach (HISTORY_TERMS as $term) {
+                    $seen[$term] += $month->{$term.'Minor'} > 0 ? 1 : 0;
+                }
+
+                $seen['left by a move'] += $month->movedMinor < 0 ? 1 : 0;
+                $seen['corrected down'] += $month->correctionMinor < 0 ? 1 : 0;
+                $seen['expected'] += $month->isExpected ? 1 : 0;
+                $seen['by the plan'] += $month->byPlan ? 1 : 0;
+                $seen['above the plan'] += $month->abovePlanMinor() > 0 ? 1 : 0;
+                $seen['below the plan'] += $month->isBelowPlan() ? 1 : 0;
+            }
+
+            $seen['collected'] += $debt->kind === DebtKind::Collected ? 1 : 0;
+            $seen['quarterly'] += $debt->plans->contains('interval', PaymentInterval::Quarter) ? 1 : 0;
+            $seen['ended'] += $debt->ended_from?->isPast() ? 1 : 0;
+        }
+
+        // What leaves one debt comes into another.
+        expect($moved)->toBe(0, 'Seed '.$seed);
+        DB::rollBack();
+    }
+
+    expect(min($seen))->toBeGreaterThan(5, json_encode($seen, JSON_THROW_ON_ERROR));
+});
