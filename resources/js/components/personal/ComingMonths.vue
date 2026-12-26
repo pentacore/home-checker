@@ -2,7 +2,12 @@
 import { computed } from 'vue';
 import { formatMoney, formatMonthShort } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { figure, inOtherMonths, unknownReasons } from '@/lib/personal';
+import {
+    figure,
+    inOtherMonths,
+    spendingOf,
+    unknownReasons,
+} from '@/lib/personal';
 import type { PersonalMonth, UnknownReason } from '@/lib/personal';
 
 /**
@@ -13,6 +18,52 @@ const props = defineProps<{ months: PersonalMonth[] }>();
 
 const { t } = useTranslate();
 
+/** What is entered ahead: each has its own amounts, so only the sums are here. */
+const spendingLines = (month: PersonalMonth) => {
+    const { expenses, onCard, movesIn, movesOut, ledger } = spendingOf(month);
+
+    return [
+        { key: 'expenses', name: t('Expenses'), amount: expenses, sign: '' },
+        {
+            key: 'on-card',
+            name: t('Bought by card'),
+            amount: onCard,
+            sign: '',
+            comment: t('not counted in Left'),
+        },
+        { key: 'moves-in', name: t('Ledger'), amount: movesIn, sign: '+' },
+        { key: 'moves-out', name: t('Ledger'), amount: movesOut, sign: '' },
+        {
+            key: 'ledger',
+            name: t('Ledger'),
+            amount: ledger && {
+                ...ledger,
+                minor: Math.abs(ledger.minor),
+            },
+            sign: ledger && ledger.minor > 0 ? '+' : '',
+        },
+    ].flatMap(({ key, name, amount, sign, comment }) =>
+        amount === null || amount.minor === 0
+            ? []
+            : [
+                  {
+                      key,
+                      name,
+                      amount: `${sign}${formatMoney(amount)}`,
+                      comment: comment ?? null,
+                  },
+              ],
+    );
+};
+
+const isBefore = computed(() =>
+    props.months.some(
+        (month) =>
+            'left_before_expenses' in month &&
+            month.left_before_expenses === true,
+    ),
+);
+
 const columns = computed(() =>
     props.months.map((month) => ({
         key: month.month,
@@ -20,7 +71,15 @@ const columns = computed(() =>
         left: figure(month.left),
         reasons: unknownReasons(month),
         incomplete: month.household.incomplete && month.left !== null,
-        lines: inOtherMonths(month),
+        lines: [
+            ...inOtherMonths(month).map((line, index) => ({
+                key: line.payment_id ?? line.debt_id ?? String(index),
+                name: line.name,
+                amount: `${line.direction === 'in' ? '+' : ''}${formatMoney(line.planned)}`,
+                comment: line.comment,
+            })),
+            ...spendingLines(month),
+        ],
     })),
 );
 const hasOthers = computed(() =>
@@ -77,7 +136,9 @@ const reasonText = (reason: UnknownReason): string =>
                 <tbody>
                     <tr class="border-t align-top">
                         <th scope="row" class="px-3 py-2 text-left font-medium">
-                            {{ t('Left') }}
+                            {{
+                                isBefore ? t('Left before expenses') : t('Left')
+                            }}
                         </th>
                         <td
                             v-for="column in columns"
@@ -126,18 +187,15 @@ const reasonText = (reason: UnknownReason): string =>
                         >
                             <ul class="space-y-2">
                                 <li
-                                    v-for="(line, index) in column.lines"
-                                    :key="
-                                        line.payment_id ?? line.debt_id ?? index
-                                    "
+                                    v-for="line in column.lines"
+                                    :key="line.key"
                                     class="ml-auto w-max max-w-44"
                                 >
                                     <p class="break-words">{{ line.name }}</p>
                                     <p
                                         class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
                                     >
-                                        {{ line.direction === 'in' ? '+' : ''
-                                        }}{{ formatMoney(line.planned) }}
+                                        {{ line.amount }}
                                     </p>
                                     <p
                                         v-if="line.comment"

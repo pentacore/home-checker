@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import CategorySelect from '@/components/CategorySelect.vue';
 import InputError from '@/components/InputError.vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import AmountFields from '@/components/personal/AmountFields.vue';
@@ -41,6 +42,7 @@ import { NAME_LENGTH, currencyCode } from '@/lib/personal';
 import { showFieldError } from '@/lib/showFieldError';
 import { store, update } from '@/routes/personal-debts';
 import type { DebtKind } from '@/typefinder/enums';
+import type { CategoryResource } from '@/typefinder/resources';
 
 /**
  * Adds a debt: first what it is, then only the questions that kind has. Of one there is, only the name, the comment and
@@ -55,6 +57,9 @@ const props = defineProps<{
     replaceable: { id: string; name: string; currency: string }[];
     /** Those who see the whole page. */
     seenBy: string[];
+    categories: CategoryResource[];
+    /** The category a new debt starts with. */
+    startCategory: number | null;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -81,6 +86,7 @@ const plan = ref<PlanInput>(emptyPlan());
 const asksInterval = ref(false);
 const replaces = ref(NONE);
 const comment = ref('');
+const category = ref<number | null>(null);
 const shared = ref(false);
 /** Whether the switch was touched while the dialog was open: else it is not sent. */
 const sharedChanged = ref(false);
@@ -165,6 +171,7 @@ watch(open, (isOpen) => {
     plan.value = emptyPlan();
     replaces.value = NONE;
     comment.value = props.debt?.comment ?? '';
+    category.value = categoryBefore();
     shared.value = props.debt?.shared ?? false;
     sharedChanged.value = false;
     localErrors.value = {};
@@ -225,6 +232,12 @@ function setShared(value: boolean | 'indeterminate'): void {
     sharedChanged.value = true;
 }
 
+/** The category as it is without a choice: that of the debt, or what a new one starts with. */
+const categoryBefore = (): number | null =>
+    props.debt === null
+        ? props.startCategory
+        : (props.debt.category_id ?? null);
+
 /** What to send, or null with the reasons in localErrors. */
 function read(): Record<string, unknown> | null {
     const { debt } = props;
@@ -232,6 +245,11 @@ function read(): Record<string, unknown> | null {
     const typedComment = comment.value.trim() === '' ? null : comment.value;
     const nameError: Record<string, string> =
         typedName === '' ? { name: t('Enter a name.') } : {};
+
+    const chosen =
+        category.value === categoryBefore()
+            ? {}
+            : { category_id: category.value };
 
     if (debt !== null) {
         localErrors.value = nameError;
@@ -243,6 +261,7 @@ function read(): Record<string, unknown> | null {
                   ...(typedComment === debt.comment
                       ? {}
                       : { comment: typedComment }),
+                  ...chosen,
                   ...(sharedChanged.value && shared.value !== debt.shared
                       ? { shared: shared.value }
                       : {}),
@@ -304,6 +323,7 @@ function read(): Record<string, unknown> | null {
         fee_minor: feeMinor.value,
         ...readPayment.body,
         comment: typedComment,
+        ...chosen,
         ...(sharedChanged.value && kind.value !== 'card'
             ? { shared: shared.value }
             : {}),
@@ -317,6 +337,7 @@ function read(): Record<string, unknown> | null {
 const fields = computed(() => [
     'name',
     'comment',
+    'category_id',
     ...(shownKind.value === 'card' ? ['purchases_minor'] : ['shared']),
     ...(isNew.value
         ? [
@@ -612,6 +633,14 @@ async function save(): Promise<void> {
                             </p>
                         </div>
                     </template>
+
+                    <CategorySelect
+                        id="debt-category"
+                        v-model="category"
+                        :categories="categories"
+                        :current="debt?.category_id"
+                        :error="errorOf('category_id')"
+                    />
 
                     <CommentField
                         id="debt-comment"

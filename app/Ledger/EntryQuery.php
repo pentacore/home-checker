@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ledger;
 
 use App\Households\Household;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -58,6 +59,21 @@ final class EntryQuery
         }
 
         return new EntryPage($entries, $names, $party, $with);
+    }
+
+    /**
+     * The entries of their household someone can see: a manager all of them, and anyone else those they paid or hold a share of.
+     *
+     * @return Builder<LedgerEntry>
+     */
+    public static function seenBy(User $reader): Builder
+    {
+        $self = Party::of(PartyType::Member, $reader->id);
+
+        return $reader->householdOrFail()->ledgerEntries()->getQuery()
+            ->unless($reader->isManager(), fn (Builder $query) => $query->where(
+                fn (Builder $query) => self::paidBy($query, $self)->orWhere(fn (Builder $query): Builder => self::holdsAShare($query, $self)),
+            ));
     }
 
     /**

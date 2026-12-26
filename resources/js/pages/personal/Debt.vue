@@ -610,6 +610,8 @@ function resume(): void {
                 :current-month="currentMonth"
                 :replaceable="[]"
                 :seen-by="[]"
+                :categories="categories"
+                :start-category="null"
             />
             <BalanceDialog
                 v-model:open="balanceOpen"

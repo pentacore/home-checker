@@ -6,6 +6,7 @@ import { useTranslate } from '@/composables/useTranslate';
 import {
     figure,
     lacksRate,
+    spendingOf,
     unknownReasons,
     unknownSpreadReasons,
 } from '@/lib/personal';
@@ -35,6 +36,20 @@ const withoutBill = computed(() =>
               .join(', '),
 );
 
+/** Whoever is not shown the expenses sees what is left before them. */
+const isBefore = computed(
+    () =>
+        'left_before_expenses' in props.month &&
+        props.month.left_before_expenses === true,
+);
+const hasExpenses = computed(() => {
+    const { expenses, onCard, ledger } = spendingOf(props.month);
+
+    return [expenses, onCard, ledger].some(
+        (amount) => amount !== null && amount.minor !== 0,
+    );
+});
+
 const reasonText = (reason: UnknownReason): string =>
     ({
         pay: props.readOnly
@@ -61,7 +76,13 @@ const reasonText = (reason: UnknownReason): string =>
         <div class="space-y-1">
             <dt class="text-sm font-medium text-muted-foreground">
                 {{
-                    t('Left in :month', { month: formatMonthName(month.month) })
+                    isBefore
+                        ? t('Left before expenses in :month', {
+                              month: formatMonthName(month.month),
+                          })
+                        : t('Left in :month', {
+                              month: formatMonthName(month.month),
+                          })
                 }}
             </dt>
             <dd
@@ -128,8 +149,12 @@ const reasonText = (reason: UnknownReason): string =>
             >
                 {{ reasonText(reason) }}
             </dd>
-            <dd class="text-muted-foreground">
-                {{ t('Before food and other daily spending') }}
+            <dd class="text-muted-foreground" data-testid="before-or-after">
+                {{
+                    hasExpenses
+                        ? t('After the expenses that are entered')
+                        : t('Before food and other daily spending')
+                }}
             </dd>
         </div>
     </dl>

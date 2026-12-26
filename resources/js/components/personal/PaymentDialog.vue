@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import CategorySelect from '@/components/CategorySelect.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import InputError from '@/components/InputError.vue';
 import AmountFields from '@/components/personal/AmountFields.vue';
@@ -35,6 +36,7 @@ import type { Payment } from '@/lib/personal';
 import { showFieldError } from '@/lib/showFieldError';
 import { store, update } from '@/routes/personal-payments';
 import type { PaymentDirection, PaymentInterval } from '@/typefinder/enums';
+import type { CategoryResource } from '@/typefinder/resources';
 
 /**
  * Adds a payment or an extra income, or changes one: then only what changed is sent, so that a page that has been open for
@@ -45,6 +47,7 @@ const props = defineProps<{
     payment: Payment | null;
     baseCurrency: string;
     currentMonth: string;
+    categories: CategoryResource[];
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -60,6 +63,8 @@ const interval = ref<PaymentInterval>('month');
 const firstMonth = ref('');
 const lastMonth = ref('');
 const comment = ref('');
+/** Only of money out: what comes in is in no category. */
+const category = ref<number | null>(null);
 const shared = ref(false);
 /** Whether the switch was touched while the dialog was open: else it is not sent. */
 const sharedChanged = ref(false);
@@ -97,6 +102,7 @@ watch(open, (isOpen) => {
     firstMonth.value = props.currentMonth;
     lastMonth.value = payment?.last_month ?? '';
     comment.value = payment?.comment ?? '';
+    category.value = payment?.category_id ?? null;
     shared.value = payment?.shared ?? false;
     sharedChanged.value = false;
     localErrors.value = {};
@@ -140,6 +146,12 @@ function bodyOf(payment: Payment | null): Record<string, unknown> | null {
             ? { shared: shared.value }
             : {};
 
+    const chosen =
+        direction.value === 'out' &&
+        category.value !== (payment?.category_id ?? null)
+            ? { category_id: category.value }
+            : {};
+
     if (payment !== null) {
         localErrors.value = errors;
 
@@ -153,6 +165,7 @@ function bodyOf(payment: Payment | null): Record<string, unknown> | null {
                   ...(typedLast === payment.last_month
                       ? {}
                       : { last_month: typedLast }),
+                  ...chosen,
                   ...('shared' in sharing && sharing.shared !== payment.shared
                       ? sharing
                       : {}),
@@ -188,6 +201,7 @@ function bodyOf(payment: Payment | null): Record<string, unknown> | null {
               first_month: firstMonth.value,
               last_month: typedLast,
               comment: typedComment,
+              ...chosen,
               ...sharing,
           };
 }
@@ -221,7 +235,7 @@ async function save(): Promise<void> {
                 'name',
                 'comment',
                 ...(isOnce.value ? [] : ['last_month']),
-                ...(direction.value === 'out' ? ['shared'] : []),
+                ...(direction.value === 'out' ? ['shared', 'category_id'] : []),
                 ...(payment === null
                     ? [
                           'direction',
@@ -344,6 +358,15 @@ async function save(): Promise<void> {
                     v-model="lastMonth"
                     :label="t('Final month (optional)')"
                     :error="errorOf('last_month')"
+                />
+
+                <CategorySelect
+                    v-if="direction === 'out'"
+                    id="payment-category"
+                    v-model="category"
+                    :categories="categories"
+                    :current="payment?.category_id"
+                    :error="errorOf('category_id')"
                 />
 
                 <CommentField

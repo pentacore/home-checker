@@ -236,6 +236,8 @@ const addOpen = ref(false);
             :current-month="currentMonth"
             :replaceable="replaceable"
             :seen-by="seenBy"
+            :categories="categories"
+            :start-category="newDebtCategory"
         />
     </div>
 </template>

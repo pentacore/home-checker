@@ -3,8 +3,8 @@ import { router, useHttp, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import InputError from '@/components/InputError.vue';
+import ShareFields from '@/components/ledger/ShareFields.vue';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -23,21 +23,12 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMoneyLoose } from '@/composables/useFormat';
+import { useShareSplit } from '@/composables/useShareSplit';
+import type { SharePart } from '@/composables/useShareSplit';
 import { useTranslate } from '@/composables/useTranslate';
 import { parseDecimalInput } from '@/lib/decimalInput';
-import {
-    checkShares,
-    equalShares,
-    formatPercent,
-    inferSplit,
-    inShareOrder,
-    parsePartyKey,
-    partiesFor,
-    parsePercent,
-    partyKey,
-} from '@/lib/ledger';
-import type { PartyRef, ShareRow } from '@/lib/ledger';
+import { inferSplit, parsePartyKey, partiesFor, partyKey } from '@/lib/ledger';
+import type { PartyRef } from '@/lib/ledger';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { store, update } from '@/routes/ledger-entries';
 import type { EntryKind, SplitMode } from '@/typefinder/enums';
@@ -90,11 +81,6 @@ const recipientKey = ref('');
 const totalText = ref('');
 const currency = ref('');
 const rateText = ref('');
-const mode = ref<SplitMode>('equal');
-/** The keys of an edited entry's shares in their stored order; empty for a new entry. */
-const shareOrder = ref<string[]>([]);
-const included = ref<Record<string, boolean>>({});
-const texts = ref<Record<string, string>>({});
 const errors = ref<{
     description?: string;
     total?: string;
@@ -112,11 +98,7 @@ const form = useHttp({
     currency: '',
     rate: null as string | null,
     split: null as SplitMode | null,
-    parts: [] as {
-        party: PartyRef;
-        amount_minor?: number;
-        percent?: string;
-    }[],
+    parts: [] as SharePart[],
 });
 
 const isExpense = computed(() => kind.value === 'expense');
@@ -148,90 +130,11 @@ function defaultPayer(): string {
     return party ? keyOf(party) : '';
 }
 
-const rows = computed<ShareRow[]>(() =>
-    choices.value.map((party) => ({
-        key: keyOf(party),
-        included: included.value[keyOf(party)] === true,
-        text: texts.value[keyOf(party)] ?? '',
-    })),
-);
-
-const check = computed(() =>
-    checkShares(
-        mode.value,
-        totalMinor.value !== null && totalMinor.value > 0
-            ? totalMinor.value
-            : null,
-        code.value,
-        payerKey.value,
-        rows.value,
-    ),
-);
-
-/** In an equal split, what each ticked person holds, in the order the API will allocate the remainder. */
-const equalAmounts = computed<Record<string, number>>(() => {
-    const ticked = inShareOrder(rows.value, shareOrder.value).filter(
-        (row) => row.included,
-    );
-
-    if (totalMinor.value === null || totalMinor.value <= 0) {
-        return {};
-    }
-
-    const amounts = equalShares(totalMinor.value, ticked.length);
-
-    return Object.fromEntries(
-        ticked.map((row, index) => [row.key, amounts[index] ?? 0]),
-    );
-});
+const split = useShareSplit({ choices, payerKey, totalMinor, code });
 
 const others = computed(() =>
     choices.value.filter((party) => keyOf(party) !== payerKey.value),
 );
-
-const money = (minor: number): string =>
-    formatMoneyLoose({ minor, currency: code.value });
-
-/** The live line under the shares: what is missing, or that they add up. */
-const checkText = computed(() => {
-    const result = check.value;
-
-    if (mode.value === 'equal') {
-        return result.status === 'ok'
-            ? t('Shared equally by :count', {
-                  count: rows.value.filter((row) => row.included).length,
-              })
-            : t('Tick at least one person besides the payer.');
-    }
-
-    const amount = (value: number): string =>
-        mode.value === 'amounts'
-            ? money(value)
-            : `${formatPercent(value).replace('.', ',')} %`;
-    const difference = Math.abs(result.expected - result.placed);
-
-    // Only the message of the status that holds is built.
-    switch (result.status) {
-        case 'ok':
-            return mode.value === 'amounts'
-                ? t('The shares add up to the total.')
-                : t('The shares add up to 100 %.');
-        case 'no_total':
-            return t('Enter the total first.');
-        case 'invalid':
-            return mode.value === 'amounts'
-                ? t(
-                      'Enter amounts like 12 500 or 12500,50, with at most the decimals the currency has.',
-                  )
-                : t('Enter percentages like 33,33, with at most six decimals.');
-        case 'short':
-            return t(':amount left to place', { amount: amount(difference) });
-        case 'over':
-            return t(':amount too much', { amount: amount(difference) });
-        default:
-            return t('Someone besides the payer must hold a share.');
-    }
-});
 
 const title = computed(() => {
     if (props.entry !== null) {
@@ -272,14 +175,7 @@ function startNew(draft: EntryDraft | null): void {
             ? ''
             : moneyInputValue(draft.totalMinor, currency.value);
     rateText.value = '';
-    mode.value = 'equal';
-    included.value = Object.fromEntries(
-        props.parties
-            .filter((party) => party.type === 'member' && party.active)
-            .map((party) => [keyOf(party), true]),
-    );
-    texts.value = {};
-    shareOrder.value = [];
+    split.startEqual(props.parties);
     recipientKey.value = draft?.recipient ?? firstOther(payerKey.value);
 }
 
@@ -295,9 +191,9 @@ function startEdit(entry: LedgerEntryResource): void {
         entry.rate_overridden && entry.rate
             ? entry.rate.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
             : '';
-    texts.value = {};
-    included.value = {};
-    shareOrder.value = entry.shares.map((share) => partyKey(share.party));
+    split.texts.value = {};
+    split.included.value = {};
+    split.order.value = entry.shares.map((share) => partyKey(share.party));
     recipientKey.value = '';
 
     const shares = entry.shares.map((share) => ({
@@ -307,16 +203,16 @@ function startEdit(entry: LedgerEntryResource): void {
 
     if (entry.kind !== 'expense') {
         recipientKey.value = shares[0]?.key ?? '';
-        mode.value = 'equal';
+        split.mode.value = 'equal';
 
         return;
     }
 
-    mode.value = inferSplit(entry.total.minor, shares);
+    split.mode.value = inferSplit(entry.total.minor, shares);
 
     for (const share of shares) {
-        included.value[share.key] = true;
-        texts.value[share.key] = moneyInputValue(
+        split.included.value[share.key] = true;
+        split.texts.value[share.key] = moneyInputValue(
             share.minor,
             entry.total.currency,
         );
@@ -371,36 +267,7 @@ function partsOf(): typeof form.parts | null {
         return recipient === null ? null : [{ party: recipient }];
     }
 
-    if (check.value.status !== 'ok') {
-        return null;
-    }
-
-    const parts: typeof form.parts = [];
-
-    for (const row of inShareOrder(rows.value, shareOrder.value)) {
-        const party = partyOf(row.key);
-
-        if (party === null) {
-            continue;
-        }
-
-        if (mode.value === 'equal') {
-            if (row.included) {
-                parts.push({ party });
-            }
-        } else if (row.text.trim() !== '') {
-            const amount = parseMoneyInput(row.text, code.value);
-            const percent = parsePercent(row.text);
-
-            if (mode.value === 'amounts' && amount !== null) {
-                parts.push({ party, amount_minor: amount });
-            } else if (mode.value === 'percentages' && percent) {
-                parts.push({ party, percent: formatPercent(percent) });
-            }
-        }
-    }
-
-    return parts;
+    return split.parts();
 }
 
 function save(): void {
@@ -432,7 +299,7 @@ function save(): void {
                   ),
               }
             : {}),
-        ...(parts === null ? { shares: checkText.value } : {}),
+        ...(parts === null ? { shares: split.checkText.value } : {}),
     };
 
     if (
@@ -451,7 +318,7 @@ function save(): void {
     form.total_minor = totalMinor.value;
     form.currency = code.value;
     form.rate = rate;
-    form.split = isExpense.value ? mode.value : null;
+    form.split = isExpense.value ? split.mode.value : null;
     form.parts = parts;
 
     void run(
@@ -622,110 +489,15 @@ function save(): void {
                     <InputError :message="errors.rate || form.errors.rate" />
                 </div>
 
-                <template v-if="isExpense">
-                    <div class="grid grid-cols-1 gap-2">
-                        <Label for="entry-split">{{ t('Split') }}</Label>
-                        <Select v-model="mode">
-                            <SelectTrigger
-                                id="entry-split"
-                                class="w-full *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="equal">
-                                    {{ t('Equally') }}
-                                </SelectItem>
-                                <SelectItem value="amounts">
-                                    {{ t('By amount') }}
-                                </SelectItem>
-                                <SelectItem value="percentages">
-                                    {{ t('By percentage') }}
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <InputError :message="form.errors.split" />
-                    </div>
-
-                    <fieldset
-                        class="grid grid-cols-1 gap-2"
-                        data-testid="shares"
-                    >
-                        <legend class="text-sm font-medium">
-                            {{
-                                mode === 'equal'
-                                    ? t('Who shares it')
-                                    : mode === 'amounts'
-                                      ? t('Amount for each')
-                                      : t('Percentage for each')
-                            }}
-                        </legend>
-                        <div
-                            v-for="(party, index) in choices"
-                            :key="keyOf(party)"
-                            class="flex items-center gap-3"
-                            :data-share="party.name"
-                        >
-                            <template v-if="mode === 'equal'">
-                                <Checkbox
-                                    :id="`share-${index}`"
-                                    :model-value="
-                                        included[keyOf(party)] === true
-                                    "
-                                    @update:model-value="
-                                        included[keyOf(party)] = $event === true
-                                    "
-                                />
-                                <Label
-                                    :for="`share-${index}`"
-                                    class="min-w-0 flex-1 font-normal break-words"
-                                >
-                                    {{ party.name }}
-                                </Label>
-                                <span
-                                    v-if="
-                                        equalAmounts[keyOf(party)] !== undefined
-                                    "
-                                    class="text-sm whitespace-nowrap text-muted-foreground"
-                                >
-                                    {{ money(equalAmounts[keyOf(party)] ?? 0) }}
-                                </span>
-                            </template>
-                            <template v-else>
-                                <Label
-                                    :for="`share-${index}`"
-                                    class="min-w-0 flex-1 font-normal break-words"
-                                >
-                                    {{ party.name }}
-                                </Label>
-                                <Input
-                                    :id="`share-${index}`"
-                                    v-model="texts[keyOf(party)]"
-                                    inputmode="decimal"
-                                    autocomplete="off"
-                                    class="w-28 text-right"
-                                    :placeholder="
-                                        mode === 'amounts' ? '0' : '0 %'
-                                    "
-                                />
-                            </template>
-                        </div>
-                        <p
-                            class="text-sm"
-                            :class="
-                                check.status === 'ok'
-                                    ? 'text-emerald-700 dark:text-emerald-300'
-                                    : 'text-muted-foreground'
-                            "
-                            role="status"
-                            :data-status="check.status"
-                            data-testid="share-check"
-                        >
-                            {{ checkText }}
-                        </p>
-                        <InputError :message="errors.shares" />
-                    </fieldset>
-                </template>
+                <ShareFields
+                    v-if="isExpense"
+                    id="entry"
+                    :split="split"
+                    :errors="{
+                        split: form.errors.split,
+                        shares: errors.shares,
+                    }"
+                />
 
                 <div v-else class="grid grid-cols-1 gap-2">
                     <Label for="entry-recipient">

@@ -6,11 +6,11 @@ import VisTooltip from '@unovis/vue/components/tooltip';
 import VisXYContainer from '@unovis/vue/containers/xy-container';
 import { computed } from 'vue';
 import {
-    colorOf as themeColor,
     escapeHtml,
     fadedColor,
     foldSeries,
     labelsOf,
+    seriesColor,
     tickIndexes,
 } from '@/components/charts/chartData';
 import type { ChartSeries } from '@/components/charts/chartData';
@@ -29,11 +29,16 @@ import { useTranslate } from '@/composables/useTranslate';
  *   added into one series, `otherLabel`, whose members the legend names. The table keeps a column for every series.
  * - A point with `faded` is drawn lighter (a figure that is not final); the legend says so with `fadedLabel` and the table
  *   writes it after the figure, so the difference is never colour alone.
+ * - A series with `muted` is grey, for the rest beside the one that is looked at.
  * - It fills the width of its container and never widens the page; the table scrolls inside its own box.
  */
 const props = withDefaults(
     defineProps<{
         series: ChartSeries[];
+        /** The x labels in their order, for those that no series has a point at; those of the series when left out. */
+        labels?: string[];
+        /** The labels where the sum is not all there is: the table and the tooltip then have no total there. */
+        unknownTotals?: string[];
         /** What the chart shows, for a screen reader (its `aria-label`): the chart itself is a picture. */
         label: string;
         /** Writes a value exactly, for the table and the tooltip. */
@@ -57,6 +62,8 @@ const props = withDefaults(
         tableOpen?: boolean;
     }>(),
     {
+        labels: undefined,
+        unknownTotals: () => [],
         formatValue: (value: number): string => String(value),
         formatAxis: undefined,
         formatX: (label: string): string => label,
@@ -72,10 +79,7 @@ const props = withDefaults(
 
 const { t } = useTranslate();
 
-const colorOf = (series: ChartSeries, index: number): string =>
-    themeColor(series.color, index);
-
-const labels = computed<string[]>(() => labelsOf(props.series));
+const labels = computed<string[]>(() => props.labels ?? labelsOf(props.series));
 
 /** The series that are drawn, and the names of those folded into the last of them. */
 const folding = computed(() =>
@@ -101,7 +105,8 @@ type Row = {
     bars: number[];
     /** Whether each drawn series' bar at the label is faded. */
     fadedBars: boolean[];
-    total: number;
+    /** Null where it is not known. */
+    total: number | null;
 };
 
 const rows = computed<Row[]>(() => {
@@ -119,13 +124,15 @@ const rows = computed<Row[]>(() => {
             faded: points.map((point) => point?.faded === true),
             bars: drawnLookup.map((map) => map.get(label)?.y ?? 0),
             fadedBars: drawnLookup.map((map) => map.get(label)?.faded === true),
-            total: points.reduce((sum, point) => sum + (point?.y ?? 0), 0),
+            total: props.unknownTotals.includes(label)
+                ? null
+                : points.reduce((sum, point) => sum + (point?.y ?? 0), 0),
         };
     });
 });
 
 const colors = computed<string[]>(() =>
-    drawn.value.map((series, index) => colorOf(series, index)),
+    drawn.value.map((series, index) => seriesColor(series, index)),
 );
 
 const writeAxis = (value: number): string =>
@@ -158,7 +165,7 @@ const tooltip = (row: Row): string => {
         )
         .join('');
     const total =
-        props.totalLabel === undefined
+        props.totalLabel === undefined || row.total === null
             ? ''
             : `<div style="margin-top:.25rem">${escapeHtml(props.totalLabel)}: <strong>${escapeHtml(writeValue(row.total))}</strong></div>`;
 
@@ -329,7 +336,11 @@ const barColor = (row: Row, index: number): string => {
                                 v-if="totalLabel !== undefined"
                                 class="px-3 py-1.5 text-right font-medium whitespace-nowrap tabular-nums"
                             >
-                                {{ writeValue(row.total) }}
+                                {{
+                                    row.total === null
+                                        ? '–'
+                                        : writeValue(row.total)
+                                }}
                             </td>
                         </tr>
                     </tbody>

@@ -86,6 +86,7 @@ final class RouteAccess
         'personal-shared.overview',
         'personal-pages.month',
         'personal-pages.payments',
+        'personal-pages.expenses',
         'personal-pages.debts',
         'personal-pages.debt',
         'personal-pages.shared',
@@ -93,6 +94,7 @@ final class RouteAccess
         'personal-pages.shared-month',
         'personal-pages.shared-debts',
         'personal-pages.shared-debt',
+        'personal-pages.shared-expenses',
 
         // The home page and the ledger, which are pages of their own for a contributor: the controllers branch on the role.
         'dashboard',

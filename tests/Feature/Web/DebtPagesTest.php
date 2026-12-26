@@ -111,7 +111,7 @@ it('shows shared debts without a way to change them', function (): void {
     PersonalHome::payment($this->sam, 'Gym', 30000);
     PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
     PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
-    $owner = ['id' => $this->sam->id, 'name' => 'Sam'];
+    $owner = ['id' => $this->sam->id, 'name' => 'Sam', 'expenses' => true];
 
     $list = $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/debts')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->component('personal/Debts')

@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import CategorySelect from '@/components/CategorySelect.vue';
 import InputError from '@/components/InputError.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
 import CommentField from '@/components/personal/CommentField.vue';
@@ -23,6 +24,7 @@ import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import type { PersonalLine, PersonalMonth } from '@/lib/personal';
 import { update as updateLine } from '@/routes/personal-month-lines';
 import { update as updateMonth } from '@/routes/personal-months';
+import type { CategoryResource } from '@/typefinder/resources';
 
 /**
  * What was really paid on a line of an open month, with a note, or the pay that really came when no line is given. Only what
@@ -33,6 +35,7 @@ const props = defineProps<{
     month: PersonalMonth;
     /** Null for the pay. */
     line: PersonalLine | null;
+    categories: CategoryResource[];
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -45,6 +48,7 @@ const { message, run, clear } = useApiAction();
 const amountText = ref('');
 const currency = ref('');
 const note = ref('');
+const category = ref<number | null>(null);
 const amountError = ref('');
 
 let changes: Record<string, unknown> = {};
@@ -70,6 +74,15 @@ const currencies = computed(() => [
         ...(props.line?.debt_id ? [] : [props.month.base_currency]),
     ]),
 ]);
+
+/** Only what stands alone has a category of its own: a payment and a debt have theirs, and money in has none. */
+const hasCategory = computed(
+    () =>
+        props.line !== null &&
+        props.line.payment_id === null &&
+        props.line.debt_id === null &&
+        props.line.direction === 'out',
+);
 
 /** The line of a debt that is not due this month: an extra payment, once it has an actual amount. */
 const isExtra = computed(() => props.line?.debt_id != null && !props.line.due);
@@ -122,6 +135,7 @@ watch(open, (isOpen) => {
         ? moneyInputValue(actual.value.minor, actual.value.currency)
         : '';
     note.value = props.line?.note ?? '';
+    category.value = props.line?.category_id ?? null;
     amountError.value = '';
     form.clearErrors();
     clear();
@@ -166,6 +180,10 @@ function save(): void {
         changes.note = newNote;
     }
 
+    if (hasCategory.value && category.value !== (line?.category_id ?? null)) {
+        changes.category_id = category.value;
+    }
+
     if (Object.keys(changes).length === 0) {
         open.value = false;
 
@@ -190,6 +208,7 @@ function save(): void {
                     : [
                           'actual_minor',
                           'note',
+                          ...(hasCategory.value ? ['category_id'] : []),
                           ...(currencies.value.length > 1
                               ? ['actual_currency']
                               : []),
@@ -274,6 +293,15 @@ function save(): void {
                         )
                     }}
                 </p>
+
+                <CategorySelect
+                    v-if="hasCategory"
+                    id="personal-line-category"
+                    v-model="category"
+                    :categories="categories"
+                    :current="line?.category_id"
+                    :error="errorOf('category_id')"
+                />
 
                 <CommentField
                     v-if="line"

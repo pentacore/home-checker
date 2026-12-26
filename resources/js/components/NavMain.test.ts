@@ -100,7 +100,7 @@ describe('AppSidebar', () => {
 
     const personal = {
         title: 'Personal',
-        items: ['My month', 'My payments', 'My debts'],
+        items: ['My month', 'My expenses', 'My payments', 'My debts'],
     };
 
     it('shows a contributor their own pages after home and the ledger', () => {
@@ -119,6 +119,7 @@ describe('AppSidebar', () => {
             '/dashboard',
             '/ledger',
             '/personal/months',
+            '/personal/expenses',
             '/personal/payments',
             '/personal/debts',
             '/settings/profile',
@@ -151,6 +152,7 @@ describe('AppSidebar', () => {
 
             expect(items).toEqual([
                 'My month',
+                'My expenses',
                 'My payments',
                 'My debts',
                 'Shared with me',

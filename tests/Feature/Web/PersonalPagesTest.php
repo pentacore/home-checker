@@ -195,7 +195,7 @@ it('shows the whole page of someone who shares it', function (): void {
     startMonth($this->sam);
     PersonalShares::set($this->sam, $this->kim, ShareLevel::All);
     PersonalShares::set($this->sam, $this->robin, ShareLevel::Picked);
-    $owner = ['id' => $this->sam->id, 'name' => 'Sam'];
+    $owner = ['id' => $this->sam->id, 'name' => 'Sam', 'expenses' => true];
 
     foreach (['', '/2026-12'] as $month) {
         $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/months'.$month)->assertOk()->assertInertia(fn (Assert $page): Assert => $page

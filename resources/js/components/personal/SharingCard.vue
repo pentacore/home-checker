@@ -2,7 +2,9 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import AskAboutExpenses from '@/components/personal/AskAboutExpenses.vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -20,12 +22,14 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useApiAction } from '@/composables/useApiAction';
+import { useExpensesAnswer } from '@/composables/useExpensesAnswer';
 import { useTranslate } from '@/composables/useTranslate';
 import { update } from '@/routes/personal-shares';
 import type { PersonalShareResource } from '@/typefinder/resources';
 
 /**
- * How much each of the others may see. A choice counts at once, but for the whole page, which first says what it includes.
+ * How much each of the others may see. A choice counts at once, but for the whole page, which first says what it includes. With
+ * those who have seen the whole page since before there were expenses, it asks whether these go with it.
  */
 const props = defineProps<{
     shares: PersonalShareResource[];
@@ -51,6 +55,10 @@ const included = computed(() => [
     t('Your pay, also when it comes from your income in the household.'),
     t('Every payment and extra income, also those not shown to others.'),
     t('Every debt, with what you owe, the interest and the payments.'),
+    t(
+        'Every expense you enter, your share of the ledger, and where your money goes by category.',
+    ),
+    t('Which card you paid with.'),
     t('All comments.'),
     props.isPayer
         ? t(
@@ -59,7 +67,20 @@ const included = computed(() => [
         : t("Your part of the household's costs."),
 ]);
 
-const form = useHttp({ level: 'none' as Level });
+/** The whole page says before it is shared that the expenses go with it, so that is what is sent. */
+const form = useHttp({ level: 'none' as Level }).transform(({ level }) => ({
+    level,
+    ...(level === 'all' ? { includes_expenses: true } : {}),
+}));
+
+const unanswered = computed(() =>
+    props.shares.filter(
+        (share) => share.level === 'all' && share.includes_expenses === null,
+    ),
+);
+const expenses = useExpensesAnswer();
+const heading = ref<HTMLElement | null>(null);
+
 const asking = ref<PersonalShareResource | null>(null);
 const askOpen = ref(false);
 
@@ -100,7 +121,13 @@ function save(share: PersonalShareResource, level: Level): void {
 <template>
     <section class="space-y-3" data-testid="sharing">
         <div class="space-y-1">
-            <h2 class="text-base font-medium">{{ t('Sharing') }}</h2>
+            <h2
+                ref="heading"
+                tabindex="-1"
+                class="text-base font-medium outline-none"
+            >
+                {{ t('Sharing') }}
+            </h2>
             <p class="max-w-prose text-sm text-muted-foreground">
                 {{
                     shares.length === 0
@@ -115,6 +142,13 @@ function save(share: PersonalShareResource, level: Level): void {
         </div>
 
         <ApiActionAlert v-if="!inDialog" :message="message" />
+
+        <AskAboutExpenses
+            v-if="unanswered.length > 0"
+            :people="unanswered"
+            @answered="heading?.focus()"
+        />
+        <ApiActionAlert :message="expenses.message.value" />
 
         <ul v-if="shares.length > 0" class="divide-y rounded-lg border">
             <li
@@ -157,6 +191,31 @@ function save(share: PersonalShareResource, level: Level): void {
                     >
                         {{ t('No payment is shown to others yet.') }}
                     </p>
+                    <div
+                        v-if="
+                            share.level === 'all' &&
+                            share.includes_expenses !== null
+                        "
+                        class="flex min-h-9 items-center gap-2"
+                    >
+                        <Checkbox
+                            :id="`share-expenses-${share.member_id}`"
+                            :model-value="share.includes_expenses"
+                            :disabled="expenses.busy.value"
+                            @update:model-value="
+                                expenses.reply(share.member_id, $event === true)
+                            "
+                        />
+                        <Label
+                            :for="`share-expenses-${share.member_id}`"
+                            class="font-normal"
+                        >
+                            {{
+                                t('Expenses too, and which card you paid with')
+                            }}
+                            <span class="sr-only">({{ share.name }})</span>
+                        </Label>
+                    </div>
                 </div>
             </li>
         </ul>

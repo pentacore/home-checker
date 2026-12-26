@@ -6,7 +6,9 @@ import type { PaymentInterval } from '@/typefinder/enums';
 import type {
     PersonalLineResource,
     PersonalMonthFiguresResource,
+    PersonalMonthResource,
     PersonalMonthSummaryResource,
+    SharedMonthResource,
     SharedPagePaymentResource,
 } from '@/typefinder/resources';
 
@@ -95,6 +97,56 @@ export function unknownReasons(month: PersonalMonth): UnknownReason[] {
 /** Why only the spread figure is not known. What both lack is said of the first one. */
 export const unknownSpreadReasons = (month: PersonalMonth): UnknownReason[] =>
     month.left !== null && month.spread === null ? ['spread-rate'] : [];
+
+/** Whether the household's part can still be another one, so that closing the month has to be confirmed. */
+export const householdCanChange = (month: PersonalMonth): boolean =>
+    month.household.state === 'amount' && !month.household.closed;
+
+export type MonthSpending = {
+    /** What left the person's money. */
+    expenses: MoneyAmount | null;
+    /** The part of `expenses` that is still to come. */
+    upcoming: MoneyAmount | null;
+    onCard: MoneyAmount | null;
+    /** What was borrowed and paid back to them. */
+    movesIn: MoneyAmount | null;
+    /** What they lent and paid back. */
+    movesOut: MoneyAmount | null;
+    /** All that the ledger adds, below zero for money out: for a reader who does not see what is behind it. */
+    ledger: MoneyAmount | null;
+};
+
+/**
+ * What the expenses and the ledger do to a month. Each is null when it does not count in the month or the reader is not shown
+ * it: a page of someone else has less of it than one's own.
+ */
+export function spendingOf(
+    month: PersonalMonth | PersonalMonthResource | SharedMonthResource,
+): MonthSpending {
+    const {
+        expenses = null,
+        upcoming = null,
+        on_card: onCard = null,
+        moves = null,
+        moves_out: movesOut = null,
+        ledger = null,
+    } = month as Partial<PersonalMonthResource & SharedMonthResource>;
+
+    return {
+        expenses,
+        upcoming,
+        onCard,
+        movesIn:
+            moves === null || movesOut === null
+                ? null
+                : {
+                      minor: moves.minor + movesOut.minor,
+                      currency: moves.currency,
+                  },
+        movesOut,
+        ledger,
+    };
+}
 
 /** The lines of a month to come that are worth a name: what does not come back every month. */
 export const inOtherMonths = (month: PersonalMonth): PersonalLine[] =>

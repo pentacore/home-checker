@@ -140,7 +140,7 @@ it('shows a contributor their own pages after home and the ledger', function ():
     $page->script(waitUntilScript("document.querySelector('[data-mobile=\"true\"] a')"));
 
     expect($page->script("[...document.querySelectorAll('[data-sidebar=\"content\"] a')].map((link) => link.innerText.trim())"))
-        ->toBe(['Hem', 'Skuldboken', 'Min månad', 'Mina betalningar', 'Mina skulder', 'Inställningar'])
+        ->toBe(['Hem', 'Skuldboken', 'Min månad', 'Mina utgifter', 'Mina betalningar', 'Mina skulder', 'Inställningar'])
         ->and($page->script("[...document.querySelectorAll('[data-sidebar=\"group-label\"]')].map((label) => label.innerText.trim())"))->toBe(['Personligt']);
 });
 

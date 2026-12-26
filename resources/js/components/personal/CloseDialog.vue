@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { computed, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,12 +12,13 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMonth } from '@/composables/useFormat';
+import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { householdCanChange, spendingOf } from '@/lib/personal';
 import type { PersonalMonth } from '@/lib/personal';
 import { close } from '@/routes/personal-months';
 
-/** Asks once more before a month is closed while the household's part of it can still change. */
+/** Asks once more before a month is closed, for all that is not settled in it: an expense to come, and the household's part. */
 const props = defineProps<{ month: PersonalMonth }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -33,6 +34,31 @@ watch(open, (isOpen) => {
     if (isOpen) {
         clear();
     }
+});
+
+const reasons = computed(() => {
+    const { upcoming } = spendingOf(props.month);
+
+    return [
+        ...(upcoming !== null && upcoming.minor > 0
+            ? [
+                  t('An upcoming expense counts as paid: :amount.', {
+                      amount: formatMoney(upcoming),
+                  }),
+              ]
+            : []),
+        ...(householdCanChange(props.month)
+            ? [
+                  props.month.household.stored
+                      ? t(
+                            "The household's month is still open, so your part of it can change. A closed month keeps the part it has now.",
+                        )
+                      : t(
+                            'The household has not opened the month, so your part of it is only calculated and can change. A closed month keeps the part it has now.',
+                        ),
+              ]
+            : []),
+    ];
 });
 
 function confirm(): void {
@@ -55,15 +81,12 @@ function confirm(): void {
                     }}
                 </DialogTitle>
                 <DialogDescription>
-                    {{
-                        month.household.stored
-                            ? t(
-                                  "The household's month is still open, so your part of it can change. A closed month keeps the part it has now.",
-                              )
-                            : t(
-                                  'The household has not opened the month, so your part of it is only calculated and can change. A closed month keeps the part it has now.',
-                              )
-                    }}
+                    <span
+                        v-for="reason in reasons"
+                        :key="reason"
+                        class="block not-first:mt-2"
+                        >{{ reason }}</span
+                    >
                 </DialogDescription>
             </DialogHeader>
 

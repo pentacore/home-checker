@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { foldSeries } from '@/components/charts/chartData';
+import { foldSeries, seriesColor } from '@/components/charts/chartData';
 import StackedBarChart from '@/components/charts/StackedBarChart.vue';
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -272,5 +272,33 @@ describe('foldSeries', () => {
             'Group 1',
             'Other',
         ]);
+    });
+
+    it('has a row for a label no series has a point at, and no total where it is not known', () => {
+        const wrapper = mount(StackedBarChart, {
+            props: {
+                series,
+                labels: ['2026-09', '2026-10', '2026-11'],
+                unknownTotals: ['2026-09', '2026-11'],
+                label: 'The cost',
+                formatValue: money,
+                totalLabel: 'Total',
+            },
+        });
+
+        expect(cells(wrapper)).toEqual([
+            ['2026-09', '–', '–', '–'],
+            ['2026-10', '9045.50 kr', '5000.00 kr', '14045.50 kr'],
+            ['2026-11', '9045.50 kr', '5200.01 kr', '–'],
+        ]);
+    });
+
+    it('draws a muted series grey, whatever its colour', () => {
+        const color = 'var(--chart-3)';
+
+        expect(seriesColor({ name: 'Mat', color, points: [] }, 0)).toBe(color);
+        expect(
+            seriesColor({ name: 'Mat', color, muted: true, points: [] }, 0),
+        ).toContain('var(--muted-foreground)');
     });
 });

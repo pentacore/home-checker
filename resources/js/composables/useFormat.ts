@@ -66,6 +66,24 @@ export function formatDate(iso: string, locale?: string): string {
 }
 
 /**
+ * Formats a date-only ISO string without its year, for a list where the month is said already: "5 dec." in Swedish and
+ * "Dec 5" in English. Read as UTC, like formatDate.
+ */
+export function formatDayShort(iso: string, locale?: string): string {
+    const date = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+
+    if (Number.isNaN(date.getTime())) {
+        return iso;
+    }
+
+    return new Intl.DateTimeFormat(locale ?? currentLocale(), {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+    }).format(date);
+}
+
+/**
  * Formats a moment (an ISO 8601 timestamp) in the household's own time,
  * Europe/Stockholm, whatever the viewer's timezone: "17 dec. 2026 11:04:05".
  */

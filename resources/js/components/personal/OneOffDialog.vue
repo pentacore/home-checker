@@ -4,7 +4,6 @@ import { ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import InputError from '@/components/InputError.vue';
 import AmountFields from '@/components/personal/AmountFields.vue';
-import ChoiceField from '@/components/personal/ChoiceField.vue';
 import CommentField from '@/components/personal/CommentField.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,9 +21,8 @@ import { useTranslate } from '@/composables/useTranslate';
 import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import { NAME_LENGTH, currencyCode } from '@/lib/personal';
 import { store } from '@/routes/personal-month-lines';
-import type { PaymentDirection } from '@/typefinder/enums';
 
-/** Adds a line to an open month for something that is in that month only, such as a present. */
+/** Adds money that comes in this month only to an open month, such as a present. What is spent is an expense. */
 const props = defineProps<{ month: string; baseCurrency: string }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -42,7 +40,7 @@ const localErrors = ref<{ name?: string; amount?: string; currency?: string }>(
 
 const form = useHttp({
     name: '',
-    direction: 'out' as PaymentDirection,
+    direction: 'in',
     amount_minor: 0,
     currency: props.baseCurrency,
     note: '',
@@ -94,7 +92,7 @@ function save(): void {
     form.amount_minor = amount;
 
     void run(() => form.submit(store({ month: props.month })), {
-        fields: ['name', 'direction', 'amount_minor', 'currency', 'note'],
+        fields: ['name', 'amount_minor', 'currency', 'note'],
         onSuccess: () => {
             open.value = false;
             emit('saved');
@@ -109,28 +107,17 @@ function save(): void {
         <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <form class="space-y-5" @submit.prevent="save">
                 <DialogHeader>
-                    <DialogTitle>{{ t('Add line') }}</DialogTitle>
+                    <DialogTitle>{{ t('Add money in') }}</DialogTitle>
                     <DialogDescription>
                         {{
                             t(
-                                'Something that is in this month only, such as a present. What comes back is added on My payments.',
+                                'Money that comes in this month only, such as a present. What comes back is added on My payments.',
                             )
                         }}
                     </DialogDescription>
                 </DialogHeader>
 
                 <ApiActionAlert :message="message" reveal />
-
-                <ChoiceField
-                    id="one-off-direction"
-                    v-model="form.direction"
-                    :label="t('In or out')"
-                    :choices="[
-                        { value: 'out', label: t('Out, something you pay') },
-                        { value: 'in', label: t('In, money you get') },
-                    ]"
-                    :error="form.errors.direction"
-                />
 
                 <div class="grid gap-2">
                     <Label for="one-off-name">{{ t('Name') }}</Label>
@@ -168,7 +155,7 @@ function save(): void {
                         :disabled="form.processing"
                         data-testid="save-one-off"
                     >
-                        {{ t('Add line') }}
+                        {{ t('Add') }}
                     </Button>
                 </DialogFooter>
             </form>

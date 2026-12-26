@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     UNKNOWN,
     figure,
+    householdCanChange,
     inOtherMonths,
     intervalLabel,
     isOneOff,
@@ -9,6 +10,7 @@ import {
     movesSchedule,
     neverUsed,
     priceEffect,
+    spendingOf,
     suggestedPriceMonth,
     unknownReasons,
     unknownSpreadReasons,
@@ -341,4 +343,53 @@ it('has a name for every interval', () => {
     ).map((interval) => intervalLabel((key) => key, interval));
 
     expect(new Set(names).size).toBe(5);
+});
+
+describe('spendingOf', () => {
+    const spent = {
+        expenses: sek(405000),
+        upcoming: sek(120000),
+        on_card: sek(500000),
+        moves: sek(-12345),
+        moves_out: sek(20000),
+        ledger_change: null,
+    };
+
+    it('tells what came in through the ledger from what went out', () => {
+        expect(spendingOf({ ...month(), ...spent })).toEqual({
+            expenses: sek(405000),
+            upcoming: sek(120000),
+            onCard: sek(500000),
+            movesIn: sek(7655),
+            movesOut: sek(20000),
+            ledger: null,
+        });
+    });
+
+    it('has nothing of what a reader is not shown', () => {
+        expect(Object.values(spendingOf(month()))).toEqual(
+            Array.from({ length: 6 }, () => null),
+        );
+        expect(spendingOf({ ...month(), ledger: sek(-30000) }).ledger).toEqual(
+            sek(-30000),
+        );
+    });
+});
+
+describe('householdCanChange', () => {
+    it('is so until the household has closed the month', () => {
+        const part = month().household;
+
+        expect(householdCanChange(month())).toBe(true);
+        expect(
+            householdCanChange(month({ household: { ...part, closed: true } })),
+        ).toBe(false);
+        expect(
+            householdCanChange(
+                month({
+                    household: { ...part, state: 'no_part', amount: null },
+                }),
+            ),
+        ).toBe(false);
+    });
 });

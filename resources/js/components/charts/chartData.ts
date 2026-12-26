@@ -14,6 +14,8 @@ export type ChartSeries = {
     name: string;
     /** `chart-1` to `chart-6`, or a CSS colour; the next token of the theme when left out. */
     color?: string;
+    /** Drawn in a light grey, for what is only there to compare with. */
+    muted?: boolean;
     points: ChartPoint[];
 };
 
@@ -33,6 +35,12 @@ export const colorOf = (color: string | undefined, index: number): string => {
 
     return TOKENS.includes(chosen) ? `var(--${chosen})` : chosen;
 };
+
+/** What a series is drawn with. */
+export const seriesColor = (series: ChartSeries, index: number): string =>
+    series.muted === true
+        ? 'color-mix(in srgb, var(--muted-foreground) 35%, transparent)'
+        : colorOf(series.color, index);
 
 /** A colour drawn lighter, for a faded point. */
 export const fadedColor = (color: string): string =>

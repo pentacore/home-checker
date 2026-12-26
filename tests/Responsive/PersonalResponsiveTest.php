@@ -13,6 +13,7 @@ use App\Personal\PaymentInterval;
 use App\Personal\PaymentPrice;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
+use App\Personal\PersonalShare;
 use App\Personal\PersonalShares;
 use App\Personal\ShareLevel;
 use Illuminate\Support\Facades\Date;
@@ -356,29 +357,29 @@ it('shows a month that was missed and opens it', function (int $width): void {
     waitForPersonal($page, "document.querySelector('[data-testid=\"month-name\"]').innerText === 'December 2026' || document.querySelector('[data-testid=\"month-name\"]').innerText === 'december 2026'");
 })->with([375, 1280]);
 
-it('adds a line for this month only', function (int $width): void {
+it('adds money in for this month only', function (int $width): void {
     personalMonth($this->sam);
 
     personalSignIn($this, $this->sam);
     $page = personalPage(visit('/personal/months'), $width);
     $page->click('[data-testid="add-line"]');
     waitForPersonal($page, "document.querySelector('#one-off-name')");
-    $page->type('#one-off-name', 'Present till Alex')->type('#one-off-amount', '450');
+    $page->type('#one-off-name', 'Present från Alex')->type('#one-off-amount', '450');
     personalShot($page, 'one-off-dialog', $width);
     expect($page->script(PERSONAL_DIALOG_FITS))->toBeTrue();
 
     $page->click('[data-testid="save-one-off"]');
-    waitForPersonal($page, "document.querySelector('[data-line=\"Present till Alex\"]')");
+    waitForPersonal($page, "document.querySelector('[data-line=\"Present från Alex\"]')");
 
-    expect(personalText($page, '[data-testid="left"]'))->toBe('17 992,70 kr');
+    expect(personalText($page, '[data-testid="left"]'))->toBe('18 892,70 kr');
 
     // It can be removed where it is changed.
-    $page->click('[data-line="Present till Alex"] [data-testid="edit-line"]');
+    $page->click('[data-line="Present från Alex"] [data-testid="edit-line"]');
     waitForPersonal($page, "document.querySelector('[data-testid=\"delete-line\"]')");
     $page->click('[data-testid="delete-line"]');
     waitForPersonal($page, "document.querySelector('[data-testid=\"confirm-delete\"]')");
     $page->click('[data-testid="confirm-delete"]');
-    waitForPersonal($page, "!document.querySelector('[data-line=\"Present till Alex\"]') && !document.querySelector('[role=\"dialog\"]')");
+    waitForPersonal($page, "!document.querySelector('[data-line=\"Present från Alex\"]') && !document.querySelector('[role=\"dialog\"]')");
     waitForPersonalFocus($page, 'h1');
 
     expect(personalText($page, '[data-testid="left"]'))->toBe('18 442,70 kr');
@@ -630,6 +631,8 @@ it('says what the whole page includes before it is shared', function (int $width
     personalShot($page, 'share-whole-page', $width, $locale);
 
     expect(personalText($page, '[data-testid="whole-page"]'))->toContain($locale === 'sv' ? 'Din egen del av hushållets kostnader' : "Your own part of the household's costs")
+        ->and(personalText($page, '[data-testid="whole-page"]'))->toContain($locale === 'sv' ? 'Varje utgift du skriver upp, din del av Skuldboken och vart dina pengar tar vägen' : 'Every expense you enter, your share of the ledger, and where your money goes')
+        ->toContain($locale === 'sv' ? 'Vilket kort du betalade med.' : 'Which card you paid with.')
         ->and($page->script(PERSONAL_DIALOG_FITS))->toBeTrue()
         ->and(PersonalShares::anyWith($this->kim))->toBeFalse();
 
@@ -641,6 +644,7 @@ it('says what the whole page includes before it is shared', function (int $width
     personalShot($page, 'sharing', $width, $locale);
 
     expect(PersonalShares::of($this->sam))->toBe([$this->kim->id => ShareLevel::All, $this->robin->id => ShareLevel::Picked])
+        ->and(PersonalShare::query()->where('recipient_id', $this->kim->id)->sole()->includes_expenses)->toBeTrue()
         ->and($page->script(PERSONAL_FITS))->toBeTrue();
 })->with('screens');
 

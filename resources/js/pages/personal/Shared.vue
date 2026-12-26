@@ -5,6 +5,7 @@ import { useTranslate } from '@/composables/useTranslate';
 import {
     shared,
     sharedDebts,
+    sharedExpenses,
     sharedMonth,
     sharedPayments,
 } from '@/routes/personal-pages';
@@ -52,6 +53,19 @@ const { t } = useTranslate();
                             :aria-label="`${person.name}: ${t('Months')}`"
                         >
                             {{ t('Months') }}
+                        </Link>
+                    </Button>
+                    <Button
+                        v-if="person.views.includes('expenses')"
+                        variant="outline"
+                        size="sm"
+                        as-child
+                    >
+                        <Link
+                            :href="sharedExpenses({ owner: person.owner_id })"
+                            :aria-label="`${person.name}: ${t('Expenses')}`"
+                        >
+                            {{ t('Expenses') }}
                         </Link>
                     </Button>
                     <Button

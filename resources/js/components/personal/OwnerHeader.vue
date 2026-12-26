@@ -4,14 +4,16 @@ import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
 import {
     sharedDebts,
+    sharedExpenses,
     sharedMonth,
     sharedPayments,
 } from '@/routes/personal-pages';
 
 /** The top of the pages of someone who shares their whole page: whose they are, and the way between them. */
 defineProps<{
-    owner: { id: number; name: string };
-    current: 'months' | 'payments' | 'debts';
+    /** `expenses` says whether there is such a page: not until the owner has said yes to it. */
+    owner: { id: number; name: string; expenses: boolean };
+    current: 'months' | 'expenses' | 'payments' | 'debts';
 }>();
 
 const { t } = useTranslate();
@@ -33,6 +35,19 @@ const { t } = useTranslate();
                     :aria-current="current === 'months' ? 'page' : undefined"
                 >
                     {{ t('Months') }}
+                </Link>
+            </Button>
+            <Button
+                v-if="owner.expenses"
+                size="sm"
+                :variant="current === 'expenses' ? 'secondary' : 'ghost'"
+                as-child
+            >
+                <Link
+                    :href="sharedExpenses({ owner: owner.id })"
+                    :aria-current="current === 'expenses' ? 'page' : undefined"
+                >
+                    {{ t('Expenses') }}
                 </Link>
             </Button>
             <Button

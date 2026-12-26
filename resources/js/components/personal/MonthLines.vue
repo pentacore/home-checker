@@ -7,11 +7,18 @@ import { Button } from '@/components/ui/button';
 import { formatMoney, formatMonth, formatRate } from '@/composables/useFormat';
 import { useSorting } from '@/composables/useSorting';
 import { useTranslate } from '@/composables/useTranslate';
-import { UNKNOWN, figure, lacksRate } from '@/lib/personal';
+import { UNKNOWN, figure, lacksRate, spendingOf } from '@/lib/personal';
 import type { PersonalLine, PersonalMonth } from '@/lib/personal';
 import { sortLines } from '@/lib/sorting';
+import { index as ledgerPage } from '@/routes/ledger-pages';
 import { show as householdMonth } from '@/routes/month-pages';
-import { debt, sharedDebt } from '@/routes/personal-pages';
+import {
+    debt,
+    expenses as ownExpenses,
+    sharedDebt,
+    sharedExpenses,
+} from '@/routes/personal-pages';
+import type { RouteDefinition } from '@/wayfinder';
 
 /**
  * What comes in and what goes out of a month, a row each. The amount to the right is what the row counts in the household's
@@ -57,7 +64,9 @@ type Row = {
     warnings: string[];
     muted: boolean;
     line: PersonalLine | null;
-    kind: 'pay' | 'household' | 'line';
+    kind: 'pay' | 'household' | 'expenses' | 'ledger' | 'line';
+    /** Where what is behind the row is. */
+    href?: RouteDefinition<'get'>;
 };
 
 const isStored = computed(() => props.month.status !== 'planned');
@@ -134,6 +143,91 @@ const householdRow = computed<Row | null>(() => {
     };
 });
 
+const spending = computed(() => spendingOf(props.month));
+
+/** One row for all that was spent, with the way to the list of it. */
+const expensesRow = computed<Row | null>(() => {
+    const { expenses, upcoming, onCard } = spending.value;
+    const byCard = onCard !== null && onCard.minor !== 0;
+
+    if (expenses === null || (expenses.minor === 0 && !byCard)) {
+        return null;
+    }
+
+    return {
+        key: 'expenses',
+        name: t('Expenses'),
+        amount: figure(expenses).text,
+        amounts: [],
+        about: [
+            ...(upcoming !== null && upcoming.minor !== 0
+                ? [
+                      t('of which :amount upcoming', {
+                          amount: formatMoney(upcoming),
+                      }),
+                  ]
+                : []),
+            ...(byCard
+                ? [
+                      t(':amount by card is not counted in Left', {
+                          amount: formatMoney(onCard),
+                      }),
+                  ]
+                : []),
+        ],
+        note: null,
+        warnings: [],
+        muted: false,
+        line: null,
+        kind: 'expenses',
+        href:
+            props.ownerId === null
+                ? ownExpenses(props.month.month)
+                : sharedExpenses({
+                      owner: props.ownerId,
+                      month: props.month.month,
+                  }),
+    };
+});
+
+/** What the ledger did to the money: lent and paid back, or for a reader who sees no more of it all of it at once. */
+const ledgerRow = (direction: PersonalLine['direction']): Row[] => {
+    const { movesIn, movesOut, ledger } = spending.value;
+    const net = ledger?.minor ?? 0;
+    const isSum = ledger !== null;
+    const amount = isSum
+        ? (direction === 'in') === net > 0
+            ? { minor: Math.abs(net), currency: ledger.currency }
+            : null
+        : direction === 'in'
+          ? movesIn
+          : movesOut;
+
+    return amount === null || amount.minor === 0
+        ? []
+        : [
+              {
+                  key: `ledger-${direction}`,
+                  name: t('Ledger'),
+                  amount: figure(amount).text,
+                  amounts: [],
+                  about: [
+                      isSum
+                          ? t('all of it together')
+                          : direction === 'in'
+                            ? t('borrowed or paid back')
+                            : t('lent or paid back'),
+                  ],
+                  note: null,
+                  warnings: [],
+                  muted: false,
+                  line: null,
+                  kind: 'ledger',
+                  ...(props.ownerId === null ? { href: ledgerPage() } : {}),
+              },
+          ];
+};
+
 /** What is behind the amount a line counts: what was planned and paid, and the rate when it was converted. */
 function amountsOf(line: PersonalLine): string[] {
     const { planned, actual, rate } = line;
@@ -201,7 +295,7 @@ const debtOf = (id: string) =>
         ? debt({ debt: id })
         : sharedDebt({ owner: props.ownerId, sharedDebt: id });
 
-/** The pay and the household are not among them: they stay on top. */
+/** The pay, the household, the expenses and the ledger are not among them: they stay on top. */
 const linesOf = (direction: PersonalLine['direction']): Row[] =>
     sortLines(
         props.month.lines.filter((line) => line.direction === direction),
@@ -211,12 +305,18 @@ const linesOf = (direction: PersonalLine['direction']): Row[] =>
     ).map(rowOf);
 
 const sections = computed(() => [
-    { key: 'in', title: t('In'), rows: [payRow.value, ...linesOf('in')] },
+    {
+        key: 'in',
+        title: t('In'),
+        rows: [payRow.value, ...ledgerRow('in'), ...linesOf('in')],
+    },
     {
         key: 'out',
         title: t('Out'),
         rows: [
             ...(householdRow.value ? [householdRow.value] : []),
+            ...(expensesRow.value ? [expensesRow.value] : []),
+            ...ledgerRow('out'),
             ...linesOf('out'),
         ],
     },
@@ -267,6 +367,14 @@ const mayOpenHousehold = computed(
                                 :href="debtOf(row.line.debt_id)"
                                 class="underline underline-offset-4"
                                 data-testid="debt-link"
+                            >
+                                {{ row.name }}
+                            </Link>
+                            <Link
+                                v-else-if="row.href"
+                                :href="row.href"
+                                class="underline underline-offset-4"
+                                data-testid="row-link"
                             >
                                 {{ row.name }}
                             </Link>
@@ -362,7 +470,7 @@ const mayOpenHousehold = computed(
                     </div>
                     <template v-if="editable">
                         <Button
-                            v-if="row.kind !== 'household'"
+                            v-if="row.kind === 'pay' || row.kind === 'line'"
                             variant="ghost"
                             size="icon"
                             class="size-8 shrink-0"

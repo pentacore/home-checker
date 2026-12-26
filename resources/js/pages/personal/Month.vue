@@ -9,6 +9,8 @@ import CloseDialog from '@/components/personal/CloseDialog.vue';
 import ComingMonths from '@/components/personal/ComingMonths.vue';
 import BalanceDialog from '@/components/personal/debts/BalanceDialog.vue';
 import ExtraPaymentDialog from '@/components/personal/debts/ExtraPaymentDialog.vue';
+import ExpenseDialog from '@/components/personal/expenses/ExpenseDialog.vue';
+import SavedExpense from '@/components/personal/expenses/SavedExpense.vue';
 import LineDialog from '@/components/personal/LineDialog.vue';
 import MonthFigures from '@/components/personal/MonthFigures.vue';
 import MonthLines from '@/components/personal/MonthLines.vue';
@@ -17,9 +19,9 @@ import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMonth } from '@/composables/useFormat';
+import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { monthsBeside } from '@/lib/personal';
+import { householdCanChange, monthsBeside, spendingOf } from '@/lib/personal';
 import type { PersonalLine } from '@/lib/personal';
 import { destroy } from '@/routes/personal-month-lines';
 import { close, reopen, store } from '@/routes/personal-months';
@@ -88,10 +90,18 @@ function openMonth(key: string): void {
 
 const closeOpen = ref(false);
 
-/** Whether the household's part can still change, so that the API wants the closing confirmed. */
+/** Whether something in the month is not settled yet, so that the API wants the closing confirmed. */
 const asksBeforeClosing = (): boolean =>
-    current.value?.household.state === 'amount' &&
-    !current.value.household.closed;
+    current.value !== null &&
+    (householdCanChange(current.value) ||
+        (spendingOf(current.value).upcoming?.minor ?? 0) > 0);
+
+/** What the ledger does to a closed month since it was closed: only its owner is told. */
+const ledgerChange = computed(() =>
+    current.value !== null && 'ledger_change' in current.value
+        ? current.value.ledger_change
+        : null,
+);
 
 function askToClose(): void {
     clear();
@@ -147,6 +157,15 @@ const removing = ref<PersonalLine | null>(null);
 function editLine(chosen: PersonalLine | null): void {
     line.value = chosen;
     lineOpen.value = true;
+}
+
+const expenseOpen = ref(false);
+const saved = ref<{ text: string; day: string } | null>(null);
+
+function addExpense(): void {
+    clear();
+    saved.value = null;
+    expenseOpen.value = true;
 }
 
 const extraOpen = ref(false);
@@ -312,6 +331,45 @@ function removeLine(chosen: PersonalLine): void {
                 </AlertDescription>
             </Alert>
 
+            <Alert
+                v-if="!readOnly && ledgerChange"
+                data-testid="ledger-changed"
+            >
+                <AlertTitle class="line-clamp-none">
+                    {{ t('The ledger has changed since the month was closed') }}
+                </AlertTitle>
+                <AlertDescription class="space-y-2">
+                    <p>
+                        {{
+                            ledgerChange.minor > 0
+                                ? t(
+                                      'Worked out today, the ledger adds :amount more. The closed month keeps its figures. Reopen the month and close it again to take in the change.',
+                                      { amount: formatMoney(ledgerChange) },
+                                  )
+                                : t(
+                                      'Worked out today, the ledger takes :amount more. The closed month keeps its figures. Reopen the month and close it again to take in the change.',
+                                      {
+                                          amount: formatMoney({
+                                              ...ledgerChange,
+                                              minor: -ledgerChange.minor,
+                                          }),
+                                      },
+                                  )
+                        }}
+                    </p>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="text-foreground"
+                        :disabled="reopenForm.processing"
+                        data-testid="reopen-for-ledger"
+                        @click="reopenMonth"
+                    >
+                        {{ t('Reopen the month') }}
+                    </Button>
+                </AlertDescription>
+            </Alert>
+
             <MonthFigures :month="current" :read-only="readOnly" />
 
             <p
@@ -351,15 +409,23 @@ function removeLine(chosen: PersonalLine): void {
 
             <div v-if="!readOnly" class="space-y-3">
                 <ApiActionAlert :message="message" />
+                <SavedExpense :purchase="saved" :month="current.month" />
                 <div class="flex flex-wrap justify-between gap-2">
                     <template v-if="current.status === 'open'">
                         <div class="flex flex-wrap gap-2">
                             <Button
                                 variant="outline"
+                                data-testid="add-expense"
+                                @click="addExpense"
+                            >
+                                {{ t('Add expense') }}
+                            </Button>
+                            <Button
+                                variant="outline"
                                 data-testid="add-line"
                                 @click="oneOffOpen = true"
                             >
-                                {{ t('Add line') }}
+                                {{ t('Add money in') }}
                             </Button>
                             <Button
                                 v-if="extraDebts.length > 0"
@@ -403,6 +469,7 @@ function removeLine(chosen: PersonalLine): void {
                     v-model:open="lineOpen"
                     :month="current"
                     :line="line"
+                    :categories="categories"
                     @saved="clear"
                     @remove="removeLine"
                 />
@@ -411,6 +478,18 @@ function removeLine(chosen: PersonalLine): void {
                     :month="current.month"
                     :base-currency="current.base_currency"
                     @saved="clear"
+                />
+                <ExpenseDialog
+                    v-model:open="expenseOpen"
+                    :expense="null"
+                    :categories="categories"
+                    :cards="cards"
+                    :parties="parties"
+                    :ledger-readers="ledgerReaders"
+                    :suggestions="suggestions"
+                    :base-currency="baseCurrency"
+                    :today="today"
+                    @saved="saved = $event"
                 />
                 <ExtraPaymentDialog
                     v-model:open="extraOpen"

@@ -7,10 +7,14 @@ namespace App\Http\Controllers\Web;
 use App\Costs\MonthKey;
 use App\Costs\MonthStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CategoryResource;
+use App\Http\Resources\PartyResource;
 use App\Http\Resources\PersonalDebtResource;
 use App\Http\Resources\PersonalDebtsResource;
+use App\Http\Resources\PersonalExpensesResource;
 use App\Http\Resources\PersonalMonthResource;
 use App\Http\Resources\PersonalMonthSummaryResource;
+use App\Http\Resources\PersonalOverviewResource;
 use App\Http\Resources\PersonalPaymentResource;
 use App\Http\Resources\PersonalPayResource;
 use App\Http\Resources\PersonalShareResource;
@@ -20,12 +24,18 @@ use App\Http\Resources\SharedPageResource;
 use App\Http\Resources\SharedPaymentsResource;
 use App\Models\User;
 use App\Personal\Debts\DebtForecasts;
+use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\DebtOverview;
 use App\Personal\Debts\DebtView;
 use App\Personal\Debts\PersonalDebt;
+use App\Personal\Expenses\CategorySuggestions;
+use App\Personal\Expenses\ExpenseList;
+use App\Personal\Expenses\SamePurchases;
+use App\Personal\Overview\PersonalOverview;
 use App\Personal\PaymentDirection;
 use App\Personal\PersonalAccess;
+use App\Personal\PersonalCategory;
 use App\Personal\PersonalLineView;
 use App\Personal\PersonalMonths;
 use App\Personal\PersonalMonthView;
@@ -41,6 +51,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Inertia\Inertia;
 use Inertia\Response;
 use Pentacore\Typefinder\Attributes\TypefinderPage;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * The personal pages: the caller's own months, payments and debts, and what others share with them. They only read; every change on
@@ -50,11 +61,14 @@ use Pentacore\Typefinder\Attributes\TypefinderPage;
  */
 final class PersonalController extends Controller
 {
+    /** What `expenseForm()` gives, for someone who may only look. */
+    private const array NO_FORM = ['cards' => [], 'parties' => null, 'ledgerReaders' => [], 'suggestions' => []];
+
     /**
      * A month of the caller's own, the current one when none is given. `month` is null until they have started, and then
      * nothing is stored by looking. `months` are those there is a page for, the latest first, and `coming` the 12 to come,
      * which go with the current month alone. `extraDebts` are the caller's own debts without a line in the month, while it is
-     * open, for an extra payment.
+     * open, for an extra payment. What the form for an expense needs is there for the owner alone (`expenseForm`).
      */
     #[TypefinderPage(
         component: 'personal/Month',
@@ -63,14 +77,68 @@ final class PersonalController extends Controller
             'months' => 'list<'.PersonalMonthSummaryResource::class.'>',
             'coming' => 'list<'.PersonalMonthResource::class.'>|list<'.SharedMonthResource::class.'>',
             'extraDebts' => 'list<array{id: string, name: string, currency: string}>',
+            'categories' => 'list<'.CategoryResource::class.'>',
+            'cards' => 'list<array{id: string, name: string, from: string, until: string|null}>',
+            'parties' => 'list<'.PartyResource::class.'>|null',
+            'ledgerReaders' => 'list<int>',
+            'suggestions' => 'list<array{description: string, category_id: int}>',
+            'today' => 'string',
             'currentMonth' => 'string',
+            'baseCurrency' => 'string',
             'readOnly' => 'bool',
-            'owner' => '?array{id: int, name: string}',
+            'owner' => '?array{id: int, name: string, expenses: bool}',
         ],
     )]
     public function month(Request $request, ?CarbonImmutable $month = null): Response
     {
         return $this->monthOf($request, $request->user(), $month);
+    }
+
+    /**
+     * Where the caller's money went in a month, the present one when none is given: the twelve months of the overview, the month's
+     * expenses, and with the present month what is entered for the days to come. There is a page for every month an expense can
+     * be in, also before the caller has started; `canStart` says that they have not, and `closed` that the month takes no change.
+     *
+     * `samePurchases` are the ones they may have entered twice, and `unanswered` those they share the whole page with without
+     * having said whether the expenses go with it. For someone else's page these, and all that is for the form, are empty.
+     */
+    #[TypefinderPage(
+        component: 'personal/Expenses',
+        props: [
+            'month' => 'string',
+            'overview' => PersonalOverviewResource::class,
+            'expenses' => PersonalExpensesResource::class,
+            'coming' => PersonalExpensesResource::class.'|null',
+            'categories' => 'list<'.CategoryResource::class.'>',
+            'cards' => 'list<array{id: string, name: string, from: string, until: string|null}>',
+            'parties' => 'list<'.PartyResource::class.'>|null',
+            'ledgerReaders' => 'list<int>',
+            'suggestions' => 'list<array{description: string, category_id: int}>',
+            'samePurchases' => 'list<array{expense_id: string, entry_id: int}>',
+            'unanswered' => 'list<array{member_id: int, name: string}>',
+            'canStart' => 'bool',
+            'closed' => 'bool',
+            'today' => 'string',
+            'currentMonth' => 'string',
+            'baseCurrency' => 'string',
+            'readOnly' => 'bool',
+            'owner' => '?array{id: int, name: string, expenses: bool}',
+        ],
+    )]
+    public function expenses(Request $request, ?CarbonImmutable $month = null): Response
+    {
+        $owner = $request->user();
+        $asked = $this->monthOfExpenses($month);
+
+        return $this->expensesOf($request, $asked, PersonalOverview::of($owner, $asked), ExpenseList::in($owner, $asked), [
+            'coming' => $asked->isSameMonth(CarbonImmutable::now()) ? PersonalExpensesResource::make(ExpenseList::coming($owner)) : null,
+            'categories' => $this->categories($request),
+            ...$this->expenseForm($request),
+            'samePurchases' => SamePurchases::for($owner, $asked),
+            'unanswered' => $this->unanswered($owner),
+            'canStart' => ! $owner->personalMonths()->exists(),
+            'closed' => $owner->personalMonths()->where('month', $asked->toDateString())->where('status', MonthStatus::Closed)->exists(),
+        ]);
     }
 
     /**
@@ -84,10 +152,11 @@ final class PersonalController extends Controller
             'shares' => 'list<'.PersonalShareResource::class.'>',
             'isPayer' => 'bool',
             'sharesDebt' => 'bool',
+            'categories' => 'list<'.CategoryResource::class.'>',
             'currentMonth' => 'string',
             'baseCurrency' => 'string',
             'readOnly' => 'bool',
-            'owner' => '?array{id: int, name: string}',
+            'owner' => '?array{id: int, name: string, expenses: bool}',
         ],
     )]
     public function payments(Request $request): Response
@@ -101,6 +170,7 @@ final class PersonalController extends Controller
             'shares' => $this->data(PersonalShareResource::collection(PersonalShares::levels($owner)), $request),
             'isPayer' => $household->payer_id === $owner->id,
             'sharesDebt' => $owner->personalDebts()->where('shared', true)->exists(),
+            'categories' => $this->categories($request),
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'baseCurrency' => $household->base_currency,
             'readOnly' => false,
@@ -110,7 +180,7 @@ final class PersonalController extends Controller
 
     /**
      * The caller's own debts and what they come to. `replaceable` are the payments a new one can take the place of, and `seenBy`
-     * the names of those who see the whole page, and so a new debt.
+     * the names of those who see the whole page, and so a new debt. `newDebtCategory` is the category a debt starts with.
      */
     #[TypefinderPage(
         component: 'personal/Debts',
@@ -118,10 +188,12 @@ final class PersonalController extends Controller
             'overview' => PersonalDebtsResource::class,
             'replaceable' => 'list<array{id: string, name: string, currency: string}>',
             'seenBy' => 'list<string>',
+            'categories' => 'list<'.CategoryResource::class.'>',
+            'newDebtCategory' => 'int|null',
             'currentMonth' => 'string',
             'baseCurrency' => 'string',
             'readOnly' => 'bool',
-            'owner' => '?array{id: int, name: string}',
+            'owner' => '?array{id: int, name: string, expenses: bool}',
         ],
     )]
     public function debts(Request $request): Response
@@ -134,6 +206,8 @@ final class PersonalController extends Controller
                 fn (array $share): string => $share['member']->name,
                 array_filter(PersonalShares::levels($owner), fn (array $share): bool => $share['level'] === ShareLevel::All),
             )),
+            'categories' => $this->categories($request),
+            'newDebtCategory' => PersonalCategory::ofDebts($owner),
         ]);
     }
 
@@ -144,14 +218,15 @@ final class PersonalController extends Controller
         component: 'personal/Debt',
         props: [
             'debt' => PersonalDebtResource::class,
+            'categories' => 'list<'.CategoryResource::class.'>',
             'currentMonth' => 'string',
             'readOnly' => 'bool',
-            'owner' => '?array{id: int, name: string}',
+            'owner' => '?array{id: int, name: string, expenses: bool}',
         ],
     )]
     public function debt(Request $request, PersonalDebt $debt): Response
     {
-        return $this->debtOf($request->user(), $debt->id);
+        return $this->debtOf($request->user(), $debt->id, $this->categories($request));
     }
 
     /**
@@ -199,10 +274,11 @@ final class PersonalController extends Controller
             'shares' => [],
             'isPayer' => false,
             'sharesDebt' => false,
+            'categories' => [],
             'currentMonth' => $currentMonth,
             'baseCurrency' => $share->owner->householdOrFail()->base_currency,
             'readOnly' => true,
-            'owner' => $this->nameOf($share->owner),
+            'owner' => $this->ownerOf($share),
         ]);
     }
 
@@ -217,13 +293,33 @@ final class PersonalController extends Controller
     }
 
     /**
+     * Where the money of someone went who shares it with the caller. All of it comes from `SharedExpenses`.
+     */
+    public function sharedExpenses(Request $request, int $owner, ?CarbonImmutable $month = null): Response
+    {
+        $caller = $request->user();
+        $share = PersonalAccess::share($caller, $owner, ShareLevel::All);
+        $asked = $this->monthOfExpenses($month);
+
+        return $this->expensesOf($request, $asked, SharedExpenses::overview($caller, $share, $asked), SharedExpenses::expenses($caller, $share, $asked), [
+            'coming' => null,
+            'categories' => $this->categories($request),
+            ...self::NO_FORM,
+            'samePurchases' => [],
+            'unanswered' => [],
+            'canStart' => false,
+            'closed' => false,
+        ], $share);
+    }
+
+    /**
      * The debts of someone who shares their whole page with the caller.
      */
     public function sharedDebts(Request $request, int $owner): Response
     {
         $share = PersonalAccess::share($request->user(), $owner, ShareLevel::All);
 
-        return $this->debtsOf($share->owner, forForm: ['replaceable' => [], 'seenBy' => []], share: $share);
+        return $this->debtsOf($share->owner, forForm: ['replaceable' => [], 'seenBy' => [], 'categories' => [], 'newDebtCategory' => null], share: $share);
     }
 
     /**
@@ -233,11 +329,11 @@ final class PersonalController extends Controller
     {
         $share = PersonalAccess::share($request->user(), $owner, ShareLevel::All);
 
-        return $this->debtOf($share->owner, $sharedDebt, $share);
+        return $this->debtOf($share->owner, $sharedDebt, [], $share);
     }
 
     /**
-     * @param  array{replaceable: list<array{id: string, name: string, currency: string}>, seenBy: list<string>}  $forForm
+     * @param  array{replaceable: list<array{id: string, name: string, currency: string}>, seenBy: list<string>, categories: array<mixed>, newDebtCategory: int|null}  $forForm
      * @param  PersonalShare|null  $share  what someone else reads it by; null for the owner, as below
      */
     private function debtsOf(User $owner, array $forForm, ?PersonalShare $share = null): Response
@@ -248,20 +344,24 @@ final class PersonalController extends Controller
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'baseCurrency' => $owner->householdOrFail()->base_currency,
             'readOnly' => $share instanceof PersonalShare,
-            'owner' => $share instanceof PersonalShare ? $this->nameOf($owner) : null,
+            'owner' => $share instanceof PersonalShare ? $this->ownerOf($share) : null,
         ]);
     }
 
-    private function debtOf(User $owner, string $id, ?PersonalShare $share = null): Response
+    /**
+     * @param  array<mixed>  $categories
+     */
+    private function debtOf(User $owner, string $id, array $categories, ?PersonalShare $share = null): Response
     {
         // Someone outside a household has no such page.
         $owner->householdOrFail();
 
         return Inertia::render('personal/Debt', [
             'debt' => PersonalDebtResource::make(DebtView::find($owner, $id, isOwn: ! $share instanceof PersonalShare, tellsCategory: $this->tellsCategory($share))),
+            'categories' => $categories,
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'readOnly' => $share instanceof PersonalShare,
-            'owner' => $share instanceof PersonalShare ? $this->nameOf($owner) : null,
+            'owner' => $share instanceof PersonalShare ? $this->ownerOf($share) : null,
         ]);
     }
 
@@ -331,10 +431,98 @@ final class PersonalController extends Controller
             'months' => $started ? $this->data(PersonalMonthSummaryResource::collection(PersonalMonths::listed($owner)), $request) : [],
             'coming' => $coming,
             'extraDebts' => $shown instanceof PersonalMonthResource ? $this->extraDebts($owner, $shown->resource) : [],
+            ...($share instanceof PersonalShare ? ['categories' => [], ...self::NO_FORM] : ['categories' => $this->categories($request), ...$this->expenseForm($request)]),
+            'today' => CarbonImmutable::today()->toDateString(),
             'currentMonth' => MonthKey::format($current),
+            'baseCurrency' => $owner->householdOrFail()->base_currency,
             'readOnly' => $share instanceof PersonalShare,
-            'owner' => $share instanceof PersonalShare ? $this->nameOf($owner) : null,
+            'owner' => $share instanceof PersonalShare ? $this->ownerOf($share) : null,
         ]);
+    }
+
+    /**
+     * The first day of the month asked for, the present one when none is.
+     *
+     * @throws NotFoundHttpException for one there can be no expense in, by the limits of the API
+     */
+    private function monthOfExpenses(?CarbonImmutable $month): CarbonImmutable
+    {
+        $current = CarbonImmutable::now()->startOfMonth();
+        abort_if($month instanceof CarbonImmutable && ($month->year < 1900 || $month > $current->addMonths(PersonalMonths::COMING)), 404);
+
+        return $month ?? $current;
+    }
+
+    /**
+     * @param  array<string, mixed>  $props  what differs between one's own page and someone else's
+     */
+    private function expensesOf(Request $request, CarbonImmutable $month, PersonalOverview $overview, ExpenseList $expenses, array $props, ?PersonalShare $share = null): Response
+    {
+        return Inertia::render('personal/Expenses', [
+            'month' => MonthKey::format($month),
+            'overview' => PersonalOverviewResource::make($overview),
+            'expenses' => PersonalExpensesResource::make($expenses),
+            ...$props,
+            'today' => CarbonImmutable::today()->toDateString(),
+            'currentMonth' => MonthKey::format(CarbonImmutable::now()),
+            'baseCurrency' => $request->user()->householdOrFail()->base_currency,
+            'readOnly' => $share instanceof PersonalShare,
+            'owner' => $share instanceof PersonalShare ? $this->ownerOf($share) : null,
+        ]);
+    }
+
+    /**
+     * What the form for an expense needs besides the categories: the caller's cards with the months they are in use, who can
+     * have a part in a shared one, which others read all of the ledger, and the category that was last used for each text.
+     * `parties` is null for whoever cannot write in the ledger.
+     *
+     * @return array{cards: list<array{id: string, name: string, from: string, until: string|null}>, parties: array<mixed>|null, ledgerReaders: list<int>, suggestions: list<array{description: string, category_id: int}>}
+     */
+    private function expenseForm(Request $request): array
+    {
+        $user = $request->user();
+        $household = $user->householdOrFail();
+        $cards = $user->personalDebts()->where('kind', DebtKind::Card)->with('rates')->orderBy('name')->orderBy('id')->get();
+
+        return [
+            'cards' => array_values($cards->map(fn (PersonalDebt $card): array => [
+                'id' => $card->id,
+                'name' => $card->name,
+                'from' => MonthKey::format($card->startsFrom()),
+                'until' => $card->ended_from instanceof CarbonImmutable ? MonthKey::format($card->ended_from) : null,
+            ])->all()),
+            'parties' => $user->isManager() ? $this->data(PartyResource::collection(
+                $household->members()->orderBy('name')->orderBy('id')->get()->concat($household->contacts()->orderBy('name')->orderBy('id')->get()),
+            ), $request) : null,
+            'ledgerReaders' => $user->isManager()
+                ? array_values($household->members()->whereNull('deactivated_at')->whereKeyNot($user->id)->orderBy('id')->get()
+                    ->filter(fn (User $member): bool => $member->isManager())->map(fn (User $member): int => $member->id)->all())
+                : [],
+            'suggestions' => CategorySuggestions::for($user),
+        ];
+    }
+
+    /**
+     * The household's categories in their order, those that can no longer be chosen last. What has one keeps it, so they have a name here.
+     *
+     * @return array<mixed>
+     */
+    private function categories(Request $request): array
+    {
+        return $this->data(CategoryResource::collection($request->user()->householdOrFail()->categories()->get()), $request);
+    }
+
+    /**
+     * Those the whole page is shared with since before there were expenses, without the owner having said whether these go with it.
+     *
+     * @return list<array{member_id: int, name: string}>
+     */
+    private function unanswered(User $owner): array
+    {
+        return array_values(array_map(
+            fn (array $share): array => ['member_id' => $share['member']->id, 'name' => $share['member']->name],
+            array_filter(PersonalShares::levels($owner), fn (array $share): bool => $share['level'] === ShareLevel::All && $share['includesExpenses'] === null),
+        ));
     }
 
     /**
@@ -353,6 +541,16 @@ final class PersonalController extends Controller
     private function nameOf(User $owner): array
     {
         return ['id' => $owner->id, 'name' => $owner->name];
+    }
+
+    /**
+     * The same on a whole page, with whether there is a page of their expenses to go to.
+     *
+     * @return array{id: int, name: string, expenses: bool}
+     */
+    private function ownerOf(PersonalShare $share): array
+    {
+        return [...$this->nameOf($share->owner), 'expenses' => $share->includesExpenses()];
     }
 
     /**

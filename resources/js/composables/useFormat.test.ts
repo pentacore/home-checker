@@ -3,6 +3,7 @@ import {
     formatDate,
     formatDateMinute,
     formatDateTime,
+    formatDayShort,
     formatMonth,
     formatMonthShort,
     formatMoney,
@@ -38,6 +39,14 @@ describe('formatMoney', () => {
         expect(formatMoney({ minor: -50, currency: 'SEK' }, 'en')).toContain(
             '0.50',
         );
+    });
+});
+
+describe('formatDayShort', () => {
+    it('leaves the year out, in the way of each language', () => {
+        expect(formatDayShort('2026-12-05', 'sv')).toBe('5 dec.');
+        expect(formatDayShort('2026-12-05', 'en')).toBe('Dec 5');
+        expect(formatDayShort('later', 'en')).toBe('later');
     });
 });
 

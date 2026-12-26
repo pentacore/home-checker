@@ -251,6 +251,7 @@ const removePay = (pay: { id: string; from: string }): void =>
                 :payment="chosen"
                 :base-currency="baseCurrency"
                 :current-month="currentMonth"
+                :categories="categories"
             />
             <PriceDialog v-model:open="priceOpen" :payment="chosen" />
             <DeleteDialog

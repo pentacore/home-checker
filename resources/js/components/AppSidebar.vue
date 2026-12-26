@@ -12,6 +12,7 @@ import {
     Receipt,
     Repeat,
     Settings,
+    ShoppingBasket,
     TrendingUp,
     Users,
     Wallet,
@@ -42,6 +43,7 @@ import { index as monthPages } from '@/routes/month-pages';
 import { index as mortgagePages } from '@/routes/mortgage-pages';
 import {
     debts as personalDebts,
+    expenses as personalExpenses,
     month as personalMonth,
     payments as personalPayments,
     shared as sharedPages,
@@ -75,6 +77,12 @@ const personal = computed<NavSection>(() => ({
             href: personalMonth(),
             icon: Wallet,
             matchPrefix: '/personal/months',
+        },
+        {
+            title: 'My expenses',
+            href: personalExpenses(),
+            icon: ShoppingBasket,
+            matchPrefix: '/personal/expenses',
         },
         {
             title: 'My payments',
