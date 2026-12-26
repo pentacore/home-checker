@@ -1,3 +1,33 @@
+# [2.6.0](https://github.com/pentacore/home-checker/compare/v2.5.0...v2.6.0) (2026-12-26)
+
+### Bug Fixes
+
+* do not tell in the history that an entry was a private expense ([f3100ac](https://github.com/pentacore/home-checker/commit/f3100ac9ed5fb03a1ffd07adbddbcbd276926c33))
+* drop the category relations that nothing reads ([6828485](https://github.com/pentacore/home-checker/commit/68284853581cf291b71009341db0f960919fc39b))
+* drop unsaved categories when another person signs in ([9ec1d13](https://github.com/pentacore/home-checker/commit/9ec1d1358daf771a2b8f4deae1a1b82965f499d0))
+* finish saving a category when the page is left ([b8e5780](https://github.com/pentacore/home-checker/commit/b8e57802d4e23f563c43f5b54b8e7426440c5399))
+* keep what was chosen in the expense form ([20c8095](https://github.com/pentacore/home-checker/commit/20c8095f9ea57c30e9b7894ca171edce4877e6c2))
+* list the entries of a month from before the upgrade without a needless copy ([c02a206](https://github.com/pentacore/home-checker/commit/c02a2064504b07e1a0e988dc51c612c382eb5e50))
+* mark a month without a figure for everyone who shares it ([e43f570](https://github.com/pentacore/home-checker/commit/e43f570180296bb187af217952fcb9d9f85339ec))
+* never send a waiting save as the next person ([e32bf63](https://github.com/pentacore/home-checker/commit/e32bf63452ec846e6b099aa3d60fd0cc59ddfaa7))
+* never share again by answering ([4891723](https://github.com/pentacore/home-checker/commit/4891723d3f9aff17ba6199dc55074ba09c6ea8e9))
+* save when the browser has only lost its sign-in mark ([afc608f](https://github.com/pentacore/home-checker/commit/afc608f73d6ee5bffe2b1de41e8910d4912c052b))
+* say that a month from before the upgrade does not count the ledger ([5e9e001](https://github.com/pentacore/home-checker/commit/5e9e001e2b0c0b4f9b15c2bb5b79cd1456178bce))
+* say when a save was not sent because of a new sign-in in another window ([568ce77](https://github.com/pentacore/home-checker/commit/568ce7711ed8e23ab464221df980f20a82ec5b21))
+* share an expense whose card does not count that day ([47b42c6](https://github.com/pentacore/home-checker/commit/47b42c638921ee5aed95ee5c0e7563578f98a714))
+* take a category id sent as text ([745a295](https://github.com/pentacore/home-checker/commit/745a295c1c7fd34b6a33572ffbcee10c7fe64604))
+* take no answer about the expenses for a yes ([90c7afa](https://github.com/pentacore/home-checker/commit/90c7afa8954ebd8bf7418c2318ebc6613f9c6ab7))
+
+### Features
+
+* add categories for costs and the ledger ([f2c5e3f](https://github.com/pentacore/home-checker/commit/f2c5e3fa9e3cf1cb2111f460298d123a6659334a))
+* add expenses and the overview to the API and MCP ([8d9b925](https://github.com/pentacore/home-checker/commit/8d9b925c0a29318da9ac8fcdbb1a3fa73f85a669))
+* add the page for expenses ([f585110](https://github.com/pentacore/home-checker/commit/f58511054e09fa643f33cb7b2e0565d59cc49d5a))
+* choose categories and show the household's costs by category ([b391392](https://github.com/pentacore/home-checker/commit/b391392aa1d9f6aa3402ad1a26d8885fadfa0b31))
+* count expenses in the months ([7f5af72](https://github.com/pentacore/home-checker/commit/7f5af729f3c84c7ccb01434ae991ac4bf2e803e4))
+* store personal expenses ([22a8284](https://github.com/pentacore/home-checker/commit/22a82847c0d2d0e9b6c13a8be328b999ddf68294))
+* work out where the money goes ([56e2e44](https://github.com/pentacore/home-checker/commit/56e2e442480dc6dae7b0b736d94e08ddc9883bd4))
+
 # [2.5.0](https://github.com/pentacore/home-checker/compare/v2.4.0...v2.5.0) (2026-12-25)
 
 ### Bug Fixes
