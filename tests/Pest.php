@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Monolog\Handler\StreamHandler;
+use Pest\Plugins\Shard;
 use Tests\TestCase;
 
 /*
@@ -36,6 +37,12 @@ pest()->browser()->timeout(30_000);
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Responsive');
+
+// CI splits both runs with `--shard`, and `--update-shards` rewrites the whole file of timings with only the classes it ran.
+// So the Responsive suite, which runs by itself, has a file of its own beside `tests/.pest/shards.json`.
+if (in_array('--testsuite=Responsive', $_SERVER['argv'] ?? [], true)) {
+    Shard::useTimingsFile('shards-responsive.json');
+}
 
 /*
 |--------------------------------------------------------------------------
