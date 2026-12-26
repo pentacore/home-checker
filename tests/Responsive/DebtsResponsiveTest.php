@@ -1172,3 +1172,64 @@ it('says why nothing can be chosen, and shows a reader no way to', function (int
         expect($page->script("document.querySelectorAll('[data-testid=\"pay-debt\"], [data-testid=\"no-open-month\"]').length"))->toBe(0);
     }
 })->with([375, 1280]);
+
+it('keeps a comment in the month from storing a payment', function (int $width): void {
+    $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
+    $quarter = PersonalHome::debt($this->sam, 'Lån A', balance: 600000, plan: PersonalHome::plan('2026-12', 300000, PaymentInterval::Quarter, '2026-12'));
+    $months = resolve(PersonalMonthEditor::class);
+    $months->open($this->sam, PersonalHome::month('2026-12'));
+    $this->travelTo('2027-01-17 10:00:00');
+    $months->open($this->sam, PersonalHome::month('2027-01'));
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit('/personal/months/2026-12'), $width);
+    $edit = function (string $name) use ($page): void {
+        $page->click("[data-line=\"{$name}\"] [data-testid=\"edit-line\"]");
+        waitForDebts($page, "document.querySelector('[data-testid=\"paid-choices\"]')");
+    };
+    $chosen = fn (): ?string => $page->script("document.querySelector('[name=\"paid-choice\"]:checked')?.value ?? null");
+
+    // Nothing is chosen and nothing is changed: it closes and stores nothing.
+    $edit('Billånet');
+    debtsShot($page, 'paid-unchosen', $width);
+    expect($chosen())->toBeNull()
+        ->and(debtsText($page, '[data-testid="paid-left"]'))->toBe('')
+        ->and($page->script(DEBT_DIALOG_FITS))->toBeTrue();
+    saveDebt($page, 'save-paid');
+    expect(paidStored($debt))->toBe([null, null]);
+
+    $edit('Billånet');
+    $page->type('#paid-note', 'Fråga banken');
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-line="Billånet"]', 'Fråga banken');
+    expect(paidStored($debt))->toBe([null, 'Fråga banken']);
+
+    // A choice with a comment stores both, and then the comment alone leaves the amount.
+    $edit('Billånet');
+    expect($chosen())->toBeNull();
+    $page->click('[data-testid="paid-planned"]');
+    expect(debtsText($page, '[data-testid="paid-left"]'))->toBe('Kvar efter betalningen: 11 120,00 kr');
+    $page->fill('#paid-note', 'Betalt');
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-line="Billånet"]', 'Betalt');
+    expect(paidStored($debt))->toBe([100000, 'Betalt']);
+    $edit('Billånet');
+    expect($chosen())->toBe('planned');
+    $page->fill('#paid-note', 'Betalt i tid');
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-line="Billånet"]', 'Betalt i tid');
+    expect(paidStored($debt))->toBe([100000, 'Betalt i tid']);
+
+    // In a month without a line there is nothing to keep a comment on, so it asks for an amount rather than losing it.
+    $edit('Lån A');
+    chooseDebt($page, '#paid-month', 'januari 2027');
+    $page->type('#paid-note', 'Extra');
+    $page->click('[data-testid="save-paid"]');
+    waitForDebtsText($page, '[role="dialog"]', 'Välj hur mycket du betalade.');
+    debtsShot($page, 'paid-choose', $width);
+    expect($page->script("document.querySelector('#paid-note').value"))->toBe('Extra')
+        ->and(paidStored($quarter, '2027-01'))->toBeNull();
+    $page->click('[data-testid="paid-all"]');
+    saveDebt($page, 'save-paid');
+    $page->script(waitUntilScript('document.activeElement !== document.body'));
+    expect(paidStored($quarter, '2027-01')[1])->toBe('Extra');
+})->with([375, 1280]);

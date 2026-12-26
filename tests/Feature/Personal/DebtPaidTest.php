@@ -204,29 +204,29 @@ it('gives every open month with the debt in it, the present one first and then t
     expect($months())->toBe(['2026-12', '2027-02']);
 });
 
-it('asks for no more the more debts and months there are', function (): void {
+it('asks for no more the more debts and months there are', function (string $path): void {
     carLoan();
     openPaidMonths('2026-12');
-    $count = function (): int {
+    $count = function () use ($path): int {
         $queries = 0;
         DB::listen(function (QueryExecuted $query) use (&$queries): void {
             $queries++;
         });
         putPaid((string) Str::uuid7(), ['amount_minor' => 0])->assertNotFound();
         $before = $queries;
-        test()->getJson('/api/v1/me/personal/debts')->assertOk();
+        test()->getJson('/api/v1/me/personal'.$path)->assertOk();
 
         return $queries - $before;
     };
     $few = $count();
 
     foreach (['Lån A', 'Lån B', 'Lån C'] as $name) {
-        PersonalHome::debt($this->sam, $name, from: '2027-02');
+        PersonalHome::debt($this->sam, $name);
     }
     openPaidMonths('2027-01', '2027-02');
 
     expect($count())->toBe($few);
-});
+})->with(['the list' => ['/debts'], 'a month' => ['/months/2026-12']]);
 
 it('adds an extra payment in a month without a line', function (): void {
     $debt = carLoan(PaymentInterval::Quarter, '2027-01');
@@ -266,6 +266,27 @@ it('adds the payment again when another tab took the line away', function (): vo
     putPaid($debt->id, ['amount_minor' => 300000])->assertOk();
 
     expect(paidLine($debt)?->actual_minor)->toBe(300000);
+});
+
+it('refuses an amount where nothing is owed, also on a line that is left for its comment', function (): void {
+    $debt = carLoan();
+    openPaidMonths('2026-12', '2027-01');
+    $january = paidMonth('2027-01');
+    $this->months->payDebt($january, $debt, ['note' => 'Fråga banken']);
+    putPaid($debt->id, ['amount_minor' => 1212000])->assertOk();
+    $line = fn (): ?array => paidLine($debt, '2027-01')?->only(['actual_minor', 'note', 'due']);
+    expect($line())->toBe(['actual_minor' => null, 'note' => 'Fråga banken', 'due' => false]);
+
+    putPaid($debt->id, ['amount_minor' => 7654321], '2027-01')->assertUnprocessable()->assertJsonPath('message', PersonalChangeRefused::outsideDebt()->getMessage());
+    putPaid($debt->id, ['amount_minor' => 0], '2027-01')->assertUnprocessable();
+    expect($line())->toBe(['actual_minor' => null, 'note' => 'Fråga banken', 'due' => false]);
+
+    // The comment is still the owner's to change and to take away, and the line goes with it.
+    putPaid($debt->id, ['amount_minor' => null, 'note' => 'Klart'], '2027-01')->assertOk();
+    $this->months->payDebt($january, $debt, ['note' => 'Allt är klart']);
+    expect($line())->toBe(['actual_minor' => null, 'note' => 'Allt är klart', 'due' => false]);
+    putPaid($debt->id, ['amount_minor' => null, 'note' => null], '2027-01')->assertOk();
+    expect($line())->toBeNull();
 });
 
 it('goes back to the plan', function (): void {

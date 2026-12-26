@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import InputError from '@/components/InputError.vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
 import CommentField from '@/components/personal/CommentField.vue';
@@ -38,6 +39,8 @@ const props = defineProps<{
     startMonth?: string;
     /** The month in which the line of the debt can be taken away, when there is one. */
     removableIn?: string | null;
+    /** Whether nothing is chosen from the start while no amount is entered, so that a comment can be saved alone. */
+    unchosen?: boolean;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -56,7 +59,8 @@ const errorOf = (field: string): string | undefined =>
     (form.errors as Record<string, string | undefined>)[field];
 
 const month = ref('');
-const choice = ref<PaidChoice>('planned');
+/** Null while nothing is chosen. */
+const choice = ref<PaidChoice | null>(null);
 const amount = ref('');
 const note = ref('');
 
@@ -115,7 +119,8 @@ function start(): void {
         return;
     }
 
-    choice.value = startingChoice(now);
+    choice.value =
+        props.unchosen && now.actual === null ? null : startingChoice(now);
     amount.value =
         choice.value === 'own' && now.actual !== null
             ? moneyInputValue(now.actual.minor, now.actual.currency)
@@ -133,6 +138,11 @@ watch(open, (isOpen) => {
 });
 
 watch(month, start);
+
+// What was wrong with one choice is not wrong with the next.
+watch(choice, () => {
+    localError.value = '';
+});
 
 async function send(minor: number | null): Promise<void> {
     const { debt } = props;
@@ -177,7 +187,34 @@ async function send(minor: number | null): Promise<void> {
     }
 }
 
+/** The comment alone, which leaves the amount as it is. */
+async function saveNote(): Promise<void> {
+    const now = payable.value;
+
+    // Without a line there is nothing to keep it on: it would be lost.
+    if (
+        now !== null &&
+        !now.due &&
+        now.note === null &&
+        note.value.trim() !== ''
+    ) {
+        clearErrors();
+        localError.value = t('Choose how much you paid.');
+        await showFieldError(formElement.value);
+
+        return;
+    }
+
+    await send(now?.actual?.minor ?? null);
+}
+
 async function save(): Promise<void> {
+    if (choice.value === null) {
+        await saveNote();
+
+        return;
+    }
+
     // A line can be there for its comment alone, and that can be changed without an amount.
     const isNoteAlone =
         choice.value === 'own' &&
@@ -294,6 +331,11 @@ async function save(): Promise<void> {
                         />
                         {{ labelOf('own') }}
                     </label>
+                    <InputError
+                        v-if="choice === null"
+                        role="alert"
+                        :message="localError"
+                    />
                 </fieldset>
 
                 <TextField

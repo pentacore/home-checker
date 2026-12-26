@@ -7,6 +7,7 @@ import DebtList from '@/components/personal/debts/DebtList.vue';
 import PaidDialog from '@/components/personal/debts/PaidDialog.vue';
 import OwnerHeader from '@/components/personal/OwnerHeader.vue';
 import { Button } from '@/components/ui/button';
+import { useFocusIfLost } from '@/composables/useFocusIfLost';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { owesAfterEnd, paidDebt } from '@/lib/debts';
@@ -122,13 +123,7 @@ function pay(debt: DebtSummary): void {
 }
 
 /** The debt may have moved to the other list, and the button that was used with it. */
-function focusIfLost(): void {
-    void nextTick(() => {
-        if (document.activeElement === document.body) {
-            heading.value?.focus();
-        }
-    });
-}
+const focusIfLost = useFocusIfLost(heading);
 </script>
 
 <template>

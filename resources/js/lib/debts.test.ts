@@ -634,6 +634,12 @@ describe('what was paid', () => {
         ]);
     });
 
+    it('does not call nothing the lowest amounts', () => {
+        expect(
+            amounts(payable({ lowest: sek(0) })).map(([choice]) => choice),
+        ).toEqual(['planned', 'all', 'nothing']);
+    });
+
     it('starts with what is entered, or else the plan or an own amount', () => {
         expect(startingChoice(payable())).toBe('planned');
         expect(startingChoice(payable({ due: false }))).toBe('own');
