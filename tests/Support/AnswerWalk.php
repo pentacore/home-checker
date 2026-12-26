@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Invoices\InvoiceImport;
 use App\Mcp\ToolManifest;
 use App\Models\User;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\View\View;
@@ -67,7 +69,24 @@ final class AnswerWalk
      */
     public function with(array $parameters): self
     {
-        return new self($this->test, [...$this->parameters, ...$parameters], $this->queries, $this->abilities);
+        $walk = new self($this->test, [...$this->parameters, ...$parameters], $this->queries, $this->abilities);
+        $walk->tokens = $this->tokens;
+
+        return $walk;
+    }
+
+    /**
+     * Makes the tokens of these people now, so that two walks that are compared are made with the same ones.
+     */
+    public function withTokensOf(User ...$viewers): self
+    {
+        $walk = $this->with([]);
+
+        foreach ($viewers as $viewer) {
+            $walk->tokens[$viewer->id] ??= $viewer->createToken('t', $this->abilities)->plainTextToken;
+        }
+
+        return $walk;
     }
 
     /**
@@ -127,6 +146,8 @@ final class AnswerWalk
     public function writes(User $viewer): array
     {
         $answers = [];
+        $disk = Storage::disk(InvoiceImport::DISK);
+        $files = array_combine($disk->allFiles(), array_map($disk->get(...), $disk->allFiles()));
 
         foreach (self::routes() as $route) {
             foreach (array_intersect($route->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']) as $method) {
@@ -138,6 +159,10 @@ final class AnswerWalk
                     $answers[] = $this->answer($route, $this->isApi($route) ? 'api' : 'html', $method.' '.$path, $response);
                 }
             }
+        }
+
+        foreach ($files as $path => $contents) {
+            $disk->put($path, (string) $contents);
         }
 
         return $answers;
@@ -186,14 +211,16 @@ final class AnswerWalk
             $route = Route::getRoutes()->getByName($tool['route']) ?? throw new InvalidArgumentException('No route for '.$tool['name']);
 
             foreach ($this->values($route) as $values) {
-                $arguments = [...array_map(strval(...), $values), ...$this->queries[$tool['route']][0] ?? []];
-                $response = $this->call($viewer, 'POST', '/mcp', [
-                    'jsonrpc' => '2.0',
-                    'id' => 1,
-                    'method' => 'tools/call',
-                    'params' => ['name' => $tool['name'], 'arguments' => $arguments === [] ? new stdClass : $arguments],
-                ]);
-                $answers[] = $this->answer($route, 'mcp', $tool['name'].' '.implode(' ', $values), $response);
+                foreach ($this->queries[$tool['route']] ?? [[]] as $query) {
+                    $arguments = [...array_map(strval(...), $values), ...$query];
+                    $response = $this->call($viewer, 'POST', '/mcp', [
+                        'jsonrpc' => '2.0',
+                        'id' => 1,
+                        'method' => 'tools/call',
+                        'params' => ['name' => $tool['name'], 'arguments' => $arguments === [] ? new stdClass : $arguments],
+                    ]);
+                    $answers[] = $this->answer($route, 'mcp', trim($tool['name'].' '.implode(' ', $values).' '.http_build_query($query)), $response);
+                }
             }
         }
 

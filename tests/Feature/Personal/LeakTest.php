@@ -13,7 +13,12 @@ use App\Households\MemberLinks;
 use App\Households\MemberManager;
 use App\Http\Controllers\Web\PersonalController;
 use App\Http\RouteAccess;
+use App\Ledger\EntryKind;
+use App\Ledger\EntryRecorder;
 use App\Ledger\LedgerEntry;
+use App\Ledger\Party;
+use App\Ledger\PartyType;
+use App\Ledger\SplitMode;
 use App\Models\User;
 use App\Money\Money;
 use App\Mortgage\AmortisationRule;
@@ -29,6 +34,7 @@ use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtPlan;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\PaymentWay;
+use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
 use App\Personal\Debts\PersonalDebtPlan;
 use App\Personal\Debts\PersonalDebtRate;
@@ -148,6 +154,28 @@ const NEVER_SHOWN = [61596, 45268, 108411];
 /** Sam's part of the household. The managers see it on the household's own pages, the contributors only on Sam's. */
 const PART = 1095830;
 
+/**
+ * What Sam spends, each text and amount on a page of its own kind: before the first month, from an account, by card, in euro
+ * (43,19 at 11 kronor), still to come this month, and in a later one.
+ *
+ *   December, not by card   6 182,73 + 475,09 + 1 732,91 = 8 390,73, and with the dinner 9 356,16
+ *   Left                    3 037,56 - 8 390,73 - 965,43 for the dinner with Kim (ledgerOfSam) = -6 318,60
+ *   Spread out              9 569,32 - 8 390,73 - 965,43 = 213,16
+ */
+const SPENT = [
+    'Höstmörkret', 392641,
+    'Smyckesskrinet', 618273,
+    'Halsbandet', 294857,
+    'Nattklubben', 47509,
+    'Julhemligheten', 173291,
+    'Vårresan', 815347,
+    631860, 21316,
+];
+
+/** What went out in December: a manager is told it with the whole dinner, and a contributor what was Sam's own alone. */
+const SPENT_WITH_DINNER = 935616;
+const SPENT_ALONE = 839073;
+
 beforeEach(function (): void {
     $this->travelTo('2026-11-17 10:00:00');
     Notification::fake();
@@ -167,7 +195,14 @@ beforeEach(function (): void {
     }
 
     $parameters = householdParameters($this->household, $home->rent, $this->sam, $this->alex);
+    // The months with something spent, before and after those of the household.
+    $parameters['personal-pages.expenses:month'] = $parameters['personal-pages.shared-expenses:month'] = ['2026-10', '2026-12', '2027-02'];
+    $spending = [[], ['month' => '2026-10'], ['month' => '2027-02']];
     $this->walk = new AnswerWalk($this, $parameters, [
+        'personal-expenses.index' => $spending,
+        'personal-overview.show' => $spending,
+        'personal-shared.expenses' => $spending,
+        'personal-shared.overview' => $spending,
         'statistics-pages.index' => array_map(fn (string $tab): array => ['tab' => $tab], ['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest']),
         'statistics.changes' => [['since' => '2026-11']],
         'mortgage-projection.compare' => [['scenarios' => MortgageScenario::query()->orderBy('id')->pluck('id')->all()]],
@@ -305,6 +340,50 @@ function keepToOneself(User $sam): array
 }
 
 /**
+ * Two dinners Sam paid for in December, which are the household's: with Alex, and with Alex and Kim.
+ */
+function ledgerOfSam(Household $household, User $alex, User $sam, User $kim): void
+{
+    $party = fn (User $member): Party => Party::of(PartyType::Member, $member->id);
+
+    foreach (['Middagen utan Kim' => [71834, [$sam, $alex]], 'Middagen med Kim' => [96543, [$sam, $alex, $kim]]] as $what => [$minor, $eaters]) {
+        resolve(EntryRecorder::class)->record($household, $alex, [
+            'kind' => EntryKind::Expense, 'occurred_on' => '2026-12-12', 'description' => $what, 'payer' => $party($sam), 'total_minor' => $minor, 'currency' => 'SEK', 'rate' => null,
+            'split' => SplitMode::Equal, 'parts' => array_map(fn (User $eater): array => ['party' => $party($eater)], $eaters), 'category_id' => null,
+        ]);
+    }
+}
+
+/**
+ * All that Sam alone knows of what they spend, on top of `keepToOneself()`: expenses, which card paid a dinner of the ledger, and
+ * the categories of what is private.
+ *
+ * @return array{expense: list<string>}
+ */
+function spendAlone(User $sam): array
+{
+    $card = $sam->personalDebts()->where('name', 'Skuggkortet')->sole();
+    $category = Category::query()->whereBelongsTo($sam->household)->firstOrFail()->id;
+    $spend = fn (string $day, string $what, Money $total, ?string $rate = null, ?PersonalDebt $by = null): string => resolve(ExpenseEditor::class)
+        ->create($sam, new ExpenseDraft(CarbonImmutable::parse($day), $what, $total, $rate, $category, $by))->id;
+    $expenses = [
+        $spend('2026-10-05', 'Höstmörkret', Money::of(392641, 'SEK')),
+        $spend('2026-12-08', 'Smyckesskrinet', Money::of(618273, 'SEK')),
+        $spend('2026-12-09', 'Halsbandet', Money::of(294857, 'SEK'), by: $card),
+        $spend('2026-12-10', 'Nattklubben', Money::of(4319, 'EUR'), rate: '11'),
+        $spend('2026-12-24', 'Julhemligheten', Money::of(173291, 'SEK')),
+        $spend('2027-02-08', 'Vårresan', Money::of(815347, 'SEK')),
+    ];
+
+    resolve(CardMarks::class)->set($sam, LedgerEntry::query()->where('description', 'Middagen utan Kim')->sole(), $card);
+    $sam->personalPayments()->update(['category_id' => $category]);
+    $sam->personalDebts()->update(['category_id' => $category]);
+    PersonalMonthLine::query()->where('name', 'Överraskningen')->update(['category_id' => $category]);
+
+    return ['expense' => $expenses];
+}
+
+/**
  * The ids the whole page has of its payments, prices, debts, what is entered about them, and lines: with picked payments not even they are given.
  *
  * @return list<string>
@@ -389,6 +468,35 @@ function leaks(array $answers, array $secrets, array $shared = [], string $only 
     }
 
     return $leaks;
+}
+
+/**
+ * Which of these fields the records and tools about someone else's page have, as "where: field".
+ *
+ * @param  list<array{route: string, by: string, label: string, status: int, text: string, body: string}>  $answers
+ * @param  list<string>  $fields
+ * @return list<string>
+ */
+function fieldsIn(array $answers, array $fields): array
+{
+    $found = [];
+
+    foreach ($answers as $answer) {
+        if ($answer['by'] === 'html' || ! isAboutOwner($answer['route'])) {
+            continue;
+        }
+
+        // A tool gives its JSON as a text within JSON.
+        $body = str_replace('\\', '', $answer['body']);
+
+        foreach ($fields as $field) {
+            if (str_contains($body, '"'.$field.'":')) {
+                $found[] = $answer['label'].': '.$field;
+            }
+        }
+    }
+
+    return $found;
 }
 
 function isAboutOwner(string $name): bool
@@ -581,14 +689,26 @@ it('tells of a picked debt what it tells of a payment, and not that it is a debt
 });
 
 it('gives nothing personal to a token without the ability for it', function (array $abilities): void {
-    sharePicked($this->sam);
-    $walk = $this->walk->with(keepToOneself($this->sam))->withAbilities($abilities);
-    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
-    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
+    $walk = $this->walk->withAbilities($abilities)->withTokensOf($this->sam, $this->alex);
+    // The pages go by the session, and not by the token.
+    $read = fn (User $caller, array $ids): array => array_values(array_filter(
+        [...$walk->with($ids)->reads($caller), ...$walk->with($ids)->writes($caller)],
+        fn (array $answer): bool => in_array($answer['by'], ['api', 'mcp'], true),
+    ));
 
-    // Neither of one's own page, nor of one that is shared. The pages go by the session, and not by the token.
-    foreach ([$this->sam, $this->alex] as $caller) {
-        $answers = array_filter([...$walk->reads($caller), ...$walk->writes($caller)], fn (array $answer): bool => in_array($answer['by'], ['api', 'mcp'], true));
+    DB::beginTransaction();
+    sharePicked($this->sam);
+    $ids = [...keepToOneself($this->sam), ...spendAlone($this->sam)];
+    PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$ids['expense'], ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    $with = [$read($this->sam, $ids), $read($this->alex, $ids)];
+    DB::rollBack();
+
+    // Neither of one's own page, nor of one that is shared, nor by any difference that there is one.
+    foreach ([$this->sam, $this->alex] as $index => $caller) {
+        $answers = $with[$index];
+        expect(differences(bodies($read($caller, $ids)), bodies($answers)))->toBe([]);
         $personal = array_filter($answers, fn (array $answer): bool => str_starts_with($answer['route'], 'personal-'));
 
         expect(leaks($answers, $secrets))->toBe([])
@@ -602,8 +722,9 @@ it('gives nothing personal to a token without the ability for it', function (arr
 
 it('gives nothing to someone who was deactivated, or is of another household', function (): void {
     sharePicked($this->sam);
-    $walk = $this->walk->with(keepToOneself($this->sam));
-    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
+    $walk = $this->walk->with([...keepToOneself($this->sam), ...$spent = spendAlone($this->sam)]);
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$spent['expense'], PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
     PersonalShares::set($this->sam, $this->alex, ShareLevel::All);
 
     // With their session and with a token: they get in nowhere, also after they were shared with.
@@ -623,56 +744,84 @@ it('gives nothing to someone who was deactivated, or is of another household', f
     expect(leaks([...$walk->reads($stranger), ...$walk->writes($stranger)], $secrets))->toBe([]);
 });
 
-it('does not tell from the picked payments that there are others', function (string $viewer): void {
+it('finds what was spent in what the owner gets, on the pages, in the API and through MCP', function (): void {
+    ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
     sharePicked($this->sam);
-    PersonalShares::set($this->sam, $this->{$viewer}, ShareLevel::Picked);
-    $before = bodies($this->walk->reads($this->{$viewer}));
+    $walk = $this->walk->with([...keepToOneself($this->sam), ...$spent = spendAlone($this->sam)]);
+    $answers = $walk->reads($this->sam);
+    $all = [...SPENT, SPENT_WITH_DINNER, ...$spent['expense']];
 
-    keepToOneself($this->sam);
-    $after = bodies($this->walk->reads($this->{$viewer}));
+    expect(foundBy($answers, $all))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $all))
+        ->and(leaks(array_values(array_filter($answers, fn (array $answer): bool => ! str_starts_with($answer['route'], 'personal-'))), $all))->toBe([]);
+});
 
-    expect($before)->not->toBeEmpty()
-        ->and(differences($before, $after))->toBe([]);
-})->with(['another manager' => 'alex', 'a contributor' => 'kim']);
+/*
+ * Whole answers are compared here, and not only searched: a figure, a count, an id, an order or a status can tell too. Each
+ * page, record and tool is asked for twice, with what Sam keeps to themselves and without it, and everything else the same.
+ */
+it('answers someone else the same whatever Sam has that is not shared with them', function (string $viewer, ?ShareLevel $level, ?bool $answer): void {
+    $viewer = $this->{$viewer};
+    ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
+    $ids = [];
 
-it('tells nobody without a yes that something was spent, not even by a figure', function (string $viewer, ?ShareLevel $level, ?bool $answer): void {
-    // The card and the entry of the ledger are there already: what is new is what Sam alone knows.
-    sharePicked($this->sam);
-    $ids = keepToOneself($this->sam);
-    $card = $this->sam->personalDebts()->where('name', 'Skuggkortet')->sole();
-    $entries = array_map(fn (string $day) => LedgerEntry::factory()->for($this->household)->create(['payer_id' => $this->sam->id, 'occurred_on' => $day, 'total_minor' => 60000]), ['2026-11-12', '2026-12-12']);
-    PersonalShares::set($this->sam, $this->{$viewer}, $level);
-    PersonalShare::query()->update(['includes_expenses' => $answer]);
-    $walk = $this->walk->with($ids);
-    $before = bodies($walk->reads($this->{$viewer}));
-
-    foreach (['2026-12-08', '2027-02-08'] as $day) {
-        $expense = resolve(ExpenseEditor::class)->create($this->sam, new ExpenseDraft(CarbonImmutable::parse($day), 'Smyckesskrinet', Money::of(618273, 'SEK'), null, null, $card));
+    // What they may see is there both times.
+    if ($level instanceof ShareLevel) {
+        sharePicked($this->sam);
+        PersonalShares::set($this->sam, $viewer, $level);
+        PersonalShare::query()->update(['includes_expenses' => $answer]);
     }
 
-    resolve(CardMarks::class)->set($this->sam, $entries[1], $card);
-    $this->sam->personalPayments()->update(['category_id' => Category::query()->whereBelongsTo($this->household)->value('id')]);
+    if ($level === ShareLevel::All) {
+        $ids = keepToOneself($this->sam);
+    }
 
-    expect($before)->not->toBeEmpty()
-        ->and(differences($before, bodies($walk->reads($this->{$viewer}))))->toBe([]);
+    $walk = $this->walk->withTokensOf($viewer);
+    $read = fn (array $ids): array => [...$walk->with($ids)->reads($viewer), ...$walk->with($ids)->writes($viewer)];
 
-    $walk = $walk->with(['expense' => [$expense->id]]);
-    expect(leaks([...$walk->reads($this->{$viewer}), ...$walk->writes($this->{$viewer})], ['Smyckesskrinet', 618273, $expense->id]))->toBe([]);
+    DB::beginTransaction();
 
-    // And the walk does find it for its owner.
-    expect(findIn(implode("\n", array_column($walk->reads($this->sam), 'text')), ['Smyckesskrinet', 618273, $expense->id]))->toBe(['Smyckesskrinet', 618273, $expense->id]);
+    if (! $level instanceof ShareLevel) {
+        sharePicked($this->sam);
+        PersonalShares::set($this->sam, $this->robin, ShareLevel::All);
+    }
+
+    $ids = [...$ids, ...$level === ShareLevel::All ? [] : keepToOneself($this->sam), ...spendAlone($this->sam)];
+    $with = $read($ids);
+    DB::rollBack();
+    $without = $read($ids);
+
+    $includes = $answer === true;
+    $different = differences(bodies($without), bodies($with));
+    $aboutOwner = array_column(array_filter($with, fn (array $given): bool => isAboutOwner($given['route'])), 'label');
+    expect($with)->not->toBeEmpty()
+        // With a yes, only the routes about Sam have it.
+        ->and(array_values(array_diff($different, $includes ? $aboutOwner : [])))->toBe([]);
+
+    $shown = $includes ? [...SPENT, $viewer->isManager() ? SPENT_WITH_DINNER : SPENT_ALONE, ...$ids['expense']] : [];
+    expect(leaks($with, [...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$ids['expense']], $shown))->toBe([])
+        ->and(foundBy($with, $shown))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $shown));
+
+    // The owner alone is told that the ledger has changed since a month was closed.
+    expect(fieldsIn($with, ['ledger_change']))->toBe([]);
+
+    if (! $viewer->isManager()) {
+        // Nothing of an entry they have no part in, nor the figures from which one could be worked out.
+        expect(leaks($with, ['Middagen utan Kim', 71834]))->toBe([])
+            ->and(fieldsIn($with, ['moves', 'moves_out', 'covered', 'explanation']))->toBe([]);
+    }
 })->with(['another manager' => 'alex', 'a contributor' => 'kim'])->with([
     'nothing shared' => [null, null],
     'picked payments' => [ShareLevel::Picked, false],
     'the whole page, not asked' => [ShareLevel::All, null],
     'the whole page, with a no' => [ShareLevel::All, false],
+    'the whole page, with a yes' => [ShareLevel::All, true],
 ]);
 
 it('leaves everything of the household as it was when someone uses their page', function (): void {
     $household = function (): array {
         $answers = [];
 
-        foreach (['sam', 'kim'] as $name) {
+        foreach (['sam', 'alex', 'kim', 'robin'] as $name) {
             foreach (bodies($this->walk->reads($this->{$name})) as $label => $body) {
                 $answers[$name.' '.$label] = $body;
             }
@@ -681,11 +830,13 @@ it('leaves everything of the household as it was when someone uses their page', 
         // The personal pages of Sam are what changes.
         return array_filter($answers, fn (string $label): bool => ! str_contains($label, 'personal') || ! str_starts_with($label, 'sam'), ARRAY_FILTER_USE_KEY);
     };
-    $rows = fn (): array => array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), ['audits', 'member_notices', 'cost_months', 'cost_month_lines', 'cost_month_members']);
+    $rows = fn (): array => array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), ['audits', 'member_notices', 'cost_months', 'cost_month_lines', 'cost_month_members', 'ledger_entries', 'ledger_shares', 'categories']);
+    ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
     [$before, $stored] = [$household(), $rows()];
 
     sharePicked($this->sam);
     keepToOneself($this->sam);
+    spendAlone($this->sam);
     $this->artisan('homechecker:open-personal-months')->assertSuccessful();
 
     expect($this->sam->personalMonths()->count())->toBe(2)
