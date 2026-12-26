@@ -19,7 +19,9 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
         },
     }),
     router: { reload: vi.fn() },
-    usePage: () => ({ props: { locale: 'en', translations: {} } }),
+    usePage: () => ({
+        props: { locale: 'en', translations: {}, signInMark: 'sam' },
+    }),
     useHttp: (data: Record<string, unknown>) =>
         reactive({
             ...data,
@@ -89,6 +91,7 @@ const savedAt = (): string =>
 
 beforeEach(() => {
     submit.mockClear();
+    document.cookie = 'sign_in_mark=sam';
 });
 
 describe('a utility that is paid the month after it is used', () => {

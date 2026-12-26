@@ -10,10 +10,12 @@ use App\Costs\CostMonthLine;
 use App\Costs\MonthStatus;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
+use App\Personal\Expenses\PersonalExpense;
 use App\Personal\PaymentDirection;
 use App\Personal\PersonalMonthEditor;
 use App\Personal\PersonalMonthLine;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\PersonalHome;
@@ -373,6 +375,60 @@ it('sends nothing of someone who has signed out as the next person, and tells th
         ->and($this->cost->refresh()->category_id)->toBeNull()
         ->and(Audit::query()->where('user_id', $this->{$next}->id)->where('event', 'updated')->count())->toBe(0);
 })->with([['alex', '/personal/expenses'], ['alex', '/ledger'], ['kim', '/personal/expenses']]);
+
+it('never sends a private expense that waited to be saved as the next person', function (string $next): void {
+    $this->alex = $this->home->alex;
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/payments'), 1280);
+    categoriesWatch($page, 'hold the answer');
+    $page->script('window.isSameDocument = true');
+
+    foreach (['Smyckesskrinet', 'Halsbandet'] as $what) {
+        $page->click('[data-sidebar="content"] a[href="/personal/expenses"]');
+        categoriesWait($page, "document.querySelector('[data-testid=\"add-expense\"]')");
+        $page->click('[data-testid="add-expense"]');
+        categoriesWait($page, "document.querySelector('#expense-amount')");
+        $page->type('#expense-amount', '618,27')->type('#expense-what', $what);
+        $page->keys('#expense-what', 'Enter');
+        // The form stays while it saves, and goes with the page.
+        $page->wait(1);
+        $page->script('history.back()');
+        categoriesWait($page, "location.pathname === '/personal/payments' && !document.querySelector('#expense-amount')");
+    }
+
+    expect($page->script('window.changed'))->toBe(['/api/v1/me/personal/expenses']);
+    $page->script(<<<'JS'
+        (() => {
+            window.shown = false;
+            new MutationObserver(() => { window.shown ||= /Smyckesskrinet|Halsbandet|618,27/.test(document.body.innerText); })
+                .observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+        })()
+        JS);
+
+    $page->click('[data-test="sidebar-menu-button"]')->click('[data-test="logout-button"]');
+    categoriesWait($page, "location.pathname === '/login' && document.querySelector('#email')");
+    $page->type('#email', $this->{$next}->email)->type('#password', 'password')->click('[data-test="login-button"]');
+    categoriesWait($page, "document.querySelector('[data-test=\"sidebar-menu-button\"]')");
+    $page->click('[data-sidebar="content"] a[href="/personal/expenses"]');
+    categoriesWait($page, "document.querySelector('[data-testid=\"add-expense\"]')");
+    // The server of the tests is one application, whose guards would go on with the first one who asked the API.
+    Auth::forgetGuards();
+    $page->script('window.letGo()');
+    $page->wait(2);
+
+    expect($page->script('window.isSameDocument'))->toBeTrue()
+        ->and(PersonalExpense::query()->pluck('user_id', 'description')->all())->toBe(['Smyckesskrinet' => $this->sam->id])
+        ->and($page->script('window.changed.filter((path) => path.includes("/api/"))'))->toBe(['/api/v1/me/personal/expenses'])
+        ->and($page->script('window.shown'))->toBeFalse();
+
+    // The next person's own is saved as ever.
+    $page->click('[data-testid="add-expense"]');
+    categoriesWait($page, "document.querySelector('#expense-amount')");
+    $page->type('#expense-amount', '49,50')->type('#expense-what', 'Kaffe');
+    $page->keys('#expense-what', 'Enter');
+    categoriesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.body.innerText.includes('Kaffe')");
+    expect(PersonalExpense::query()->where('description', 'Kaffe')->sole()->user_id)->toBe($this->{$next}->id);
+})->with(['another manager' => 'alex', 'a contributor' => 'kim']);
 
 it('tells of a choice that was not saved on the first page that has room for it', function (): void {
     User::query()->update(['locale' => 'sv']);

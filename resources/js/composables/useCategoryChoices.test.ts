@@ -582,6 +582,26 @@ describe('a page that is left while a choice is being saved', () => {
         expect(server.toasts).toEqual([]);
     });
 
+    it('tells on the page that finally comes when one visit takes the place of another', async () => {
+        const { row, choose, leave, first } = leaving();
+        choose(row('Gym'), 2);
+        await settled();
+        server.visit();
+        first.come(undefined);
+        await settled();
+        // Another link was clicked: Inertia ends the first visit before it starts the next.
+        server.tell('finish', { completed: false, interrupted: true });
+        server.visit();
+        server.tell('finish', { completed: true });
+        server.visit = () => undefined;
+        leave();
+        await settled();
+
+        expect(server.toasts).toEqual([
+            'error: The category of Gym was not saved.',
+        ]);
+    });
+
     it('waits with it while the page has no place for it', async () => {
         const { row, choose, leave, first } = leaving('auth/ConfirmPassword');
         choose(row('Gym'), 2);

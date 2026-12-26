@@ -4,8 +4,19 @@ import { useApiAction } from '@/composables/useApiAction';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    usePage: () => ({ props: { locale: 'en', translations: {} } }),
+    usePage: () => ({
+        props: { locale: 'en', translations: {}, signInMark: browser.mark },
+    }),
 }));
+
+/** The sign-in the page on the screen was made for. */
+const browser = vi.hoisted(() => ({ mark: 'sam' }));
+
+/** Signs the one out who was signed in, and somebody else in. The page follows the cookie. */
+function signIn(mark: string): void {
+    document.cookie = `sign_in_mark=${mark}`;
+    browser.mark = mark;
+}
 
 type Reply = { status: number; message: string };
 
@@ -51,6 +62,7 @@ const opened = (): { gate: Promise<void>; open: () => void } => {
 describe('useApiAction', () => {
     beforeEach(() => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        signIn('sam');
     });
 
     it('shows the message of a 422 that names no field', async () => {
@@ -172,5 +184,102 @@ describe('useApiAction', () => {
         expect(message.value).toBe(
             'A cost with month lines cannot be deleted.',
         );
+    });
+
+    describe('when somebody else has signed in', () => {
+        const refusal: Reply = { status: 409, message: 'Of Sam alone.' };
+
+        it('sends nothing that waited in the line, and says nothing of it', async () => {
+            const slow = opened();
+            const first = useApiAction();
+            const second = useApiAction();
+            const send = vi.fn(() => Promise.resolve({}));
+            const onSuccess = vi.fn();
+            const one = first.run(() => slow.gate.then(() => ({})));
+            const two = second.run(send, { onSuccess });
+            signIn('alex');
+            slow.open();
+
+            expect(await two).toBe(false);
+            await one;
+            expect(send).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(second.message.value).toBeNull();
+            expect(second.lines.value).toEqual([]);
+            expect(second.lost.value).toBe(false);
+        });
+
+        it('does nothing more with the answer to what was sent before', async () => {
+            const slow = opened();
+            const { run, message } = useApiAction();
+            const onSuccess = vi.fn();
+            const call = run(() => slow.gate.then(() => ({})), { onSuccess });
+            await Promise.resolve();
+            signIn('alex');
+            slow.open();
+
+            expect(await call).toBe(false);
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(message.value).toBeNull();
+        });
+
+        it.each([
+            ['refused', 409],
+            ['refused for a field', 422],
+            ['lost', 502],
+        ])('tells nobody that it was %s', async (_, status) => {
+            const slow = opened();
+            const { run, message, lost } = useApiAction();
+            const call = run(
+                request('/api/x', { ...refusal, status }, slow.gate),
+            );
+            await Promise.resolve();
+            signIn('alex');
+            slow.open();
+
+            expect(await call).toBe(false);
+            expect(message.value).toBeNull();
+            expect(lost.value).toBe(false);
+        });
+
+        it('sends nothing from a page of the one before that is still on the screen', async () => {
+            const send = vi.fn(() => Promise.resolve({}));
+            document.cookie = 'sign_in_mark=alex';
+
+            expect(await useApiAction().run(send)).toBe(false);
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it('lets the next person go on after it', async () => {
+            const slow = opened();
+            const send = vi.fn(() => Promise.resolve({}));
+            const one = useApiAction().run(() => slow.gate.then(() => ({})));
+            const two = useApiAction().run(() => Promise.resolve({}));
+            signIn('alex');
+            const three = useApiAction().run(send);
+            slow.open();
+
+            expect(await Promise.all([one, two, three])).toEqual([
+                false,
+                false,
+                true,
+            ]);
+            expect(send).toHaveBeenCalledOnce();
+        });
+    });
+
+    it('sends several in a row, in order, while the sign-in is the same', async () => {
+        const sent: number[] = [];
+        const { run } = useApiAction();
+        const calls = [1, 2, 3].map((number) =>
+            run(() => {
+                sent.push(number);
+
+                return Promise.resolve({});
+            }),
+        );
+
+        expect(await Promise.all(calls)).toEqual([true, true, true]);
+        expect(sent).toEqual([1, 2, 3]);
     });
 });

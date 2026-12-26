@@ -2,6 +2,7 @@ import { http } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { useTranslate } from '@/composables/useTranslate';
+import { rememberSignIn } from '@/lib/signedOutPages';
 
 type FailedResponse = { status: number; data: string };
 
@@ -32,6 +33,10 @@ export type ApiAction = {
     lines: Ref<string[]>;
     /** Whether the last call got no answer from the app, so that nobody knows whether the change was made. */
     lost: Ref<boolean>;
+    /**
+     * Whether the API accepted the change. Also false, with nothing in `message`, `lines` and `lost`, when somebody else has
+     * signed in or out before it was done: see `useApiAction`.
+     */
     run: (
         action: () => Promise<unknown>,
         options?: ApiActionOptions,
@@ -83,6 +88,13 @@ const responseOf = (error: unknown): FailedResponse | null =>
  * in the very same moment as it, can be mistaken for it. Copy this pattern
  * for any new place that needs the body of a 422; do not register a bare
  * `http.onError` handler in a component.
+ *
+ * A call belongs to the sign-in it was made in. When its turn comes after that
+ * has changed, nothing is sent, as it would be in the name of the next person;
+ * and what was sent before is not told or acted on when its answer comes.
+ * `run` gives false then and `onSuccess` does not run. A caller that does
+ * something of its own after a refusal, such as reading the page again, asks
+ * `rememberSignIn` first.
  */
 export function useApiAction(): ApiAction {
     const { t } = useTranslate();
@@ -104,6 +116,7 @@ export function useApiAction(): ApiAction {
     ): Promise<boolean> {
         clear();
 
+        const isSameSignIn = rememberSignIn();
         const previous = line;
         let release: () => void = () => undefined;
 
@@ -112,6 +125,13 @@ export function useApiAction(): ApiAction {
         });
 
         await previous;
+
+        // Directly before the request goes: it may have waited for long.
+        if (!isSameSignIn()) {
+            release();
+
+            return false;
+        }
 
         // The call's own URL is the first request that starts once it has its turn.
         let ownUrl: string | null = null;
@@ -133,6 +153,10 @@ export function useApiAction(): ApiAction {
 
         try {
             const result = await action();
+
+            if (!isSameSignIn()) {
+                return false;
+            }
 
             if (result !== undefined) {
                 options.onSuccess?.();
@@ -160,6 +184,10 @@ export function useApiAction(): ApiAction {
 
             return false;
         } catch (error) {
+            if (!isSameSignIn()) {
+                return false;
+            }
+
             const response = responseOf(error) ?? failed;
             const body = parseBody(response);
 

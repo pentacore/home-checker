@@ -2,6 +2,7 @@ import { router, useHttp } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { useApiAction } from '@/composables/useApiAction';
+import { rememberSignIn } from '@/lib/signedOutPages';
 import { update } from '@/routes/personal-shares';
 
 export type ExpensesAnswer = {
@@ -43,6 +44,8 @@ export function useExpensesAnswer(): ExpensesAnswer {
             return;
         }
 
+        const isSameSignIn = rememberSignIn();
+
         busy.value = true;
         about.value = member;
         includesExpenses = includes;
@@ -51,7 +54,7 @@ export function useExpensesAnswer(): ExpensesAnswer {
             const saved = await run(() => form.submit(update({ member })));
 
             // What was refused is shown as it has become elsewhere.
-            if (saved || !lost.value) {
+            if (isSameSignIn() && (saved || !lost.value)) {
                 router.reload({ onSuccess: () => onDone?.() });
             }
         } finally {

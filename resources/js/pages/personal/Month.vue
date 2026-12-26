@@ -25,6 +25,7 @@ import { worthTelling } from '@/lib/expenses';
 import type { SavedPurchase } from '@/lib/expenses';
 import { householdCanChange, monthsBeside, spendingOf } from '@/lib/personal';
 import type { PersonalLine } from '@/lib/personal';
+import { rememberSignIn } from '@/lib/signedOutPages';
 import { destroy } from '@/routes/personal-month-lines';
 import { close, reopen, store } from '@/routes/personal-months';
 import {
@@ -122,11 +123,12 @@ async function closeMonth(): Promise<void> {
     }
 
     const month = current.value.month;
+    const isSameSignIn = rememberSignIn();
     const closed = await run(() => closeForm.submit(close({ month })), {
         onSuccess: showResult,
     });
 
-    if (!closed) {
+    if (!closed && isSameSignIn()) {
         // The household may have changed since the page was read, and then the question is due after all.
         router.reload({
             onSuccess: () => {

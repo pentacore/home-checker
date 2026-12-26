@@ -20,7 +20,12 @@ const server = vi.hoisted(() => ({
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     usePage: () => ({
-        props: { locale: 'en', translations: {}, auth: { user: { id: 1 } } },
+        props: {
+            locale: 'en',
+            translations: {},
+            auth: { user: { id: 1 } },
+            signInMark: 'sam',
+        },
     }),
     router: {
         reload: ({ onSuccess }: { onSuccess?: () => void } = {}) => {
@@ -129,6 +134,7 @@ beforeEach(() => {
     server.sent = [];
     server.answers = [];
     server.reloads = 0;
+    document.cookie = 'sign_in_mark=sam';
 });
 
 describe('the card', () => {
@@ -491,5 +497,48 @@ describe('one press at a time', () => {
         expect(open.value).toBe(true);
         expect(form.description.value).toBe('Nytt');
         expect(server.reloads).toBe(1);
+    });
+});
+
+describe('when somebody else has signed in before the answer comes', () => {
+    /** The answer, with a sign-out and a sign-in before it. */
+    const afterSignIn = (answer: () => Promise<unknown>) => () => {
+        document.cookie = 'sign_in_mark=alex';
+
+        return answer();
+    };
+
+    it.each([
+        ['saved', made(41)],
+        ['refused', refused],
+        ['lost', lost],
+    ])('sends and reads nothing more when it was %s', async (_, answer) => {
+        const { form, saved } = typed();
+        form.isShared.value = true;
+        form.card.value = 'card';
+        answersWith(afterSignIn(answer));
+
+        await form.save(false);
+
+        // Not the card, which would be sent as the next person.
+        expect(sent()).toHaveLength(1);
+        expect(server.reloads).toBe(0);
+        expect(saved).toEqual([]);
+        expect(form.message.value).toBeNull();
+        expect(form.pending.value).toBeNull();
+        expect(form.busy.value).toBe(false);
+    });
+
+    it('does not read the page again when it was the card that was on its way', async () => {
+        const { form } = typed();
+        form.isShared.value = true;
+        form.card.value = 'card';
+        answersWith(made(41), afterSignIn(refused));
+
+        await form.save(false);
+
+        expect(sent()).toHaveLength(2);
+        expect(server.reloads).toBe(0);
+        expect(form.pending.value).toBeNull();
     });
 });

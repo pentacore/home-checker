@@ -28,6 +28,17 @@ const documentMark = (): unknown =>
 export const drawnMark = (): unknown =>
     usePage().props?.signInMark ?? documentMark();
 
+/**
+ * Remembers whose page is on the screen, and tells whether it is still they who are signed in. Whatever waits before it sends,
+ * tells or reads something asks after the wait: a sign-out and a sign-in are visits in the same document, and the browser
+ * would send it as the next person.
+ */
+export function rememberSignIn(): () => boolean {
+    const mark = drawnMark();
+
+    return () => isCurrent(mark);
+}
+
 /** The mark of the page Inertia keeps in a history entry, from which it would draw it. */
 const keptMark = (state: unknown): unknown =>
     (state as { page?: { props?: { signInMark?: unknown } } } | null)?.page
@@ -38,7 +49,10 @@ let offer: HTMLElement | undefined;
 let asking = false;
 const leaving = new Set<() => void>();
 
-/** Runs before a page is asked for again because of the sign-in: nothing may hold it back then. */
+/**
+ * Runs before a page is asked for again because of the sign-in. What is left of someone who has signed out must be dropped
+ * then, as nothing of it may hold the page back.
+ */
 export function whenPageMustGo(callback: () => void): void {
     leaving.add(callback);
 }

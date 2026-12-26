@@ -32,13 +32,9 @@ type ShownPage = {
     announcement: Ref<string>;
     gone: Ref<string | null>;
     t: Translate;
-    /** Sends a choice when its turn comes, if the sign-in is still the same then. */
-    send: (
-        queue: Queue,
-        row: CategoryChoice,
-        category: number | null,
-    ) => Promise<Answer>;
-    /** Whether the page that is shown could be read again, which is not done for another sign-in. */
+    /** Sends a choice when its turn comes. Like `read`, only while the sign-in is the same (`useApiAction`). */
+    send: (row: CategoryChoice, category: number | null) => Promise<Answer>;
+    /** Whether the page that is shown could be read again. */
     read: (queue: Queue, reading?: Reading) => Promise<boolean>;
 };
 
@@ -78,6 +74,8 @@ let shownPage: ShownPage | null = null;
 /** Null until something is chosen. */
 let current: Queue | null = null;
 let isVisiting = false;
+/** Whether the last visit was ended by another, which begins at once. */
+let isInterrupted = false;
 
 /** Forgets all that was chosen, without a word. */
 function drop(): void {
@@ -132,7 +130,12 @@ function askFirst(event: BeforeUnloadEvent): void {
     }
 }
 
-whenPageMustGo(drop);
+whenPageMustGo(() => {
+    // An entry from before the person's own sign-in is asked for again too, and what they chose is still theirs.
+    if (current !== null && !isCurrent(current.mark)) {
+        drop();
+    }
+});
 
 const savedOf = (row: CategoryChoice): number | null =>
     taken.has(row.key) ? (taken.get(row.key) ?? null) : row.category;
@@ -275,11 +278,7 @@ async function work(
             return;
         }
 
-        const { isSaved, reason, wasLost } = await started.send(
-            queue,
-            row,
-            chosen,
-        );
+        const { isSaved, reason, wasLost } = await started.send(row, chosen);
 
         if (!isOurs(queue)) {
             return;
@@ -422,13 +421,8 @@ export function useCategoryChoices(
         /** What to say of a row that is not there any longer. */
         gone: ref(null),
         t,
-        send: async (queue, row, category) => {
+        send: async (row, category) => {
             const isSaved = await run(() => {
-                // It may have waited in line for long.
-                if (!isOurs(queue)) {
-                    return Promise.resolve(undefined);
-                }
-
                 // The form is one for all rows: it is filled in when it is this one's turn.
                 body = { category_id: category };
 
@@ -445,12 +439,6 @@ export function useCategoryChoices(
             run(
                 () =>
                     new Promise((resolve) => {
-                        if (!isOurs(queue)) {
-                            resolve(undefined);
-
-                            return;
-                        }
-
                         let answer: true | undefined;
 
                         router.reload({
@@ -472,6 +460,7 @@ export function useCategoryChoices(
 
     shownPage = page;
     isVisiting = false;
+    isInterrupted = false;
 
     // What was chosen before may be of somebody else.
     const before = isOurs(current) ? current : null;
@@ -488,16 +477,25 @@ export function useCategoryChoices(
 
             if (current !== null) {
                 current.savedSinceVisit = false;
-                current.failedInVisit = [];
+
+                // What failed during a visit that this one took the place of has not been told on the page that comes.
+                if (!isInterrupted) {
+                    current.failedInVisit = [];
+                }
             }
+
+            isInterrupted = false;
         }
     });
     const stopFinish = router.on('finish', ({ detail }) => {
         if (!detail.visit.async) {
+            const { completed, interrupted } = detail.visit;
+
             isVisiting = false;
+            isInterrupted = !completed && interrupted;
 
             // It leads to no other page, and this one has told it.
-            if (!detail.visit.completed && current !== null) {
+            if (!completed && !interrupted && current !== null) {
                 current.failedInVisit = [];
             }
         }

@@ -9,7 +9,9 @@ const server = vi.hoisted(() => ({
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    usePage: () => ({ props: { locale: 'en', translations: {} } }),
+    usePage: () => ({
+        props: { locale: 'en', translations: {}, signInMark: 'sam' },
+    }),
     router: {
         reload: ({ onSuccess }: { onSuccess?: () => void } = {}) => {
             server.reloads++;
@@ -40,6 +42,7 @@ describe('useExpensesAnswer', () => {
         server.sent = [];
         server.reloads = 0;
         server.answer = () => Promise.resolve({});
+        document.cookie = 'sign_in_mark=sam';
     });
 
     it('sends the answer alone, in one request', async () => {
@@ -79,5 +82,25 @@ describe('useExpensesAnswer', () => {
         expect(server.reloads).toBe(1);
         expect(about.value).toBe(7);
         expect(message.value).not.toBeNull();
+    });
+
+    it.each([
+        ['taken', {}],
+        ['refused', undefined],
+    ])('does nothing for the next person when it was %s', async (_, answer) => {
+        const { reply, message, busy } = useExpensesAnswer();
+        const done = vi.fn();
+        server.answer = () => {
+            document.cookie = 'sign_in_mark=alex';
+
+            return Promise.resolve(answer);
+        };
+
+        await reply(7, true, done);
+
+        expect(server.reloads).toBe(0);
+        expect(done).not.toHaveBeenCalled();
+        expect(message.value).toBeNull();
+        expect(busy.value).toBe(false);
     });
 });

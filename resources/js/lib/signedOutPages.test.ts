@@ -33,16 +33,17 @@ beforeEach(() => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
 });
 
+const row = {
+    key: 'gym',
+    name: 'Gym',
+    category: 1,
+    route: { url: '/gym', method: 'patch' as const },
+};
+
 it('lets a page go that must, although a category is not saved', async () => {
     // The browser of the tests cannot load a page, which it says as an error.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await keepSignedOutPagesAway();
-    const row = {
-        key: 'gym',
-        name: 'Gym',
-        category: 1,
-        route: { url: '/gym', method: 'patch' as const },
-    };
     const { choose, shown, stateOf } = useCategoryChoices(
         ref([row]),
         String,
@@ -61,4 +62,22 @@ it('lets a page go that must, although a category is not saved', async () => {
     expect(stateOf('gym')).toBeUndefined();
     expect(shown(row)).toBe(1);
     expect(asks()).toBe(false);
+});
+
+it('keeps what the person has chosen when an entry from before their sign-in is asked for', async () => {
+    // The browser of the tests cannot load a page, which it says as an error.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await keepSignedOutPagesAway();
+    const { choose, shown } = useCategoryChoices(ref([row]), String, vi.fn());
+    choose(row, 2);
+    window.dispatchEvent(
+        new PopStateEvent('popstate', {
+            state: { page: { props: { signInMark: 'guest' } } },
+        }),
+    );
+
+    // It is asked for again, and the browser asks the person first, since the choice is on its way.
+    expect(document.body.inert).toBe(true);
+    expect(shown(row)).toBe(2);
+    expect(asks()).toBe(true);
 });

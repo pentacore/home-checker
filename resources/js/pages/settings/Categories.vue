@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
 import { moved } from '@/lib/categoryList';
+import { rememberSignIn } from '@/lib/signedOutPages';
 import { destroy, store, update } from '@/routes/categories';
 import { edit } from '@/routes/category-settings';
 import { categories as choose } from '@/routes/personal-pages';
@@ -113,12 +114,17 @@ const shown = computed(() => {
 
 let reading: Promise<void> = Promise.resolve();
 
-/** One reading at a time: an older one that came last would show a list that is no longer so. */
+/** One reading at a time: an older one that came last would show a list that is no longer so. None for the next to sign in. */
+const isSameSignIn = rememberSignIn();
 const readAgain = (): Promise<void> =>
     (reading = reading.then(
         () =>
             new Promise((resolve) => {
-                router.reload({ onFinish: () => resolve() });
+                if (isSameSignIn()) {
+                    router.reload({ onFinish: () => resolve() });
+                } else {
+                    resolve();
+                }
             }),
     ));
 

@@ -20,6 +20,7 @@ import type { Card, SavedPurchase, Suggestion } from '@/lib/expenses';
 import { partiesFor } from '@/lib/ledger';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { currencyCode } from '@/lib/personal';
+import { rememberSignIn } from '@/lib/signedOutPages';
 import { store as storeEntry } from '@/routes/ledger-entries';
 import { update as updateCard } from '@/routes/personal-card-marks';
 import { share, store, update } from '@/routes/personal-expenses';
@@ -353,7 +354,9 @@ export function useExpenseForm(
         }
 
         const mine = opening;
-        const isCurrent = (): boolean => mine === opening;
+        const isSameSignIn = rememberSignIn();
+        const isSameOpening = (): boolean => mine === opening;
+        const isCurrent = (): boolean => isSameOpening() && isSameSignIn();
 
         busy.value = true;
 
@@ -365,11 +368,13 @@ export function useExpenseForm(
             }
 
             // The form is about something else by now, but the page can have changed.
-            router.reload();
+            if (isSameSignIn()) {
+                router.reload();
+            }
 
             return 'nothing';
         } finally {
-            if (isCurrent()) {
+            if (isSameOpening()) {
                 busy.value = false;
             }
         }

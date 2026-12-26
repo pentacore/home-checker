@@ -19,6 +19,7 @@ import { useTranslate } from '@/composables/useTranslate';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { hundredths, postBands, trimDecimal } from '@/lib/mortgage';
 import type { Generation } from '@/lib/mortgage';
+import { rememberSignIn } from '@/lib/signedOutPages';
 import { store } from '@/routes/amortisation-rules';
 
 /**
@@ -158,6 +159,7 @@ async function send(
 ): Promise<void> {
     const total = bands.length;
     const savedKeys = new Set<number>();
+    const isSameSignIn = rememberSignIn();
 
     saving.value = true;
     partial.value = null;
@@ -180,6 +182,10 @@ async function send(
                 },
             ),
         );
+
+        if (!isSameSignIn()) {
+            return;
+        }
 
         if (!result.failed) {
             open.value = false;
