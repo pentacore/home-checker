@@ -250,7 +250,7 @@ final readonly class ExpenseEditor
     }
 
     /**
-     * What the table is not for is the caller's mistake, stopped before the database, whose errors repeat the row in the logs.
+     * What the table is not for is the caller's mistake, stopped before the database, whose own log repeats the row.
      *
      * @throws InvalidArgumentException
      */

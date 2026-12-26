@@ -13,7 +13,7 @@ use SensitiveParameter;
 
 /**
  * What the personal tables have room for. A text, amount, percent or month they are not for is the caller's mistake, stopped before the
- * database, whose errors repeat the row in the logs. The messages never tell the value.
+ * database, whose own log repeats the row. The messages never tell the value.
  *
  * `NAME_LENGTH` and `COMMENT_LENGTH` in `resources/js/lib/personal.ts` have the same numbers.
  */

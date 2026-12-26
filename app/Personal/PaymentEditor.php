@@ -24,7 +24,7 @@ use SensitiveParameter;
  * and locks nothing of the household. Whatever is refused leaves nothing behind.
  *
  * A name, comment, amount or month the tables are not for is the caller's mistake, stopped here and not by the database,
- * whose errors repeat the row in the logs. Every text and amount in a signature is a `SensitiveParameter`, so that the stack
+ * whose own log repeats the row. Every text and amount in a signature is a `SensitiveParameter`, so that the stack
  * trace of a failure does not log it either.
  */
 final readonly class PaymentEditor

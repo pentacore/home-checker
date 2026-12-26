@@ -22,6 +22,7 @@ use App\Costs\Listeners\RefreshOpenMonths;
 use App\Costs\MonthKey;
 use App\Currency\FrankfurterRateSource;
 use App\Currency\RateSource;
+use App\Database\PostgresConnection;
 use App\Households\Contact;
 use App\Households\Household;
 use App\Households\MemberContribution;
@@ -62,6 +63,7 @@ use App\Sheet\WorkbookReader;
 use App\Utilities\Events\UtilityReadingSaved;
 use App\Utilities\UtilityReading;
 use Carbon\CarbonImmutable;
+use Closure;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Operation;
@@ -70,6 +72,7 @@ use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -90,6 +93,7 @@ use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use PDO;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -103,6 +107,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(InvoiceExtractor::class, LaravelAiInvoiceExtractor::class);
         $this->app->scoped(AuditContext::class);
         $this->app->bind(TwoFactorLoginRequest::class, ActiveTwoFactorLoginRequest::class);
+
+        // Before anything asks for a connection: errors of the database never repeat the values of a row.
+        Connection::resolverFor('pgsql', fn (PDO|Closure $pdo, string $database, string $prefix, array $config): PostgresConnection => new PostgresConnection($pdo, $database, $prefix, $config));
     }
 
     /**
