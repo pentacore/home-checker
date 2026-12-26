@@ -51,13 +51,18 @@ export const kindLabel = (t: Translate, kind: DebtKind): string =>
         collected: t('Collected loans'),
     })[kind];
 
-export const wayLabel = (t: Translate, way: PaymentWay): string =>
+export const wayLabel = (
+    t: Translate,
+    way: PaymentWay,
+    kind: DebtKind,
+): string =>
     ({
-        same: t('The same sum'),
+        // With loans that are paid together it is the sum of them all that stays.
+        same: kind === 'collected' ? t('Fixed amount') : t('The same sum'),
         straight: t('Straight amortisation'),
         full: t('The whole bill'),
         lowest: t('The lowest amount'),
-        minimum: t('The lowest amounts of the loans'),
+        minimum: t('The lowest amount'),
     })[way];
 
 /** The ways a kind can be paid, the most likely first. */
@@ -99,9 +104,32 @@ export const paidText = (
           })
         : amountText(t, amount, interval);
 
-/** How a debt is paid, on one line. */
-export function planText(t: Translate, plan: DebtPlan): string {
+/**
+ * How a debt is paid, on one line. With the lowest amounts of collected loans the sum changes, so it is only told where the
+ * present one is given.
+ */
+export function planText(
+    t: Translate,
+    plan: DebtPlan,
+    kind: DebtKind,
+    present: MoneyAmount | null = null,
+): string {
     const { way, amount, interval } = plan;
+
+    if (kind === 'collected') {
+        const sum = way === 'minimum' ? present : amount;
+
+        if (sum === null) {
+            return wayLabel(t, way, kind);
+        }
+
+        const values = { amount: amountText(t, sum, interval) };
+
+        return way === 'minimum'
+            ? t(':amount (lowest amount)', values)
+            : t(':amount (fixed amount)', values);
+    }
+
     const paid = {
         same: () => paidText(t, way, amount, interval),
         straight: () => paidText(t, way, amount, interval),
@@ -111,7 +139,7 @@ export function planText(t: Translate, plan: DebtPlan): string {
                 percent: formatDecimal(plan.lowest_percent ?? '0'),
                 amount: formatMoney(plan.amount),
             }),
-        minimum: () => t('the lowest amount of each loan'),
+        minimum: () => wayLabel(t, way, kind),
     }[plan.way]();
 
     return plan.purchases.minor > 0

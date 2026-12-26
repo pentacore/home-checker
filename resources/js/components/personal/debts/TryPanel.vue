@@ -132,11 +132,11 @@ watch(answer, (given) => {
     trial.value = given?.trial ?? null;
 });
 
-/** Whether anything is typed or chosen that differs from the present payment. */
+/** Whether anything is typed or chosen that differs from the present payment. What the way has no field for does not count. */
 const isTrying = computed(
     () =>
-        amount.value.trim() !== '' ||
-        percent.value.trim() !== '' ||
+        (hasAmount(way.value) && amount.value.trim() !== '') ||
+        (way.value === 'lowest' && percent.value.trim() !== '') ||
         way.value !== plan.value?.way,
 );
 
@@ -253,7 +253,7 @@ watch([answer, isAsking], () => {
     }
 
     const result = [
-        triedAmount.value ?? wayLabel(t, way.value),
+        triedAmount.value ?? wayLabel(t, way.value, props.debt.kind),
         triedOutcome.value.text,
         triedInterest.value,
         ...differences.value,
@@ -331,21 +331,17 @@ watch(
                 class="text-lg font-semibold break-words outline-none"
                 data-testid="paying"
             >
-                {{ plan ? capitalised(planText(t, plan)) : '–' }}
-            </p>
-            <p
-                v-if="plan?.way === 'minimum' && debt.next_payment"
-                class="text-sm break-words"
-                data-testid="paying-now"
-            >
                 {{
-                    t('Right now :amount', {
-                        amount: amountText(
-                            t,
-                            debt.next_payment.amount,
-                            'month',
-                        ),
-                    })
+                    plan
+                        ? capitalised(
+                              planText(
+                                  t,
+                                  plan,
+                                  debt.kind,
+                                  debt.next_payment?.amount,
+                              ),
+                          )
+                        : '–'
                 }}
             </p>
             <BelowMinimums
@@ -370,7 +366,7 @@ watch(
                 class="text-sm break-words text-muted-foreground"
             >
                 {{ t('From :month', { month: formatMonth(later.from) }) }}:
-                {{ planText(t, later) }}
+                {{ planText(t, later, debt.kind) }}
             </p>
             <div
                 v-if="debt.lowest_payment"
@@ -434,7 +430,7 @@ watch(
                     :choices="
                         waysFor(debt.kind).map((value) => ({
                             value,
-                            label: wayLabel(t, value),
+                            label: wayLabel(t, value, debt.kind),
                         }))
                     "
                 />

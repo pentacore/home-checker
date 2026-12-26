@@ -27,8 +27,8 @@ import {
     loanFields,
     markMoved,
     minimumsOf,
-    needMinimum,
     readLoans,
+    readMoves,
 } from '@/lib/loans';
 import type { LoanInput, MovableDebt } from '@/lib/loans';
 import { showFieldError } from '@/lib/showFieldError';
@@ -63,9 +63,6 @@ const errors = computed<Record<string, string | undefined>>(() => ({
     ...localErrors.value,
 }));
 
-const movable = computed(() =>
-    props.movable.filter(({ currency }) => currency === props.debt.currency),
-);
 const plan = computed(() => planInForce(props.debt.plans, month.value));
 /** The lowest amounts there are, as the server counts them, with those of the new loans. */
 const minimums = computed(() => {
@@ -107,11 +104,22 @@ async function save(): Promise<void> {
     }
 
     const rows = markMoved(loans.value, moves.value);
-    const read = readLoans(t, rows, props.debt.currency);
+    const read = readLoans(
+        t,
+        rows,
+        props.debt.currency,
+        plan.value?.way === 'minimum',
+    );
 
     localErrors.value = {
         ...read.errors,
-        ...(plan.value?.way === 'minimum' ? needMinimum(t, read.loans) : {}),
+        ...readMoves(
+            t,
+            props.movable,
+            moves.value,
+            month.value,
+            props.debt.currency,
+        ),
         ...(isMonthKey(month.value) ? {} : { month: t('Choose a month.') }),
         ...(moves.value.length > 0 &&
         !rows.some(({ cameWithMove }) => cameWithMove)
@@ -198,6 +206,7 @@ async function save(): Promise<void> {
                     v-model:moves="moves"
                     v-model:loans="loans"
                     :movable="movable"
+                    :currency="debt.currency"
                     :month="month"
                     :error="errors.moves"
                 />

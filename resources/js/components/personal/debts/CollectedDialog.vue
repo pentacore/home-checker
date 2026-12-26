@@ -31,8 +31,8 @@ import {
     loanFields,
     markMoved,
     minimumsOf,
-    needMinimum,
     readLoans,
+    readMoves,
 } from '@/lib/loans';
 import type { LoanInput, MovableDebt } from '@/lib/loans';
 import { shiftMonth } from '@/lib/months';
@@ -102,10 +102,9 @@ const currency = computed(
 const month = computed(() =>
     isPaid.value ? shiftMonth(props.currentMonth, 1) : props.currentMonth,
 );
-const inCurrency = <T extends { currency: string }>(all: T[]): T[] =>
-    all.filter((one) => one.currency === currency.value);
-const candidates = computed(() => inCurrency(props.replaceable));
-const movable = computed(() => inCurrency(props.movable));
+const candidates = computed(() =>
+    props.replaceable.filter((payment) => payment.currency === currency.value),
+);
 const minimums = computed(() => {
     const minor = minimumsOf(loans.value, currency.value);
 
@@ -146,7 +145,12 @@ function read(): Record<string, unknown> | null {
     const typedName = name.value.trim();
     const code = currencyCode(currencyText.value);
     const rows = markMoved(loans.value, moves.value);
-    const readRows = readLoans(t, rows, currency.value);
+    const readRows = readLoans(
+        t,
+        rows,
+        currency.value,
+        plan.value.way === 'minimum',
+    );
     const payment = readPlan(t, 'collected', currency.value, plan.value);
 
     localErrors.value = {
@@ -155,8 +159,14 @@ function read(): Record<string, unknown> | null {
             ? { currency: t('Enter a currency code like SEK.') }
             : {}),
         ...readRows.errors,
-        ...(plan.value.way === 'minimum' ? needMinimum(t, readRows.loans) : {}),
         ...payment.errors,
+        ...readMoves(
+            t,
+            props.movable,
+            moves.value,
+            month.value,
+            currency.value,
+        ),
         ...(moves.value.length > 0 &&
         !rows.some(({ cameWithMove }) => cameWithMove)
             ? { moves: t('Choose at least one loan.') }
@@ -306,6 +316,7 @@ async function save(): Promise<void> {
                     v-model:moves="moves"
                     v-model:loans="loans"
                     :movable="movable"
+                    :currency="currency"
                     :month="month"
                     :error="errors.moves"
                 />

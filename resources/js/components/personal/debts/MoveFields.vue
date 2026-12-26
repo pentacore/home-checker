@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { moveProblem } from '@/lib/loans';
 import type { LoanInput, MovableDebt } from '@/lib/loans';
 
 /**
  * The debts that become part of a collected one with the loans of the form. Once one is picked it asks which of the loans came
- * from it, when there is more than one.
+ * from it, when there is more than one. What is picked stays picked: when it can no longer move, by another month or currency,
+ * that is said at it.
  */
 const props = defineProps<{
     /** The start of the ids. */
     id: string;
-    /** Those in the currency of the collected debt. Without any there is nothing to ask. */
+    /** Those in any currency. Without one in that of the collected debt there is nothing to ask. */
     movable: MovableDebt[];
+    /** The currency of the collected debt. */
+    currency: string;
     /** The month the loans start, which is when the debts move. */
     month: string;
     error?: string;
@@ -28,23 +31,16 @@ const loans = defineModel<LoanInput[]>('loans', { required: true });
 const { t } = useTranslate();
 
 const choices = computed(() =>
-    props.movable.map((debt) => ({
-        ...debt,
-        isTooEarly: debt.from > props.month,
-    })),
+    props.movable
+        .map((debt) => ({
+            ...debt,
+            isPicked: moves.value.includes(debt.id),
+            problem: moveProblem(t, debt, props.month, props.currency),
+        }))
+        .filter(
+            ({ currency, isPicked }) => isPicked || currency === props.currency,
+        ),
 );
-
-/** What was picked may no longer be able to move, by another month or currency. */
-watch(choices, (list) => {
-    const able = list.filter(({ isTooEarly }) => !isTooEarly);
-    const kept = moves.value.filter((id) =>
-        able.some((debt) => debt.id === id),
-    );
-
-    if (kept.length < moves.value.length) {
-        moves.value = kept;
-    }
-});
 
 function pick(id: string, isPicked: boolean): void {
     moves.value = isPicked
@@ -60,7 +56,7 @@ function mark(key: number, cameWithMove: boolean): void {
 </script>
 
 <template>
-    <div v-if="movable.length > 0" class="space-y-4" data-testid="moves">
+    <div v-if="choices.length > 0" class="space-y-4" data-testid="moves">
         <fieldset class="space-y-3">
             <legend class="text-sm font-medium">
                 {{ t('Move a debt here') }}
@@ -79,11 +75,18 @@ function mark(key: number, cameWithMove: boolean): void {
             >
                 <Checkbox
                     :id="`${id}-${debt.id}`"
-                    :model-value="moves.includes(debt.id)"
+                    :model-value="debt.isPicked"
                     class="mt-0.5"
-                    :disabled="debt.isTooEarly"
+                    :disabled="debt.problem !== null && !debt.isPicked"
+                    :aria-invalid="
+                        debt.problem !== null && debt.isPicked
+                            ? 'true'
+                            : undefined
+                    "
                     :aria-describedby="
-                        debt.isTooEarly ? `${id}-${debt.id}-from` : undefined
+                        debt.problem !== null
+                            ? `${id}-${debt.id}-problem`
+                            : undefined
                     "
                     :data-move="debt.name"
                     @update:model-value="pick(debt.id, $event === true)"
@@ -95,17 +98,18 @@ function mark(key: number, cameWithMove: boolean): void {
                     >
                         {{ debt.name }}
                     </Label>
+                    <InputError
+                        v-if="debt.isPicked"
+                        :id="`${id}-${debt.id}-problem`"
+                        role="alert"
+                        :message="debt.problem ?? undefined"
+                    />
                     <p
-                        v-if="debt.isTooEarly"
-                        :id="`${id}-${debt.id}-from`"
+                        v-else-if="debt.problem"
+                        :id="`${id}-${debt.id}-problem`"
                         class="text-xs text-muted-foreground"
                     >
-                        {{
-                            t(
-                                'Can move from :month, after what is entered on it.',
-                                { month: formatMonth(debt.from) },
-                            )
-                        }}
+                        {{ debt.problem }}
                     </p>
                 </div>
             </div>

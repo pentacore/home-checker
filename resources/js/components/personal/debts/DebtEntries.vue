@@ -221,7 +221,7 @@ const plans = (): Entry[] =>
     entries(
         props.debt.plans,
         (one) => ({
-            text: capitalised(planText(t, one)),
+            text: capitalised(planText(t, one, props.debt.kind)),
             month: t('counts from :month', { month: formatMonth(one.from) }),
             removeLabel: t('Remove the payment from :month', {
                 month: formatMonth(one.from),

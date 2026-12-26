@@ -34,6 +34,6 @@ export type PersonalDebtResource = {
   plans: { id: string; from: string; way: PaymentWay; amount: MoneyResource; lowest_percent: string | null; interval: PaymentInterval; due_from: string; purchases: MoneyResource }[];
   loans: PersonalDebtLoanResource[];
   moves?: { month: string; debts: { id: string; name: string }[]; loan_ids: string[] }[];
-  months: { month: string; owed: MoneyResource; interest: MoneyResource; fee: MoneyResource; due: boolean; planned: MoneyResource; paid: MoneyResource; left: MoneyResource; loans?: { id: string; interest: MoneyResource; paid: MoneyResource; left: MoneyResource }[]; overpaid?: MoneyResource }[];
+  months: { month: string; owed: MoneyResource; interest: MoneyResource; fee: MoneyResource; due: boolean; planned: MoneyResource; paid: MoneyResource; left: MoneyResource; loans?: { id: string; owed: MoneyResource; interest: MoneyResource; paid: MoneyResource; left: MoneyResource }[]; overpaid?: MoneyResource }[];
   next_from: string | null;
 };

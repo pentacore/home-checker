@@ -89,7 +89,7 @@ const amountMinor = computed(() =>
             :choices="
                 waysFor(kind).map((way) => ({
                     value: way,
-                    label: wayLabel(t, way),
+                    label: wayLabel(t, way, kind),
                 }))
             "
             :error="errors.way"

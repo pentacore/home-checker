@@ -543,10 +543,9 @@ final class PersonalController extends Controller
 
     /**
      * What the form for an expense needs besides the categories: the caller's cards with the months they are in use, up to the
-     * one they are ended or moved, who can
-     * have a part in a shared one, which others read all of the ledger, the months opened before the ledger counted (`YYYY-MM`),
-     * where a shared one counts for nothing, and the category that was last used for each text.
-     * `parties` is null for whoever cannot write in the ledger.
+     * one they are ended or moved, who can have a part in a shared one, which others read all of the ledger, the months opened
+     * before the ledger counted (`YYYY-MM`), where a shared one counts for nothing, and the category that was last used for each
+     * text. `parties` is null for whoever cannot write in the ledger.
      *
      * @return array{cards: list<array{id: string, name: string, from: string, until: string|null}>, parties: array<mixed>|null, ledgerReaders: list<int>, uncountedMonths: list<string>, suggestions: list<array{description: string, category_id: int}>}
      */

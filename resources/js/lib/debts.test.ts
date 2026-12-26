@@ -235,7 +235,7 @@ describe('trialDifferences', () => {
 
 describe('planText', () => {
     const text = (changes: Partial<DebtPlan>): string =>
-        plain(planText(t, plan(changes)));
+        plain(planText(t, plan(changes), 'loan'));
 
     it('says how it is paid', () => {
         expect(text({})).toBe('SEK 1,000.00 a month');
@@ -247,9 +247,18 @@ describe('planText', () => {
         expect(text({ way: 'lowest', lowest_percent: '3.50' })).toBe(
             '3.5 % of the bill, at least SEK 1,000.00',
         );
-        expect(text({ way: 'minimum', amount: sek(0) })).toBe(
-            'the lowest amount of each loan',
+    });
+
+    it('names the way of collected loans after the amount', () => {
+        const minimum = plan({ way: 'minimum', amount: sek(0) });
+
+        expect(plain(planText(t, plan({}), 'collected'))).toBe(
+            'SEK 1,000.00 a month (fixed amount)',
         );
+        expect(plain(planText(t, minimum, 'collected', sek(130000)))).toBe(
+            'SEK 1,300.00 a month (lowest amount)',
+        );
+        expect(planText(t, minimum, 'collected')).toBe('The lowest amount');
     });
 
     it('says of a straight amortisation that interest and fee come on top', () => {
@@ -434,8 +443,10 @@ describe('readPlan', () => {
         ).toEqual({ errors: {}, body: { way: 'minimum' } });
     });
 
-    it('tells the minimums of the loans from the lowest amount of a card', () => {
-        expect(wayLabel(t, 'minimum')).not.toBe(wayLabel(t, 'lowest'));
+    it('names the ways of collected loans as they are, and keeps those of other kinds', () => {
+        expect(wayLabel(t, 'same', 'collected')).toBe('Fixed amount');
+        expect(wayLabel(t, 'minimum', 'collected')).toBe('The lowest amount');
+        expect(wayLabel(t, 'same', 'loan')).toBe('The same sum');
     });
 
     it('has the ways of each kind', () => {

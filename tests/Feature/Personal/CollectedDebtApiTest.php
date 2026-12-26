@@ -155,8 +155,8 @@ it('runs collected loans from start to paid off through the API', function (): v
             'month' => '2027-01', 'owed' => loanMoney(5500000), 'interest' => loanMoney(57917), 'fee' => loanMoney(0), 'due' => true,
             'planned' => loanMoney(180000), 'paid' => loanMoney(180000), 'left' => loanMoney(5377917),
             'loans' => [
-                ['id' => $a->id, 'interest' => loanMoney(46667), 'paid' => loanMoney(140000), 'left' => loanMoney(3906667)],
-                ['id' => $b->id, 'interest' => loanMoney(11250), 'paid' => loanMoney(40000), 'left' => loanMoney(1471250)],
+                ['id' => $a->id, 'owed' => loanMoney(4000000), 'interest' => loanMoney(46667), 'paid' => loanMoney(140000), 'left' => loanMoney(3906667)],
+                ['id' => $b->id, 'owed' => loanMoney(1500000), 'interest' => loanMoney(11250), 'paid' => loanMoney(40000), 'left' => loanMoney(1471250)],
             ],
         ])
         // The last payment of Lån A, and then Lån B is alone.

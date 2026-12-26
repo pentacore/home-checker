@@ -4,6 +4,7 @@ import {
     loanDifferences,
     markMoved,
     minimumsOf,
+    moveProblem,
     readBalances,
     readLoans,
     sharesText,
@@ -125,6 +126,25 @@ describe('readLoans', () => {
     });
 });
 
+describe('readLoans with the lowest amounts as the payment', () => {
+    it('tells of a missing minimum along with what else is wrong', () => {
+        const { errors } = readLoans(
+            t,
+            [
+                row({ name: '', minimum: '' }),
+                row({ balance: '0', minimum: '' }),
+            ],
+            'SEK',
+            true,
+        );
+
+        expect(errors).toEqual({
+            'loans.0.name': 'Enter a name.',
+            'loans.0.minimum_minor': 'Enter the lowest amount of the loan.',
+        });
+    });
+});
+
 describe('markMoved', () => {
     const marks = (rows: LoanInput[], moves: string[]): boolean[] =>
         markMoved(rows, moves).map(({ cameWithMove }) => cameWithMove);
@@ -194,6 +214,15 @@ describe('minimumsOf', () => {
         ).toBe(130000);
     });
 
+    it('counts no more than is owed, as the server does', () => {
+        expect(
+            minimumsOf(
+                [row(), row({ balance: '500' }), row({ balance: '' })],
+                'SEK',
+            ),
+        ).toBe(90000 + 50000 + 90000);
+    });
+
     it('is not known while one cannot be read', () => {
         expect(minimumsOf([row(), row({ minimum: '4x' })], 'SEK')).toBeNull();
     });
@@ -223,29 +252,58 @@ describe('sharesText', () => {
 });
 
 describe('forecastIn', () => {
-    const months = [
-        {
-            month: '2027-01',
-            loans: [
-                {
-                    id: 'a',
-                    interest: sek(46667),
-                    paid: sek(140000),
-                    left: sek(3906667),
-                },
-            ],
-        },
-        { month: '2027-02', loans: [] },
-    ];
+    const share = {
+        id: 'a',
+        owed: sek(4000000),
+        interest: sek(46667),
+        paid: sek(140000),
+        left: sek(3906667),
+    };
+    const debt = {
+        currency: 'SEK',
+        months: [
+            { month: '2027-01', loans: [share] },
+            { month: '2027-02', loans: [] },
+        ],
+        next_from: null,
+        forecast: { outcome: 'paid_off' as const },
+    };
 
-    it('is what the loan owes before the payment of the month', () => {
-        expect(forecastIn(months, 'a', '2027-01')).toEqual(sek(4000000));
+    it('is what the server says the loan owes before the payment of the month', () => {
+        expect(forecastIn(debt, loan(), '2027-01')).toEqual(sek(4000000));
     });
 
-    it('is not there for a month or a loan the server gives nothing of', () => {
-        expect(forecastIn(months, 'a', '2027-02')).toBeNull();
-        expect(forecastIn(months, 'a', '2030-01')).toBeNull();
-        expect(forecastIn(months, 'b', '2027-01')).toBeNull();
+    it('is 0 once the loan is cleared, also after the last month of the debt', () => {
+        expect(forecastIn(debt, loan(), '2027-02')).toEqual(sek(0));
+        expect(forecastIn(debt, loan(), '2030-01')).toEqual(sek(0));
+    });
+
+    it('is not known before the loan, nor after the months the page has', () => {
+        const more = { ...debt, next_from: '2027-03' };
+        const never = { ...debt, forecast: { outcome: 'never' as const } };
+
+        expect(forecastIn(debt, loan(), '2026-12')).toBeNull();
+        expect(forecastIn(debt, loan(), '')).toBeNull();
+        expect(forecastIn(more, loan(), '2030-01')).toBeNull();
+        expect(forecastIn(never, loan(), '2030-01')).toBeNull();
+    });
+});
+
+describe('moveProblem', () => {
+    const debt = { id: 'a', name: 'Lån', currency: 'SEK', from: '2027-01' };
+
+    it('says why a debt cannot move', () => {
+        expect(moveProblem(t, debt, '2027-01', 'SEK')).toBeNull();
+        expect(moveProblem(t, debt, '2026-12', 'SEK')).toBe(
+            'Can move from January 2027, after what is entered on it.',
+        );
+        expect(moveProblem(t, debt, '2027-01', 'EUR')).toBe(
+            'The debt is in SEK, so it cannot move to loans in EUR.',
+        );
+    });
+
+    it('leaves a month that is not one to its own field', () => {
+        expect(moveProblem(t, debt, '', 'SEK')).toBeNull();
     });
 });
 

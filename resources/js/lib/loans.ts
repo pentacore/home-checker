@@ -1,6 +1,7 @@
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import type { MoneyAmount } from '@/composables/useFormat';
 import type { Translate } from '@/composables/useTranslate';
+import { isMonthKey } from '@/lib/costs';
 import { RATE_LIMITS, amountError, rateError } from '@/lib/debts';
 import type { Debt, DebtTrial } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
@@ -62,12 +63,13 @@ const minimumMinor = (text: string, currency: string): number | null =>
 
 /**
  * New loans as the API takes them, or none of them with what is wrong, by the names the API has for the fields
- * (`loans.0.name`).
+ * (`loans.0.name`). With the lowest amounts as the payment, each loan that owes something needs one.
  */
 export function readLoans(
     t: Translate,
     rows: LoanInput[],
     currency: string,
+    needsMinimum = false,
 ): { loans: LoanBody[]; errors: Record<string, string> } {
     const errors: Record<string, string> = {};
 
@@ -91,6 +93,10 @@ export function readLoans(
 
         if (minimum === null) {
             errors[`loans.${index}.minimum_minor`] = amountError(t);
+        } else if (needsMinimum && minimum === 0 && balance !== 0) {
+            errors[`loans.${index}.minimum_minor`] = t(
+                'Enter the lowest amount of the loan.',
+            );
         }
 
         return {
@@ -161,18 +167,21 @@ export function readBalances(
           };
 }
 
-/** What the lowest amounts typed for new loans come to; null while one of them cannot be read. */
+/**
+ * What the lowest amounts typed for new loans come to; null while one of them cannot be read. No loan counts for more than is
+ * owed on it, by the server's rule.
+ */
 export function minimumsOf(rows: LoanInput[], currency: string): number | null {
     let sum = 0;
 
-    for (const { minimum } of rows) {
+    for (const { minimum, balance } of rows) {
         const minor = minimumMinor(minimum, currency);
 
         if (minor === null) {
             return null;
         }
 
-        sum += minor;
+        sum += Math.min(minor, parseMoneyInput(balance, currency) ?? minor);
     }
 
     return sum;
@@ -199,26 +208,82 @@ export function sharesText(t: Translate, loan: Loan): string {
         : t('nothing left to pay');
 }
 
+/** The first month of a loan, that of its first balance. */
+export const startOf = (loan: Pick<Loan, 'balances'>): string =>
+    loan.balances[0]?.month ?? '';
+
 /**
- * What a loan owes before the payment of a month, by the server's forecast: what is left after it, with the payment back and the
- * interest off. Null when the loan has nothing in that month, or it is not among those the page has.
+ * What a loan owes before the payment of a month, by the server's forecast: 0 once it is cleared. Null when it is not known:
+ * before the loan starts, or after the months the page has of a debt that goes on.
  */
 export function forecastIn(
-    months: Pick<Debt['months'][number], 'month' | 'loans'>[],
-    loanId: string,
+    debt: Pick<Debt, 'currency' | 'next_from'> & {
+        forecast: Pick<Debt['forecast'], 'outcome'>;
+        months: Pick<Debt['months'][number], 'month' | 'loans'>[];
+    },
+    loan: Pick<Loan, 'id' | 'balances'>,
     month: string,
 ): MoneyAmount | null {
-    const share = months
-        .find((row) => row.month === month)
-        ?.loans?.find(({ id }) => id === loanId);
+    if (!isMonthKey(month) || month < startOf(loan)) {
+        return null;
+    }
 
-    return share === undefined
-        ? null
-        : {
-              ...share.left,
-              minor: share.left.minor + share.paid.minor - share.interest.minor,
-          };
+    const row = debt.months.find((one) => one.month === month);
+    const isAfterAll =
+        debt.next_from === null &&
+        debt.forecast.outcome === 'paid_off' &&
+        debt.months.every((one) => one.month < month);
+
+    if (row === undefined && !isAfterAll) {
+        return null;
+    }
+
+    return (
+        row?.loans?.find(({ id }) => id === loan.id)?.owed ?? {
+            minor: 0,
+            currency: debt.currency,
+        }
+    );
 }
+
+/** Why a debt cannot move to loans in a currency from a month on; null when it can. A month that is not one says so itself. */
+export function moveProblem(
+    t: Translate,
+    debt: MovableDebt,
+    month: string,
+    currency: string,
+): string | null {
+    if (debt.currency !== currency) {
+        return t(
+            'The debt is in :currency, so it cannot move to loans in :other.',
+            { currency: debt.currency, other: currency },
+        );
+    }
+
+    return isMonthKey(month) && debt.from > month
+        ? t('Can move from :month, after what is entered on it.', {
+              month: formatMonth(debt.from),
+          })
+        : null;
+}
+
+/** What is wrong with the debts that are picked to move, by names that no field of the API has; empty when they can. */
+export const readMoves = (
+    t: Translate,
+    movable: MovableDebt[],
+    moves: string[],
+    month: string,
+    currency: string,
+): Record<string, string> =>
+    Object.fromEntries(
+        movable
+            .filter(({ id }) => moves.includes(id))
+            .map((debt) => [
+                `move.${debt.id}`,
+                moveProblem(t, debt, month, currency),
+            ])
+            .filter((entry): entry is [string, string] => entry[1] !== null),
+    );
 
 /** When each loan is paid off with the payment that is tried, and when it is now. */
 export const loanDifferences = (
@@ -243,24 +308,3 @@ export const loanDifferences = (
 
         return { id, name, text };
     });
-
-/**
- * With the lowest amounts as the payment, each loan that owes something needs one. The errors go by the names the API has for
- * the fields.
- */
-export const needMinimum = (
-    t: Translate,
-    loans: LoanBody[],
-): Record<string, string> =>
-    Object.fromEntries(
-        loans.flatMap(({ balance_minor, minimum_minor }, index) =>
-            balance_minor > 0 && minimum_minor === 0
-                ? [
-                      [
-                          `loans.${index}.minimum_minor`,
-                          t('Enter the lowest amount of the loan.'),
-                      ],
-                  ]
-                : [],
-        ),
-    );

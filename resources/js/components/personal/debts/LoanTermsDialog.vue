@@ -21,6 +21,7 @@ import { isMonthKey } from '@/lib/costs';
 import { RATE_LIMITS, amountError, inForce, rateError } from '@/lib/debts';
 import type { Debt } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
+import { startOf } from '@/lib/loans';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-loan-terms';
@@ -57,6 +58,8 @@ const minimum = ref('');
 const from = ref('');
 /** What was suggested last: anything else is typed by the person, and stays. */
 const suggested = ref({ percent: '', minimum: '' });
+/** The month that was suggested last. */
+const suggestedFrom = ref('');
 
 const choices = computed(() =>
     props.debt.loans.filter(
@@ -85,6 +88,15 @@ function suggestion(): { percent: string; minimum: string } {
     };
 }
 
+/** The month the debt counts from, or the first of a loan that starts later. */
+function suggestMonth(): void {
+    const next = props.debt.counted_from ?? props.currentMonth;
+    const start = loan.value === null ? next : startOf(loan.value);
+
+    suggestedFrom.value = start > next ? start : next;
+    from.value = suggestedFrom.value;
+}
+
 function suggest(): void {
     suggested.value = suggestion();
     percent.value = suggested.value.percent;
@@ -97,7 +109,7 @@ watch(open, (isOpen) => {
     }
 
     chosen.value = props.loanId ?? choices.value[0]?.id ?? '';
-    from.value = props.debt.counted_from ?? props.currentMonth;
+    suggestMonth();
     suggest();
     localErrors.value = {};
     form.clearErrors();
@@ -106,6 +118,14 @@ watch(open, (isOpen) => {
 
 /** What was typed was about the other loan. */
 watch(chosen, () => {
+    // A month the person chose stays, unless the loan starts after it.
+    if (
+        from.value === suggestedFrom.value ||
+        (loan.value !== null && from.value < startOf(loan.value))
+    ) {
+        suggestMonth();
+    }
+
     suggest();
     localErrors.value = {};
     form.clearErrors();

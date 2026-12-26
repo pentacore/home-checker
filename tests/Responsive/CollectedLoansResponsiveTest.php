@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Money\Money;
+use App\Personal\Debts\DebtLoanBalance;
+use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PersonalMonthEditor;
@@ -171,7 +173,7 @@ it('says what is wrong in the field it is about, and keeps what was typed', func
         ->type('#collected-loan-1-name', 'Lån A')
         ->type('#collected-loan-1-balance', '40 000')
         ->type('#collected-loan-1-percent', '14');
-    chooseLoans($page, '#collected-plan-way', $sv ? 'Lånens minsta belopp' : 'The lowest amounts of the loans');
+    chooseLoans($page, '#collected-plan-way', $sv ? 'Lägsta belopp' : 'The lowest amount');
 
     expect($page->script("document.querySelector('#collected-plan-amount') === null"))->toBeTrue();
 
@@ -195,7 +197,7 @@ it('shows the loans, what each gets and when it is done', function (int $width, 
     $loan = loansText($page, '[data-loan="Lån A"]');
 
     expect(loansText($page, '[data-testid="left"]'))->toBe($sv ? '55 000,00 kr' : 'SEK 55,000.00')
-        ->and(loansText($page, '[data-testid="paying"]'))->toBe($sv ? '1 800,00 kr/mån' : 'SEK 1,800.00 a month')
+        ->and(loansText($page, '[data-testid="paying"]'))->toBe($sv ? '1 800,00 kr/mån (fast belopp)' : 'SEK 1,800.00 a month (fixed amount)')
         ->and(loansText($page, '[data-testid="outcome"]'))->toContain($sv ? 'januari 2030' : 'January 2030')
         ->and($loan)->toContain($sv ? '1 400,00 kr' : 'SEK 1,400.00')
         ->and($loan)->toContain($sv ? '900,00 kr' : 'SEK 900.00')
@@ -243,22 +245,87 @@ it('corrects one loan, and then all of them', function (int $width, string $loca
 })->with('loan screens');
 
 it('keeps the balances that were typed when they are refused', function (int $width, string $locale): void {
-    $debt = PersonalHome::collected($this->sam);
+    $sv = $locale === 'sv';
+    $debt = PersonalHome::collected($this->sam, from: '2026-12');
+    $months = resolve(PersonalMonthEditor::class);
+    $this->travelTo('2026-12-20 10:00:00');
+    $months->close($months->open($this->sam, PersonalHome::month('2026-12')), true);
+    $this->travelTo('2027-01-10 10:00:00');
     [$first, $second] = $debt->loans()->orderBy('position')->pluck('id')->all();
     loansSignIn($this, $this->sam, $locale);
     $page = loansPage(visit('/personal/debts/'.$debt->id), $width);
     openLoans($page, 'new-balance', "#loan-balance-{$first}");
     $page->type("#loan-balance-{$first}", '38 000')
         ->type("#loan-balance-{$second}", '14 000')
-        // Before the loans start.
-        ->fill('#loan-balances-month', '2026-11')
-        ->click('[data-testid="save-balances"]');
-    waitForLoans($page, "document.querySelector('[role=\"dialog\"] [aria-invalid=\"true\"], [role=\"dialog\"] [role=\"alert\"]')");
+        ->fill('#loan-balances-month', '2026-12');
+
+    $refusal = $sv ? 'Skulden har en rad den månaden som är stängd eller redan betald.' : 'The debt has a line that month which is closed or already paid.';
+
+    expect(loansText($page, '[role="dialog"]'))->not->toContain($refusal);
+
+    $page->click('[data-testid="save-balances"]');
+    waitForLoansText($page, '[role="dialog"]', $refusal);
 
     expect($page->value("#loan-balance-{$first}"))->toBe('38 000')
         ->and($page->value("#loan-balance-{$second}"))->toBe('14 000')
         ->and($page->script(LOANS_FIT))->toBeTrue()
-        ->and(loansText($page, '[data-testid="left"]'))->toContain($locale === 'sv' ? '55 000,00' : '55,000.00');
+        ->and(DebtLoanBalance::query()->orderBy('balance_minor')->pluck('balance_minor')->all())->toBe([1500000, 4000000]);
+})->with('loan screens');
+
+it('gives a loan that starts later no balance before it does, and keeps what was typed', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $debt = PersonalHome::collected($this->sam);
+    [$later] = resolve(LoanEditor::class)->add($debt, PersonalHome::month('2027-04'), [PersonalHome::loan('Lån C', 1000000)]);
+    $first = $debt->loans()->where('name', 'Lån A')->sole()->id;
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts/'.$debt->id), $width);
+    openLoans($page, 'new-balance', "#loan-balance-{$first}");
+    $isOff = "document.querySelector('#loan-balance-{$later->id}').disabled";
+    loansShot($page, 'balances-later', $width, $locale);
+
+    expect(loansText($page, '[data-balance="Lån C"]'))->toContain($sv ? 'börjar april 2027' : 'starts in April 2027')
+        ->and($page->script($isOff))->toBeTrue()
+        ->and($page->script(LOANS_FIT))->toBeTrue();
+
+    $page->type("#loan-balance-{$first}", '38 000')->fill('#loan-balances-month', '2027-05');
+    waitForLoans($page, "!{$isOff}");
+    $page->type("#loan-balance-{$later->id}", '9 000')->fill('#loan-balances-month', '2027-01');
+    waitForLoans($page, $isOff);
+
+    expect($page->value("#loan-balance-{$first}"))->toBe('38 000')
+        ->and($page->value("#loan-balance-{$later->id}"))->toBe('9 000');
+
+    // What is typed there is not dropped without a word.
+    $page->click('[data-testid="save-balances"]');
+    waitForLoansText($page, '[data-balance="Lån C"]', $sv ? 'Välj april 2027 eller senare' : 'Choose April 2027 or later');
+    $page->fill('#loan-balances-month', '2027-05');
+    waitForLoans($page, "!{$isOff}");
+    $page->clear("#loan-balance-{$later->id}")->fill('#loan-balances-month', '2027-01');
+    waitForLoans($page, $isOff);
+    saveLoans($page, 'save-balances');
+    waitForLoansText($page, '[data-loan="Lån A"]', $sv ? '38 000,00' : '38,000.00');
+})->with('loan screens');
+
+it('suggests a month in which the terms of a loan can change', function (int $width, string $locale): void {
+    $debt = PersonalHome::collected($this->sam);
+    resolve(LoanEditor::class)->add($debt, PersonalHome::month('2027-04'), [PersonalHome::loan('Lån C', 1000000)]);
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts/'.$debt->id), $width);
+    loanAction($page, 'Lån C', 'loan-terms');
+
+    expect($page->value('#terms-from'))->toBe('2027-04');
+
+    chooseLoans($page, '#terms-loan', 'Lån A');
+
+    expect($page->value('#terms-from'))->toBe('2027-01');
+
+    chooseLoans($page, '#terms-loan', 'Lån C');
+
+    expect($page->value('#terms-from'))->toBe('2027-04');
+
+    $page->clear('#terms-percent')->type('#terms-percent', '12');
+    saveLoans($page, 'save-terms');
+    waitForLoansText($page, '[data-loan="Lån C"]', '12 %');
 })->with('loan screens');
 
 it('clears a loan with 0 and brings it back', function (int $width, string $locale): void {
@@ -304,14 +371,23 @@ it('tries another amount, and changes to the lowest amounts', function (int $wid
         ->and($page->script(LOANS_FIT))->toBeTrue();
     loansShot($page, 'try', $width, $locale);
 
-    chooseLoans($page, '#try-way', $sv ? 'Lånens minsta belopp' : 'The lowest amounts of the loans');
+    chooseLoans($page, '#try-way', $sv ? 'Lägsta belopp' : 'The lowest amount');
     waitForLoans($page, "!document.querySelector('#try-amount') && document.querySelector('[data-testid=\"tried\"]')?.getAttribute('aria-busy') === 'false'");
     waitForLoansText($page, '[data-testid="tried"]', $sv ? '19 390,10 kr' : 'SEK 19,390.10');
     $page->click('[data-testid="use"]');
-    waitForLoansText($page, '[data-testid="paying"]', $sv ? 'Det minsta beloppet för varje lån' : 'The lowest amount of each loan');
+    waitForLoansText($page, '[data-testid="paying"]', $sv ? '1 300,00 kr/mån (lägsta belopp)' : 'SEK 1,300.00 a month (lowest amount)');
 
-    expect(loansText($page, '[data-testid="paying-now"]'))->toContain($sv ? 'Just nu 1 300,00 kr' : 'Right now SEK 1,300.00')
-        ->and($debt->plans()->orderByDesc('id')->firstOrFail()->way)->toBe(PaymentWay::Minimum);
+    expect($debt->plans()->orderByDesc('id')->firstOrFail()->way)->toBe(PaymentWay::Minimum);
+
+    // An amount that the way in use has no field for is not tried.
+    waitForLoans($page, "!document.querySelector('[data-testid=\"tried\"]')");
+    chooseLoans($page, '#try-way', $sv ? 'Fast belopp' : 'Fixed amount');
+    $page->type('#try-amount', '2500');
+    waitForLoans($page, "document.querySelector('[data-testid=\"tried\"]')?.getAttribute('aria-busy') === 'false'");
+    chooseLoans($page, '#try-way', $sv ? 'Lägsta belopp' : 'The lowest amount');
+    $page->wait(1);
+
+    expect($page->script("document.querySelector('[data-testid=\"tried\"]') === null"))->toBeTrue();
 })->with('loan screens');
 
 it('adds a loan, changes its interest and name, and deletes it', function (int $width, string $locale): void {
@@ -417,6 +493,71 @@ it('moves a debt in and undoes it', function (int $width, string $locale): void 
 
     expect($loan->refresh()->isMoved())->toBeFalse()
         ->and($moved->script(LOANS_FIT))->toBeTrue();
+})->with('loan screens');
+
+it('keeps a debt that was picked to move while the month changes, and says when it cannot', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $loan = PersonalHome::debt($this->sam);
+    $debt = PersonalHome::collected($this->sam);
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts/'.$debt->id), $width);
+    openLoans($page, 'add-loan', '#new-loan-1-name');
+    $page->type('#new-loan-1-name', 'Lån C')
+        ->type('#new-loan-1-balance', '19 000')
+        ->type('#new-loan-1-percent', '12')
+        ->type('#new-loan-1-minimum', '500')
+        ->click('[data-move="Privatlån"]');
+    $isPicked = "document.querySelector('[data-move=\"Privatlån\"]').getAttribute('aria-checked') === 'true'";
+    waitForLoans($page, $isPicked);
+    $page->fill('#new-loan-month', '0007-01')->fill('#new-loan-month', '')->fill('#new-loan-month', '2026-12');
+    waitForLoansText($page, '[data-testid="moves"]', $sv ? 'Kan flyttas från januari 2027' : 'Can move from January 2027');
+
+    expect($page->script($isPicked))->toBeTrue();
+
+    $page->click('[data-testid="save-loans"]')->wait(1);
+    loansShot($page, 'move-refused', $width, $locale);
+
+    expect($page->script("document.querySelector('[role=\"dialog\"]') !== null"))->toBeTrue()
+        ->and($page->script("document.querySelector('[data-move=\"Privatlån\"]').getAttribute('aria-invalid')"))->toBe('true')
+        ->and($page->script(LOANS_FIT))->toBeTrue()
+        ->and($debt->loans()->count())->toBe(2);
+
+    $page->fill('#new-loan-month', '2027-01');
+    waitForLoans($page, "document.querySelector('[data-move=\"Privatlån\"]').getAttribute('aria-invalid') !== 'true'");
+
+    expect($page->script($isPicked))->toBeTrue();
+
+    saveLoans($page, 'save-loans');
+
+    expect($debt->loans()->count())->toBe(3)
+        ->and($loan->refresh()->isMoved())->toBeTrue();
+})->with('loan screens');
+
+it('keeps a debt that was picked to move while the currency changes', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $loan = PersonalHome::debt($this->sam);
+    loansSignIn($this, $this->sam, $locale);
+    $page = loansPage(visit('/personal/debts'), $width);
+    openLoans($page, 'add-debt', '[data-testid="kind-collected"]');
+    openLoans($page, 'kind-collected', '#collected-name');
+    $page->type('#collected-name', 'Samlingslånet')
+        ->type('#collected-loan-1-name', 'Lån A')
+        ->type('#collected-loan-1-balance', '19 000')
+        ->type('#collected-loan-1-percent', '12')
+        ->type('#collected-plan-amount', '1800')
+        ->click('[data-move="Privatlån"]')
+        ->clear('#collected-currency')
+        ->type('#collected-currency', 'EUR');
+    waitForLoansText($page, '[data-testid="moves"]', $sv ? 'Skulden är i SEK' : 'The debt is in SEK');
+    $page->click('[data-testid="save-collected"]')->wait(1);
+
+    expect(PersonalDebt::query()->count())->toBe(1);
+
+    $page->clear('#collected-currency')->type('#collected-currency', 'SEK');
+    waitForLoans($page, "document.querySelector('[data-move=\"Privatlån\"]').getAttribute('aria-checked') === 'true' && document.querySelector('[data-move=\"Privatlån\"]').getAttribute('aria-invalid') !== 'true'");
+    saveLoans($page, 'save-collected');
+
+    expect($loan->refresh()->isMoved())->toBeTrue();
 })->with('loan screens');
 
 it('says when more was paid than was owed', function (int $width, string $locale): void {

@@ -29,7 +29,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, moved: array{to_id?: string, to_name: string, from: string}|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, minimums: MoneyResource|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, category_id?: int|null, balances: list<array{id: string, month: string, amount: MoneyResource}>, rates: list<array{id: string, from: string, percent: string, fee: MoneyResource}>, plans: list<array{id: string, from: string, way: PaymentWay, amount: MoneyResource, lowest_percent: string|null, interval: PaymentInterval, due_from: string, purchases: MoneyResource}>, loans: list<PersonalDebtLoanResource>, moves?: list<array{month: string, debts: list<array{id: string, name: string}>, loan_ids: list<string>}>, months: list<array{month: string, owed: MoneyResource, interest: MoneyResource, fee: MoneyResource, due: bool, planned: MoneyResource, paid: MoneyResource, left: MoneyResource, loans?: list<array{id: string, interest: MoneyResource, paid: MoneyResource, left: MoneyResource}>, overpaid?: MoneyResource}>, next_from: string|null}
+     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, moved: array{to_id?: string, to_name: string, from: string}|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, minimums: MoneyResource|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, category_id?: int|null, balances: list<array{id: string, month: string, amount: MoneyResource}>, rates: list<array{id: string, from: string, percent: string, fee: MoneyResource}>, plans: list<array{id: string, from: string, way: PaymentWay, amount: MoneyResource, lowest_percent: string|null, interval: PaymentInterval, due_from: string, purchases: MoneyResource}>, loans: list<PersonalDebtLoanResource>, moves?: list<array{month: string, debts: list<array{id: string, name: string}>, loan_ids: list<string>}>, months: list<array{month: string, owed: MoneyResource, interest: MoneyResource, fee: MoneyResource, due: bool, planned: MoneyResource, paid: MoneyResource, left: MoneyResource, loans?: list<array{id: string, owed: MoneyResource, interest: MoneyResource, paid: MoneyResource, left: MoneyResource}>, overpaid?: MoneyResource}>, next_from: string|null}
      */
     public function toArray(Request $request): array
     {
@@ -73,7 +73,7 @@ final class PersonalDebtResource extends JsonResource
                 'debts' => array_map(fn (PersonalDebt $moved): array => ['id' => $moved->id, 'name' => $moved->name], $move['debts']),
                 'loan_ids' => array_map(fn (DebtLoan $loan): string => $loan->id, $move['loans']),
             ], $view->moves())] : []),
-            /** The debt month by month, at most 600 of them: `owed` before the payment, `planned` by the plan, `paid` what was really paid or else the plan, and `left` after it. `interest` and `fee` are what a payment covers, or adds to the debt when it is too small, and 0 when none is due; for a card they are added after the payment, with the new purchases, for the next bill. For a collected debt `loans` has the part of each loan that owes something in the month, which add up to the debt, and `overpaid`, when it is there, what was paid beyond all that was owed. */
+            /** The debt month by month, at most 600 of them: `owed` before the payment, `planned` by the plan, `paid` what was really paid or else the plan, and `left` after it. `interest` and `fee` are what a payment covers, or adds to the debt when it is too small, and 0 when none is due; for a card they are added after the payment, with the new purchases, for the next bill. For a collected debt `loans` has the part of each loan that owes something in the month, `owed` before the payment too, which add up to the debt, and `overpaid`, when it is there, what was paid beyond all that was owed. */
             'months' => array_map(fn (DebtMonth $month): array => [
                 'month' => MonthKey::format($month->month),
                 'owed' => $money($month->owedMinor),
@@ -85,6 +85,7 @@ final class PersonalDebtResource extends JsonResource
                 'left' => $money($month->leftMinor),
                 ...($isCollected ? ['loans' => array_map(fn (array $share): array => [
                     'id' => $share[0]->id,
+                    'owed' => $money($share[1]->owedMinor),
                     'interest' => $money($share[1]->interestMinor),
                     'paid' => $money($share[1]->paidMinor),
                     'left' => $money($share[1]->leftMinor),

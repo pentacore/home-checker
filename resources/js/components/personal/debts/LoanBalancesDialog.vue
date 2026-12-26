@@ -16,18 +16,18 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useApiAction } from '@/composables/useApiAction';
-import { formatMoney } from '@/composables/useFormat';
+import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
 import type { Debt } from '@/lib/debts';
-import { forecastIn, readBalances } from '@/lib/loans';
+import { forecastIn, readBalances, startOf } from '@/lib/loans';
 import type { LoanBalanceBody } from '@/lib/loans';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-loan-balances';
 
 /**
  * What is really owed on the loans of a debt in a month, all in one go: each beside what the forecast has, so that one sees
- * whether they differ. All that is typed is saved, or nothing.
+ * whether they differ. All that is typed is saved, or nothing. A loan that starts after the month has no balance in it.
  */
 const props = defineProps<{
     debt: Debt;
@@ -62,10 +62,15 @@ const shown = computed(() => [
     ...(showsCleared.value ? cleared.value : []),
 ]);
 const rows = computed(() =>
-    shown.value.map(({ id, name }) => ({
-        id,
-        name,
-        forecast: forecastIn(props.debt.months, id, month.value),
+    shown.value.map((loan) => ({
+        id: loan.id,
+        name: loan.name,
+        forecast: forecastIn(props.debt, loan, month.value),
+        /** Null once it has started. */
+        startsIn:
+            isMonthKey(month.value) && startOf(loan) > month.value
+                ? formatMonth(startOf(loan))
+                : null,
     })),
 );
 
@@ -108,7 +113,7 @@ watch(open, (isOpen) => {
 /** The first amount rather than the month, which is seldom changed. */
 function focusFirst(event: Event): void {
     event.preventDefault();
-    focusOn(rows.value[0]);
+    focusOn(rows.value.find(({ startsIn }) => startsIn === null));
 }
 
 function showCleared(): void {
@@ -127,8 +132,22 @@ async function save(): Promise<void> {
         props.debt.currency,
     );
 
+    // What is typed for a loan that has not started is not dropped without a word.
+    const tooEarly = rows.value
+        .filter(
+            ({ id, startsIn }) =>
+                startsIn !== null && (typed.value[id] ?? '').trim() !== '',
+        )
+        .map(({ id, startsIn }) => [
+            id,
+            t('The loan has not started. Choose :month or later.', {
+                month: startsIn ?? '',
+            }),
+        ]);
+
     localErrors.value = {
         ...read.errors,
+        ...Object.fromEntries(tooEarly),
         ...(isMonthKey(month.value) ? {} : { month: t('Choose a month.') }),
     };
 
@@ -219,14 +238,19 @@ async function save(): Promise<void> {
                                 {{ row.name }}
                             </Label>
                             <p
-                                v-if="row.forecast"
+                                v-if="row.startsIn || row.forecast"
                                 :id="`${fieldId(row.id)}-forecast`"
                                 class="text-xs text-muted-foreground tabular-nums"
                             >
                                 {{
-                                    t('forecast :amount', {
-                                        amount: formatMoney(row.forecast),
-                                    })
+                                    row.startsIn
+                                        ? t('starts in :month', {
+                                              month: row.startsIn,
+                                          })
+                                        : row.forecast &&
+                                          t('forecast :amount', {
+                                              amount: formatMoney(row.forecast),
+                                          })
                                 }}
                             </p>
                         </div>
@@ -236,12 +260,13 @@ async function save(): Promise<void> {
                                 :model-value="typed[row.id] ?? ''"
                                 inputmode="decimal"
                                 autocomplete="off"
+                                :disabled="row.startsIn !== null"
                                 :aria-invalid="
                                     errors[row.id] ? 'true' : undefined
                                 "
                                 :aria-describedby="
                                     [
-                                        row.forecast
+                                        row.startsIn || row.forecast
                                             ? `${fieldId(row.id)}-forecast`
                                             : null,
                                         errors[row.id]
