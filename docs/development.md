@@ -73,6 +73,15 @@ To run one file:
 vendor/bin/sail artisan test tests/Feature/Invoices/InvoiceConfirmApiTest.php
 ```
 
+CI splits both runs over several runners with Pest's `--shard`, and balances them by how long each test class took: `tests/.pest/shards.json` for the unit and feature tests, `tests/.pest/shards-responsive.json` for the browser tests. A class that is missing there still runs, but the shard's log says that the file is out of date. Refresh the file and commit it when you add, rename or remove test files, when a log says so, or when the shards take very different times:
+
+```bash
+vendor/bin/sail pest --parallel --exclude-testsuite=Responsive --update-shards
+vendor/bin/sail composer test:responsive -- --update-shards
+```
+
+Run all of the suite, since the file keeps only the classes that ran. Pest writes it only when every test passes. `artisan test --parallel` doesn't know `--update-shards`, so the first command calls Pest itself. A test file is never divided, so the slowest one decides how short a run can be: split it before you add a shard. The number of shards is the list `shard` of each job in `.github/workflows/ci.yml`.
+
 To fix formatting:
 
 ```bash

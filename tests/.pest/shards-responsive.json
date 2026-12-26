@@ -1,0 +1,24 @@
+{
+    "timings": {
+        "Tests\\Responsive\\CategoriesResponsiveTest": 152.4662,
+        "Tests\\Responsive\\CollectedLoansResponsiveTest": 166.3094,
+        "Tests\\Responsive\\ContributorResponsiveTest": 8.7917,
+        "Tests\\Responsive\\CostPagesResponsiveTest": 5.2871,
+        "Tests\\Responsive\\DebtsResponsiveTest": 182.0499,
+        "Tests\\Responsive\\ExpensesResponsiveTest": 132.5401,
+        "Tests\\Responsive\\ForecastHistoryResponsiveTest": 5.2721,
+        "Tests\\Responsive\\HouseholdSettingsFlowTest": 4.8001,
+        "Tests\\Responsive\\InvoicesResponsiveTest": 12.4449,
+        "Tests\\Responsive\\LedgerResponsiveTest": 9.742,
+        "Tests\\Responsive\\MemberLinkResponsiveTest": 1.8252,
+        "Tests\\Responsive\\MembersResponsiveTest": 20.1183,
+        "Tests\\Responsive\\MonthPagesResponsiveTest": 5.8567,
+        "Tests\\Responsive\\MortgageResponsiveTest": 6.1117,
+        "Tests\\Responsive\\PersonalResponsiveTest": 71.1371,
+        "Tests\\Responsive\\ShellResponsiveTest": 5.0549,
+        "Tests\\Responsive\\SignedOutHistoryTest": 26.9826,
+        "Tests\\Responsive\\StatisticsResponsiveTest": 52.1619
+    },
+    "checksum": "d12645b633f7effff52330079b6b6458",
+    "updated_at": "2026-12-26T15:17:05+01:00"
+}
