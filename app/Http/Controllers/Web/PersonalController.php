@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtMonth;
+use App\Personal\Debts\DebtMoves;
 use App\Personal\Debts\DebtOverview;
 use App\Personal\Debts\DebtView;
 use App\Personal\Debts\PersonalDebt;
@@ -214,7 +215,8 @@ final class PersonalController extends Controller
 
     /**
      * The caller's own debts and what they come to. `replaceable` are the payments a new one can take the place of, and `seenBy`
-     * the names of those who see the whole page, and so a new debt. `newDebtCategory` is the category a debt starts with.
+     * the names of those who see the whole page, and so a new debt. `newDebtCategory` is the category a debt starts with, and
+     * `movable` are the debts that can move into a new one that is made of loans, each from the month `from` (`YYYY-MM`) on.
      */
     #[TypefinderPage(
         component: 'personal/Debts',
@@ -224,6 +226,7 @@ final class PersonalController extends Controller
             'seenBy' => 'list<string>',
             'categories' => 'list<'.CategoryResource::class.'>',
             'newDebtCategory' => 'int|null',
+            'movable' => 'list<array{id: string, name: string, currency: string, from: string}>',
             'currentMonth' => 'string',
             'baseCurrency' => 'string',
             'readOnly' => 'bool',
@@ -246,12 +249,13 @@ final class PersonalController extends Controller
     }
 
     /**
-     * One of the caller's own debts, month by month.
+     * One of the caller's own debts, month by month. `movable` is as for the list, and empty for a debt that is not made of loans.
      */
     #[TypefinderPage(
         component: 'personal/Debt',
         props: [
             'debt' => PersonalDebtResource::class,
+            'movable' => 'list<array{id: string, name: string, currency: string, from: string}>',
             'categories' => 'list<'.CategoryResource::class.'>',
             'currentMonth' => 'string',
             'readOnly' => 'bool',
@@ -372,9 +376,12 @@ final class PersonalController extends Controller
      */
     private function debtsOf(User $owner, array $forForm, ?PersonalShare $share = null): Response
     {
+        $overview = DebtOverview::of($owner, isOwn: ! $share instanceof PersonalShare, tellsCategory: $this->tellsCategory($share));
+
         return Inertia::render('personal/Debts', [
-            'overview' => PersonalDebtsResource::make(DebtOverview::of($owner, isOwn: ! $share instanceof PersonalShare, tellsCategory: $this->tellsCategory($share))),
+            'overview' => PersonalDebtsResource::make($overview),
             ...$forForm,
+            'movable' => $share instanceof PersonalShare ? [] : $this->movable($overview->debts),
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'baseCurrency' => $owner->householdOrFail()->base_currency,
             'readOnly' => $share instanceof PersonalShare,
@@ -390,8 +397,11 @@ final class PersonalController extends Controller
         // Someone outside a household has no such page.
         $owner->householdOrFail();
 
+        $view = DebtView::find($owner, $id, isOwn: ! $share instanceof PersonalShare, tellsCategory: $this->tellsCategory($share));
+
         return Inertia::render('personal/Debt', [
-            'debt' => PersonalDebtResource::make(DebtView::find($owner, $id, isOwn: ! $share instanceof PersonalShare, tellsCategory: $this->tellsCategory($share))),
+            'debt' => PersonalDebtResource::make($view),
+            'movable' => $share instanceof PersonalShare || $view->debt->kind !== DebtKind::Collected ? [] : $this->movable($this->viewsOf($owner)),
             'categories' => $categories,
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
             'readOnly' => $share instanceof PersonalShare,
@@ -414,6 +424,32 @@ final class PersonalController extends Controller
                 fn (PersonalPaymentView $view): bool => $view->payment->direction === PaymentDirection::Out && $view->nextMonth instanceof CarbonImmutable,
             ),
         ));
+    }
+
+    /**
+     * @return list<DebtView>
+     */
+    private function viewsOf(User $owner): array
+    {
+        $forecasts = DebtForecasts::for($owner);
+
+        return array_map(fn (PersonalDebt $debt): DebtView => DebtView::of($forecasts, $debt), $forecasts->debts());
+    }
+
+    /**
+     * Those of the debts that can move into one that is made of loans, but for the ones that are paid off.
+     *
+     * @param  list<DebtView>  $views
+     * @return list<array{id: string, name: string, currency: string, from: string}>
+     */
+    private function movable(array $views): array
+    {
+        $debts = array_map(fn (DebtView $view): PersonalDebt => $view->debt, array_filter($views, fn (DebtView $view): bool => ! $view->isOver()));
+
+        return array_map(
+            fn (array $one): array => ['id' => $one['debt']->id, 'name' => $one['debt']->name, 'currency' => $one['debt']->currency, 'from' => MonthKey::format($one['from'])],
+            resolve(DebtMoves::class)->movable(array_values($debts)),
+        );
     }
 
     /**
@@ -506,7 +542,8 @@ final class PersonalController extends Controller
     }
 
     /**
-     * What the form for an expense needs besides the categories: the caller's cards with the months they are in use, who can
+     * What the form for an expense needs besides the categories: the caller's cards with the months they are in use, up to the
+     * one they are ended or moved, who can
      * have a part in a shared one, which others read all of the ledger, the months opened before the ledger counted (`YYYY-MM`),
      * where a shared one counts for nothing, and the category that was last used for each text.
      * `parties` is null for whoever cannot write in the ledger.
@@ -524,7 +561,7 @@ final class PersonalController extends Controller
                 'id' => $card->id,
                 'name' => $card->name,
                 'from' => MonthKey::format($card->startsFrom()),
-                'until' => $card->ended_from instanceof CarbonImmutable ? MonthKey::format($card->ended_from) : null,
+                'until' => $this->endOf($card),
             ])->all()),
             'parties' => $user->isManager() ? $this->data(PartyResource::collection(
                 $household->members()->orderBy('name')->orderBy('id')->get()->concat($household->contacts()->orderBy('name')->orderBy('id')->get()),
@@ -537,6 +574,16 @@ final class PersonalController extends Controller
                 ->map(fn (PersonalMonth $month): string => MonthKey::format($month->month))->all()),
             'suggestions' => CategorySuggestions::for($user),
         ];
+    }
+
+    /**
+     * The first month a card is not in use any more as `YYYY-MM`, by the rule of `PersonalDebt::isCardInUseIn()`.
+     */
+    private function endOf(PersonalDebt $card): ?string
+    {
+        $ends = array_filter([$card->ended_from, $card->moved_from], fn (?CarbonImmutable $end): bool => $end instanceof CarbonImmutable);
+
+        return $ends === [] ? null : MonthKey::format(min($ends));
     }
 
     /**

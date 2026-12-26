@@ -5,6 +5,7 @@ import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
+import BelowMinimums from '@/components/personal/debts/BelowMinimums.vue';
 import { Button } from '@/components/ui/button';
 import { useApiAction } from '@/composables/useApiAction';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
@@ -15,6 +16,7 @@ import {
     amountText,
     capitalised,
     dueSuggestion,
+    hasAmount,
     interestText,
     outcomeOf,
     paidText,
@@ -26,7 +28,8 @@ import {
     waysFor,
 } from '@/lib/debts';
 import type { Debt, DebtInterval, DebtTrial, PlanBody } from '@/lib/debts';
-import { moneyInputValue } from '@/lib/parseMoneyInput';
+import { loanDifferences } from '@/lib/loans';
+import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { store } from '@/routes/personal-debt-plans';
 import { tryMethod } from '@/routes/personal-debts';
 import type { PaymentWay } from '@/typefinder/enums';
@@ -34,7 +37,8 @@ import type { WrappedResource } from '@/typefinder/helpers';
 
 /**
  * How the debt is paid and where that leads, and beside it another payment to try. Trying changes nothing: the server is
- * asked as the person types, and "Use" sends just what the answer on the page is about.
+ * asked as the person types, and "Use" sends just what the answer on the page is about. Between the two is a place for what
+ * the payment is divided among.
  */
 const props = defineProps<{
     debt: Debt;
@@ -63,6 +67,10 @@ const outcome = computed(() =>
 const interest = computed(() =>
     interestText(t, props.debt.forecast, props.debt.in_use),
 );
+
+const isCollected = computed(() => props.debt.kind === 'collected');
+/** The other kinds have one thing to try: another amount. */
+const asksWay = computed(() => props.debt.kind === 'card' || isCollected.value);
 
 const amount = ref('');
 const percent = ref('');
@@ -202,6 +210,13 @@ const differences = computed(() =>
         ? []
         : trialDifferences(t, answer.value.trial, props.debt.kind === 'card'),
 );
+/** When each loan is done with it, beside when it is now. */
+const loans = computed(() =>
+    answer.value === null ? [] : loanDifferences(t, answer.value.trial.loans),
+);
+const amountMinor = computed(() =>
+    parseMoneyInput(amount.value, props.debt.currency),
+);
 /** What goes away with it; null when nothing does. */
 const replaced = computed(() => {
     const months = (answer.value?.trial.replaces ?? [])
@@ -226,7 +241,7 @@ const triedAmount = computed(() => {
               t,
               body.way,
               { minor: body.amount_minor, currency: props.debt.currency },
-              body.interval,
+              body.interval ?? 'month',
           );
 });
 
@@ -242,6 +257,7 @@ watch([answer, isAsking], () => {
         triedOutcome.value.text,
         triedInterest.value,
         ...differences.value,
+        ...loans.value.map(({ name, text }) => `${name}: ${text}`),
     ]
         .filter((text) => text !== null)
         .join(', ');
@@ -318,6 +334,26 @@ watch(
                 {{ plan ? capitalised(planText(t, plan)) : '–' }}
             </p>
             <p
+                v-if="plan?.way === 'minimum' && debt.next_payment"
+                class="text-sm break-words"
+                data-testid="paying-now"
+            >
+                {{
+                    t('Right now :amount', {
+                        amount: amountText(
+                            t,
+                            debt.next_payment.amount,
+                            'month',
+                        ),
+                    })
+                }}
+            </p>
+            <BelowMinimums
+                v-if="isCollected && plan?.way === 'same'"
+                :amount="plan.amount.minor"
+                :minimums="debt.minimums"
+            />
+            <p
                 class="text-sm break-words"
                 :class="{
                     'font-medium text-amber-700 dark:text-amber-300':
@@ -369,6 +405,8 @@ watch(
             </div>
         </div>
 
+        <slot />
+
         <form
             v-if="canTry"
             class="space-y-4 border-t pt-5"
@@ -388,7 +426,7 @@ watch(
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <ChoiceField
-                    v-if="debt.kind === 'card'"
+                    v-if="asksWay"
                     id="try-way"
                     v-model="way"
                     class="content-start"
@@ -409,27 +447,32 @@ watch(
                     inputmode="decimal"
                     :error="errors.lowest_percent"
                 />
-                <TextField
-                    v-if="way !== 'full'"
-                    id="try-amount"
-                    v-model="amount"
-                    class="content-start"
-                    :label="
-                        way === 'lowest'
-                            ? t('At least (:currency)', {
-                                  currency: debt.currency,
-                              })
-                            : way === 'straight'
-                              ? t('Amortisation each time (:currency)', {
-                                    currency: debt.currency,
-                                })
-                              : t('Payment each time (:currency)', {
-                                    currency: debt.currency,
-                                })
-                    "
-                    inputmode="decimal"
-                    :error="errors.amount_minor"
-                />
+                <div v-if="hasAmount(way)" class="min-w-0 space-y-2">
+                    <TextField
+                        id="try-amount"
+                        v-model="amount"
+                        :label="
+                            way === 'lowest'
+                                ? t('At least (:currency)', {
+                                      currency: debt.currency,
+                                  })
+                                : way === 'straight'
+                                  ? t('Amortisation each time (:currency)', {
+                                        currency: debt.currency,
+                                    })
+                                  : t('Payment each time (:currency)', {
+                                        currency: debt.currency,
+                                    })
+                        "
+                        inputmode="decimal"
+                        :error="errors.amount_minor"
+                    />
+                    <BelowMinimums
+                        v-if="isCollected"
+                        :amount="amountMinor"
+                        :minimums="debt.minimums"
+                    />
+                </div>
                 <MonthField
                     id="try-from"
                     v-model="from"
@@ -477,6 +520,16 @@ watch(
                     >
                         {{ differences.join(', ') }}
                     </p>
+                    <ul
+                        v-if="loans.length > 0"
+                        class="space-y-0.5 pt-1 text-sm break-words"
+                        data-testid="loan-differences"
+                    >
+                        <li v-for="loan in loans" :key="loan.id">
+                            <span class="font-medium">{{ loan.name }}</span>:
+                            {{ loan.text }}
+                        </li>
+                    </ul>
                 </div>
                 <p
                     v-if="replaced"
@@ -502,7 +555,10 @@ watch(
         </form>
 
         <p class="text-sm text-muted-foreground" data-testid="forecast-note">
-            {{ t("Forecast: counted with today's interest and fee")
+            {{
+                isCollected
+                    ? t("Forecast: counted with today's interest")
+                    : t("Forecast: counted with today's interest and fee")
             }}<template v-if="debt.without_purchases"
                 >, {{ t('counted without new purchases') }}</template
             >.

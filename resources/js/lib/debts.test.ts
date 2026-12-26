@@ -6,12 +6,14 @@ import {
     endedOwingText,
     endSuggestion,
     outcomeOf,
+    owedAtStart,
     planInForce,
     planText,
     readPlan,
     paidText,
     rateInForce,
     trialDifferences,
+    wayLabel,
     waysFor,
 } from '@/lib/debts';
 import type { Debt, DebtForecast, DebtPlan, DebtTrial } from '@/lib/debts';
@@ -417,7 +419,27 @@ describe('readPlan', () => {
         ]);
     });
 
+    it('reads collected loans, which are paid each month, without a word on when', () => {
+        expect(readPlan(t, 'collected', 'SEK', fields)).toEqual({
+            errors: {},
+            body: { way: 'same', amount_minor: 150000 },
+        });
+        expect(
+            readPlan(t, 'collected', 'SEK', {
+                ...fields,
+                way: 'minimum',
+                amount: 'skräp',
+                dueFrom: '',
+            }),
+        ).toEqual({ errors: {}, body: { way: 'minimum' } });
+    });
+
+    it('tells the minimums of the loans from the lowest amount of a card', () => {
+        expect(wayLabel(t, 'minimum')).not.toBe(wayLabel(t, 'lowest'));
+    });
+
     it('has the ways of each kind', () => {
+        expect(waysFor('collected')).toEqual(['same', 'minimum']);
         expect(waysFor('card')).toEqual(['full', 'lowest', 'same']);
         expect(waysFor('instalment')).toEqual(['same', 'straight']);
     });
@@ -449,6 +471,43 @@ describe('curve', () => {
             { x: '2027-01', y: 1 },
             { x: '2027-02', y: 0 },
         ]);
+    });
+
+    it('starts with what is owed in the first month, not with a loan to come', () => {
+        // Lån C, 10 000, starts in March: it is in what is left of the debt from now on.
+        const month = (name: string, owed: number, after: number) => ({
+            month: name,
+            owed: sek(owed),
+            interest: sek(0),
+            fee: sek(0),
+            due: true,
+            planned: sek(0),
+            paid: sek(0),
+            left: sek(after),
+        });
+        const collected = {
+            left: sek(3000000),
+            counted_from: '2027-01',
+            months: [
+                month('2026-12', 2100000, 2000000),
+                month('2027-01', 2000000, 1900000),
+                month('2027-02', 1900000, 1800000),
+            ],
+        };
+        const owed = owedAtStart(collected);
+        const { lines } = curve(
+            [
+                { name: 'now', open: false, months: collected.months.slice(1) },
+                { name: 'tried', open: false, months: paidOff(2) },
+            ],
+            owed,
+        );
+
+        expect(lines.map(({ points }) => points[0])).toEqual([
+            { x: '2026-12', y: 2000000 },
+            { x: '2026-12', y: 2000000 },
+        ]);
+        expect(owedAtStart({ ...collected, months: [] })).toEqual(sek(3000000));
     });
 
     it('cuts a debt without an end, so that it does not press the other flat', () => {

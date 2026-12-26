@@ -874,7 +874,7 @@ it('tells a refusal in the language of the caller, without a name or an amount',
     expect(PersonalChangeRefused::{$method}()->getMessage())->toBe($swedish)->not->toBe($english);
 })->with([
     ['tooManyLoans', 'En skuld kan ha högst 20 lån.'],
-    ['loanNeedsMinimum', 'Ett lån skulle ha något kvar att betala när skulden betalas med lägsta beloppen, men har inget lägsta belopp då. Det kan vara ett annat lån än det du ändrar. Ange ett lägsta belopp över 0 för det.'],
+    ['loanNeedsMinimum', 'Ett lån skulle ha något kvar att betala när skulden betalas med lånens minsta belopp, men har inget minsta belopp då. Det kan vara ett annat lån än det du ändrar. Ange ett minsta belopp över 0 för det.'],
     ['loanIsPaid', 'Betalningar har gjorts på lånet, så det kan inte tas bort. Är det slutbetalt anger du 0 som saldo.'],
     ['notCollected', 'Lån kan bara läggas in på en skuld som består av lån.'],
     ['collectedHasLoans', 'Den här skulden består av lån. Lägg in saldon och räntor på varje lån.'],

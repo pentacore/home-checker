@@ -8,7 +8,9 @@ import TextField from '@/components/mortgage/TextField.vue';
 import AmountFields from '@/components/personal/AmountFields.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
 import CommentField from '@/components/personal/CommentField.vue';
+import DebtSharedField from '@/components/personal/debts/DebtSharedField.vue';
 import PlanFields from '@/components/personal/debts/PlanFields.vue';
+import ReplacesField from '@/components/personal/debts/ReplacesField.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -47,6 +49,7 @@ import type { CategoryResource } from '@/typefinder/resources';
 /**
  * Adds a debt: first what it is, then only the questions that kind has. Of one there is, only the name, the comment and
  * who sees it are changed here, and only what changed is sent; the rest has a month it counts from, and its own dialogs.
+ * Collected loans are added in a dialog of their own, which this one leads to.
  */
 const props = defineProps<{
     /** Null to add one. */
@@ -64,11 +67,11 @@ const props = defineProps<{
 
 const open = defineModel<boolean>('open', { required: true });
 
+/** Collected loans were chosen. */
+const emit = defineEmits<{ collected: [] }>();
+
 const { t } = useTranslate();
 const { message, run, clear } = useApiAction();
-
-/** What stands for no payment in the list: a choice cannot be empty. */
-const NONE = 'none';
 
 const kind = ref<DebtKind | null>(null);
 const name = ref('');
@@ -84,7 +87,7 @@ const percentIsSuggested = ref(false);
 const fee = ref('');
 const plan = ref<PlanInput>(emptyPlan());
 const asksInterval = ref(false);
-const replaces = ref(NONE);
+const replaces = ref<string | null>(null);
 const comment = ref('');
 const category = ref<number | null>(null);
 const shared = ref(false);
@@ -169,7 +172,7 @@ watch(open, (isOpen) => {
     percentIsSuggested.value = false;
     fee.value = '';
     plan.value = emptyPlan();
-    replaces.value = NONE;
+    replaces.value = null;
     comment.value = props.debt?.comment ?? '';
     category.value = categoryBefore();
     shared.value = props.debt?.shared ?? false;
@@ -221,14 +224,8 @@ watch(knows, () => {
     form.clearErrors();
 });
 
-watch(candidates, (list) => {
-    if (!list.some(({ id }) => id === replaces.value)) {
-        replaces.value = NONE;
-    }
-});
-
-function setShared(value: boolean | 'indeterminate'): void {
-    shared.value = value === true;
+function setShared(value: boolean): void {
+    shared.value = value;
     sharedChanged.value = true;
 }
 
@@ -327,7 +324,7 @@ function read(): Record<string, unknown> | null {
         ...(sharedChanged.value && kind.value !== 'card'
             ? { shared: shared.value }
             : {}),
-        ...(replaces.value === NONE
+        ...(replaces.value === null
             ? {}
             : { replaces_payment_id: replaces.value }),
     };
@@ -446,6 +443,18 @@ async function save(): Promise<void> {
                             {{ kindLabel(t, choice) }}
                         </label>
                     </div>
+                    <!-- Not among the choices above, as it goes on in another dialog. -->
+                    <button
+                        type="button"
+                        class="w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        data-testid="kind-collected"
+                        @click="emit('collected')"
+                    >
+                        {{ kindLabel(t, 'collected') }}
+                        <span class="block text-muted-foreground">
+                            {{ t('Several loans with one payment together') }}
+                        </span>
+                    </button>
                     <InputError :message="errorOf('kind')" />
                 </fieldset>
 
@@ -610,28 +619,12 @@ async function save(): Promise<void> {
                             </Button>
                         </p>
 
-                        <div v-if="candidates.length > 0" class="space-y-2">
-                            <ChoiceField
-                                id="debt-replaces"
-                                v-model="replaces"
-                                :label="t('Already among My payments')"
-                                :choices="[
-                                    { value: NONE, label: t('No') },
-                                    ...candidates.map((payment) => ({
-                                        value: payment.id,
-                                        label: payment.name,
-                                    })),
-                                ]"
-                                :error="errorOf('replaces_payment_id')"
-                            />
-                            <p class="text-sm text-muted-foreground">
-                                {{
-                                    t(
-                                        'Choose the payment if it is there. The debt takes its place, so that nothing is counted twice.',
-                                    )
-                                }}
-                            </p>
-                        </div>
+                        <ReplacesField
+                            id="debt-replaces"
+                            v-model="replaces"
+                            :candidates="candidates"
+                            :error="errorOf('replaces_payment_id')"
+                        />
                     </template>
 
                     <CategorySelect
@@ -661,40 +654,14 @@ async function save(): Promise<void> {
                         :error="errorOf('comment')"
                     />
 
-                    <div v-if="shownKind !== 'card'" class="grid gap-2">
-                        <div class="flex items-start gap-3">
-                            <Checkbox
-                                id="debt-shared"
-                                :model-value="shared"
-                                class="mt-0.5"
-                                aria-describedby="debt-shared-help"
-                                @update:model-value="setShared"
-                            />
-                            <div class="grid gap-1">
-                                <Label for="debt-shared" class="leading-snug">
-                                    {{ t('Show to others') }}
-                                </Label>
-                                <p
-                                    id="debt-shared-help"
-                                    class="text-xs text-muted-foreground"
-                                >
-                                    {{
-                                        t(
-                                            'Those you share picked payments with see the payment and the comment. What you owe is usually not shown, but the last payment shows what was left.',
-                                        )
-                                    }}
-                                    <template v-if="isStraight">
-                                        {{
-                                            t(
-                                                'With straight amortisation the amounts also tell them roughly what you owe.',
-                                            )
-                                        }}
-                                    </template>
-                                </p>
-                            </div>
-                        </div>
-                        <InputError :message="errorOf('shared')" />
-                    </div>
+                    <DebtSharedField
+                        v-if="shownKind !== 'card'"
+                        id="debt-shared"
+                        :model-value="shared"
+                        :is-straight="isStraight"
+                        :error="errorOf('shared')"
+                        @update:model-value="setShared"
+                    />
 
                     <p
                         v-if="isNew && seenBy.length > 0"

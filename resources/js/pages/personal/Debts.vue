@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, setLayoutProps } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
+import CollectedDialog from '@/components/personal/debts/CollectedDialog.vue';
 import DebtDialog from '@/components/personal/debts/DebtDialog.vue';
 import DebtList from '@/components/personal/debts/DebtList.vue';
 import OwnerHeader from '@/components/personal/OwnerHeader.vue';
@@ -100,6 +101,15 @@ const figures = computed(() => [
 ]);
 
 const addOpen = ref(false);
+const collectedOpen = ref(false);
+
+/** One dialog takes the place of the other. */
+function addCollected(): void {
+    addOpen.value = false;
+    void nextTick(() => {
+        collectedOpen.value = true;
+    });
+}
 </script>
 
 <template>
@@ -235,6 +245,18 @@ const addOpen = ref(false);
             :base-currency="baseCurrency"
             :current-month="currentMonth"
             :replaceable="replaceable"
+            :seen-by="seenBy"
+            :categories="categories"
+            :start-category="newDebtCategory"
+            @collected="addCollected"
+        />
+        <CollectedDialog
+            v-if="!readOnly"
+            v-model:open="collectedOpen"
+            :base-currency="baseCurrency"
+            :current-month="currentMonth"
+            :replaceable="replaceable"
+            :movable="movable"
             :seen-by="seenBy"
             :categories="categories"
             :start-category="newDebtCategory"

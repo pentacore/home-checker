@@ -17,7 +17,7 @@ import { useApiAction } from '@/composables/useApiAction';
 import { formatDecimal, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
-import { dueSuggestion, planInForce, readPlan } from '@/lib/debts';
+import { dueSuggestion, hasAmount, planInForce, readPlan } from '@/lib/debts';
 import type { Debt, DebtInterval, PlanInput } from '@/lib/debts';
 import { moneyInputValue } from '@/lib/parseMoneyInput';
 import { showFieldError } from '@/lib/showFieldError';
@@ -57,6 +57,11 @@ const input = ref<PlanInput>({
 /** The due month that was suggested last: another one is the person's own choice, and stays. */
 const suggested = ref('');
 
+/** A card and collected loans are always paid every month. */
+const asksInterval = computed(
+    () => props.debt.kind !== 'card' && props.debt.kind !== 'collected',
+);
+
 const later = computed(() =>
     props.debt.plans
         .filter((plan) => plan.from > from.value)
@@ -78,7 +83,10 @@ watch(open, (isOpen) => {
     suggested.value = dueSuggestion(debt, start, interval);
     input.value = {
         way: plan?.way ?? 'same',
-        amount: plan ? moneyInputValue(plan.amount.minor, debt.currency) : '',
+        amount:
+            plan && hasAmount(plan.way)
+                ? moneyInputValue(plan.amount.minor, debt.currency)
+                : '',
         percent: plan?.lowest_percent ? formatDecimal(plan.lowest_percent) : '',
         interval,
         dueFrom: suggested.value,
@@ -129,11 +137,10 @@ async function save(): Promise<void> {
         fields: [
             'from',
             'way',
-            ...(input.value.way === 'full' ? [] : ['amount_minor']),
+            ...(hasAmount(input.value.way) ? ['amount_minor'] : []),
             ...(input.value.way === 'lowest' ? ['lowest_percent'] : []),
-            ...(props.debt.kind === 'card'
-                ? ['purchases_minor']
-                : ['interval']),
+            ...(props.debt.kind === 'card' ? ['purchases_minor'] : []),
+            ...(asksInterval.value ? ['interval'] : []),
             ...(input.value.interval === 'quarter' ? ['due_from'] : []),
         ],
         onSuccess: () => {
@@ -185,7 +192,8 @@ async function save(): Promise<void> {
                     :kind="debt.kind"
                     :currency="debt.currency"
                     :due-label="t('Next payment')"
-                    asks-interval
+                    :asks-interval="asksInterval"
+                    :minimums="debt.minimums"
                     :errors="{
                         way: errorOf('way'),
                         amount_minor: errorOf('amount_minor'),

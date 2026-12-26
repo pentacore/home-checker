@@ -1,0 +1,136 @@
+<script setup lang="ts">
+import { Plus, Trash2 } from '@lucide/vue';
+import { nextTick } from 'vue';
+import TextField from '@/components/mortgage/TextField.vue';
+import { Button } from '@/components/ui/button';
+import { useTranslate } from '@/composables/useTranslate';
+import { emptyLoan } from '@/lib/loans';
+import type { LoanInput } from '@/lib/loans';
+
+/** The loans of a debt as they are first entered, one at least: what each is, what is owed on it, its interest and its lowest amount. */
+const props = defineProps<{
+    /** The start of the ids. */
+    id: string;
+    /** By the names the API has for the fields, such as `loans.0.name`. */
+    errors: Record<string, string | undefined>;
+    /** How many there can be. */
+    max: number;
+}>();
+
+const rows = defineModel<LoanInput[]>({ required: true });
+
+const { t } = useTranslate();
+
+const fieldId = (key: number, field: string): string =>
+    `${props.id}-${key}-${field}`;
+
+const focus = (id: string): void =>
+    void nextTick(() => document.getElementById(id)?.focus());
+
+function set(
+    index: number,
+    field: 'name' | 'balance' | 'percent' | 'minimum',
+    value: string,
+): void {
+    rows.value = rows.value.map((row, place) =>
+        place === index ? { ...row, [field]: value } : row,
+    );
+}
+
+function add(): void {
+    const key = Math.max(...rows.value.map((row) => row.key)) + 1;
+
+    rows.value = [...rows.value, emptyLoan(key)];
+    focus(fieldId(key, 'name'));
+}
+
+function remove(index: number): void {
+    rows.value = rows.value.filter((_row, place) => place !== index);
+    focus(`${props.id}-add`);
+}
+</script>
+
+<template>
+    <div class="space-y-3">
+        <div
+            v-for="(row, index) in rows"
+            :key="row.key"
+            role="group"
+            :aria-label="t('Loan :number', { number: index + 1 })"
+            class="space-y-3 rounded-lg border p-3"
+            data-testid="loan-row"
+        >
+            <div
+                v-if="rows.length > 1"
+                class="flex min-h-8 items-center justify-between gap-2"
+            >
+                <p class="text-sm font-medium" aria-hidden="true">
+                    {{ t('Loan :number', { number: index + 1 }) }}
+                </p>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="
+                        t('Remove :name', {
+                            name:
+                                row.name.trim() ||
+                                t('Loan :number', { number: index + 1 }),
+                        })
+                    "
+                    @click="remove(index)"
+                >
+                    <Trash2 />
+                </Button>
+            </div>
+            <TextField
+                :id="fieldId(row.key, 'name')"
+                :model-value="row.name"
+                :label="t('Name of the loan')"
+                :error="errors[`loans.${index}.name`]"
+                @update:model-value="set(index, 'name', $event)"
+            />
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <TextField
+                    :id="fieldId(row.key, 'balance')"
+                    :model-value="row.balance"
+                    class="col-span-2 content-start sm:col-span-1"
+                    :label="t('Left to pay')"
+                    inputmode="decimal"
+                    :error="errors[`loans.${index}.balance_minor`]"
+                    @update:model-value="set(index, 'balance', $event)"
+                />
+                <TextField
+                    :id="fieldId(row.key, 'percent')"
+                    :model-value="row.percent"
+                    class="content-start"
+                    :label="t('Interest (%)')"
+                    inputmode="decimal"
+                    :error="errors[`loans.${index}.percent`]"
+                    @update:model-value="set(index, 'percent', $event)"
+                />
+                <TextField
+                    :id="fieldId(row.key, 'minimum')"
+                    :model-value="row.minimum"
+                    class="content-start"
+                    :label="t('Lowest amount')"
+                    inputmode="decimal"
+                    :error="errors[`loans.${index}.minimum_minor`]"
+                    @update:model-value="set(index, 'minimum', $event)"
+                />
+            </div>
+        </div>
+        <Button
+            v-if="rows.length < max"
+            :id="`${id}-add`"
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="another-loan"
+            @click="add"
+        >
+            <Plus />
+            {{ t('Another loan') }}
+        </Button>
+    </div>
+</template>

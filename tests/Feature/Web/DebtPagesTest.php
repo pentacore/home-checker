@@ -57,6 +57,7 @@ it('shows the debts and what they come to', function (): void {
         ->where('replaceable', [['id' => $gym->id, 'name' => 'Gym', 'currency' => 'SEK']])
         // Those who will see a new debt, by name; Robin sees picked payments alone.
         ->where('seenBy', ['Kim'])
+        ->has('movable', 2)
         ->where('currentMonth', '2026-12')
         ->where('baseCurrency', 'SEK')
         ->where('readOnly', false)
@@ -77,6 +78,69 @@ it('shows a debt with its forecast', function (): void {
         ->where('currentMonth', '2026-12')
         ->where('readOnly', false)
         ->where('owner', null));
+});
+
+it('shows a debt with its loans', function (): void {
+    $debt = PersonalHome::collected($this->sam);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+
+    $this->actingAs($this->sam)->get('/personal/debts/'.$debt->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->component('personal/Debt')
+        ->where('debt.data.kind', 'collected')
+        ->where('debt.data.left.minor', 5500000)
+        ->where('debt.data.minimums.minor', 130000)
+        ->where('debt.data.forecast.payoff_month', '2030-01')
+        ->where('debt.data.loans.0.name', 'Lån A')
+        ->where('debt.data.loans.0.gets.minor', 140000)
+        ->where('debt.data.loans.0.payoff_month', '2029-11')
+        ->where('debt.data.loans.1.name', 'Lån B')
+        ->where('debt.data.loans.1.gets.minor', 40000)
+        ->has('debt.data.months.0.loans', 2)
+        ->where('movable', []));
+
+    // Whoever sees the whole page sees the loans, and not what came with a move.
+    $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/debts/'.$debt->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('debt.data.loans.0.name', 'Lån A')
+        ->missing('debt.data.loans.0.came_with_move')
+        ->missing('debt.data.moves')
+        ->where('movable', [])
+        ->where('readOnly', true));
+});
+
+it('shows where a debt has moved', function (): void {
+    $debt = PersonalHome::debt($this->sam);
+    $collected = PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], moves: [$debt]);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+
+    $this->actingAs($this->sam)->get('/personal/debts/'.$debt->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('debt.data.moved', ['to_id' => $collected->id, 'to_name' => 'Samlingslånet', 'from' => '2027-01'])
+        ->where('debt.data.is_over', true));
+    $this->get('/personal/debts/'.$collected->id)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('debt.data.moves.0.debts', [['id' => $debt->id, 'name' => 'Privatlån']]));
+
+    // By name alone for someone else.
+    $this->actingAs($this->kim)->get('/personal/shared/'.$this->sam->id.'/debts/'.$debt->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('debt.data.moved', ['to_name' => 'Samlingslånet', 'from' => '2027-01']));
+});
+
+it('offers only debts that can move', function (): void {
+    PersonalHome::euro('2026-12-17', '11.00');
+    $loan = PersonalHome::debt($this->sam);
+    $euro = PersonalHome::debt($this->sam, 'Semestern', from: '2027-02', currency: 'EUR');
+    $gone = PersonalHome::debt($this->sam, 'Soffan');
+    PersonalHome::debt($this->sam, 'Cykeln', DebtKind::Instalment, 0, percent: '0');
+    PersonalHome::debt($this->kim, 'Hemlig');
+    $collected = PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], moves: [$gone]);
+    // From the month after the latest that is entered on it.
+    $expected = [
+        ['id' => $loan->id, 'name' => 'Privatlån', 'currency' => 'SEK', 'from' => '2027-01'],
+        ['id' => $euro->id, 'name' => 'Semestern', 'currency' => 'EUR', 'from' => '2027-03'],
+    ];
+
+    $this->actingAs($this->sam)->get('/personal/debts')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('movable', $expected));
+    $this->get('/personal/debts/'.$collected->id)->assertInertia(fn (Assert $page): Assert => $page->where('movable', $expected));
+    // Nothing moves into a debt that is not made of loans.
+    $this->get('/personal/debts/'.$loan->id)->assertInertia(fn (Assert $page): Assert => $page->where('movable', []));
 });
 
 it('answers 404 for a debt that is not shared', function (): void {
@@ -120,6 +184,7 @@ it('shows shared debts without a way to change them', function (): void {
         // Nor whom else they share with, or what only a form needs.
         ->where('replaceable', [])
         ->where('seenBy', [])
+        ->where('movable', [])
         ->where('readOnly', true)
         ->where('owner', $owner));
     $one = $this->get('/personal/shared/'.$this->sam->id.'/debts/'.$debt->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page

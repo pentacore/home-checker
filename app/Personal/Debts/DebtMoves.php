@@ -55,6 +55,21 @@ final readonly class DebtMoves
     }
 
     /**
+     * The debts that can move into a collected one in their currency, each with the first month it can move from: after all that
+     * is entered, paid or bought on it. `move()` refuses it before that.
+     *
+     * @param  list<PersonalDebt>  $debts  of one owner, with their balances
+     * @return list<array{debt: PersonalDebt, from: CarbonImmutable}>
+     */
+    public function movable(#[SensitiveParameter] array $debts): array
+    {
+        $able = array_values(array_filter($debts, fn (PersonalDebt $debt): bool => $debt->kind !== DebtKind::Collected && ! $debt->isMoved()));
+        $latest = $this->changes->latestEntries($able);
+
+        return array_map(fn (PersonalDebt $debt): array => ['debt' => $debt, 'from' => ($latest[$debt->id] ?? $debt->startsFrom())->addMonth()], $able);
+    }
+
+    /**
      * Moves debts of the owner into the collected one from a month on: they have no line from then.
      *
      * @param  list<PersonalDebt>  $debts

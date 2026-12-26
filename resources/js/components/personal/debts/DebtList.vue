@@ -10,7 +10,7 @@ import type { RouteDefinition } from '@/wayfinder';
 /** Debts, each the way to its own page: what is left, what is paid and when it is paid off, or a warning that it never is. */
 defineProps<{
     debts: DebtSummary[];
-    /** Those that are paid off or ended: there is nothing to pay on them. */
+    /** Those that are paid off, ended or moved: there is nothing to pay on them. */
     over?: boolean;
     readOnly: boolean;
     hrefOf: (debt: DebtSummary) => RouteDefinition<'get'>;
@@ -27,8 +27,12 @@ function goesTo(debt: DebtSummary): { text: string; warning: boolean } {
         : { text: owing, warning: true };
 }
 
-/** The end of a debt that is over: when the card was ended, or the last payment made. */
+/** The end of a debt that is over: where it moved, when the card was ended, or the last payment made. */
 function endOf(debt: DebtSummary): string {
+    if (debt.moved !== null) {
+        return t('Moved to :name', { name: debt.moved.to_name });
+    }
+
     if (debt.ended_from !== null) {
         return t('ended from :month', { month: formatMonth(debt.ended_from) });
     }

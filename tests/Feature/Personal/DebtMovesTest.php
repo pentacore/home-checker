@@ -342,6 +342,61 @@ it('refuses a debt that cannot move', function (Closure $arrange): void {
     }],
 ]);
 
+it('knows the first month a debt can move from', function (Closure $arrange, string $from): void {
+    $debt = $arrange();
+    $first = PersonalHome::month($from);
+
+    expect(array_map(fn (array $one): array => [$one['debt']->id, $one['from']->format('Y-m')], $this->moves->movable([$debt->refresh()])))->toBe([[$debt->id, $from]])
+        ->and(fn (): PersonalDebt => collectedFrom($first->subMonth()->format('Y-m'), $debt))->toThrow(PersonalChangeRefused::class, DEBT_CANNOT_MOVE)
+        ->and(collectedFrom($from, $debt)->exists)->toBeTrue();
+})->with([
+    'after its balance' => [fn (): PersonalDebt => PersonalHome::debt(test()->sam), '2027-01'],
+    'after its latest balance' => [function (): PersonalDebt {
+        $debt = PersonalHome::debt(test()->sam);
+        test()->debts->setBalance($debt, PersonalHome::month('2027-03'), Money::of(1, 'SEK'));
+
+        return $debt;
+    }, '2027-04'],
+    'after its latest payment' => [function (): PersonalDebt {
+        $debt = PersonalHome::debt(test()->sam);
+        openMoveMonths('2027-01', '2027-02');
+        test()->months->setLine(moveLine($debt, '2027-01'), Money::of(100000, 'SEK'), null);
+
+        return $debt;
+    }, '2027-02'],
+    'after its latest closed month' => [function (): PersonalDebt {
+        $debt = PersonalHome::debt(test()->sam);
+        openMoveMonths('2027-02');
+        test()->months->close(PersonalMonth::query()->sole(), true);
+
+        return $debt;
+    }, '2027-03'],
+    'after its latest purchase' => [function (): PersonalDebt {
+        $card = moveCard();
+        resolve(ExpenseEditor::class)->create(test()->sam, new ExpenseDraft(CarbonImmutable::parse('2027-02-28'), 'Bio', Money::of(100, 'SEK'), null, null, $card));
+
+        return $card;
+    }, '2027-03'],
+    'after the latest entry of the ledger marked with it' => [function (): PersonalDebt {
+        $card = moveCard();
+        $home = test()->home;
+        $entry = resolve(EntryRecorder::class)->record($home->household, $home->sam, [
+            'kind' => EntryKind::Expense, 'occurred_on' => '2027-03-01', 'description' => 'Middag', 'payer' => SpendingHome::party($home->sam), 'total_minor' => 60000, 'currency' => 'SEK', 'rate' => null,
+            'split' => SplitMode::Equal, 'parts' => array_map(fn (User $member): array => ['party' => SpendingHome::party($member)], [$home->sam, $home->kim]), 'category_id' => null,
+        ]);
+        resolve(CardMarks::class)->set($home->sam, $entry, $card);
+
+        return $card;
+    }, '2027-04'],
+]);
+
+it('has no month for a debt that never can move', function (): void {
+    $moved = PersonalHome::debt($this->sam);
+    $collected = collectedFrom('2027-02', $moved);
+
+    expect($this->moves->movable([$moved->refresh(), $collected->refresh()]))->toBe([]);
+});
+
 it('does not find a debt of another person', function (): void {
     $debt = PersonalHome::debt($this->home->kim);
     $into = PersonalHome::collected($this->sam);

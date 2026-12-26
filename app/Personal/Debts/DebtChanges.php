@@ -152,7 +152,7 @@ final readonly class DebtChanges
     public function refuseIfSettled(PersonalDebt $debt, #[SensitiveParameter] array $months, bool $whenPaid): void
     {
         throw_if(array_any($months, fn (string $month): bool => $debt->isMovedIn(CarbonImmutable::parse($month))), PersonalChangeRefused::debtIsMoved());
-        throw_if($this->settled($debt, $whenPaid)->whereHas('month', fn (Builder $query): Builder => $query->whereIn('month', $months))->exists(), PersonalChangeRefused::monthIsSettled());
+        throw_if($this->settled([$debt->id], $whenPaid)->whereHas('month', fn (Builder $query): Builder => $query->whereIn('month', $months))->exists(), PersonalChangeRefused::monthIsSettled());
     }
 
     /**
@@ -164,7 +164,7 @@ final readonly class DebtChanges
      */
     public function refuseIfSettledSince(PersonalDebt $debt, CarbonImmutable $month, PersonalChangeRefused $refusal): void
     {
-        throw_if($this->settled($debt, whenPaid: true)->whereRelation('month', 'month', '>=', $month->toDateString())->exists(), $refusal);
+        throw_if($this->settled([$debt->id], whenPaid: true)->whereRelation('month', 'month', '>=', $month->toDateString())->exists(), $refusal);
     }
 
     /**
@@ -229,6 +229,39 @@ final readonly class DebtChanges
     }
 
     /**
+     * The latest month in which each debt has something that keeps it from moving then: a balance, a line that is closed or paid,
+     * or a purchase marked with it. A few queries for them all.
+     *
+     * @param  list<PersonalDebt>  $debts  with their balances
+     * @return array<string, CarbonImmutable> by the debt's id
+     */
+    public function latestEntries(#[SensitiveParameter] array $debts): array
+    {
+        $ids = array_map(fn (PersonalDebt $debt): string => $debt->id, $debts);
+        $months = array_fill_keys($ids, []);
+
+        foreach ($debts as $debt) {
+            $months[$debt->id] = $debt->balances->map(fn (PersonalDebtBalance $balance): CarbonImmutable => $balance->month)->all();
+        }
+
+        foreach ($this->settled($ids, whenPaid: true)->with('month')->get() as $line) {
+            $months[(string) $line->personal_debt_id][] = $line->month->month;
+        }
+
+        foreach (PersonalExpense::query()->whereIn('personal_debt_id', $ids)->get(['personal_debt_id', 'spent_on']) as $expense) {
+            $months[(string) $expense->personal_debt_id][] = $expense->spent_on->startOfMonth();
+        }
+
+        foreach (CardMark::query()->whereIn('personal_debt_id', $ids)->with(['entry', 'card.rates'])->get() as $mark) {
+            if ($mark->counts()) {
+                $months[$mark->personal_debt_id][] = $mark->entry->occurred_on->startOfMonth();
+            }
+        }
+
+        return array_map(max(...), array_filter($months, fn (array $all): bool => $all !== []));
+    }
+
+    /**
      * Whether the card has paid an own expense or something in the ledger, from a month on or at all. A mark that someone
      * else's change of the entry made count for nothing is none.
      */
@@ -258,11 +291,12 @@ final readonly class DebtChanges
     }
 
     /**
+     * @param  list<string>  $debtIds
      * @return Builder<PersonalMonthLine>
      */
-    private function settled(PersonalDebt $debt, bool $whenPaid): Builder
+    private function settled(#[SensitiveParameter] array $debtIds, bool $whenPaid): Builder
     {
-        return PersonalMonthLine::query()->where('personal_debt_id', $debt->id)
+        return PersonalMonthLine::query()->whereIn('personal_debt_id', $debtIds)
             ->where(fn (Builder $line): Builder => $line
                 ->whereRelation('month', 'status', MonthStatus::Closed)
                 ->when($whenPaid, fn (Builder $line): Builder => $line->orWhereNotNull('actual_minor')));

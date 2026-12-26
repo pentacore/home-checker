@@ -18,6 +18,7 @@ import type {
     PersonalDebtSummaryResource,
     PersonalDebtTrialResource,
 } from '@/typefinder/resources';
+import type { RouteDefinition } from '@/wayfinder';
 
 /*
  * What the pages about debts say. The forecast itself is the server's alone: nothing here works out a payment, interest or
@@ -38,6 +39,7 @@ export type DebtInterval = 'month' | 'quarter';
 export const RATE_LIMITS = { whole: 3, decimals: 4 };
 const PERCENT_LIMITS = { whole: 3, decimals: 2 };
 
+/** The kinds with one balance and one rate. Collected loans have a form of their own. */
 export const KINDS: DebtKind[] = ['card', 'student', 'instalment', 'loan'];
 
 export const kindLabel = (t: Translate, kind: DebtKind): string =>
@@ -55,12 +57,24 @@ export const wayLabel = (t: Translate, way: PaymentWay): string =>
         straight: t('Straight amortisation'),
         full: t('The whole bill'),
         lowest: t('The lowest amount'),
-        minimum: t('The lowest amount'),
+        minimum: t('The lowest amounts of the loans'),
     })[way];
 
 /** The ways a kind can be paid, the most likely first. */
-export const waysFor = (kind: DebtKind): PaymentWay[] =>
-    kind === 'card' ? ['full', 'lowest', 'same'] : ['same', 'straight'];
+export function waysFor(kind: DebtKind): PaymentWay[] {
+    switch (kind) {
+        case 'card':
+            return ['full', 'lowest', 'same'];
+        case 'collected':
+            return ['same', 'minimum'];
+        default:
+            return ['same', 'straight'];
+    }
+}
+
+/** Whether an amount is typed for a way of paying: not for one that goes by the bill or by the loans. */
+export const hasAmount = (way: PaymentWay): boolean =>
+    way !== 'full' && way !== 'minimum';
 
 /** An amount with how often it is paid. */
 export const amountText = (
@@ -278,7 +292,7 @@ export function balanceFromPayments(
 }
 
 /** What is in force in a month: the latest that has started by then, else the first. */
-const inForce = <T extends { from: string }>(
+export const inForce = <T extends { from: string }>(
     all: T[],
     month: string,
 ): T | undefined => all.findLast(({ from }) => from <= month) ?? all[0];
@@ -337,8 +351,9 @@ export type PlanBody = {
     way: PaymentWay;
     amount_minor?: number;
     lowest_percent?: string;
-    interval: DebtInterval;
-    due_from: string;
+    /** Neither is there for collected loans, which are paid every month from the first. */
+    interval?: DebtInterval;
+    due_from?: string;
     purchases_minor?: number;
 };
 
@@ -369,7 +384,7 @@ export function readPlan(
     const percent = parseDecimalInput(input.percent, PERCENT_LIMITS);
     const purchases = parseMoneyInput(input.purchases, currency);
 
-    if (input.way !== 'full' && amount === null) {
+    if (hasAmount(input.way) && amount === null) {
         errors.amount_minor = amountError(t);
     }
 
@@ -379,7 +394,7 @@ export function readPlan(
         );
     }
 
-    if (!isMonthKey(input.dueFrom)) {
+    if (kind !== 'collected' && !isMonthKey(input.dueFrom)) {
         errors.due_from = t('Choose a month.');
     }
 
@@ -397,16 +412,38 @@ export function readPlan(
         errors,
         body: {
             way: input.way,
-            ...(input.way === 'full' ? {} : { amount_minor: amount ?? 0 }),
+            ...(hasAmount(input.way) ? { amount_minor: amount ?? 0 } : {}),
             ...(input.way === 'lowest' && percent !== null
                 ? { lowest_percent: percent }
                 : {}),
-            interval: input.interval,
-            due_from: input.dueFrom,
+            ...(kind === 'collected'
+                ? {}
+                : { interval: input.interval, due_from: input.dueFrom }),
             ...(kind === 'card' ? { purchases_minor: purchases ?? 0 } : {}),
         },
     };
 }
+
+/**
+ * What is owed before the first payment to come, where the curve starts. What is left of collected loans is more than that when
+ * one of them starts later.
+ */
+export const owedAtStart = (
+    debt: Pick<Debt, 'left' | 'counted_from' | 'months'>,
+): MoneyAmount =>
+    debt.months.find(({ month }) => month === debt.counted_from)?.owed ??
+    debt.left;
+
+/** What a debt may ask before something is removed from it, and where to go on after. */
+export type Removal = {
+    title: string;
+    description: string;
+    target: RouteDefinition<'delete'>;
+    /** The word on the button; "Remove" when none is given. */
+    confirm?: string;
+    /** The id of the heading that takes the focus once it is gone; none when the debt itself goes. */
+    focus: string | null;
+};
 
 /** The most months to show of a debt that has no end. */
 const OPEN_MONTHS = 60;

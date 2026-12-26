@@ -8,7 +8,7 @@ import {
     formatMonthShort,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { curve, outcomeOf } from '@/lib/debts';
+import { curve, outcomeOf, owedAtStart } from '@/lib/debts';
 import type { Debt, DebtTrial } from '@/lib/debts';
 import { formatMoneyCompact } from '@/lib/mortgage';
 
@@ -47,7 +47,7 @@ const drawn = computed(() => {
                       },
                   ]),
         ],
-        debt.left,
+        owedAtStart(debt),
     );
 });
 

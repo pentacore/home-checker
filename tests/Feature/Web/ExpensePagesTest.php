@@ -8,6 +8,7 @@ use App\Categories\DefaultCategories;
 use App\Ledger\EntryKind;
 use App\Ledger\EntryRecorder;
 use App\Models\User;
+use App\Personal\Debts\DebtEditor;
 use App\Personal\Expenses\CategorySuggestions;
 use App\Personal\Expenses\PersonalExpense;
 use App\Personal\Expenses\SamePurchases;
@@ -95,6 +96,25 @@ it('gives a manager the month, what is to come and all the form needs', function
         ->and(array_column($props['parties'], 'name'))->toBe(['Alex', 'Kim', 'Sam'])
         ->and($props['coming']['data']['expenses'])->toHaveCount(1);
 });
+
+it('offers a card up to the month it is ended or moved, whichever is first', function (?string $ended, ?string $moved, ?string $until): void {
+    $card = $this->home->card();
+
+    if ($ended !== null) {
+        resolve(DebtEditor::class)->end($card, PersonalHome::month($ended));
+    }
+
+    if ($moved !== null) {
+        PersonalHome::collected($this->sam, [PersonalHome::loan(cameWithMove: true)], from: $moved, moves: [$card]);
+    }
+
+    expect(propsFor($this->sam, '/personal/expenses')['cards'])->toBe([['id' => $card->id, 'name' => 'Kortet', 'from' => '2026-01', 'until' => $until]]);
+})->with([
+    'moved' => [null, '2027-02', '2027-02'],
+    'moved before it ends' => ['2027-04', '2027-02', '2027-02'],
+    'ended before it moves' => ['2027-02', '2027-04', '2027-02'],
+    'neither' => [null, null, null],
+]);
 
 it('gives a contributor no one to share an expense with', function (): void {
     $this->home->expense(5000, owner: $this->kim);

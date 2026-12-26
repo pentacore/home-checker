@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { Head, router, setLayoutProps, useHttp } from '@inertiajs/vue3';
-import { Trash2 } from '@lucide/vue';
+import { Head, Link, router, setLayoutProps, useHttp } from '@inertiajs/vue3';
 import { computed, nextTick, ref, shallowRef, watch, watchEffect } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import DeleteDialog from '@/components/costs/DeleteDialog.vue';
 import BalanceDialog from '@/components/personal/debts/BalanceDialog.vue';
 import DebtCurve from '@/components/personal/debts/DebtCurve.vue';
 import DebtDialog from '@/components/personal/debts/DebtDialog.vue';
+import DebtEntries from '@/components/personal/debts/DebtEntries.vue';
 import DebtMonths from '@/components/personal/debts/DebtMonths.vue';
 import EndCardDialog from '@/components/personal/debts/EndCardDialog.vue';
+import LoanBalancesDialog from '@/components/personal/debts/LoanBalancesDialog.vue';
+import LoanNameDialog from '@/components/personal/debts/LoanNameDialog.vue';
+import LoansDialog from '@/components/personal/debts/LoansDialog.vue';
+import LoanTable from '@/components/personal/debts/LoanTable.vue';
+import LoanTermsDialog from '@/components/personal/debts/LoanTermsDialog.vue';
 import PlanDialog from '@/components/personal/debts/PlanDialog.vue';
 import RateDialog from '@/components/personal/debts/RateDialog.vue';
 import TryPanel from '@/components/personal/debts/TryPanel.vue';
@@ -22,18 +27,11 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import {
-    capitalised,
-    kindLabel,
-    owesAfterEnd,
-    planText,
-    rateInForce,
-} from '@/lib/debts';
-import type { DebtTrial } from '@/lib/debts';
+import { kindLabel, owesAfterEnd, rateInForce } from '@/lib/debts';
+import type { DebtTrial, Removal } from '@/lib/debts';
+import type { Loan } from '@/lib/loans';
 import { shiftMonth } from '@/lib/months';
-import { destroy as destroyBalance } from '@/routes/personal-debt-balances';
-import { destroy as destroyPlan } from '@/routes/personal-debt-plans';
-import { destroy as destroyRate } from '@/routes/personal-debt-rates';
+import { destroy as destroyLoan } from '@/routes/personal-debt-loans';
 import { destroy as destroyDebt, update } from '@/routes/personal-debts';
 import {
     debts as ownDebts,
@@ -43,7 +41,6 @@ import {
     sharedDebts,
 } from '@/routes/personal-pages';
 import type { PageProps } from '@/typefinder/pages';
-import type { RouteDefinition } from '@/wayfinder';
 
 /**
  * One debt: what is left, how it is paid and where that leads, another payment to try, and everything entered about it. Of
@@ -85,6 +82,9 @@ watchEffect(() =>
 );
 
 const isCard = computed(() => debt.value.kind === 'card');
+const isCollected = computed(() => debt.value.kind === 'collected');
+/** One that has moved is as it was then: there is nothing to change until the move is undone. */
+const canChange = computed(() => !props.readOnly && debt.value.moved === null);
 const endedOwing = computed(() => owesAfterEnd(debt.value));
 /** Whether anything is owed or paid from here on: a card that is not used right now has nothing to count. */
 const hasAmounts = computed(() =>
@@ -143,6 +143,11 @@ watch(debt, () => {
     trial.value = null;
 });
 
+const hrefOf = (id: string) =>
+    props.owner === null
+        ? ownDebt({ debt: id })
+        : sharedDebt({ owner: props.owner.id, sharedDebt: id });
+
 const heading = ref<HTMLElement | null>(null);
 const editOpen = ref(false);
 const balanceOpen = ref(false);
@@ -150,14 +155,6 @@ const rateOpen = ref(false);
 const planOpen = ref(false);
 const endOpen = ref(false);
 const removeOpen = ref(false);
-
-type Removal = {
-    title: string;
-    description: string;
-    target: RouteDefinition<'delete'>;
-    /** The id of the heading that takes the focus once it is gone; none when the debt itself goes. */
-    focus: string | null;
-};
 
 const removal = ref<Removal | null>(null);
 
@@ -172,138 +169,68 @@ function focusAfterRemoval(): void {
     );
 }
 
+const movedHere = computed(() =>
+    (debt.value.moves ?? [])
+        .flatMap(({ debts }) => debts.map(({ name }) => name))
+        .join(', '),
+);
+
 const removeDebt = (): void =>
     ask({
         title: t('Delete :name?', { name: debt.value.name }),
-        description: t(
-            'For a debt added by mistake: it goes away with its lines in open months. A payment it took the place of does not come back.',
-        ),
+        description: [
+            t(
+                'For a debt added by mistake: it goes away with its lines in open months. A payment it took the place of does not come back.',
+            ),
+            ...(movedHere.value === ''
+                ? []
+                : [
+                      t('The debts that moved here come back: :names.', {
+                          names: movedHere.value,
+                      }),
+                  ]),
+        ].join(' '),
         target: destroyDebt({ debt: debt.value.id }),
         focus: null,
     });
 
-type Entry = {
-    id: string;
-    text: string;
-    month: string;
-    /** Null for the first one, or the only one, which has to stay. */
-    remove: (() => void) | null;
-    removeLabel: string;
-};
+const loansOpen = ref(false);
+const loanTermsOpen = ref(false);
+const loanNameOpen = ref(false);
+/** The loan that is being changed; null for one to choose. */
+const loan = ref<Loan | null>(null);
 
-/** What was entered, the latest first. The first of each has to stay, as the debt starts with it. */
-const lists = computed(() => {
-    const { balances, rates, plans, id } = debt.value;
-    const args = { debt: id };
+function changeTerms(of: Loan | null): void {
+    loan.value = of;
+    loanTermsOpen.value = true;
+}
 
-    const entries = <T extends { id: string }>(
-        all: T[],
-        write: (one: T) => Omit<Entry, 'id' | 'remove'>,
-        canRemove: (index: number) => boolean,
-        remove: (one: T) => Removal,
-    ): Entry[] =>
-        all
-            .map((one, index) => ({
-                id: one.id,
-                ...write(one),
-                remove:
-                    props.readOnly || !canRemove(index)
-                        ? null
-                        : () => ask(remove(one)),
-            }))
-            .reverse();
+function rename(of: Loan): void {
+    loan.value = of;
+    loanNameOpen.value = true;
+}
 
-    return [
-        {
-            key: 'balances',
-            title: t('Balances'),
-            button: null,
-            entries: entries(
-                balances,
-                ({ month, amount }) => ({
-                    text: formatMoney(amount),
-                    month: t('owed in :month', { month: formatMonth(month) }),
-                    removeLabel: t('Remove the balance of :month', {
-                        month: formatMonth(month),
-                    }),
-                }),
-                () => balances.length > 1,
-                (one) => ({
-                    title: t('Remove the balance of :month?', {
-                        month: formatMonth(one.month),
-                    }),
-                    description: t(
-                        'The debt is then counted without it. Closed months do not change.',
-                    ),
-                    target: destroyBalance({ ...args, debtBalance: one.id }),
-                    focus: 'debt-balances',
-                }),
-            ),
-        },
-        {
-            key: 'rates',
-            title: t('Rates'),
-            button: { text: t('New interest'), open: rateOpen },
-            entries: entries(
-                rates,
-                ({ from, percent, fee }) => ({
-                    text:
-                        fee.minor === 0
-                            ? `${formatDecimal(percent)} %`
-                            : t(':percent %, fee :amount', {
-                                  percent: formatDecimal(percent),
-                                  amount: formatMoney(fee),
-                              }),
-                    month: t('counts from :month', {
-                        month: formatMonth(from),
-                    }),
-                    removeLabel: t('Remove the interest from :month', {
-                        month: formatMonth(from),
-                    }),
-                }),
-                (index) => index > 0,
-                (one) => ({
-                    title: t('Remove the interest from :month?', {
-                        month: formatMonth(one.from),
-                    }),
-                    description: t(
-                        'The interest before it counts instead. Closed months do not change.',
-                    ),
-                    target: destroyRate({ ...args, debtRate: one.id }),
-                    focus: 'debt-rates',
-                }),
-            ),
-        },
-        {
-            key: 'plans',
-            title: t('Payments'),
-            button: { text: t('New payment'), open: planOpen },
-            entries: entries(
-                plans,
-                (one) => ({
-                    text: capitalised(planText(t, one)),
-                    month: t('counts from :month', {
-                        month: formatMonth(one.from),
-                    }),
-                    removeLabel: t('Remove the payment from :month', {
-                        month: formatMonth(one.from),
-                    }),
-                }),
-                (index) => index > 0,
-                (one) => ({
-                    title: t('Remove the payment from :month?', {
-                        month: formatMonth(one.from),
-                    }),
-                    description: t(
-                        'The payment before it counts instead. Closed months do not change.',
-                    ),
-                    target: destroyPlan({ ...args, debtPlan: one.id }),
-                    focus: 'debt-plans',
-                }),
-            ),
-        },
-    ];
-});
+const removeLoan = (of: Loan): void =>
+    ask({
+        title: t('Delete :name?', { name: of.name }),
+        description: t(
+            'For a loan added by mistake: it goes away with all that is entered about it. One that is paid off is entered as 0 with new balances instead.',
+        ),
+        target: destroyLoan({ debt: debt.value.id, debtLoan: of.id }),
+        confirm: t('Delete'),
+        focus: 'debt-loans',
+    });
+
+/** New interest is of the whole debt, or of one of its loans. */
+function add(what: 'rates' | 'plans'): void {
+    if (what === 'plans') {
+        planOpen.value = true;
+    } else if (isCollected.value) {
+        changeTerms(null);
+    } else {
+        rateOpen.value = true;
+    }
+}
 
 const resumeForm = useHttp({ ended_from: null });
 const { message, run } = useApiAction();
@@ -360,7 +287,7 @@ function resume(): void {
                         {{ debt.comment }}
                     </p>
                 </div>
-                <div v-if="!readOnly" class="flex flex-wrap gap-2">
+                <div v-if="canChange" class="flex flex-wrap gap-2">
                     <Button
                         variant="outline"
                         data-testid="edit-debt"
@@ -373,7 +300,7 @@ function resume(): void {
                         data-testid="new-balance"
                         @click="balanceOpen = true"
                     >
-                        {{ t('New balance') }}
+                        {{ isCollected ? t('New balances') : t('New balance') }}
                     </Button>
                 </div>
             </header>
@@ -419,7 +346,15 @@ function resume(): void {
             class="space-y-1 rounded-xl border p-4 text-sm sm:p-6"
             data-testid="over"
         >
-            <p class="text-base font-medium">
+            <p v-if="debt.moved" class="text-base font-medium break-words">
+                {{
+                    t('Moved to :name from :month', {
+                        name: debt.moved.to_name,
+                        month: formatMonth(debt.moved.from),
+                    })
+                }}
+            </p>
+            <p v-else class="text-base font-medium">
                 {{
                     debt.ended_from
                         ? t('The card is ended from :month', {
@@ -432,7 +367,23 @@ function resume(): void {
                           : t('Paid off')
                 }}
             </p>
-            <p v-if="!readOnly" class="text-muted-foreground">
+            <template v-if="debt.moved">
+                <p class="text-muted-foreground">
+                    {{ t('What is left counts there from that month.') }}
+                    <template v-if="!readOnly">
+                        {{ t('To change this debt, undo the move there.') }}
+                    </template>
+                </p>
+                <Link
+                    v-if="debt.moved.to_id"
+                    :href="hrefOf(debt.moved.to_id)"
+                    class="inline-block rounded-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    data-testid="moved-to"
+                >
+                    {{ t('Go to :name', { name: debt.moved.to_name }) }}
+                </Link>
+            </template>
+            <p v-else-if="!readOnly" class="text-muted-foreground">
                 {{
                     debt.ended_from
                         ? t('Take it up again if you use it once more.')
@@ -496,6 +447,25 @@ function resume(): void {
             :current-month="currentMonth"
             :can-try="!readOnly && debt.counted_from !== null && hasAmounts"
             :read-only="readOnly"
+        >
+            <LoanTable
+                v-if="isCollected"
+                :debt="debt"
+                :can-change="canChange"
+                @add="loansOpen = true"
+                @terms="changeTerms"
+                @rename="rename"
+                @remove="removeLoan"
+            />
+        </TryPanel>
+        <LoanTable
+            v-else-if="isCollected"
+            :debt="debt"
+            :can-change="canChange"
+            @add="loansOpen = true"
+            @terms="changeTerms"
+            @rename="rename"
+            @remove="removeLoan"
         />
 
         <p
@@ -520,57 +490,15 @@ function resume(): void {
             :owner-id="owner?.id ?? null"
         />
 
-        <section
-            v-for="list in lists"
-            :key="list.key"
-            class="space-y-3"
-            :data-testid="`debt-${list.key}`"
-        >
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2
-                    :id="`debt-${list.key}`"
-                    tabindex="-1"
-                    class="text-base font-medium outline-none"
-                >
-                    {{ list.title }}
-                </h2>
-                <Button
-                    v-if="list.button && !readOnly && isPaidOn"
-                    variant="outline"
-                    size="sm"
-                    :data-testid="`new-${list.key}`"
-                    @click="list.button.open.value = true"
-                >
-                    {{ list.button.text }}
-                </Button>
-            </div>
-            <ul class="divide-y rounded-lg border">
-                <li
-                    v-for="entry in list.entries"
-                    :key="entry.id"
-                    class="flex min-h-11 items-center gap-2 py-1.5 pr-1 pl-3 text-sm"
-                    :data-entry="entry.month"
-                >
-                    <p class="min-w-0 flex-1 break-words">
-                        <span class="font-medium">{{ entry.text }}</span>
-                        <span class="text-muted-foreground">
-                            · {{ entry.month }}
-                        </span>
-                    </p>
-                    <Button
-                        v-if="entry.remove"
-                        variant="ghost"
-                        size="icon-sm"
-                        :aria-label="entry.removeLabel"
-                        @click="entry.remove"
-                    >
-                        <Trash2 />
-                    </Button>
-                </li>
-            </ul>
-        </section>
+        <DebtEntries
+            :debt="debt"
+            :can-change="canChange"
+            :can-add="isPaidOn"
+            @add="add"
+            @remove="ask"
+        />
 
-        <template v-if="!readOnly">
+        <template v-if="canChange">
             <div class="space-y-3 border-t pt-6">
                 <ApiActionAlert :message="message" />
                 <div class="flex flex-wrap gap-2">
@@ -613,7 +541,32 @@ function resume(): void {
                 :categories="categories"
                 :start-category="null"
             />
+            <template v-if="isCollected">
+                <LoanBalancesDialog
+                    v-model:open="balanceOpen"
+                    :debt="debt"
+                    :suggested="balanceMonth"
+                />
+                <LoansDialog
+                    v-model:open="loansOpen"
+                    :debt="debt"
+                    :suggested="balanceMonth"
+                    :movable="movable"
+                />
+                <LoanTermsDialog
+                    v-model:open="loanTermsOpen"
+                    :debt="debt"
+                    :current-month="currentMonth"
+                    :loan-id="loan?.id ?? null"
+                />
+                <LoanNameDialog
+                    v-model:open="loanNameOpen"
+                    :debt-id="debt.id"
+                    :loan="loan"
+                />
+            </template>
             <BalanceDialog
+                v-else
                 v-model:open="balanceOpen"
                 :debt="{
                     id: debt.id,
@@ -624,6 +577,7 @@ function resume(): void {
                 :suggested="balanceMonth"
             />
             <RateDialog
+                v-if="!isCollected"
                 v-model:open="rateOpen"
                 :debt="debt"
                 :current-month="currentMonth"
@@ -644,7 +598,10 @@ function resume(): void {
                 :title="removal?.title ?? ''"
                 :description="removal?.description ?? ''"
                 :target="removal?.target ?? null"
-                :confirm-label="removal?.focus ? t('Remove') : t('Delete')"
+                :confirm-label="
+                    removal?.confirm ??
+                    (removal?.focus ? t('Remove') : t('Delete'))
+                "
                 :back-to="removal?.focus ? undefined : ownDebts()"
                 @deleted="focusAfterRemoval"
             />

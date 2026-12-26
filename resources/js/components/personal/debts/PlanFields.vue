@@ -3,15 +3,18 @@ import { computed } from 'vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
+import BelowMinimums from '@/components/personal/debts/BelowMinimums.vue';
+import type { MoneyAmount } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { wayLabel, waysFor } from '@/lib/debts';
+import { hasAmount, wayLabel, waysFor } from '@/lib/debts';
 import type { DebtInterval, PlanInput } from '@/lib/debts';
+import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import { intervalLabel } from '@/lib/personal';
 import type { DebtKind } from '@/typefinder/enums';
 
 /**
  * How a debt is paid, with only the questions that its kind and the chosen way have: a card its new purchases, a quarterly
- * payment its next month.
+ * payment its next month. For collected loans it says when the amount is less than they want together.
  */
 const props = defineProps<{
     /** The start of the ids. */
@@ -23,6 +26,8 @@ const props = defineProps<{
     errors: Record<string, string | undefined>;
     /** Whether every quarter is a choice. */
     asksInterval: boolean;
+    /** What the lowest amounts of collected loans come to; none for another kind. */
+    minimums?: MoneyAmount | null;
 }>();
 
 const input = defineModel<PlanInput>({ required: true });
@@ -34,6 +39,8 @@ const INTERVALS: DebtInterval[] = ['month', 'quarter'];
 function set<K extends keyof PlanInput>(field: K, value: PlanInput[K]): void {
     input.value = { ...input.value, [field]: value };
 }
+
+const isCollected = computed(() => props.kind === 'collected');
 
 const amountLabel = computed(
     () =>
@@ -53,14 +60,23 @@ const amountLabel = computed(
 const wayHint = computed(
     () =>
         ({
-            same: t('The same sum each time, with interest and any fee in it.'),
+            same: isCollected.value
+                ? t(
+                      'One sum for all the loans together. It stays the same when one of them is paid off.',
+                  )
+                : t('The same sum each time, with interest and any fee in it.'),
             straight: t(
                 'The same amortisation each time. Interest and any fee come on top, so the payment gets smaller.',
             ),
             full: t('All that is owed, each month.'),
             lowest: t('A percent of the bill, but never less than an amount.'),
-            minimum: '',
+            minimum: t(
+                'The lowest amount of each loan, added together. The payment gets smaller each time one of them is paid off.',
+            ),
         })[input.value.way],
+);
+const amountMinor = computed(() =>
+    parseMoneyInput(input.value.amount, props.currency),
 );
 </script>
 
@@ -91,17 +107,23 @@ const wayHint = computed(
         :error="errors.lowest_percent"
         @update:model-value="set('percent', $event)"
     />
-    <TextField
-        v-if="input.way !== 'full'"
-        :id="`${id}-amount`"
-        :model-value="input.amount"
-        :label="amountLabel"
-        inputmode="decimal"
-        :error="errors.amount_minor"
-        @update:model-value="set('amount', $event)"
-    />
+    <div v-if="hasAmount(input.way)" class="space-y-2">
+        <TextField
+            :id="`${id}-amount`"
+            :model-value="input.amount"
+            :label="amountLabel"
+            inputmode="decimal"
+            :error="errors.amount_minor"
+            @update:model-value="set('amount', $event)"
+        />
+        <BelowMinimums
+            v-if="isCollected"
+            :amount="amountMinor"
+            :minimums="minimums ?? null"
+        />
+    </div>
 
-    <template v-if="kind !== 'card' && asksInterval">
+    <template v-if="kind !== 'card' && !isCollected && asksInterval">
         <ChoiceField
             :id="`${id}-interval`"
             :model-value="input.interval"
