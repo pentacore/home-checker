@@ -34,4 +34,5 @@ export type SharePersonalExpenseRequest = {
     amount_minor?: number;
     percent?: string;
   }>;
+  debt_id?: string | null;
 };

@@ -42,8 +42,9 @@ final class ShareController extends Controller
     public function update(UpdatePersonalShareRequest $request, User $member): PersonalShareResource
     {
         $includesExpenses = $request->includesExpenses();
-        $share = $request->isAnswerAlone() && $includesExpenses !== null
-            ? PersonalShares::answer($request->user(), $member, $includesExpenses)
+        // An answer alone never sets the level: without one, that would end the sharing.
+        $share = $request->isAnswerAlone()
+            ? PersonalShares::answer($request->user(), $member, $includesExpenses === true)
             : PersonalShares::set($request->user(), $member, $request->level(), $includesExpenses);
 
         return PersonalShareResource::make(PersonalShares::toldTheOwner($member, $share));

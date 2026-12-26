@@ -4790,7 +4790,7 @@
     {
         "name": "homechecker_personal_expenses_share",
         "title": "Share Personal Expense",
-        "description": "Share Personal Expense. Moves one of the caller's own expenses to the household's ledger, to be split with others: the expense is deleted and becomes the entry in the body, both or neither. After that everyone who sees the ledger can read it, with its text and amount, and it cannot be taken back into the private page, so do it only when the owner asks for it. The body is that of a new ledger entry, of the kind `expense` and with the caller as `payer`; amounts are in minor units (öre, cent). Nothing is copied from the expense but its category, when `category_id` is left out, and the card that paid, which nobody else is told of. It is only for managers. The token needs the `create`, `delete` and `personal` abilities.",
+        "description": "Share Personal Expense. Moves one of the caller's own expenses to the household's ledger, to be split with others: the expense is deleted and becomes the entry in the body, both or neither. After that everyone who sees the ledger can read it, with its text and amount, and it cannot be taken back into the private page, so do it only when the owner asks for it. The body is that of a new ledger entry, of the kind `expense` and with the caller as `payer`; amounts are in minor units (öre, cent). Nothing is copied from the expense but its category, when `category_id` is left out, and the card that paid, when `debt_id` is left out; `debt_id` names another card, or null for none, and nobody else is told of it. It is only for managers. The token needs the `create`, `delete` and `personal` abilities.",
         "route": "personal-expenses.share",
         "method": "POST",
         "uri": "api/v1/me/personal/expenses/{expense}/share",
@@ -4812,7 +4812,7 @@
                 },
                 "body": {
                     "type": "object",
-                    "description": "The entry of the ledger an own expense becomes: the body of a new entry. The category the expense has may be a removed one,\nand is kept when none is mentioned. Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_personal_expenses_share`.",
+                    "description": "The entry of the ledger an own expense becomes: the body of a new entry, and the card that paid. The category the expense has\nmay be a removed one, and is kept when none is mentioned. Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_personal_expenses_share`.",
                     "properties": {
                         "kind": {
                             "type": "string",
@@ -4888,6 +4888,14 @@
                             },
                             "minItems": 1,
                             "maxItems": 50
+                        },
+                        "debt_id": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "uuid",
+                            "description": "The id of the card that paid, one of the caller's own debts of the kind `card` that is in use in the month of `occurred_on`; nobody else is told of it. Null for an account or cash. Left out, it is the card the expense has, and the request is refused when that one is not in use in that month."
                         }
                     },
                     "required": [

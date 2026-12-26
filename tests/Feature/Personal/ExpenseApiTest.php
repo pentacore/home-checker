@@ -9,6 +9,7 @@ use App\Http\RouteAccess;
 use App\Ledger\EntryKind;
 use App\Ledger\LedgerEntry;
 use App\Models\User;
+use App\Personal\Debts\DebtEditor;
 use App\Personal\Expenses\CardMark;
 use App\Personal\Expenses\PersonalExpense;
 use Illuminate\Support\Facades\DB;
@@ -294,6 +295,26 @@ it('makes an own expense a shared one, for managers', function (): void {
 
     expenseCall($this->sam, 'POST', '/expenses/'.$expense->id.'/share', dinnerBody())->assertNotFound();
     expect(LedgerEntry::query()->count())->toBe(1);
+});
+
+it('shares an expense with the card the request says, and with that of the expense when it says none', function (): void {
+    $card = $this->home->card();
+    resolve(DebtEditor::class)->end($card, PersonalHome::month('2027-02'));
+    $expense = $this->home->expense(60000, card: $card);
+    $path = '/expenses/'.$expense->id.'/share';
+
+    // Moved to a month where the card is not in use.
+    expenseCall($this->sam, 'POST', $path, dinnerBody(occurred_on: '2027-02-02'))->assertUnprocessable()->assertJsonValidationErrors('debt_id');
+    expenseCall($this->sam, 'POST', $path, dinnerBody(debt_id: 'x'))->assertUnprocessable()->assertJsonValidationErrors('debt_id');
+    expenseCall($this->sam, 'POST', $path, dinnerBody(debt_id: (string) Str::uuid7()))->assertNotFound();
+    expect($expense->fresh())->not->toBeNull()->and(LedgerEntry::query()->count())->toBe(0);
+
+    $answer = expenseCall($this->sam, 'POST', $path, dinnerBody(occurred_on: '2027-02-02', debt_id: null))->assertCreated();
+    expect($answer->getContent())->not->toContain('debt_id')->and(CardMark::query()->count())->toBe(0)->and($expense->fresh())->toBeNull();
+
+    $other = $this->home->expense(60000);
+    expenseCall($this->sam, 'POST', '/expenses/'.$other->id.'/share', dinnerBody(debt_id: $card->id))->assertCreated();
+    expect(CardMark::query()->sole()->personal_debt_id)->toBe($card->id);
 });
 
 it('lets no contributor share an expense', function (): void {

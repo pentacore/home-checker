@@ -62,7 +62,7 @@ const FIELDS = [
  * The form for an expense, own or shared: what is typed, what can be chosen, and the requests that save it. `ExpenseDialog`
  * draws it.
  *
- * Which card paid is private, so for an entry of the ledger it is a second request. When that one fails the entry is there
+ * Which card paid is private, so for a new entry of the ledger it is a second request. When that one fails the entry is there
  * already: `pending` then has all that is left to do, so that the purchase can never be entered twice.
  */
 export function useExpenseForm(
@@ -436,11 +436,15 @@ export function useExpenseForm(
         let entry: number | null = null;
 
         body = toLedger
-            ? entryBody(purchase, {
-                  payerKey: payerKey.value,
-                  mode: split.mode.value,
-                  parts: split.parts(),
-              })
+            ? {
+                  ...entryBody(purchase, {
+                      payerKey: payerKey.value,
+                      mode: split.mode.value,
+                      parts: split.parts(),
+                  }),
+                  // An own expense becomes a shared one together with its card.
+                  ...(expense === null ? {} : { debt_id: purchase.card }),
+              }
             : ownBody(purchase);
 
         const isSaved = await run(
@@ -469,8 +473,7 @@ export function useExpenseForm(
             return 'refused';
         }
 
-        // An own expense that becomes a shared one takes its card with it.
-        if (toLedger && purchase.card !== (expense?.card?.id ?? null)) {
+        if (toLedger && expense === null && purchase.card !== null) {
             const left = { ...saved, entry, card: purchase.card };
             const isMarked = await saveCard(left);
 

@@ -379,6 +379,33 @@ describe('the card of a shared one', () => {
         expect(saved[0]).toHaveLength(1);
     });
 
+    it.each([
+        ['2026-05-06', 'old'],
+        ['2026-07-05', null],
+    ])(
+        'is said with an own one that becomes shared on %s',
+        async (day, card) => {
+            const { form } = opened({
+                expense: expense({
+                    spent_on: '2026-05-05',
+                    card: { id: 'old', name: 'Gamla kortet' },
+                }),
+            });
+            form.isShared.value = true;
+            form.day.value = day;
+            answersWith(made(8));
+
+            // One request: the entry and its card, both or neither.
+            expect(await form.save(false)).toBe('closed');
+            expect(sent()).toHaveLength(1);
+            expect(sent()[0]?.url).toContain('/one/share');
+            expect(sent()[0]?.body).toMatchObject({
+                occurred_on: day,
+                debt_id: card,
+            });
+        },
+    );
+
     it('is said not to be saved when the answer has no id', async () => {
         const { form, open } = withCard();
         answersWith(made(undefined));

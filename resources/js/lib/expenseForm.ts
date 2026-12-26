@@ -77,7 +77,7 @@ export const ownBody = (purchase: Purchase): Record<string, unknown> => ({
     debt_id: purchase.card,
 });
 
-/** An entry of the ledger as the API takes it. The card is not there: it is private, and a request of its own. */
+/** An entry of the ledger as the API takes it. The card is not there: it is private, and the ledger does not know it. */
 export const entryBody = (
     purchase: Purchase,
     shares: { payerKey: string; mode: SplitMode; parts: SharePart[] | null },

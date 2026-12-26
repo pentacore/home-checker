@@ -178,6 +178,27 @@ it('is refused when the card is not in use on the day of the entry', function ()
         ->and([PersonalExpense::query()->count(), LedgerEntry::query()->count()])->toBe([1, 0]);
 });
 
+it('marks the card that is given instead of the one of the expense, or none', function (): void {
+    $card = sharedCard();
+    $other = sharedCard();
+    $expense = ownDinner($card);
+    resolve(DebtEditor::class)->end($card, PersonalHome::month('2027-01'));
+
+    $entry = $this->sharer->share($expense, $this->sam, sharedDinner(occurred_on: '2027-01-02'), ['card' => null]);
+    expect($entry->occurred_on->toDateString())->toBe('2027-01-02')->and(CardMark::query()->count())->toBe(0)->and(PersonalExpense::query()->count())->toBe(0);
+
+    $this->sharer->share(ownDinner($card), $this->sam, sharedDinner(), ['card' => $other]);
+    expect(CardMark::query()->sole()->personal_debt_id)->toBe($other->id);
+});
+
+it('shares into a closed month when no card is given, whatever the expense had', function (): void {
+    $card = sharedCard();
+    closeSharedMonth('2026-11');
+
+    $this->sharer->share(ownDinner($card), $this->sam, sharedDinner(occurred_on: '2026-11-12'), ['card' => null]);
+    expect([PersonalExpense::query()->count(), LedgerEntry::query()->count(), CardMark::query()->count()])->toBe([0, 1, 0]);
+});
+
 it('makes one entry at the most when the expense is shared twice, or deleted while it is shared', function (Closure $meanwhile, int $entries): void {
     $expense = ownDinner();
     $first = true;

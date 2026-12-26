@@ -37,15 +37,17 @@ final readonly class ExpenseSharer
 
     /**
      * The entry is what is given and not what the expense says, but for a category that is not mentioned: that is the one of
-     * the expense. The card that paid the expense becomes a mark on the entry, which only the owner sees.
+     * the expense. A card that is not mentioned is that of the expense too, null is none. It becomes a mark on the entry, which
+     * only the owner sees.
      *
      * @param  EntryInput  $entry
+     * @param  array{card?: PersonalDebt|null}  $paidWith
      *
-     * @throws ModelNotFoundException when the expense is not that of the caller, or is gone by now
+     * @throws ModelNotFoundException when the expense or the card is not that of the caller, or is gone by now
      * @throws PersonalChangeRefused when the entry is not an expense the owner paid or not valid, its rate cannot be had, or the card is not in use in its month
      * @throws MonthIsClosed when the month of the expense is closed, or that of the entry and there is a card to mark
      */
-    public function share(PersonalExpense $expense, User $by, #[SensitiveParameter] array $entry): LedgerEntry
+    public function share(PersonalExpense $expense, User $by, #[SensitiveParameter] array $entry, #[SensitiveParameter] array $paidWith = []): LedgerEntry
     {
         $household = $by->personalExpenses()->findOrFail($expense->id)->user->householdOrFail();
         throw_unless($entry['kind'] === EntryKind::Expense && $entry['payer']->equals(Party::of(PartyType::Member, $by->id)), PersonalChangeRefused::onlyOwnExpensesAreShared());
@@ -53,11 +55,11 @@ final readonly class ExpenseSharer
         try {
             $prepared = $this->recorder->prepare($household, $entry);
 
-            return DB::transaction(function () use ($expense, $by, $household, $prepared): LedgerEntry {
+            return DB::transaction(function () use ($expense, $by, $household, $prepared, $paidWith): LedgerEntry {
                 Household::lockBeforeMonths($household->id);
                 $owner = OwnerLock::acquire(User::query()->whereKey($by->id));
                 $current = $owner->personalExpenses()->with('card')->findOrFail($expense->id);
-                $card = $current->card;
+                $card = array_key_exists('card', $paidWith) ? $paidWith['card'] : $current->card;
                 // The expense is taken out of its month, and a card also changes that of the entry.
                 ClosedMonths::refuse($owner, $current->spent_on, ...($card instanceof PersonalDebt ? [$prepared->occurredOn] : []));
                 $shared = $this->recorder->write($household, $owner, $prepared->withDefaultCategory($current->category_id));

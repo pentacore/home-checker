@@ -761,7 +761,7 @@
     },
     "homechecker_personal_expenses_share": {
         "type": "object",
-        "description": "The entry of the ledger an own expense becomes: the body of a new entry. The category the expense has may be a removed one,\nand is kept when none is mentioned.",
+        "description": "The entry of the ledger an own expense becomes: the body of a new entry, and the card that paid. The category the expense has\nmay be a removed one, and is kept when none is mentioned.",
         "properties": {
             "kind": {
                 "type": "string",
@@ -895,6 +895,14 @@
                 },
                 "minItems": 1,
                 "maxItems": 50
+            },
+            "debt_id": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "format": "uuid",
+                "description": "The id of the card that paid, one of the caller's own debts of the kind `card` that is in use in the month of `occurred_on`; nobody else is told of it. Null for an account or cash. Left out, it is the card the expense has, and the request is refused when that one is not in use in that month."
             }
         },
         "required": [
