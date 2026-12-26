@@ -83,23 +83,23 @@ use Tests\Support\SoftwarePasskey;
  *                                out 10 958,30 + 1 301,39 (really paid) + 1 046,83 + 2 143,69
  *                                    + 2 170,41 (197,31 euro) + 5 432,19 + 913,27
  *                                    + 1 713,13 (really paid) + 3 252,32 + 4 625,87 on the debts
- *                                    + 287,41 + 284,02 on the collected loans + 213,47 on Ballongturen
- *                                                                                                   left 2 252,66
+ *                                    + 787,41 + 284,02 on the collected loans + 313,47 on Ballongturen
+ *                                                                                                   left 1 652,66
  *   January, to come             in 32 718,43 + 3 876,53
  *                                out 10 958,30 + 1 287,61 + 1 046,83 + 2 143,69 + 2 170,41
  *                                    + 1 639,27 + 4 152,39 on the debts
- *                                    + 287,41 + 284,02 on the collected loans                       left 12 625,03
+ *                                    + 787,41 + 284,02 on the collected loans                       left 12 125,03
  *   March, with Segelklubben     in 32 718,43 + 3 876,53
  *                                out 10 958,30 + 1 287,61 + 1 046,83 + 2 143,69 + 2 170,41 + 7 391,47
  *                                    + 1 639,27 + 4 001,25 + 3 422,36 on the debts
- *                                    + 287,41 + 284,02 on the collected loans                       left 1 962,34
+ *                                    + 787,41 + 284,02 on the collected loans                       left 1 462,34
  *
  * With what is not paid every month spread out, 7 391,47 / 12 = 615,96 a month from March 2026, 5 432,19 / 12 = 452,68 from
  * December and 3 252,32 / 3 = 1 084,11 from December to February:
  *
  *   November   22 515,94 - 615,96 = 21 899,98
- *   December   2 252,66 + 5 432,19 + 3 252,32 - 452,68 - 615,96 - 1 084,11 = 8 784,42
- *   January    12 625,03 - 452,68 - 615,96 - 1 084,11 = 10 472,28
+ *   December   1 652,66 + 5 432,19 + 3 252,32 - 452,68 - 615,96 - 1 084,11 = 8 184,42
+ *   January    12 125,03 - 452,68 - 615,96 - 1 084,11 = 9 972,28
  *
  * The debts, all from December:
  *
@@ -117,23 +117,24 @@ use Tests\Support\SoftwarePasskey;
  *
  * The loans paid together, from December too, each with its interest and lowest amount:
  *
- *   Fakturaknippet, shown to others: 287,41 a month for Cykelkärran, 5 239,17 at 11,3927 % and at least 96,31, and
- *   Vinterdäcken, 3 718,43 at 8,6143 % and at least 72,19. From January Luftballongen too, 4 417,29 at 13,2761 % and at least
- *   83,59, which was Ballongturen before.
- *     December   the lowest are 168,50. Cykelkärran has the higher interest and gets the rest, 287,41 - 72,19 = 215,22: with
- *                49,74 in interest 5 073,69 is left of it, and with 26,69 there is 3 672,93 left of Vinterdäcken, together 8 746,62.
- *     January    the lowest are 252,09. Luftballongen gets the rest, 287,41 - 96,31 - 72,19 = 118,91, and 4 347,25 is left of it,
- *                5 025,55 of Cykelkärran and 3 627,11 of Vinterdäcken, together 12 999,91.
- *     In all     61 payments with 4 124,46 in interest.
+ *   Fakturaknippet, shown to others: 787,41 a month for Cykelkärran, 15 239,17 at 11,3927 % and at least 196,31, and
+ *   Vinterdäcken, 16 718,43 at 8,6143 % and at least 172,19. From January Luftballongen too, 11 417,29 at 13,2761 % and at
+ *   least 183,59, which was Ballongturen before.
+ *     December   the lowest are 368,50. Cykelkärran has the higher interest and gets the rest, 787,41 - 172,19 = 615,22: with
+ *                144,68 in interest 14 768,63 is left of it, and with 120,01 there is 16 666,25 left of Vinterdäcken, together
+ *                31 434,88.
+ *     January    the lowest are 552,09. Luftballongen gets the rest, 787,41 - 196,31 - 172,19 = 418,91, and with 126,31 in
+ *                interest 11 124,69 is left of it, 14 712,53 of Cykelkärran and 16 613,70 of Vinterdäcken, together 42 450,92.
+ *     In all     75 payments with 15 163,54 in interest.
  *   Skrivbordslådan: Dragspelet, 6 127,53 at 15,8219 % and at least 159,83, and Flygelpallen, 2 981,37 at 6,4871 % and at least
  *   124,19, paid by the lowest amounts, 284,02.
  *     December   80,79 and 16,12 in interest, so 6 048,49 and 2 873,30 are left, together 8 921,79.
  *     In all     54 payments with 2 685,53 in interest.
- *   Ballongturen: 4 583,61 at 12,9473 % with a fee of 117,23, paid with 213,47 in December and then moved to Fakturaknippet.
- *     December   49,45 in interest, so 4 536,82 is left.
+ *   Ballongturen: 11 583,61 at 12,9473 % with a fee of 117,23, paid with 313,47 in December and then moved to Fakturaknippet.
+ *     December   124,98 in interest, so 11 512,35 is left.
  *
- *   Left of them all 41 846,95 + 89 123,47 + 26 539,71 + 13 374,89 + 9 108,90 = 179 993,92, where Ballongturen is counted as
- *   Luftballongen, and paid in December 1 713,13 + 3 252,32 + 4 625,87 + 287,41 + 284,02 + 213,47 = 10 376,22.
+ *   Left of them all 41 846,95 + 89 123,47 + 26 539,71 + 43 374,89 + 9 108,90 = 209 993,92, where Ballongturen is counted as
+ *   Luftballongen, and paid in December 1 713,13 + 3 252,32 + 4 625,87 + 787,41 + 284,02 + 313,47 = 10 976,22.
  */
 
 /** What is seen with picked payments, and nothing else of it. */
@@ -143,24 +144,24 @@ const PICKED = [
     'Körsångarna', 'Noter och körresa', 104683,
     // Of the debt nothing but its payment, which is no other figure.
     'Orgellånet', 'Piporna är redan stämda', 163927,
-    'Fakturaknippet', 'Betalas i klump', 28741,
+    'Fakturaknippet', 'Betalas i klump', 78741,
 ];
 
-/** What falls due in December of the picked payments, 1 287,61 + 1 046,83 + 1 639,27 + 287,41: only shown to those they are picked for. */
-const PICKED_SUM = 426112;
+/** What falls due in December of the picked payments, 1 287,61 + 1 046,83 + 1 639,27 + 787,41: only shown to those they are picked for. */
+const PICKED_SUM = 476112;
 
 /** What the loans paid together tell, and the debt that one of them was. Of those of a picked payment nothing is told either. */
 const LOANS = [
-    'Cykelkärran', 523917, '11.3927', 21522, 507369, 502555,
-    'Vinterdäcken', 371843, '8.6143', 367293, 362711,
-    'Luftballongen', 441729, '13.2761', 11891, 434725,
+    'Cykelkärran', 1523917, '11.3927', 19631, 14468, 61522, 1476863, 1471253,
+    'Vinterdäcken', 1671843, '8.6143', 17219, 12001, 1666625, 1661370,
+    'Luftballongen', 1141729, '13.2761', 18359, 12631, 41891, 1112469,
     // The whole of Fakturaknippet: what is owed, left and at least paid.
-    1337489, 895760, 874662, 1299991, 16850, 412446,
+    4337489, 3195760, 3143488, 4245092, 36850, 1516354,
     'Skrivbordslådan', 'Ligger längst ner',
     'Dragspelet', 612753, '15.8219', 15983, 604849,
     'Flygelpallen', 298137, '6.4871', 12419, 287330,
     910890, 892179, 28402, 268553,
-    'Ballongturen', 'Såg aldrig havet', 458361, '12.9473', 11723, 21347, 453682,
+    'Ballongturen', 'Såg aldrig havet', 1158361, '12.9473', 11723, 12498, 31347, 1151235,
 ];
 
 /** What the debts tell besides the picked payment: all that is entered, and what is counted from it. */
@@ -170,7 +171,7 @@ const DEBTS = [
     'Smygbåten', 'Göms i vassen', 8912347, '5.2837', 14153, 271837, 39242, 325232, 8640510, 114135, 400125, 1910531,
     'Skuggkortet', 'Används bara nattetid', 2653971, '18.7391', 13767, '17.43', 61193, 142953, 462587, 2191384, 34220, 2382324, 415239, 342236, 970972,
     // All of them together.
-    17999392, 1037622,
+    20999392, 1097622,
     ...LOANS,
 ];
 
@@ -187,9 +188,15 @@ const UNPICKED = [
     'Överraskningen', 'Gömd i garderoben', 91327,
     // The pay, and what is left.
     3271843, 3301971,
-    2251594, 2189998, 225266, 878442, 1262503, 1047228, 196234,
+    2251594, 2189998, 165266, 818442, 1212503, 997228, 146234,
     ...DEBTS,
 ];
+
+/** What a debt has only for the owner, so that a move can be undone. */
+const OWN_FIELDS = ['to_id', 'came_with_move', 'loan_ids'];
+
+/** What a debt has, and a payment has not. */
+const DEBT_FIELDS = ['kind', 'loans', 'minimums'];
 
 /** What not even the whole page shows: the pay before the first month. */
 const OWN_ONLY = [3141759];
@@ -205,8 +212,8 @@ const PART = 1095830;
  * (43,19 at 11 kronor), still to come this month, and in a later one.
  *
  *   December, not by card   6 182,73 + 475,09 + 1 732,91 = 8 390,73, and with the dinner 9 356,16
- *   Left                    2 252,66 - 8 390,73 - 965,43 for the dinner with Kim (ledgerOfSam) = -7 103,50
- *   Spread out              8 784,42 - 8 390,73 - 965,43 = -571,74
+ *   Left                    1 652,66 - 8 390,73 - 965,43 for the dinner with Kim (ledgerOfSam) = -7 703,50
+ *   Spread out              8 184,42 - 8 390,73 - 965,43 = -1 171,74
  */
 const SPENT = [
     'Höstmörkret', 392641,
@@ -215,7 +222,7 @@ const SPENT = [
     'Nattklubben', 47509,
     'Julhemligheten', 173291,
     'Vårresan', 815347,
-    710350, 57174,
+    770350, 117174,
 ];
 
 /** What went out in December: a manager is told it with the whole dinner, and a contributor what was Sam's own alone. */
@@ -333,9 +340,9 @@ function sharePicked(User $sam): void
 
     leakDebt($sam, 'Orgellånet', DebtKind::Loan, 4317629, '7.3519', 11927, PersonalHome::plan(minor: 163927), 'Piporna är redan stämda', shared: true);
     leakLoans($sam, 'Fakturaknippet', [
-        PersonalHome::loan('Cykelkärran', 523917, '11.3927', 9631),
-        PersonalHome::loan('Vinterdäcken', 371843, '8.6143', 7219),
-    ], PersonalHome::plan(minor: 28741), 'Betalas i klump', shared: true);
+        PersonalHome::loan('Cykelkärran', 1523917, '11.3927', 19631),
+        PersonalHome::loan('Vinterdäcken', 1671843, '8.6143', 17219),
+    ], PersonalHome::plan(minor: 78741), 'Betalas i klump', shared: true);
 }
 
 /**
@@ -377,9 +384,9 @@ function keepToOneself(User $sam): array
         PersonalHome::loan('Flygelpallen', 298137, '6.4871', 12419),
     ], PersonalHome::plan(minor: 0, way: PaymentWay::Minimum), 'Ligger längst ner');
     // One more loan on the payment that is shown to others, which takes the place of a debt that is not.
-    $balloon = leakDebt($sam, 'Ballongturen', DebtKind::Loan, 458361, '12.9473', 11723, PersonalHome::plan(minor: 21347), 'Såg aldrig havet');
+    $balloon = leakDebt($sam, 'Ballongturen', DebtKind::Loan, 1158361, '12.9473', 11723, PersonalHome::plan(minor: 31347), 'Såg aldrig havet');
     resolve(LoanEditor::class)->add($sam->personalDebts()->where('name', 'Fakturaknippet')->sole(), PersonalHome::month('2027-01'), [
-        PersonalHome::loan('Luftballongen', 441729, '13.2761', 8359, cameWithMove: true),
+        PersonalHome::loan('Luftballongen', 1141729, '13.2761', 18359, cameWithMove: true),
     ], [$balloon]);
     PersonalHome::pay($sam, 3141759, '2026-01');
     PersonalHome::pay($sam, 3271843, '2026-11');
@@ -562,13 +569,21 @@ function leaks(array $answers, array $secrets, array $shared = [], string $only 
  */
 function fieldsIn(array $answers, array $fields): array
 {
+    return fieldsOf(array_filter($answers, fn (array $answer): bool => $answer['by'] !== 'html' && isAboutOwner($answer['route'])), $fields);
+}
+
+/**
+ * Which of these fields the answers have, whoever they are about, as "where: field".
+ *
+ * @param  array<array{route: string, by: string, label: string, status: int, text: string, body: string}>  $answers
+ * @param  list<string>  $fields
+ * @return list<string>
+ */
+function fieldsOf(array $answers, array $fields): array
+{
     $found = [];
 
     foreach ($answers as $answer) {
-        if ($answer['by'] === 'html' || ! isAboutOwner($answer['route'])) {
-            continue;
-        }
-
         // A tool gives its JSON as a text within JSON.
         $body = str_replace('\\', '', $answer['body']);
 
@@ -707,6 +722,14 @@ it('finds all of it in what the owner gets, on the pages, in the API and through
     expect(foundBy($answers, $all))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $all))
         ->and(leaks($answers, [...NEVER_SHOWN, PICKED_SUM]))->toBe([]);
 
+    // By these names someone else must not find them.
+    $debts = array_values(array_filter($answers, fn (array $answer): bool => $answer['route'] === 'personal-debts.show' && $answer['by'] !== 'html'));
+    expect($debts)->not->toBe([]);
+
+    foreach ([...OWN_FIELDS, ...DEBT_FIELDS] as $field) {
+        expect(implode("\n", fieldsOf($debts, [$field])))->toContain(': '.$field);
+    }
+
     // And only on the personal pages: not on those of the household, for the owner either.
     $household = array_values(array_filter($answers, fn (array $answer): bool => ! str_starts_with($answer['route'], 'personal-')));
     expect(leaks($household, array_values(array_diff($all, [PART]))))->toBe([]);
@@ -731,6 +754,8 @@ it('gives someone else only what is shared with them', function (string $viewer)
     PersonalShares::set($this->sam, $viewer, ShareLevel::Picked);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
     expect(leaks($answers, $secrets, $picked, only: '*payments'))->toBe([], 'with picked payments')
+        // Nor by a name that one of them is a debt, or made of loans.
+        ->and(fieldsIn($answers, [...OWN_FIELDS, ...DEBT_FIELDS]))->toBe([])
         ->and(foundBy($answers, $picked))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $picked));
 
     // The whole page: all that the owner sees of it, on the routes about the owner.
@@ -740,12 +765,13 @@ it('gives someone else only what is shared with them', function (string $viewer)
     expect(leaks($answers, $secrets, $whole))->toBe([], 'with the whole page')
         ->and(foundBy($answers, $whole))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $whole))
         // What moved, so that a move can be undone, is for the owner.
-        ->and(fieldsIn($answers, ['to_id', 'came_with_move', 'loan_ids']))->toBe([]);
+        ->and(fieldsIn($answers, OWN_FIELDS))->toBe([]);
 
     // Lowered to picked payments: the next answers have no more than those.
     PersonalShares::set($this->sam, $viewer, ShareLevel::Picked);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
     expect(leaks($answers, $secrets, $picked, only: '*payments'))->toBe([], 'after the sharing was lowered')
+        ->and(fieldsIn($answers, [...OWN_FIELDS, ...DEBT_FIELDS]))->toBe([])
         ->and(foundBy($answers, $picked))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $picked));
 
     PersonalShares::set($this->sam, $viewer, null);
@@ -773,7 +799,7 @@ it('tells of a picked debt what it tells of a payment, and not that it is a debt
         // Nor that it pays several loans, or that one of them came later.
         ->and($payments['Fakturaknippet'])->toEqual([
             'name' => 'Fakturaknippet',
-            'amount' => ['minor' => 28741, 'currency' => 'SEK'],
+            'amount' => ['minor' => 78741, 'currency' => 'SEK'],
             'interval' => 'month',
             'next_month' => '2026-12',
             'last_payment' => null,
