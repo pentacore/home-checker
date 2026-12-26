@@ -95,7 +95,8 @@ final readonly class PersonalMonthView
     }
 
     /**
-     * Own expenses cannot change in a closed month, so whatever differs is the ledger's.
+     * Own expenses cannot change in a closed month, so what differs is the ledger's. One thing comes without a change of it: a card
+     * that is taken up again can make the mark of an entry count again.
      */
     private static function ledgerChange(PersonalMonth $month, SpendingOfMonth $spending): ?Money
     {

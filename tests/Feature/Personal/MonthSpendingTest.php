@@ -193,8 +193,9 @@ it('takes any day of a month, and knows only the months it has read', function (
 });
 
 it('asks the same few queries however many months and entries there are', function (): void {
-    $card = $this->home->card();
-    $fill = function (string $day) use ($card): void {
+    // A new card each time, or one that is loaded for each mark would not show.
+    $fill = function (string $day): void {
+        $card = $this->home->card();
         $this->home->expense(1000, $day, card: $card);
         $this->home->entry($this->sam, day: $day, card: $card);
         $this->home->entry($this->alex, day: $day, kind: EntryKind::Debt);

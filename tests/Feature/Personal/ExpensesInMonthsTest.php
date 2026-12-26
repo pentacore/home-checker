@@ -22,6 +22,7 @@ use App\Personal\PersonalMonthEditor;
 use App\Personal\PersonalMonths;
 use App\Personal\PersonalMonthView;
 use App\Personal\PersonalPayment;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -259,6 +260,25 @@ it('freezes what is stored when the month is locked, not what was read before', 
     $this->months->close($month, true);
 
     expect(countedIn($this->home->month()))->toBe([1840000, 60000, 0, 0, 0, null]);
+});
+
+it('keeps what it read when the ledger changes before the month is stored, and tells the change', function (): void {
+    $this->home->entry($this->sam);
+    $month = $this->home->open();
+    $added = 0;
+    DB::listen(function (QueryExecuted $query) use (&$added): void {
+        // The sums are read by now, and the closing is not committed.
+        if ($added === 0 && str_starts_with($query->sql, 'update "personal_months"')) {
+            $added++;
+            expect(DB::transactionLevel())->toBeGreaterThan(1);
+            $this->home->entry($this->sam, 7000);
+        }
+    });
+
+    $this->months->close($month, true);
+
+    expect($added)->toBe(1)
+        ->and(countedIn($this->home->month()))->toBe([1840000, 60000, 0, 0, 0, -7000]);
 });
 
 it('asks once more when an expense is still to come', function (Closure $spend, bool $asks): void {
