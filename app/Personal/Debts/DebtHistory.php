@@ -34,11 +34,16 @@ final readonly class DebtHistory
         #[SensitiveParameter] private array $older,
     ) {}
 
+    /**
+     * The history of one debt, by what is stored about it and not by the model given.
+     *
+     * @throws ModelNotFoundException when it is none of the debts
+     */
     public static function of(DebtForecasts $forecasts, PersonalDebt $debt): self
     {
-        $debt = $forecasts->stored($debt);
+        $stored = self::stored($forecasts, $debt->id);
 
-        return self::from($forecasts, $debt, self::monthsOf($forecasts, $debt), $forecasts->olderBalancesOf($debt));
+        return self::from($forecasts, $stored, self::monthsOf($forecasts, $stored), $forecasts->olderBalancesOf($stored));
     }
 
     /**
@@ -48,12 +53,8 @@ final readonly class DebtHistory
      */
     public static function ofLoan(DebtForecasts $forecasts, DebtLoan $loan): self
     {
-        $debt = array_find($forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->id === $loan->personal_debt_id);
-        $stored = $debt?->loans->find($loan->id);
-
-        if (! $debt instanceof PersonalDebt || ! $stored instanceof DebtLoan) {
-            throw new ModelNotFoundException()->setModel(DebtLoan::class);
-        }
+        $debt = self::stored($forecasts, $loan->personal_debt_id);
+        $stored = $debt->loans->find($loan->id) ?? throw new ModelNotFoundException()->setModel(DebtLoan::class);
 
         return self::from($forecasts, $debt, self::monthsOfLoan($forecasts, $debt, $stored), []);
     }
@@ -104,6 +105,14 @@ final readonly class DebtHistory
     public function belowPlan(): array
     {
         return array_values(array_map(fn (HistoryMonth $month): CarbonImmutable => $month->month, array_filter($this->months, fn (HistoryMonth $month): bool => $month->isBelowPlan())));
+    }
+
+    /**
+     * @throws ModelNotFoundException
+     */
+    private static function stored(DebtForecasts $forecasts, string $id): PersonalDebt
+    {
+        return array_find($forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->id === $id) ?? throw new ModelNotFoundException()->setModel(PersonalDebt::class);
     }
 
     /**
@@ -186,7 +195,21 @@ final readonly class DebtHistory
         $owed = $last->afterMinor;
 
         if ($debt->moved_from instanceof CarbonImmutable && $debt->moved_from <= self::horizon($forecasts) && $forecasts->of($debt)->outcome === DebtOutcome::Moved) {
-            $months[$debt->moved_from->format('Y-m')] = new HistoryMonth($debt->moved_from, $owed, 0, -$owed, 0, 0, 0, 0, 0, 0, 0, false, false);
+            $months[$debt->moved_from->format('Y-m')] = new HistoryMonth(
+                month: $debt->moved_from,
+                beforeMinor: $owed,
+                startedMinor: 0,
+                movedMinor: -$owed,
+                newMinor: 0,
+                correctionMinor: 0,
+                costsMinor: 0,
+                paidMinor: 0,
+                overpaidMinor: 0,
+                afterMinor: 0,
+                plannedMinor: 0,
+                byPlan: false,
+                isExpected: false,
+            );
             $owed = 0;
         }
 
@@ -194,7 +217,21 @@ final readonly class DebtHistory
             $month = CarbonImmutable::parse($key.'-01');
 
             if ($paid > 0 && $month > $last->month && ! isset($months[$key]) && ! $forecasts->isUnknownIn($debt, $month)) {
-                $months[$key] = new HistoryMonth($month, $owed, 0, 0, 0, 0, 0, 0, $paid, $owed, $forecasts->plannedOn($debt)[$key] ?? 0, false, false);
+                $months[$key] = new HistoryMonth(
+                    month: $month,
+                    beforeMinor: $owed,
+                    startedMinor: 0,
+                    movedMinor: 0,
+                    newMinor: 0,
+                    correctionMinor: 0,
+                    costsMinor: 0,
+                    paidMinor: 0,
+                    overpaidMinor: $paid,
+                    afterMinor: $owed,
+                    plannedMinor: $forecasts->plannedOn($debt)[$key] ?? 0,
+                    byPlan: false,
+                    isExpected: false,
+                );
             }
         }
 
@@ -321,7 +358,6 @@ final readonly class DebtHistory
     private static function monthsOfLoan(DebtForecasts $forecasts, PersonalDebt $debt, DebtLoan $loan): array
     {
         $balances = $loan->toLoanTerms()->balances;
-        $paid = $forecasts->paidOn($debt);
         $months = [];
         $before = 0;
 
@@ -336,19 +372,19 @@ final readonly class DebtHistory
             // It has none in a month in which it owes nothing.
             $share = $forecasts->loans($debt)->loanIn($loan->id, $row->month);
             $months[$key] = new HistoryMonth(
-                $row->month,
-                $before,
-                $loan->is_new || $loan->came_with_move ? 0 : $first,
-                $loan->came_with_move ? $first : 0,
-                $new + ($loan->is_new ? $first : 0),
-                $correction,
-                $share->interestMinor ?? 0,
-                $share->paidMinor ?? 0,
-                0,
-                $share->leftMinor ?? 0,
-                $share->paidMinor ?? 0,
-                ! isset($paid[$key]),
-                false,
+                month: $row->month,
+                beforeMinor: $before,
+                startedMinor: $loan->is_new || $loan->came_with_move ? 0 : $first,
+                movedMinor: $loan->came_with_move ? $first : 0,
+                newMinor: $new + ($loan->is_new ? $first : 0),
+                correctionMinor: $correction,
+                costsMinor: $share->interestMinor ?? 0,
+                paidMinor: $share->paidMinor ?? 0,
+                overpaidMinor: 0,
+                afterMinor: $share->leftMinor ?? 0,
+                plannedMinor: $share->paidMinor ?? 0,
+                byPlan: self::goesByPlan($forecasts, $debt, $row->month, $share->paidMinor ?? 0),
+                isExpected: false,
             );
             $before = $share->leftMinor ?? 0;
         }
@@ -377,21 +413,30 @@ final readonly class DebtHistory
 
     /**
      * How a balance differs from what was calculated: what the person said was borrowed is new, as far as it is above.
+     * Without a balance in the month there is nothing to explain a difference, and none is made up.
      *
      * @param  iterable<PersonalDebtBalance|DebtLoanBalance>  $balances
      * @return array{int, int} what is new, and the correction
      */
     private static function difference(#[SensitiveParameter] int $minor, #[SensitiveParameter] iterable $balances, CarbonImmutable $month): array
     {
-        $new = 0;
-
         foreach ($balances as $balance) {
             if ($balance->month->equalTo($month)) {
                 $new = min($balance->borrowed_minor, max(0, $minor));
+
+                return [$new, $minor - $new];
             }
         }
 
-        return [$new, $minor - $new];
+        return [0, 0];
+    }
+
+    /**
+     * Whether a payment is only guessed by the plan. In a closed month nothing is, also when the debt has no line in it.
+     */
+    private static function goesByPlan(DebtForecasts $forecasts, PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] int $plannedMinor): bool
+    {
+        return $plannedMinor > 0 && ! isset($forecasts->paidOn($debt)[$month->format('Y-m')]) && ! $forecasts->isClosed($month);
     }
 
     private static function month(
@@ -408,22 +453,22 @@ final readonly class DebtHistory
         bool $isExpected = false,
     ): HistoryMonth {
         $key = $row->month->format('Y-m');
-        $paid = $forecasts->paidOn($debt)[$key] ?? null;
+        $paid = $forecasts->paidOn($debt)[$key] ?? 0;
 
         return new HistoryMonth(
-            $row->month,
-            $before,
-            $started,
-            $moved,
-            $new,
-            $correction,
-            $costs,
-            $row->paidMinor,
-            max(0, ($paid ?? 0) - $row->paidMinor),
-            $after,
-            $forecasts->plannedOn($debt)[$key] ?? $row->plannedMinor,
-            $paid === null,
-            $isExpected,
+            month: $row->month,
+            beforeMinor: $before,
+            startedMinor: $started,
+            movedMinor: $moved,
+            newMinor: $new,
+            correctionMinor: $correction,
+            costsMinor: $costs,
+            paidMinor: $row->paidMinor,
+            overpaidMinor: max(0, $paid - $row->paidMinor),
+            afterMinor: $after,
+            plannedMinor: $forecasts->plannedOn($debt)[$key] ?? $row->plannedMinor,
+            byPlan: self::goesByPlan($forecasts, $debt, $row->month, $row->plannedMinor),
+            isExpected: $isExpected,
         );
     }
 
