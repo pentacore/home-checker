@@ -38,22 +38,22 @@ final class ShowLoanInstalmentRequest extends FormRequest
             /** The whole time the loan is paid off in, from its first payment and not what is left of it, in months. */
             'months' => ['required', 'integer', MortgageRules::wholeNumber(), 'min:1', 'max:'.LoanInstalment::MAX_MONTHS],
             /** How many payments are made already, at most `months`. Default 0. */
-            'paid' => ['sometimes', 'required', 'integer', MortgageRules::wholeNumber(), 'min:0', $this->notAbove('months')],
+            'paid' => ['sometimes', 'required', 'integer', MortgageRules::wholeNumber(), 'min:0', $this->notAboveMonths()],
         ];
     }
 
     /**
-     * No more than another field. When that one is wrong or missing, only it is blamed.
+     * No more payments than months. When the months are wrong or missing, only they are blamed.
      *
      * @return Closure(string, mixed, Closure(string): mixed): void
      */
-    private function notAbove(string $field): Closure
+    private function notAboveMonths(): Closure
     {
-        return function (string $attribute, mixed $value, Closure $fail) use ($field): void {
-            $most = filter_var($this->input($field), FILTER_VALIDATE_INT);
+        $months = filter_var($this->input('months'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => LoanInstalment::MAX_MONTHS]]);
 
-            if ($most !== false && $most > 0 && is_numeric($value) && (int) $value > $most) {
-                $fail('validation.max.numeric')->translate(['max' => $most]);
+        return static function (string $attribute, mixed $value, Closure $fail) use ($months): void {
+            if ($months !== false && is_numeric($value) && (int) $value > $months) {
+                $fail('validation.max.numeric')->translate(['max' => $months]);
             }
         };
     }

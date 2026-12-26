@@ -216,7 +216,7 @@ it('works out the lowest amount of a new loan and what is left of it', function 
     openInstalment($page);
 
     expect($page->value('#collected-loan-1-instalment-interest'))->toBe('12')
-        ->and(loansText($page, '[role="dialog"]:has([data-testid="instalment"]) h2'))->toBe($sv ? 'Räkna fram lägsta beloppet' : 'Work out the lowest amount')
+        ->and(loansText($page, '[role="dialog"]:has([data-testid="instalment"]) h2'))->toBe($sv ? 'Räkna fram minsta beloppet' : 'Work out the lowest amount')
         ->and($page->script(CAN_USE))->toBeFalse();
 
     $page->type('#collected-loan-1-instalment-original', '10 000')
@@ -225,12 +225,23 @@ it('works out the lowest amount of a new loan and what is left of it', function 
     // What is left is not told until it is said how many payments are made.
     expect($page->script("document.querySelector('[data-testid=\"left-to-pay\"]') === null"))->toBeTrue();
 
-    $page->type('#collected-loan-1-instalment-paid', '6');
+    // Nor when it is just typed: what is on the page was worked out without it.
+    $told = $page->script(<<<'JS'
+        (async () => {
+            const input = document.querySelector('#collected-loan-1-instalment-paid');
+            input.value = '6';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+
+            return document.querySelector('[data-testid="monthly"]').innerText !== '–' && document.querySelector('[data-testid="left-to-pay"]') !== null;
+        })()
+        JS);
+    expect($told)->toBeFalse();
     waitForLoansText($page, '[data-testid="left-to-pay"]', $sv ? '7 719,27 kr' : 'SEK 7,719.27');
     waitForLoans($page, CAN_USE);
     loansShot($page, 'instalment-'.$scheme, $width, $locale);
     expect($page->script(INSTALMENT_FITS))->toBeTrue()
-        ->and(loansText($page, '[data-testid="instalment"]'))->toBe($sv ? 'Lägsta belopp: 470,73 kr per månad Kvar att betala: 7 719,27 kr' : 'The lowest amount: SEK 470.73 per month Left to pay: SEK 7,719.27');
+        ->and(loansText($page, '[data-testid="instalment"]'))->toBe($sv ? 'Minsta belopp: 470,73 kr per månad Kvar att betala: 7 719,27 kr' : 'Lowest amount: SEK 470.73 per month Left to pay: SEK 7,719.27');
 
     $page->click('[data-testid="use-instalment"]');
     waitForForm($page);

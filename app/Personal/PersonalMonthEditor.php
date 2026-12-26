@@ -346,8 +346,17 @@ final readonly class PersonalMonthEditor
     private function assertTakesPayment(PersonalMonth $month, PersonalDebt $debt, #[SensitiveParameter] Money $amount, bool $isOnLine = false): void
     {
         throw_if($amount->currency !== $debt->currency, PersonalChangeRefused::wrongCurrency(ofDebt: true));
-        throw_if($debt->isMovedIn($month->month), PersonalChangeRefused::debtIsMoved());
-        throw_unless(DebtForecasts::for($month->user)->of($debt)->month($month->month) instanceof DebtMonth, PersonalChangeRefused::outsideDebt($isOnLine));
+        throw_if($debt->isMovedIn($month->month), PersonalChangeRefused::debtIsMoved($isOnLine));
+
+        $forecast = DebtForecasts::for($month->user)->of($debt);
+
+        if ($forecast->month($month->month) instanceof DebtMonth) {
+            return;
+        }
+
+        throw_if($isOnLine && $forecast->payoffMonth()?->lessThan($month->month) === true, PersonalChangeRefused::paidOffByThen());
+
+        throw PersonalChangeRefused::outsideDebt($isOnLine);
     }
 
     /**

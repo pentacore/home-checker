@@ -58,11 +58,17 @@ const errorOf = (field: string): string | undefined =>
     localErrors.value[field] ??
     (form.errors as Record<string, string | undefined>)[field];
 
+/** The figures with what they were worked out from: something else may be typed by now. */
+type Answer = {
+    figures: PersonalLoanInstalmentResource;
+    question: InstalmentBody;
+};
+
 const { answer, isAsking, request, clear } = useLatestAnswer<
     InstalmentBody,
-    PersonalLoanInstalmentResource
+    Answer
 >(async (asked, isLatest) => {
-    let given: PersonalLoanInstalmentResource | null = null;
+    let given: Answer | null = null;
 
     await run(
         async () => {
@@ -75,7 +81,10 @@ const { answer, isAsking, request, clear } = useLatestAnswer<
             const answered = (await form.submit(show())) as
                 | WrappedResource<PersonalLoanInstalmentResource>
                 | undefined;
-            given = answered?.data ?? null;
+
+            if (answered !== undefined) {
+                given = { figures: answered.data, question: asked };
+            }
 
             return answered;
         },
@@ -95,8 +104,11 @@ const { answer, isAsking, request, clear } = useLatestAnswer<
 });
 
 const isAnswered = computed(() => answer.value !== null && !isAsking.value);
-const hasPaid = computed(
-    () => props.asksPaid === true && paid.value.trim() !== '',
+/** What is left to pay, only when the payments made are among what it was worked out from; else it would be all of the loan. */
+const left = computed(() =>
+    answer.value?.question.paid === undefined
+        ? null
+        : answer.value.figures.left,
 );
 
 watch(open, (isOpen) => {
@@ -137,15 +149,15 @@ function use(): void {
         return;
     }
 
-    const { monthly, left } = answer.value;
+    const { monthly } = answer.value.figures;
 
     emit('use', {
         percent: interest.value,
         minimum: moneyInputValue(monthly.minor, monthly.currency),
-        // Without the payments made it is not known.
-        balance: hasPaid.value
-            ? moneyInputValue(left.minor, left.currency)
-            : null,
+        balance:
+            left.value === null
+                ? null
+                : moneyInputValue(left.value.minor, left.value.currency),
     });
     open.value = false;
 }
@@ -226,21 +238,23 @@ function use(): void {
                     data-testid="instalment"
                 >
                     <p class="break-words">
-                        {{ t('The lowest amount') }}:
+                        {{ t('Lowest amount') }}:
                         <span class="font-medium" data-testid="monthly">
                             {{
                                 answer
                                     ? t(':amount per month', {
-                                          amount: formatMoney(answer.monthly),
+                                          amount: formatMoney(
+                                              answer.figures.monthly,
+                                          ),
                                       })
                                     : '–'
                             }}
                         </span>
                     </p>
-                    <p v-if="hasPaid" class="break-words">
+                    <p v-if="left" class="break-words">
                         {{ t('Left to pay') }}:
                         <span class="font-medium" data-testid="left-to-pay">
-                            {{ answer ? formatMoney(answer.left) : '–' }}
+                            {{ formatMoney(left) }}
                         </span>
                     </p>
                 </div>

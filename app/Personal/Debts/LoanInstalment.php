@@ -8,9 +8,9 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
- * What a loan costs each month when the same amount pays it off in a given time, and what is left of it on the way. A pure
- * calculation in whole minor units, for a lender that shows only the original amount, the interest and the time. The lender may
- * round in another way or add fees.
+ * What a loan costs each month when the same amount is to pay it off in a given time, and what is left of it on the way. A pure
+ * calculation in whole minor units, for a lender that shows only the original amount, the interest and the time. The amount is
+ * rounded to the nearest one, so a little can be left when the time is over; the lender may round in another way or add fees.
  */
 final readonly class LoanInstalment
 {

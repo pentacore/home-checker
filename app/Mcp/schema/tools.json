@@ -3982,7 +3982,7 @@
     {
         "name": "homechecker_personal_debt_instalment_show",
         "title": "Work Out Personal Loan Instalment",
-        "description": "Work Out Personal Loan Instalment. Works out what a loan costs each month from its original amount, its nominal yearly interest and the whole time it is paid off in, for when the lender does not show the lowest amount, and stores nothing. The payment is the same every month. With `paid`, the number of payments made, `left` is what is owed after them. It is an estimate: the lender may round in another way or add fees, so say so, and let the owner check it before it is stored as the `minimum_minor` of a loan. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "description": "Work Out Personal Loan Instalment. Works out what a loan costs each month from its original amount, its nominal yearly interest and the whole time it is paid off in, for when the lender does not show the lowest amount, and stores nothing. The payment is the same every month, rounded to the nearest minor unit, so a little can be left when the time is over. With `paid`, the number of payments made, `left` is what is owed after them. It is an estimate: the lender may round in another way or add fees, so say so, and let the owner check it before it is stored as the `minimum_minor` of a loan. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
         "route": "personal-debt-instalment.show",
         "method": "POST",
         "uri": "api/v1/me/personal/debts/instalment",

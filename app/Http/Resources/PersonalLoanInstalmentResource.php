@@ -24,7 +24,7 @@ final class PersonalLoanInstalmentResource extends JsonResource
         ['instalment' => $instalment, 'currency' => $currency] = $this->resource;
 
         return [
-            /** The same amount every month that pays the loan off in the time given, with the interest in it. */
+            /** The same amount every month to pay the loan off in the time given, with the interest in it. It is rounded to the nearest minor unit, so a little can be left when the time is over. */
             'monthly' => MoneyResource::make(Money::of($instalment->monthlyMinor, $currency)),
             /** What is owed after the payments made, as if each was `monthly`, without interest not yet paid; all of the original amount with none made, and 0 with all. */
             'left' => MoneyResource::make(Money::of($instalment->leftMinor, $currency)),

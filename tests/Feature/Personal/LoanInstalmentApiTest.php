@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 use App\Costs\LineConverter;
 use App\Models\User;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\PersonalHome;
 
@@ -80,11 +81,16 @@ it('refuses what is outside the limits, at the field it is about', function (str
     'no number of payments made' => ['paid', null],
 ]);
 
-it('blames only the time when that is what is wrong', function (mixed $months): void {
-    $answer = askInstalment(['months' => $months, 'paid' => 6])->assertUnprocessable();
+it('blames only the time when that is what is wrong', function (mixed $months, int $paid): void {
+    $answer = askInstalment(['months' => $months, 'paid' => $paid])->assertUnprocessable();
 
     expect(array_keys($answer->json('errors')))->toBe(['months']);
-})->with(['left out', 0, 'ett år']);
+})->with([
+    'no time' => ['left out', 6],
+    'no month' => [0, 6],
+    'no number' => ['ett år', 6],
+    'too many months, and more payments than that' => [601, 602],
+]);
 
 it('needs the abilities read and personal', function (array $abilities, string $lacks): void {
     askInstalment(abilities: $abilities)->assertForbidden()->assertExactJson(['message' => 'This token does not have the "'.$lacks.'" ability.']);
@@ -102,13 +108,14 @@ it('stores and logs nothing', function (): void {
     $tables = ['personal_debts', 'personal_debt_balances', 'personal_debt_plans', 'personal_debt_loans', 'personal_debt_loan_balances', 'personal_debt_loan_terms', 'audits'];
     $rows = fn (): array => array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), $tables);
     $before = $rows();
-    Log::spy();
+    $logged = [];
+    Event::listen(function (MessageLogged $message) use (&$logged): void {
+        $logged[] = $message->level;
+    });
 
     askInstalment(['original_minor' => 7654321, 'paid' => 6])->assertOk();
     askInstalment(['original_minor' => 7654321, 'paid' => 25])->assertUnprocessable();
 
-    expect($rows())->toBe($before);
-    Log::shouldNotHaveReceived('error');
-    Log::shouldNotHaveReceived('warning');
-    Log::shouldNotHaveReceived('info');
+    expect($rows())->toBe($before)
+        ->and($logged)->toBe([]);
 });
