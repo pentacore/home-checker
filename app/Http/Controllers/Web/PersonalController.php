@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web;
 
+use App\Costs\CostsToCategorise;
 use App\Costs\MonthKey;
 use App\Costs\MonthStatus;
 use App\Http\Controllers\Controller;
@@ -45,6 +46,7 @@ use App\Personal\PersonalShares;
 use App\Personal\SharedExpenses;
 use App\Personal\SharedPayments;
 use App\Personal\ShareLevel;
+use App\Personal\ToCategorise;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -138,6 +140,35 @@ final class PersonalController extends Controller
             'unanswered' => $this->unanswered($owner),
             'canStart' => ! $owner->personalMonths()->exists(),
             'closed' => $owner->personalMonths()->where('month', $asked->toDateString())->where('status', MonthStatus::Closed)->exists(),
+        ]);
+    }
+
+    /**
+     * What can have a category, those without one first: the caller's own payments, debts and one-off lines of what goes out, and
+     * for a manager the costs of the household and the lines made by hand in its months. `household` is null for a contributor.
+     * They are names alone, without an amount. A payment or a debt that has ended is here too, as earlier months go by its
+     * category, and so are the lines of closed months.
+     */
+    #[TypefinderPage(
+        component: 'personal/Categorise',
+        props: [
+            'payments' => 'list<array{id: string, name: string, category_id: int|null}>',
+            'debts' => 'list<array{id: string, name: string, category_id: int|null}>',
+            'lines' => 'list<array{id: string, name: string, month: string, category_id: int|null}>',
+            'household' => 'array{costs: list<array{id: int, name: string, group: string, category_id: int|null}>, lines: list<array{id: int, name: string, month: string, category_id: int|null}>}|null',
+            'categories' => 'list<'.CategoryResource::class.'>',
+        ],
+    )]
+    public function categorise(Request $request): Response
+    {
+        $user = $request->user();
+
+        return Inertia::render('personal/Categorise', [
+            'payments' => ToCategorise::payments($user),
+            'debts' => ToCategorise::debts($user),
+            'lines' => ToCategorise::lines($user),
+            'household' => $user->isManager() ? CostsToCategorise::of($user->householdOrFail()) : null,
+            'categories' => $this->categories($request),
         ]);
     }
 

@@ -251,6 +251,7 @@ const goTo = (cursor: string): void => {
             <EntryTable
                 v-else
                 :entries="entries"
+                :categories="categories"
                 :base-currency="baseCurrency"
                 :pair="pairFilter !== null"
                 @edit="edit"
@@ -297,6 +298,7 @@ const goTo = (cursor: string): void => {
         <EntryDialog
             v-model:open="entryOpen"
             :parties="parties"
+            :categories="categories"
             :base-currency="baseCurrency"
             :today="today"
             :entry="editedEntry"

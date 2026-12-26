@@ -6,10 +6,15 @@ import { index as mortgagePages } from '@/routes/mortgage-pages';
 
 /**
  * Why a tab has nothing to show, and where to go about it: no closed month at all (statistics read closed months, and
- * the months page is where one is closed), no closed month in the range asked for, or no mortgage to read interest from.
+ * the months page is where one is closed), no closed or no opened month in the range asked for, or no mortgage to read interest from.
  */
 defineProps<{
-    reason: 'closed-months' | 'range' | 'mortgage' | 'mortgage-range';
+    reason:
+        | 'closed-months'
+        | 'opened-months'
+        | 'range'
+        | 'mortgage'
+        | 'mortgage-range';
 }>();
 
 const { t } = useTranslate();
@@ -27,6 +32,24 @@ const { t } = useTranslate();
                 {{
                     t(
                         'Statistics read the months you have closed. A month that is open or only planned is not counted, and nothing is made up for it. Close a month and its figures appear here.',
+                    )
+                }}
+            </p>
+            <Link
+                :href="monthPages()"
+                class="font-medium underline underline-offset-4"
+            >
+                {{ t('Go to the months') }}
+            </Link>
+        </template>
+        <template v-else-if="reason === 'opened-months'">
+            <p class="font-medium">
+                {{ t('No opened month in this range') }}
+            </p>
+            <p class="max-w-prose text-muted-foreground">
+                {{
+                    t(
+                        'The categories are read from the months you have opened. Open a month, or choose another range.',
                     )
                 }}
             </p>

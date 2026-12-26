@@ -9,7 +9,8 @@ import type { MoneyResource } from '@/typefinder/resources';
 
 /**
  * What a month went to, a bar for each category with its name, its amount and its share of the total. Each is a button that
- * chooses it, and gives the choice up again. The bars are drawn against the largest of them.
+ * chooses it, and gives the choice up again. The bars are drawn against the largest of them. The slot is for
+ * what can be done about that which has no category.
  */
 const props = defineProps<{
     rows: ShownRow[];
@@ -89,6 +90,9 @@ const choose = (key: string): void => {
                     aria-hidden="true"
                 />
             </button>
+            <div v-if="bar.key === 'uncategorised'" class="px-2 pb-1">
+                <slot name="uncategorised" />
+            </div>
         </li>
     </ul>
 </template>

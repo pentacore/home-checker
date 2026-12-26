@@ -1,0 +1,584 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Categories\Category;
+use App\Categories\CategoryEditor;
+use App\Costs\CostItem;
+use App\Costs\CostMonthLine;
+use App\Costs\MonthStatus;
+use App\Ledger\LedgerEntry;
+use App\Models\User;
+use App\Personal\PaymentDirection;
+use App\Personal\PersonalMonthEditor;
+use App\Personal\PersonalMonthLine;
+use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\PersonalHome;
+use Tests\Support\SpendingHome;
+use Tests\Support\StatisticsFixtures;
+
+/*
+ * Choosing categories, the household's list of them and its picture by category, on a phone and on a wide screen: that they
+ * fit, that a choice is saved as it is made and told, and that what is refused or lost shows what is saved.
+ */
+
+const CATEGORIES_FIT = 'document.documentElement.scrollWidth <= window.innerWidth';
+
+beforeEach(function (): void {
+    $this->travelTo('2026-12-17 10:00:00');
+    Http::fake(['api.frankfurter.dev/*' => Http::response('', 404)]);
+
+    $this->home = SpendingHome::make();
+    $this->household = $this->home->household;
+    $this->sam = $this->home->sam;
+    $this->kim = User::factory()->inHousehold($this->household)->contributor()->create(['name' => 'Kim']);
+    $this->kim->contributions()->delete();
+    $this->categories = [];
+
+    foreach (['Boende', 'Mat', 'Transport', 'Hälsa', 'Nöjen', 'Abonnemang'] as $order => $name) {
+        $this->categories[$name] = Category::factory()->for($this->household)->create(['name' => $name, 'sort_order' => $order + 1])->id;
+    }
+
+    $this->cost = $this->household->costItems()->sole();
+    $this->cost->update(['name' => 'Avgift']);
+
+    $this->gym = PersonalHome::payment($this->sam, 'Gym', 39900);
+    PersonalHome::payment($this->sam, 'Tidning', 12900)->update(['category_id' => $this->categories['Nöjen']]);
+    PersonalHome::debt($this->sam, 'Billån');
+});
+
+/** The months of the household: November closed, with a line made by hand, and the present one open. */
+function categoriesMonths(mixed $test): void
+{
+    $lines = fn (int $food): array => [
+        ['name' => 'Avgift', 'group' => 'Boende', 'base' => 1200000, 'item' => $test->cost],
+        ['name' => 'Matkasse', 'group' => 'Mat', 'base' => $food, 'savings' => 50000],
+        ['name' => 'Målning', 'group' => 'Övrigt', 'base' => 250000],
+    ];
+    StatisticsFixtures::month($test->household, '2026-08', $lines(310000));
+    StatisticsFixtures::month($test->household, '2026-10', $lines(420000));
+    StatisticsFixtures::month($test->household, '2026-11', $lines(500000));
+    StatisticsFixtures::month($test->household, '2026-12', $lines(450000), ['open' => true]);
+}
+
+function categoriesColour(mixed $test): void
+{
+    $test->cost->update(['category_id' => $test->categories['Boende']]);
+    CostMonthLine::query()->where('item_name', 'Matkasse')->update(['category_id' => $test->categories['Mat']]);
+}
+
+/** Signs someone in, with everyone's language set. */
+function categoriesSignIn(mixed $test, User $user, string $locale = 'sv'): void
+{
+    User::query()->update(['locale' => $locale]);
+    $test->actingAs($user->refresh())->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()]);
+}
+
+function categoriesPage(mixed $visit, int $width = 375, string $scheme = 'light'): mixed
+{
+    $page = ($scheme === 'dark' ? $visit->inDarkMode() : $visit)->resize($width, 812)->assertNoSmoke();
+    $page->script(pageRenderedScript());
+
+    return $page;
+}
+
+function categoriesWait(mixed $page, string $condition): void
+{
+    $page->script(waitUntilScript($condition));
+}
+
+function categoriesText(mixed $page, string $selector = 'main'): string
+{
+    return (string) $page->script('document.querySelector('.json_encode($selector, JSON_THROW_ON_ERROR).').innerText.replace(/\s+/g, " ").trim()');
+}
+
+function categoriesShot(mixed $page, string $name): void
+{
+    categoriesWait($page, 'document.getAnimations().every((animation) => animation.playState !== "running")');
+    $page->screenshot(! $page->script("document.querySelector('[role=\"dialog\"]') !== null"), "categories-{$name}");
+}
+
+/** Chooses in a field; the list is closed again when it is done. */
+function categoriesChoose(mixed $page, string $field, string $choice): void
+{
+    $page->click($field);
+    $page->click("[role=\"option\"]:has-text(\"{$choice}\")");
+    categoriesWait($page, "!document.querySelector('[role=\"option\"]')");
+}
+
+/** Waits for what a row says of its choice. */
+function categoriesTold(mixed $page, string $row, string $status): string
+{
+    categoriesWait($page, "document.querySelector('[data-row=\"{$row}\"] [data-status=\"{$status}\"]')");
+
+    return categoriesText($page, "[data-row=\"{$row}\"] [data-status]");
+}
+
+/** Keeps what changes something, with its body, in `window.sent`; and does with it what is asked: `hold`, `lose` the answer. */
+function categoriesWatch(mixed $page, string $do = ''): void
+{
+    $page->script(<<<JS
+        (() => {
+            const { open, send } = XMLHttpRequest.prototype;
+            const held = [];
+            window.sent = [];
+            window.whatToDo = '{$do}';
+            window.letGo = () => { window.whatToDo = ''; held.splice(0).forEach((go) => go()); };
+            XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                this.changes = method.toUpperCase() !== 'GET';
+
+                if (this.changes && window.whatToDo === 'lose') {
+                    this.addEventListener('load', (event) => {
+                        event.stopImmediatePropagation();
+                        this.dispatchEvent(new ProgressEvent('error'));
+                    });
+                }
+
+                return open.call(this, method, url, ...rest);
+            };
+            XMLHttpRequest.prototype.send = function (body) {
+                if (this.changes) {
+                    window.sent.push(typeof body === 'string' ? JSON.parse(body) : null);
+                }
+
+                if (this.changes && window.whatToDo === 'hold') {
+                    held.push(() => send.call(this, body));
+                } else {
+                    send.call(this, body);
+                }
+            };
+        })()
+        JS);
+}
+
+it('saves a category as it is chosen, for what is private and what is shared', function (int $width, string $locale, string $scheme): void {
+    categoriesMonths($this);
+    $sv = $locale === 'sv';
+    categoriesSignIn($this, $this->sam, $locale);
+    $page = categoriesPage(visit('/personal/categories'), $width, $scheme);
+    categoriesShot($page, "choose-{$width}-{$locale}");
+
+    expect(categoriesText($page, '[data-testid="household"]'))
+        ->toContain($sv ? 'alla förvaltare ser vad du väljer här, och det hamnar i historiken' : 'every manager sees what you choose here, and it is written in the history')
+        ->and(categoriesText($page, '[data-testid="own"]'))->not->toContain('Avgift')
+        ->and($page->script("[...document.querySelectorAll('[data-testid=\"own\"] [data-row]')].map((row) => row.dataset.row)"))->toBe(['Gym', 'Tidning', 'Billån'])
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    expect(categoriesTold($page, 'Gym', 'saved'))->toBe($sv ? 'Sparat: Hälsa' : 'Saved: Hälsa')
+        ->and($this->gym->refresh()->category_id)->toBe($this->categories['Hälsa'])
+        ->and(categoriesText($page, '[data-testid="announcement"]'))->toBe($sv ? 'Gym: Sparat: Hälsa' : 'Gym: Saved: Hälsa')
+        // It stays where it was, though it would be sorted among those with a category.
+        ->and($page->script("document.querySelector('[data-row]').dataset.row"))->toBe('Gym');
+
+    categoriesChoose($page, '[data-row="Avgift"] button', 'Boende');
+    categoriesTold($page, 'Avgift', 'saved');
+    expect($this->cost->refresh()->category_id)->toBe($this->categories['Boende']);
+
+    // A line of a closed month.
+    $line = CostMonthLine::query()->where('item_name', 'Målning')->whereHas('month', fn (Builder $month) => $month->where('month', '2026-11-01'))->sole();
+    $field = "#category-householdLines-{$line->id}";
+    categoriesChoose($page, $field, 'Boende');
+    categoriesWait($page, "document.querySelector('{$field}').closest('li').querySelector('[data-status=\"saved\"]')");
+    expect($line->refresh()->category_id)->toBe($this->categories['Boende'])
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    categoriesShot($page, "chosen-{$width}-{$locale}");
+    $page->assertNoSmoke();
+})->with([[375, 'sv', 'light'], [375, 'en', 'dark'], [1280, 'sv', 'light'], [1280, 'en', 'dark']]);
+
+it('shows a contributor nothing of the household', function (): void {
+    PersonalHome::payment($this->kim, 'Kims telefon', 19900);
+    categoriesSignIn($this, $this->kim);
+    $page = categoriesPage(visit('/personal/categories'));
+    categoriesShot($page, 'choose-contributor-375-sv');
+
+    expect($page->script("[...document.querySelectorAll('[data-row]')].map((row) => row.dataset.row)"))->toBe(['Kims telefon'])
+        ->and($page->script("document.querySelector('[data-testid=\"household\"]')"))->toBeNull()
+        ->and($page->script("[...document.querySelectorAll('main a')].map((link) => new URL(link.href).pathname)"))->toBe(['/personal/expenses']);
+
+    categoriesChoose($page, '[data-row="Kims telefon"] button', 'Abonnemang');
+    categoriesTold($page, 'Kims telefon', 'saved');
+    expect($this->kim->personalPayments()->sole()->category_id)->toBe($this->categories['Abonnemang']);
+});
+
+it("saves a category for a line in one's own closed month", function (): void {
+    $this->travelTo('2026-11-20 10:00:00');
+    $months = resolve(PersonalMonthEditor::class);
+    $month = $months->open($this->sam, PersonalHome::month('2026-11'));
+    $line = PersonalMonthLine::factory()->for($month, 'month')->create(['name' => 'Present', 'direction' => PaymentDirection::Out, 'personal_payment_id' => null]);
+    $months->close($month, true);
+    $this->travelTo('2026-12-17 10:00:00');
+
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'));
+    expect(categoriesText($page, '[data-testid="own"]'))->toContain('Engångsrader i Min månad')->toContain('november 2026');
+
+    categoriesChoose($page, '[data-row="Present"] button', 'Nöjen');
+    expect(categoriesTold($page, 'Present', 'saved'))->toBe('Sparat: Nöjen')
+        ->and($line->refresh()->category_id)->toBe($this->categories['Nöjen'])
+        ->and($month->refresh()->status)->toBe(MonthStatus::Closed);
+});
+
+it('ends with the last of quick changes', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'));
+    categoriesWatch($page, 'hold');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+    categoriesWait($page, 'window.sent.length === 1');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Transport');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Nöjen');
+    expect(categoriesTold($page, 'Gym', 'saving'))->toBe('Sparar …')
+        ->and(categoriesText($page, '[data-row="Gym"] button'))->toBe('Nöjen');
+
+    $page->script('window.letGo()');
+    expect(categoriesTold($page, 'Gym', 'saved'))->toBe('Sparat: Nöjen')
+        ->and($page->script('window.sent.map((body) => body.category_id)'))->toBe([$this->categories['Hälsa'], $this->categories['Nöjen']])
+        ->and($this->gym->refresh()->category_id)->toBe($this->categories['Nöjen']);
+});
+
+it('puts back what is saved when a choice is refused, and says why', function (int $width): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'), $width);
+    // Somebody else takes the category away while the page is open.
+    resolve(CategoryEditor::class)->remove(Category::query()->findOrFail($this->categories['Transport']));
+    categoriesChoose($page, '[data-row="Tidning"] button', 'Transport');
+
+    expect(categoriesTold($page, 'Tidning', 'failed'))->toStartWith('Sparades inte. ')
+        ->and(categoriesText($page, '[data-row="Tidning"] button'))->toBe('Nöjen')
+        ->and(categoriesText($page, '[data-testid="announcement"]'))->toStartWith('Tidning: Sparades inte.')
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    categoriesShot($page, "refused-{$width}-sv");
+
+    // The page has been read again, so it is not offered any longer.
+    $page->click('[data-row="Gym"] button');
+    categoriesWait($page, "document.querySelector('[role=\"option\"]')");
+    expect($page->script("[...document.querySelectorAll('[role=\"option\"]')].map((option) => option.innerText.trim())"))->toBe(['Utan kategori', 'Boende', 'Mat', 'Hälsa', 'Nöjen', 'Abonnemang']);
+})->with([375, 1280]);
+
+it('says that a choice is saved when only the answer was lost', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/categories'));
+    categoriesWatch($page, 'lose');
+    categoriesChoose($page, '[data-row="Gym"] button', 'Hälsa');
+
+    expect(categoriesTold($page, 'Gym', 'saved'))->toBe('Sparat: Hälsa')
+        ->and($this->gym->refresh()->category_id)->toBe($this->categories['Hälsa'])
+        ->and($page->script('window.sent.length'))->toBe(1);
+});
+
+it('is there from the page for expenses', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/personal/expenses'));
+    $this->home->open();
+    $page->navigate('/personal/expenses');
+    $page->script(pageRenderedScript());
+    categoriesWait($page, "document.querySelector('[data-bar=\"uncategorised\"]')");
+    categoriesShot($page, 'link-375-sv');
+    expect($page->script("document.querySelector('[data-bar=\"uncategorised\"]').closest('li').querySelector('a').innerText.trim()"))->toBe('Välj kategorier');
+
+    $page->click('[data-testid="choose-categories"]');
+    categoriesWait($page, "location.pathname === '/personal/categories' && document.querySelector('[data-row=\"Gym\"]')");
+});
+
+it('adds, renames, moves, removes and brings back a category', function (int $width, string $locale, string $scheme): void {
+    $sv = $locale === 'sv';
+    $this->gym->update(['category_id' => $this->categories['Transport']]);
+    categoriesSignIn($this, $this->sam, $locale);
+    $page = categoriesPage(visit('/settings/categories'), $width, $scheme);
+    $names = "[...document.querySelectorAll('[data-testid=\"categories\"] [data-category]')].map((row) => row.dataset.category)";
+    expect($page->script(CATEGORIES_FIT))->toBeTrue()
+        ->and(categoriesText($page, '[data-testid="count"]'))->toBe($sv ? '6 av högst 50' : '6 of at most 50');
+
+    // Taken, in other letters.
+    $page->type('#category-name', 'mat')->press($sv ? 'Lägg till' : 'Add');
+    categoriesWait($page, "document.querySelector('#category-name-error').innerText.trim() !== ''");
+    expect($this->household->categories()->count())->toBe(6);
+    categoriesShot($page, "settings-taken-{$width}-{$locale}");
+    $page->clear('#category-name')->type('#category-name', 'Resor')->press($sv ? 'Lägg till' : 'Add');
+    categoriesWait($page, "{$names}.includes('Resor')");
+    expect(categoriesText($page, '[data-testid="told"]'))->toBe($sv ? 'Resor är tillagd.' : 'Resor is added.')
+        ->and($page->script("document.querySelector('#category-name').value"))->toBe('');
+
+    // Two steps up, quicker than they are saved; the focus stays on the button.
+    $up = "[data-move=\"{$this->household->categories()->firstWhere('name', 'Resor')->id}:-1\"]";
+    $page->click($up)->click($up);
+    categoriesWait($page, "{$names}.join() === 'Boende,Mat,Transport,Hälsa,Resor,Nöjen,Abonnemang'");
+    expect($page->script("document.activeElement === document.querySelector('{$up}')"))->toBeTrue()
+        ->and(categoriesText($page, '[data-testid="told"]'))->toBe($sv ? 'Resor är nummer 5 av 7.' : 'Resor is number 5 of 7.');
+    $page->wait(1);
+    expect($this->household->categories()->pluck('name')->all())->toBe(['Boende', 'Mat', 'Transport', 'Hälsa', 'Resor', 'Nöjen', 'Abonnemang'])
+        ->and($page->script("{$names}.join()"))->toBe('Boende,Mat,Transport,Hälsa,Resor,Nöjen,Abonnemang');
+
+    // To the top, where the button is of no use any longer.
+    $down = "[data-move=\"{$this->categories['Mat']}:1\"]";
+    $page->click("[data-move=\"{$this->categories['Mat']}:-1\"]");
+    categoriesWait($page, "document.activeElement === document.querySelector('{$down}')");
+
+    $page->click('[data-category="Nöjen"] [data-testid="rename"]');
+    categoriesWait($page, "document.querySelector('#category-new-name')?.value === 'Nöjen'");
+    $page->clear('#category-new-name')->type('#category-new-name', 'Hälsa')->click('[data-testid="save-name"]');
+    categoriesWait($page, "document.querySelector('#category-new-name-error').innerText.trim() !== ''");
+    $page->clear('#category-new-name')->type('#category-new-name', 'Fritid')->click('[data-testid="save-name"]');
+    categoriesWait($page, "!document.querySelector('[role=\"dialog\"]') && {$names}.includes('Fritid')");
+
+    $page->click('[data-category="Transport"] [data-testid="remove"]');
+    categoriesWait($page, "document.querySelector('[data-testid=\"confirm-delete\"]')");
+    expect(categoriesText($page, '[role="dialog"]'))->toContain($sv ? 'Kan inte väljas mer. Det som redan har kategorin behåller den.' : 'Cannot be chosen any more. What already has the category keeps it.');
+    categoriesShot($page, "settings-remove-{$width}-{$locale}");
+    $page->click('[data-testid="confirm-delete"]');
+    categoriesWait($page, "document.querySelector('[data-testid=\"removed\"] [data-category=\"Transport\"]') && !document.querySelector('[role=\"dialog\"]')");
+    expect($this->gym->refresh()->category_id)->toBe($this->categories['Transport'])
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    categoriesShot($page, "settings-{$width}-{$locale}");
+
+    $page->click('[data-testid="removed"] [data-category="Transport"] button');
+    categoriesWait($page, "{$names}.at(-1) === 'Transport'");
+    $page->assertNoSmoke();
+})->with([[375, 'sv', 'light'], [1280, 'en', 'dark'], [375, 'en', 'dark'], [1280, 'sv', 'light']]);
+
+it('says that a removed category is back when its name is added, and that there is room for no more', function (): void {
+    resolve(CategoryEditor::class)->remove(Category::query()->findOrFail($this->categories['Transport']));
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/settings/categories'));
+    $page->type('#category-name', 'transport')->press('Lägg till');
+    categoriesWait($page, "document.querySelector('[data-testid=\"told\"]').innerText.trim() !== ''");
+    expect(categoriesText($page, '[data-testid="told"]'))->toBe('Transport var borttagen och är tillbaka.');
+
+    Category::factory()->for($this->household)->count(44)->sequence(fn ($sequence): array => ['name' => 'Kategori '.$sequence->index, 'sort_order' => 100 + $sequence->index])->create();
+    $page->type('#category-name', 'En till')->press('Lägg till');
+    categoriesWait($page, "document.querySelector('[data-testid=\"add-category\"] [data-testid=\"api-action-alert\"]')");
+    expect(categoriesText($page, '[data-testid="add-category"] [data-testid="api-action-alert"]'))->toContain('högst 50');
+});
+
+it('loses nothing when two change the list, and shows what is saved', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/settings/categories'));
+    // Alex adds one, renames one and removes one meanwhile.
+    $editor = resolve(CategoryEditor::class);
+    $editor->create($this->household, 'Resor');
+    $editor->rename(Category::query()->findOrFail($this->categories['Boende']), 'Hem');
+    $editor->remove(Category::query()->findOrFail($this->categories['Hälsa']));
+
+    $names = "[...document.querySelectorAll('[data-testid=\"categories\"] [data-category]')].map((row) => row.dataset.category).join()";
+
+    $page->click("[data-move=\"{$this->categories['Mat']}:-1\"]");
+    categoriesWait($page, "{$names} === 'Mat,Hem,Transport,Nöjen,Abonnemang,Resor'");
+    expect($this->household->categories()->whereNull('removed_at')->pluck('name')->all())->toBe(['Mat', 'Hem', 'Transport', 'Nöjen', 'Abonnemang', 'Resor']);
+
+    // One that somebody has removed has no place: the list goes back, and it is told.
+    $editor->remove(Category::query()->findOrFail($this->categories['Nöjen']));
+    $page->click("[data-move=\"{$this->categories['Nöjen']}:-1\"]");
+    categoriesWait($page, "{$names} === 'Mat,Hem,Transport,Abonnemang,Resor' && document.querySelector('[data-testid=\"api-action-alert\"]')");
+    categoriesShot($page, 'settings-refused-375-sv');
+});
+
+it('keeps the order and the focus when an older reading of the list comes late', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/settings/categories'));
+    // The first reading is done at the server, but its answer is held until the second move is saved.
+    $page->script(<<<'JS'
+        (() => {
+            const { open } = XMLHttpRequest.prototype;
+            window.saved = 0;
+            XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+                this.addEventListener('load', (event) => {
+                    if (method.toUpperCase() !== 'GET') {
+                        window.saved++;
+                    } else if (!window.late) {
+                        event.stopImmediatePropagation();
+                        window.late = () => this.dispatchEvent(new ProgressEvent('load'));
+                    }
+                });
+
+                return open.call(this, method, url, ...rest);
+            };
+        })()
+        JS);
+    $names = "[...document.querySelectorAll('[data-testid=\"categories\"] [data-category]')].map((row) => row.dataset.category).join()";
+    $up = "[data-move=\"{$this->categories['Abonnemang']}:-1\"]";
+
+    $page->click($up);
+    categoriesWait($page, 'window.saved === 1 && window.late');
+    $page->click($up);
+    categoriesWait($page, 'window.saved === 2');
+    $page->wait(1);
+    $page->script('window.late()');
+    $page->wait(1);
+
+    expect($page->script($names))->toBe('Boende,Mat,Transport,Abonnemang,Hälsa,Nöjen')
+        ->and($page->script("document.activeElement === document.querySelector('{$up}')"))->toBeTrue()
+        ->and($this->household->categories()->pluck('name')->all())->toBe(['Boende', 'Mat', 'Transport', 'Abonnemang', 'Hälsa', 'Nöjen']);
+});
+
+it('shows the household by category, and says that it is only what is shared', function (int $width, string $locale, string $scheme): void {
+    categoriesMonths($this);
+    categoriesColour($this);
+    $this->home->expense(987600, description: 'Hemlig resa');
+    $this->home->entry($this->sam, 60000, categoryId: $this->categories['Mat']);
+
+    $sv = $locale === 'sv';
+    categoriesSignIn($this, $this->sam, $locale);
+    $page = categoriesPage(visit('/statistics?tab=categories'), $width, $scheme);
+    categoriesWait($page, "document.querySelector('[data-testid=\"category-bars\"]') && document.querySelector('[data-testid=\"month-columns\"] svg')");
+    $page->wait(1);
+    categoriesShot($page, "panel-{$width}-{$locale}-{$scheme}");
+
+    expect(categoriesText($page, '[data-testid="shared-only"]'))->toStartWith($sv ? 'Bara det ni delar' : 'Only what you share')
+        ->and(categoriesText($page, '[data-testid="household-total"]'))->toContain($sv ? 'Totalt i december hittills' : 'Total in December so far')
+        ->toContain($sv ? 'varav från sparande: 500,00 kr' : 'of which from savings: SEK 500.00')
+        ->and(categoriesText($page, '[data-testid="household-amount"]'))->toBe($sv ? '19 600,00 kr' : 'SEK 19,600.00')
+        ->and($page->script("[...document.querySelectorAll('[data-bar]')].map((bar) => bar.dataset.bar)"))->toBe([(string) $this->categories['Boende'], (string) $this->categories['Mat'], 'uncategorised'])
+        ->and($page->script("document.querySelector('[data-testid=\"difference\"]')"))->toBeNull()
+        ->and(categoriesText($page, '[data-testid="month-notes"]'))->toContain($sv ? 'Aldrig öppnade' : 'Never opened')
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+
+    $page->click("[data-bar=\"{$this->categories['Mat']}\"]");
+    categoriesWait($page, "document.querySelector('[aria-pressed=\"true\"][data-bar]')");
+    categoriesChoose($page, '#categories-month', $sv ? 'november 2026' : 'November 2026');
+    expect(categoriesText($page, '[data-testid="difference"]'))->toContain($sv ? '800,00 kr mer än i oktober' : 'SEK 800.00 more than in October')
+        ->and($page->script("document.querySelector('[data-testid=\"not-closed\"]')"))->toBeNull();
+    $page->wait(1);
+    categoriesShot($page, "panel-chosen-{$width}-{$locale}-{$scheme}");
+    $page->assertNoSmoke();
+})->with([[375, 'sv', 'light'], [375, 'en', 'dark'], [1280, 'sv', 'light'], [1280, 'en', 'dark']]);
+
+it('marks a month where a cost has no figure, and compares it with none', function (int $width): void {
+    categoriesColour($this);
+
+    foreach (['2026-10', '2026-11'] as $month) {
+        StatisticsFixtures::month($this->household, $month, [
+            ['name' => 'Avgift', 'group' => 'Boende', 'base' => 1200000, 'item' => $this->cost],
+            ['name' => 'Målning', 'group' => 'Övrigt', 'base' => 250000],
+        ], ['open' => true]);
+    }
+
+    CostMonthLine::query()->where('item_name', 'Målning')->whereHas('month', fn (Builder $month) => $month->where('month', '2026-10-01'))->sole()->update(['base_minor' => null]);
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/statistics?tab=categories'), $width);
+    categoriesWait($page, "document.querySelector('[data-testid=\"household-total\"]')");
+
+    // November is whole, but the month before it is not.
+    expect(categoriesText($page, '[data-testid="household-total"]'))->toContain('Totalt i november')
+        ->and($page->script("document.querySelector('[data-testid=\"difference\"]')"))->toBeNull()
+        ->and($page->script("document.querySelector('[data-testid=\"incomplete\"]')"))->toBeNull()
+        ->and(categoriesText($page, '[data-testid="month-notes"]'))->toBe('Saknar siffra för någon kostnad: okt. 2026');
+
+    categoriesChoose($page, '#categories-month', 'oktober 2026');
+    expect(categoriesText($page, '[data-testid="incomplete"]'))->toContain('räknas som noll')
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    $page->wait(1);
+    categoriesShot($page, "panel-incomplete-{$width}-sv");
+})->with([375, 1280]);
+
+it('says where to begin when no month is opened', function (): void {
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/statistics?tab=categories'));
+    categoriesWait($page, "document.querySelector('[data-testid=\"statistics-empty\"]')");
+    expect($page->script("document.querySelector('[data-testid=\"statistics-empty\"]').dataset.reason"))->toBe('opened-months')
+        ->and($page->script("document.querySelector('[data-testid=\"range-form\"]') !== null"))->toBeTrue();
+});
+
+it('gives an expense in the ledger a category, and sends none that was not touched', function (int $width): void {
+    $entry = $this->home->entry($this->sam, categoryId: $this->categories['Mat']);
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/ledger'), $width);
+    categoriesWatch($page);
+    expect(categoriesText($page, '[data-testid="entry-category"]'))->toBe('Kategori: Mat');
+
+    $page->click('[data-testid="edit-entry"]');
+    categoriesWait($page, "document.querySelector('#entry-category')");
+    $page->click('[data-testid="save-entry"]');
+    categoriesWait($page, "!document.querySelector('[role=\"dialog\"]')");
+    expect($page->script("'category_id' in window.sent[0]"))->toBeFalse()
+        ->and($entry->refresh()->category_id)->toBe($this->categories['Mat']);
+
+    $page->click('[data-testid="edit-entry"]');
+    categoriesWait($page, "document.querySelector('#entry-category')");
+    categoriesChoose($page, '#entry-category', 'Nöjen');
+    categoriesShot($page, "entry-{$width}-sv");
+    // What a debt is, and what it is not.
+    categoriesChoose($page, '#entry-kind', 'Skuld');
+    expect($page->script("document.querySelector('#entry-category')"))->toBeNull()
+        ->and(categoriesText($page, '[role="dialog"]'))->toContain('Pengar som någon lämnade över')->toContain('välj Utgift i stället');
+    categoriesShot($page, "entry-debt-{$width}-sv");
+    categoriesChoose($page, '#entry-kind', 'Utgift');
+    $page->click('[data-testid="save-entry"]');
+    categoriesWait($page, "document.querySelector('[data-testid=\"entry-category\"]').innerText.includes('Nöjen')");
+    expect(LedgerEntry::query()->sole()->category_id)->toBe($this->categories['Nöjen']);
+})->with([375, 1280]);
+
+it('gives a new cost and a one-off line a category', function (): void {
+    categoriesMonths($this);
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit('/costs'));
+    categoriesWatch($page);
+    expect(categoriesText($page, '[data-testid="item-category"]'))->toBe('Utan kategori');
+
+    foreach (['Bredband' => null, 'Hyra' => 'Boende'] as $name => $category) {
+        $page->click('[data-testid="add-item"]');
+        categoriesWait($page, "document.querySelector('#item-name')");
+        $page->type('#item-name', $name)->type('#item-amount', '300');
+
+        if ($category !== null) {
+            categoriesChoose($page, '#item-category', $category);
+            categoriesShot($page, 'cost-375-sv');
+        }
+
+        $page->click('[data-testid="save-item"]');
+        categoriesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-item=\"{$name}\"]')");
+    }
+
+    expect($page->script("window.sent.map((body) => 'category_id' in body)"))->toBe([false, true])
+        ->and(CostItem::query()->where('name', 'Hyra')->sole()->category_id)->toBe($this->categories['Boende'])
+        ->and($page->script(CATEGORIES_FIT))->toBeTrue();
+    categoriesShot($page, 'costs-375-sv');
+
+    $page->navigate('/months/2026-12');
+    $page->script(pageRenderedScript());
+    categoriesWatch($page);
+
+    foreach (['Städning' => null, 'Lampa' => 'Boende'] as $name => $category) {
+        $page->click('[data-testid="add-one-off"]');
+        categoriesWait($page, "document.querySelector('#one-off-name')");
+        $page->type('#one-off-name', $name)->type('#one-off-amount', '400');
+        categoriesChoose($page, '#one-off-group', $this->cost->group->name);
+
+        if ($category !== null) {
+            categoriesChoose($page, '#one-off-category', $category);
+        }
+
+        $page->click('[role="dialog"] button[type="submit"]');
+        categoriesWait($page, "!document.querySelector('[role=\"dialog\"]') && document.querySelector('[data-line=\"{$name}\"]')");
+    }
+
+    expect($page->script("window.sent.map((body) => 'category_id' in body)"))->toBe([false, true])
+        ->and(CostMonthLine::query()->where('item_name', 'Lampa')->sole()->category_id)->toBe($this->categories['Boende']);
+    $page->script('window.sent.length = 0');
+    $page->click('[data-line="Målning"] [data-testid="edit-line"]');
+    categoriesWait($page, "document.querySelector('#line-category')");
+    categoriesChoose($page, '#line-category', 'Boende');
+    categoriesShot($page, 'line-375-sv');
+    $page->click('[data-testid="save-line"]');
+    categoriesWait($page, "!document.querySelector('[role=\"dialog\"]')");
+    // A line of a recurring cost goes by the cost.
+    $page->click('[data-line="Avgift"] [data-testid="edit-line"]');
+    categoriesWait($page, "document.querySelector('#line-note')");
+    expect($page->script("document.querySelector('#line-category')"))->toBeNull()
+        ->and($page->script('window.sent'))->toBe([['category_id' => $this->categories['Boende']]]);
+});
+
+it('says that what is on the bill of a card must not be entered twice', function (string $path, string $button, string $words): void {
+    $card = $this->home->card();
+    categoriesSignIn($this, $this->sam);
+    $page = categoriesPage(visit(str_replace('{card}', $card->id, $path)));
+    $page->click($button);
+    categoriesWait($page, "document.querySelector('[role=\"dialog\"] [data-testid=\"card-bill\"]')");
+    $page->script("document.querySelector('[data-testid=\"card-bill\"]').scrollIntoView({ block: 'center' })");
+    categoriesShot($page, 'card-bill-'.str_replace(' ', '-', $words).'-375-sv');
+    expect(categoriesText($page, '[data-testid="card-bill"]'))->toContain($words)->toContain('räknas det två gånger');
+})->with([
+    ['/personal/payments', '[data-testid="add-payment"]', 'Mina skulder'],
+    ['/personal/debts/{card}', '[data-testid="edit-debt"]', 'Mina betalningar'],
+]);

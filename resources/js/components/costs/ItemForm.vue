@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import CategorySelect from '@/components/CategorySelect.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import PaidMonthAfterField from '@/components/costs/PaidMonthAfterField.vue';
 import SplitRuleField from '@/components/costs/SplitRuleField.vue';
@@ -27,10 +28,14 @@ import {
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
 import { firstOfMonth, isMonthKey } from '@/lib/costs';
+import { changedCategory } from '@/lib/expenses';
 import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import { store } from '@/routes/cost-items';
 import type { SplitRule } from '@/typefinder/enums';
-import type { CostGroupResource } from '@/typefinder/resources';
+import type {
+    CategoryResource,
+    CostGroupResource,
+} from '@/typefinder/resources';
 
 /**
  * Adds a recurring cost together with its first version: what it costs and how it is split from a month on. A
@@ -40,6 +45,7 @@ const props = defineProps<{
     /** The split rules the server knows. */
     splitRules: SplitRule[];
     groups: CostGroupResource[];
+    categories: CategoryResource[];
     baseCurrency: string;
     currentMonth: string;
     /** The group the cost is added to when the dialog opens. */
@@ -56,6 +62,7 @@ const { message, run, clear } = useApiAction();
 const groupValue = ref('');
 const kind = ref<Kind>('fixed');
 const amountText = ref('');
+const category = ref<number | null>(null);
 const monthKey = ref(props.currentMonth);
 const localErrors = ref<{
     name?: string;
@@ -99,6 +106,7 @@ watch(open, (isOpen) => {
     form.split_rule = start?.default_split_rule ?? 'equal';
     kind.value = 'fixed';
     amountText.value = '';
+    category.value = null;
     monthKey.value = props.currentMonth;
     localErrors.value = {};
     clear();
@@ -121,6 +129,7 @@ const fields = [
     'amount_minor',
     'split_rule',
     'valid_from',
+    'category_id',
 ];
 
 function save(): void {
@@ -171,6 +180,7 @@ function save(): void {
                     currency: data.currency,
                     split_rule: data.split_rule,
                     valid_from: firstOfMonth(monthKey.value),
+                    ...changedCategory(category.value, null),
                     ...(isUtility.value
                         ? {
                               utility_kind: kind.value,
@@ -243,6 +253,13 @@ function save(): void {
                         :message="localErrors.group || errorOf('cost_group_id')"
                     />
                 </div>
+
+                <CategorySelect
+                    id="item-category"
+                    v-model="category"
+                    :categories="categories"
+                    :error="errorOf('category_id')"
+                />
 
                 <div class="grid gap-2">
                     <Label for="item-kind">{{ t('Kind') }}</Label>

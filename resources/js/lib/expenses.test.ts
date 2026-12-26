@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     allEntries,
     categoryColor,
+    changedCategory,
     chosenKey,
     comparedWith,
     differenceText,
@@ -428,6 +429,15 @@ describe('categoryColor', () => {
 
     it('is neutral for what is no category', () => {
         expect(categoryColor(categories, null)).toBe('var(--muted-foreground)');
+    });
+});
+
+describe('changedCategory', () => {
+    it('sends nothing of a category that was not touched', () => {
+        expect(changedCategory(null, null)).toEqual({});
+        expect(changedCategory(4, 4)).toEqual({});
+        expect(changedCategory(4, null)).toEqual({ category_id: 4 });
+        expect(changedCategory(null, 4)).toEqual({ category_id: null });
     });
 });
 

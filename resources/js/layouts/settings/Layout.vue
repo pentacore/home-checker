@@ -9,6 +9,7 @@ import { useTranslate } from '@/composables/useTranslate';
 import { toUrl } from '@/lib/utils';
 import { index as apiTokens } from '@/routes/api-tokens';
 import { edit as editAppearance } from '@/routes/appearance';
+import { edit as editCategories } from '@/routes/category-settings';
 import { edit as editHousehold } from '@/routes/household-settings';
 import { index as members } from '@/routes/member-settings';
 import { edit as editProfile } from '@/routes/profile';
@@ -19,11 +20,15 @@ const { t } = useTranslate();
 
 const page = usePage();
 
-/** The household and its members are for managers; a contributor's request for them is refused. */
+/** The household, its categories and its members are for managers; a contributor's request for them is refused. */
 const managerNavItems: NavItem[] = [
     {
         title: 'Household',
         href: editHousehold(),
+    },
+    {
+        title: 'Categories',
+        href: editCategories(),
     },
     {
         title: 'Members',

@@ -9,6 +9,7 @@ use App\Costs\MonthKey;
 use App\Costs\RuleBook;
 use App\Costs\SplitRule;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CategoryResource;
 use App\Http\Resources\CostGroupResource;
 use App\Http\Resources\CostItemResource;
 use App\Http\Resources\CostItemVersionResource;
@@ -26,13 +27,14 @@ final class CostController extends Controller
 {
     /**
      * The groups, and every item with the version in force this month (`current`, null before its first version and
-     * after its `last_month`) and all its versions, the latest `valid_from` first.
+     * after its `last_month`) and all its versions, the latest `valid_from` first. `categories` are the names of theirs, and what a new one can have.
      */
     #[TypefinderPage(
         component: 'costs/Index',
         props: [
             'groups' => 'list<'.CostGroupResource::class.'>',
             'items' => 'list<'.CostItemResource::class.'&array{current: ?'.CostItemVersionResource::class.', versions: list<'.CostItemVersionResource::class.'>}>',
+            'categories' => 'list<'.CategoryResource::class.'>',
             'splitRules' => 'list<'.SplitRule::class.'>',
             'currentMonth' => 'string',
             'baseCurrency' => 'string',
@@ -64,6 +66,7 @@ final class CostController extends Controller
         return Inertia::render('costs/Index', [
             'groups' => CostGroupResource::collection($groups)->response($request)->getData(true)['data'],
             'items' => $rows,
+            'categories' => CategoryResource::collection($household->categories()->get())->response($request)->getData(true)['data'],
             'splitRules' => array_map(static fn (SplitRule $rule): string => $rule->value, SplitRule::cases()),
             'currentMonth' => MonthKey::format($current),
             'baseCurrency' => $household->base_currency,

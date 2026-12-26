@@ -2,6 +2,7 @@
 import { router, useHttp, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import CategorySelect from '@/components/CategorySelect.vue';
 import InputError from '@/components/InputError.vue';
 import ShareFields from '@/components/ledger/ShareFields.vue';
 import { Button } from '@/components/ui/button';
@@ -27,12 +28,14 @@ import { useShareSplit } from '@/composables/useShareSplit';
 import type { SharePart } from '@/composables/useShareSplit';
 import { useTranslate } from '@/composables/useTranslate';
 import { parseDecimalInput } from '@/lib/decimalInput';
+import { changedCategory } from '@/lib/expenses';
 import { inferSplit, parsePartyKey, partiesFor, partyKey } from '@/lib/ledger';
 import type { PartyRef } from '@/lib/ledger';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { store, update } from '@/routes/ledger-entries';
 import type { EntryKind, SplitMode } from '@/typefinder/enums';
 import type {
+    CategoryResource,
     LedgerEntryResource,
     PartyResource,
 } from '@/typefinder/resources';
@@ -58,6 +61,8 @@ export type EntryDraft = {
  */
 const props = defineProps<{
     parties: PartyResource[];
+    /** What an expense can be for. */
+    categories: CategoryResource[];
     baseCurrency: string;
     /** The day the household is on. */
     today: string;
@@ -81,6 +86,7 @@ const recipientKey = ref('');
 const totalText = ref('');
 const currency = ref('');
 const rateText = ref('');
+const category = ref<number | null>(null);
 const errors = ref<{
     description?: string;
     total?: string;
@@ -99,7 +105,16 @@ const form = useHttp({
     rate: null as string | null,
     split: null as SplitMode | null,
     parts: [] as SharePart[],
-});
+}).transform((data) => ({
+    ...data,
+    ...(isExpense.value
+        ? changedCategory(category.value, props.entry?.category_id ?? null)
+        : {}),
+}));
+
+/** The API's error for a field that the form's own data does not have. */
+const errorOf = (field: string): string | undefined =>
+    (form.errors as Record<string, string | undefined>)[field];
 
 const isExpense = computed(() => kind.value === 'expense');
 const code = computed(() => currency.value.trim().toUpperCase());
@@ -155,7 +170,7 @@ const blurb = computed(
                 'Someone paid for something that is shared between several people. The payer may be one of them: their own share is nobody’s debt.',
             ),
             debt: t(
-                'Someone lent money to one other person, who now owes the whole amount.',
+                'Money that someone handed over to one other person, who now owes the whole amount. If something was bought for the other person, choose Expense instead and give them the whole share.',
             ),
             payment: t(
                 'Money handed over to settle a debt. It is counted as the other way round of an IOU, so the balance between the two shrinks.',
@@ -223,6 +238,8 @@ watch(open, (isOpen) => {
     if (!isOpen) {
         return;
     }
+
+    category.value = props.entry?.category_id ?? null;
 
     if (props.entry === null) {
         startNew(props.draft);
@@ -339,6 +356,7 @@ function save(): void {
                 'currency',
                 'rate',
                 'split',
+                'category_id',
             ],
             onSuccess: () => {
                 open.value = false;
@@ -406,6 +424,15 @@ function save(): void {
                         :message="errors.description || form.errors.description"
                     />
                 </div>
+
+                <CategorySelect
+                    v-if="isExpense"
+                    id="entry-category"
+                    v-model="category"
+                    :categories="categories"
+                    :current="entry?.category_id"
+                    :error="errorOf('category_id')"
+                />
 
                 <div class="grid grid-cols-1 gap-2">
                     <Label for="entry-payer">

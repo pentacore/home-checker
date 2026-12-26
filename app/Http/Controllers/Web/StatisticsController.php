@@ -11,6 +11,8 @@ use App\Http\Requests\Api\ChangesRequest;
 use App\Http\Requests\Api\ItemsStatisticsRequest;
 use App\Http\Requests\Api\StatisticsRangeRequest;
 use App\Http\Requests\Api\YearOverYearRequest;
+use App\Http\Resources\CategoryResource;
+use App\Http\Resources\Statistics\CategoriesResource;
 use App\Http\Resources\Statistics\ChangesResource;
 use App\Http\Resources\Statistics\InterestResource;
 use App\Http\Resources\Statistics\ItemsResource;
@@ -18,6 +20,7 @@ use App\Http\Resources\Statistics\OverviewResource;
 use App\Http\Resources\Statistics\UtilitiesResource;
 use App\Http\Resources\Statistics\YearOverYearResource;
 use App\Http\Rules\StatisticsRules;
+use App\Statistics\CategorySeries;
 use App\Statistics\ChangesSince;
 use App\Statistics\ClosedMonths;
 use App\Statistics\HouseholdParties;
@@ -37,7 +40,7 @@ use Inertia\Response;
 use Pentacore\Typefinder\Attributes\TypefinderPage;
 
 /**
- * The statistics page: one tab at a time over the household's closed months (and the mortgage's interest). It only reads;
+ * The statistics page: one tab at a time over the household's closed months (the categories and the mortgage's interest over others too). It only reads;
  * the props are the statistics API's own resources, and the data of the active tab is the one deferred prop of the
  * response, so a page never carries the tabs it is not showing. The tab, the range, the month to compare with, the year and the
  * group are the query string, validated by the API's own rules: a value the API would refuse is dropped by a redirect.
@@ -47,10 +50,10 @@ final class StatisticsController extends Controller
     use ValidatesPageQuery;
 
     /** The tabs, in the order the page shows them. */
-    public const array TABS = ['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest'];
+    public const array TABS = ['overview', 'categories', 'items', 'changes', 'year-over-year', 'utilities', 'interest'];
 
     /**
-     * The statistics of the household's closed months for one tab: `overview` (the default), `items`, `changes`,
+     * The statistics of the household's closed months for one tab: `overview` (the default), `categories`, `items`, `changes`,
      * `year-over-year`, `utilities` or `interest`; any other value is dropped by a redirect. Only the data of the active tab
      * is loaded, as a deferred prop of the same name as the tab (`yearOverYear` for `year-over-year`), the resource the API
      * returns for it. `from` and `to` are the range read as the API resolves it (the 12 latest closed months by default; the
@@ -59,12 +62,13 @@ final class StatisticsController extends Controller
      * range; `year` (year over year) the year compared with the one before it, by default the year of the latest closed month;
      * `group` (items) keeps one group, `groups` lists the groups to pick from and `closedMonths` the months `since` can be
      * (changes only), the latest first. `years` lists the years with a closed month (year over year). `hasClosedMonths` says whether
-     * the household has closed any month at all.
+     * the household has closed any month at all. The categories are of the opened months too, over the 12 months up to
+     * `currentMonth` by default, and hold what the household shares alone; `categoryNames` are the names and the order of them.
      */
     #[TypefinderPage(
         component: 'statistics/Index',
         props: [
-            'tab' => "'overview'|'items'|'changes'|'year-over-year'|'utilities'|'interest'",
+            'tab' => "'overview'|'categories'|'items'|'changes'|'year-over-year'|'utilities'|'interest'",
             'from' => '?string',
             'to' => '?string',
             'since' => '?string',
@@ -75,14 +79,17 @@ final class StatisticsController extends Controller
             'years' => 'list<int>',
             'hasClosedMonths' => 'bool',
             'baseCurrency' => 'string',
+            'currentMonth' => 'string',
+            'categoryNames' => 'list<'.CategoryResource::class.'>',
             'overview' => OverviewResource::class,
+            'categories' => CategoriesResource::class,
             'items' => ItemsResource::class,
             'changes' => '?'.ChangesResource::class,
             'yearOverYear' => YearOverYearResource::class,
             'utilities' => UtilitiesResource::class,
             'interest' => InterestResource::class,
         ],
-        optional: ['overview', 'items', 'changes', 'yearOverYear', 'utilities', 'interest'],
+        optional: ['overview', 'categories', 'items', 'changes', 'yearOverYear', 'utilities', 'interest'],
     )]
     public function index(Request $request): Response
     {
@@ -117,11 +124,14 @@ final class StatisticsController extends Controller
             // the closures of the others, so it does not run their queries again.
             'hasClosedMonths' => fn (): bool => $closed->latest() instanceof CarbonImmutable,
             'baseCurrency' => $household->base_currency,
+            'currentMonth' => MonthKey::format(CarbonImmutable::now()),
+            'categoryNames' => [],
         ];
 
         return Inertia::render('statistics/Index', [
             ...$props,
             ...match ($tab) {
+                'categories' => $this->categories($request, $household, $from, $to),
                 'items' => $this->items($request, $household, $closed, $from, $to, is_string($query['group'] ?? null) ? $query['group'] : null),
                 'changes' => $this->changes($request, $household, $closed, is_string($query['since'] ?? null) ? $query['since'] : null),
                 'year-over-year' => $this->yearOverYear($household, $closed, is_numeric($query['year'] ?? null) ? (int) $query['year'] : null),
@@ -147,6 +157,26 @@ final class StatisticsController extends Controller
                 'range' => $range,
                 'payer_id' => $parties->payerId,
                 'overview' => MonthSeries::load($closed, $range, $parties),
+            ])),
+        ];
+    }
+
+    /**
+     * What `GET /api/v1/statistics/categories` answers.
+     *
+     * @return array<string, mixed>
+     */
+    private function categories(Request $request, Household $household, ?CarbonImmutable $from, ?CarbonImmutable $to): array
+    {
+        $range = $this->rangeOf($request, fn (): MonthRange => CategorySeries::range($from, $to, now()->toImmutable()));
+
+        return [
+            ...$this->echoed($range),
+            'categoryNames' => fn (): array => CategoryResource::collection($household->categories()->get())->response($request)->getData(true)['data'],
+            'categories' => $this->deferred(fn (): JsonResource => CategoriesResource::make([
+                'currency' => $household->base_currency,
+                'range' => $range,
+                'series' => CategorySeries::for($household, $range),
             ])),
         ];
     }

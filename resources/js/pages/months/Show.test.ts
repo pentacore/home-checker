@@ -117,6 +117,7 @@ function monthPage(
                 { id: 3, name: 'Kim' },
                 { id: 4, name: 'Robin' },
             ],
+            categories: [],
             currentMonth: '2026-12',
             problem: null,
         },

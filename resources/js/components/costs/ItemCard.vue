@@ -15,9 +15,11 @@ import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { hasEnded, monthOf, versionState } from '@/lib/costs';
 import type { CostItemRow, CostVersion } from '@/lib/costs';
+import { categoryName } from '@/lib/expenses';
 import { update } from '@/routes/cost-items';
 import { index as utilityPages } from '@/routes/utility-pages';
 import type { SplitRule } from '@/typefinder/enums';
+import type { CategoryResource } from '@/typefinder/resources';
 
 /**
  * One recurring cost: what it costs now and how it is split, and its versions from the first to the latest, with
@@ -25,6 +27,7 @@ import type { SplitRule } from '@/typefinder/enums';
  */
 const props = defineProps<{
     item: CostItemRow;
+    categories: CategoryResource[];
     currentMonth: string;
 }>();
 
@@ -126,6 +129,21 @@ function resume(): void {
                     <template v-else>
                         {{ t('Not in force yet.') }}
                     </template>
+                </p>
+                <p
+                    class="text-sm break-words text-muted-foreground"
+                    data-testid="item-category"
+                >
+                    {{
+                        item.category_id === null
+                            ? t('Without a category')
+                            : t('Category: :name', {
+                                  name: categoryName(
+                                      categories,
+                                      item.category_id,
+                                  ),
+                              })
+                    }}
                 </p>
             </div>
 

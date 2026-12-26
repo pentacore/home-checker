@@ -2,6 +2,7 @@
 import { Deferred, Head, usePage } from '@inertiajs/vue3';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import { computed } from 'vue';
+import CategoriesPanel from '@/components/statistics/CategoriesPanel.vue';
 import ChangesPanel from '@/components/statistics/ChangesPanel.vue';
 import InterestPanel from '@/components/statistics/InterestPanel.vue';
 import ItemsPanel from '@/components/statistics/ItemsPanel.vue';
@@ -37,6 +38,7 @@ const locale = computed(() => String(page.props.locale));
 
 const labels: Record<StatisticsTab, string> = {
     overview: 'Overview',
+    categories: 'Categories',
     items: 'Items',
     changes: 'Changes',
     'year-over-year': 'Year over year',
@@ -52,6 +54,10 @@ const asked = computed(() => {
 });
 const explicit = computed(
     () => asked.value.from !== null || asked.value.to !== null,
+);
+/** These read other months than the closed ones too. */
+const needsClosedMonths = computed(
+    () => props.tab !== 'interest' && props.tab !== 'categories',
 );
 const hasRange = computed(() => RANGE_TABS.includes(props.tab));
 
@@ -87,10 +93,15 @@ const resetRange = (): void => {
             </h1>
             <p class="max-w-prose text-sm text-muted-foreground">
                 {{
-                    t(
-                        'What the household spent, read from the months you have closed. Every figure is the frozen amount of a closed month, in :currency, and can be explained by its lines.',
-                        { currency: baseCurrency },
-                    )
+                    tab === 'categories'
+                        ? t(
+                              'What the household spent, by category, read from the months you have opened, in :currency.',
+                              { currency: baseCurrency },
+                          )
+                        : t(
+                              'What the household spent, read from the months you have closed. Every figure is the frozen amount of a closed month, in :currency, and can be explained by its lines.',
+                              { currency: baseCurrency },
+                          )
                 }}
             </p>
         </header>
@@ -122,7 +133,7 @@ const resetRange = (): void => {
             </div>
 
             <RangeForm
-                v-if="hasRange && (hasClosedMonths || tab === 'interest')"
+                v-if="hasRange && (hasClosedMonths || !needsClosedMonths)"
                 :from="from"
                 :to="to"
                 :explicit="explicit"
@@ -132,7 +143,7 @@ const resetRange = (): void => {
 
             <TabsContent :value="tab" class="outline-none">
                 <StatisticsEmpty
-                    v-if="!hasClosedMonths && tab !== 'interest'"
+                    v-if="!hasClosedMonths && needsClosedMonths"
                     reason="closed-months"
                 />
 
@@ -142,6 +153,16 @@ const resetRange = (): void => {
                         v-if="overview"
                         :overview="overview.data"
                         :locale="locale"
+                    />
+                </Deferred>
+
+                <Deferred v-else-if="tab === 'categories'" data="categories">
+                    <template #fallback><PanelSkeleton /></template>
+                    <CategoriesPanel
+                        v-if="categories"
+                        :figures="categories.data"
+                        :categories="categoryNames"
+                        :current-month="currentMonth"
                     />
                 </Deferred>
 

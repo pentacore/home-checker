@@ -642,6 +642,18 @@ async function save(): Promise<void> {
                         :error="errorOf('category_id')"
                     />
 
+                    <p
+                        v-if="(debt?.kind ?? kind) === 'card'"
+                        class="text-sm text-muted-foreground"
+                        data-testid="card-bill"
+                    >
+                        {{
+                            t(
+                                "What is on the card's bill must not be among My payments too, or it counts twice.",
+                            )
+                        }}
+                    </p>
+
                     <CommentField
                         id="debt-comment"
                         v-model="comment"

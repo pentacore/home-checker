@@ -369,6 +369,18 @@ async function save(): Promise<void> {
                     :error="errorOf('category_id')"
                 />
 
+                <p
+                    v-if="direction === 'out'"
+                    class="text-sm text-muted-foreground"
+                    data-testid="card-bill"
+                >
+                    {{
+                        t(
+                            'What is on the bill of a card among My debts must not be here too, or it counts twice.',
+                        )
+                    }}
+                </p>
+
                 <CommentField
                     id="payment-comment"
                     v-model="comment"

@@ -82,6 +82,7 @@ beforeEach(function (): void {
 /** The condition under which a tab has drawn its figures. */
 const STATISTICS_READY = [
     'overview' => "document.querySelector('[data-testid=\"overview-table\"] tbody tr')",
+    'categories' => "document.querySelector('[data-testid=\"category-bars\"] li') && document.querySelector('[data-testid=\"month-columns\"] svg')",
     'items' => "document.querySelector('[data-testid=\"items-table\"] tbody tr')",
     'changes' => "document.querySelector('[data-testid=\"changes-table\"] tbody tr')",
     'year-over-year' => "document.querySelector('[data-testid=\"year-table\"] tbody tr')",
@@ -99,7 +100,7 @@ it('fits every statistics tab inside a phone screen', function (string $tab): vo
         // The wide tables scroll inside their own boxes, the tabs too: nothing pushes the page sideways.
         ->assertScript("(() => { const box = document.querySelector('[data-testid=\"statistics-tabs\"]'); return box.scrollWidth > box.clientWidth && getComputedStyle(box).overflowX === 'auto'; })()")
         ->assertScript("[...document.querySelectorAll('main table')].every((table) => { const box = table.parentElement; return getComputedStyle(box).overflowX === 'auto' || box.scrollWidth <= box.clientWidth; })");
-})->with(['overview', 'items', 'changes', 'year-over-year', 'utilities', 'interest']);
+})->with(['overview', 'categories', 'items', 'changes', 'year-over-year', 'utilities', 'interest']);
 
 it('shows the usage of a utility paid the month after in the month it was used', function (): void {
     CostItem::query()->where('name', 'El')->sole()->update(['paid_month_after' => true]);
@@ -138,7 +139,7 @@ it('switches tabs in the browser and Back goes back', function (): void {
     $page->script(waitUntilScript(STATISTICS_READY['overview']));
 
     $page->assertScript("document.querySelector('[data-tab=\"overview\"]').getAttribute('data-state') === 'active'")
-        ->assertScript("document.querySelector('[role=\"tablist\"]') !== null && document.querySelectorAll('[role=\"tab\"]').length === 6 && document.querySelector('[role=\"tabpanel\"]') !== null");
+        ->assertScript("document.querySelector('[role=\"tablist\"]') !== null && document.querySelectorAll('[role=\"tab\"]').length === 7 && document.querySelector('[role=\"tabpanel\"]') !== null");
 
     $page->click('[data-tab="items"]');
     $page->script(waitUntilScript(STATISTICS_READY['items']));
@@ -166,6 +167,8 @@ it('moves between the tabs with the keyboard', function (): void {
     // Arrow keys move the focus, Enter picks the tab: a tab is not visited on every key press.
     $page->script("document.querySelector('[data-tab=\"overview\"]').focus()");
     $page->keys('[data-tab="overview"]', 'ArrowRight');
+    $page->assertScript("document.activeElement.getAttribute('data-tab') === 'categories'");
+    $page->keys('[data-tab="categories"]', 'ArrowRight');
     $page->assertScript("document.activeElement.getAttribute('data-tab') === 'items'");
     $page->keys('[data-tab="items"]', 'Enter');
     $page->script(waitUntilScript(STATISTICS_READY['items']));

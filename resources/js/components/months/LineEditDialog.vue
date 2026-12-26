@@ -2,6 +2,7 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
+import CategorySelect from '@/components/CategorySelect.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,20 +18,25 @@ import { Label } from '@/components/ui/label';
 import { useApiAction } from '@/composables/useApiAction';
 import { formatMoney, formatRate } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { changedCategory } from '@/lib/expenses';
 import { isForeign } from '@/lib/months';
 import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { destroy, update } from '@/routes/month-lines';
 import type { UpdateMonthLineRequest } from '@/typefinder/requests';
-import type { MonthLineResource } from '@/typefinder/resources';
+import type {
+    CategoryResource,
+    MonthLineResource,
+} from '@/typefinder/resources';
 
 /**
- * Edits a line of an open month: what was paid, the day, a rate typed by hand, the part from savings and a note. Only
- * the fields that changed are sent, so an untouched day or rate never converts the line again. A one-off line can be
- * deleted here too.
+ * Edits a line of an open month: what was paid, the day, a rate typed by hand, the part from savings and a note, and for a
+ * one-off line its category. Only the fields that changed are sent, so an untouched day or rate never converts the line
+ * again. A one-off line can be deleted here too.
  */
 const props = defineProps<{
     monthKey: string;
     line: MonthLineResource | null;
+    categories: CategoryResource[];
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -41,6 +47,7 @@ const { message, run, clear } = useApiAction();
 const actualText = ref('');
 const rateText = ref('');
 const savingsText = ref('');
+const category = ref<number | null>(null);
 const localErrors = ref<{ actual?: string; rate?: string; savings?: string }>(
     {},
 );
@@ -79,6 +86,7 @@ watch(open, (isOpen) => {
         line.from_savings.minor,
         line.from_savings.currency,
     );
+    category.value = line.category_id;
     form.occurred_on = line.occurred_on ?? monthFirst.value;
     form.note = line.note ?? '';
     localErrors.value = {};
@@ -153,6 +161,8 @@ function changesOf(line: MonthLineResource): UpdateMonthLineRequest | null {
         result.note = note;
     }
 
+    Object.assign(result, changedCategory(category.value, line.category_id));
+
     return result;
 }
 
@@ -192,6 +202,7 @@ function save(): void {
                 'rate',
                 'from_savings_minor',
                 'note',
+                'category_id',
             ],
             onSuccess: done,
         },
@@ -321,6 +332,18 @@ function remove(): void {
                         "
                     />
                 </div>
+
+                <CategorySelect
+                    v-if="line.item_id === null"
+                    id="line-category"
+                    v-model="category"
+                    :categories="categories"
+                    :current="line.category_id"
+                    :error="
+                        (form.errors as Record<string, string | undefined>)
+                            .category_id
+                    "
+                />
 
                 <div class="grid gap-2">
                     <Label for="line-note">{{ t('Note') }}</Label>

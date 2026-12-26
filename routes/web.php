@@ -71,6 +71,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('personal/expenses/{month?}', [PersonalController::class, 'expenses'])
         ->where('month', MonthKey::ROUTE_PATTERN)
         ->name('personal-pages.expenses');
+    Route::get('personal/categories', [PersonalController::class, 'categorise'])->name('personal-pages.categories');
     Route::get('personal/debts', [PersonalController::class, 'debts'])->name('personal-pages.debts');
     Route::get('personal/debts/{debt}', [PersonalController::class, 'debt'])->name('personal-pages.debt');
     Route::get('personal/shared', [PersonalController::class, 'shared'])->name('personal-pages.shared');

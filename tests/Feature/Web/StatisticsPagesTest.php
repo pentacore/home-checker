@@ -65,7 +65,7 @@ it('renders the overview tab with the latest closed months', function (): void {
 it('loads only the requested tab', function (string $tab, string $prop, string $query): void {
     StatisticsFixtures::months($this->household, '2026-08', '2026-11');
 
-    $others = array_diff(['overview', 'items', 'changes', 'yearOverYear', 'utilities', 'interest'], [$prop]);
+    $others = array_diff(['overview', 'categories', 'items', 'changes', 'yearOverYear', 'utilities', 'interest'], [$prop]);
 
     $this->actingAs($this->sam)
         ->get('/statistics?tab='.$tab.$query)
@@ -85,6 +85,7 @@ it('loads only the requested tab', function (string $tab, string $prop, string $
     'year over year' => ['year-over-year', 'yearOverYear', ''],
     'utilities' => ['utilities', 'utilities', ''],
     'interest' => ['interest', 'interest', ''],
+    'categories' => ['categories', 'categories', ''],
 ]);
 
 it('lists the items of the range with the groups to filter by', function (): void {

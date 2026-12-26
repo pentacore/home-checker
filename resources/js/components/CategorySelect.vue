@@ -12,7 +12,10 @@ import {
 import { useTranslate } from '@/composables/useTranslate';
 import type { CategoryResource } from '@/typefinder/resources';
 
-/** One of the household's categories, or none. One that is removed is only offered to what has it already. */
+/**
+ * One of the household's categories, or none. One that is removed is only offered to what has it already. The slot takes the
+ * place of the text of the label.
+ */
 const props = defineProps<{
     id: string;
     categories: CategoryResource[];
@@ -46,7 +49,9 @@ const value = computed({
 
 <template>
     <div class="grid min-w-0 grid-cols-1 gap-2">
-        <Label :for="id">{{ label ?? t('Category') }}</Label>
+        <Label :for="id" class="min-w-0">
+            <slot name="label">{{ label ?? t('Category') }}</slot>
+        </Label>
         <Select v-model="value">
             <SelectTrigger
                 :id="id"

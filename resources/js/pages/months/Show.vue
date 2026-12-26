@@ -158,12 +158,14 @@ function edit(line: MonthLineResource): void {
                     v-model:open="editOpen"
                     :month-key="monthKey"
                     :line="editedLine"
+                    :categories="categories"
                 />
                 <OneOffLineDialog
                     v-model:open="oneOffOpen"
                     :month-key="monthKey"
                     :base-currency="month.totals.total.currency"
                     :groups="groups"
+                    :categories="categories"
                 />
             </template>
         </template>

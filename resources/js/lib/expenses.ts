@@ -16,6 +16,11 @@ import type {
 
 export type MonthOverview = PersonalOverviewResource['months'][number];
 export type OverviewRow = MonthOverview['rows'][number];
+/** What it takes to draw a month and to compare it, one's own or the household's. */
+export type DrawnMonth = Pick<
+    MonthOverview,
+    'month' | 'running' | 'total' | 'missing' | 'incomplete' | 'rows'
+>;
 export type OverviewEntry = NonNullable<OverviewRow['entries']>[number];
 /** A row as it is drawn: its amount is null when nobody knows it. */
 export type ShownRow = Omit<OverviewRow, 'amount'> & {
@@ -59,7 +64,7 @@ export function percentText(
 }
 
 /** Whether a month is over and all of it is known, so that it can be compared with another. */
-const isWhole = (month: MonthOverview, currentMonth: string): boolean =>
+const isWhole = (month: DrawnMonth, currentMonth: string): boolean =>
     month.total !== null &&
     !month.running &&
     !month.incomplete &&
@@ -69,7 +74,7 @@ export type Comparison = { difference: MoneyAmount; month: string };
 
 /** How much more the last month is than the one before it; null unless both are whole. */
 export function comparedWith(
-    months: MonthOverview[],
+    months: DrawnMonth[],
     currentMonth: string,
 ): Comparison | null {
     const [before, last] = months.slice(-2);
@@ -210,6 +215,13 @@ const OTHER_KINDS: RowKind[] = [
 export const kindOf = (key: string): RowKind =>
     OTHER_KINDS.find((kind) => kind === key) ?? 'category';
 
+/** The part of a request that is about the category: nothing when it was not touched, so that it stays as it is. */
+export const changedCategory = (
+    chosen: number | null,
+    current: number | null,
+): { category_id?: number | null } =>
+    chosen === current ? {} : { category_id: chosen };
+
 export const categoryName = (
     categories: Pick<Category, 'id' | 'name'>[],
     id: number | null,
@@ -238,10 +250,7 @@ const rowOf = (key: string): Pick<OverviewRow, 'kind' | 'category_id'> => ({
  * The rows of a month, with what is chosen also when nothing went to it. That is zero only in a month with a total: in one
  * that is not known, something can be missing from it.
  */
-export function rowsWith(
-    month: MonthOverview,
-    chosen: string | null,
-): ShownRow[] {
+export function rowsWith(month: DrawnMonth, chosen: string | null): ShownRow[] {
     if (chosen === null || month.rows.some((row) => rowKey(row) === chosen)) {
         return month.rows;
     }
@@ -297,7 +306,7 @@ export function categoryColor(
         : `color-mix(in oklab, ${token} ${shade}%, var(--foreground))`;
 }
 
-const amountIn = (month: MonthOverview, key: string): number | null =>
+const amountIn = (month: DrawnMonth, key: string): number | null =>
     month.rows.find((row) => rowKey(row) === key)?.amount.minor ?? null;
 
 /**
@@ -306,13 +315,12 @@ const amountIn = (month: MonthOverview, key: string): number | null =>
  */
 export function monthSeries(
     t: Translate,
-    months: MonthOverview[],
+    months: DrawnMonth[],
     chosen: string | null,
     categories: Category[],
     currentMonth: string,
 ): ChartSeries[] {
-    const faded = (month: MonthOverview): boolean =>
-        !isWhole(month, currentMonth);
+    const faded = (month: DrawnMonth): boolean => !isWhole(month, currentMonth);
     const known = months.flatMap((month) =>
         month.total === null ? [] : [{ month, total: month.total.minor }],
     );

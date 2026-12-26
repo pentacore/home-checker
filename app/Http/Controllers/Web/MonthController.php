@@ -13,6 +13,7 @@ use App\Costs\StoredMonthView;
 use App\Households\MemberIncome;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ForecastRequest;
+use App\Http\Resources\CategoryResource;
 use App\Http\Resources\MonthResource;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -66,7 +67,7 @@ final class MonthController extends Controller
 
     /**
      * One month in full, as the API shows it: stored, or planned from the rules when it is not opened. A month more
-     * than the forecast's reach ahead is a 404.
+     * than the forecast's reach ahead is a 404. `categories` are for the lines made by hand.
      */
     #[TypefinderPage(
         component: 'months/Show',
@@ -75,6 +76,7 @@ final class MonthController extends Controller
             'month' => '?'.MonthResource::class,
             'groups' => 'list<array{id: int, name: string}>',
             'members' => 'list<array{id: int, name: string}>',
+            'categories' => 'list<'.CategoryResource::class.'>',
             'currentMonth' => 'string',
             'problem' => '?string',
         ],
@@ -98,6 +100,7 @@ final class MonthController extends Controller
                 ->values()
                 ->all(),
             'members' => $this->membersOf($household),
+            'categories' => CategoryResource::collection($household->categories()->get())->response($request)->getData(true)['data'],
             'currentMonth' => MonthKey::format($current),
             'problem' => $problem,
         ]);

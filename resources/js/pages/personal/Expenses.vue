@@ -40,6 +40,7 @@ import { shiftMonth } from '@/lib/months';
 import { UNKNOWN } from '@/lib/personal';
 import { destroy } from '@/routes/personal-expenses';
 import {
+    categories as chooseCategories,
     expenses as ownExpenses,
     month as ownMonth,
     shared,
@@ -105,6 +106,10 @@ function choose(key: string | null): void {
 }
 
 const rows = computed(() => rowsWith(current.value, chosen.value));
+/** The way to the page for categories stands by what has none, and by itself when everything has one. */
+const hasUncategorised = computed(() =>
+    rows.value.some(({ kind }) => kind === 'uncategorised'),
+);
 const chosenRow = computed(
     () => rows.value.find((row) => rowKey(row) === chosen.value) ?? null,
 );
@@ -337,7 +342,17 @@ function remove(expense: PersonalExpenseResource): void {
                     :categories="categories"
                     :total="current.total"
                     @update:model-value="choose"
-                />
+                >
+                    <template v-if="!readOnly" #uncategorised>
+                        <Link
+                            :href="chooseCategories()"
+                            class="text-sm underline underline-offset-4"
+                            data-testid="choose-categories"
+                        >
+                            {{ t('Choose categories') }}
+                        </Link>
+                    </template>
+                </CategoryBars>
                 <p v-else class="text-sm text-muted-foreground">
                     {{
                         hasPaidForOthers
@@ -348,6 +363,15 @@ function remove(expense: PersonalExpenseResource): void {
                                   month: monthName,
                               })
                     }}
+                </p>
+                <p v-if="!readOnly && !hasUncategorised" class="text-sm">
+                    <Link
+                        :href="chooseCategories()"
+                        class="underline underline-offset-4"
+                        data-testid="choose-categories"
+                    >
+                        {{ t('Choose categories') }}
+                    </Link>
                 </p>
             </section>
 

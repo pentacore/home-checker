@@ -43,6 +43,7 @@ it('fits the page inside a phone screen', function (string $url): void {
 })->with([
     'home' => '/dashboard',
     'household settings' => '/settings/household',
+    'category settings' => '/settings/categories',
     'api tokens' => '/settings/api-tokens',
 ]);
 

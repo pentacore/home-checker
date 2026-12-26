@@ -5,7 +5,7 @@ import StackedBarChart from '@/components/charts/StackedBarChart.vue';
 import { formatMoney, formatMonthShort } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { missingText, monthSeries } from '@/lib/expenses';
-import type { Category, MonthOverview } from '@/lib/expenses';
+import type { Category, DrawnMonth } from '@/lib/expenses';
 import { formatMoneyCompact } from '@/lib/mortgage';
 import type { Missing } from '@/typefinder/enums';
 
@@ -14,7 +14,7 @@ import type { Missing } from '@/typefinder/enums';
  * total has none here either, and under the chart it says which those are and why.
  */
 const props = defineProps<{
-    months: MonthOverview[];
+    months: DrawnMonth[];
     chosen: string | null;
     categories: Category[];
     currency: string;
@@ -57,7 +57,7 @@ const reasons = computed(() =>
         })),
 );
 
-function monthsText(months: MonthOverview[]): string {
+function monthsText(months: DrawnMonth[]): string {
     const first = months[0]?.month ?? '';
     const last = months.at(-1)?.month ?? '';
     const inARow =

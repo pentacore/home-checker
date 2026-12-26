@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ListLedgerEntriesRequest;
 use App\Http\Requests\Api\ListMyLedgerEntriesRequest;
+use App\Http\Resources\CategoryResource;
 use App\Http\Resources\LedgerBalanceResource;
 use App\Http\Resources\LedgerEntryResource;
 use App\Http\Resources\OwnBalanceResource;
@@ -43,7 +44,7 @@ final class LedgerController extends Controller
      * `GET /api/v1/ledger/entries` return them. The filters are the API's own query, validated by its rules: a
      * parameter that fails is dropped by a redirect to the page without it. `filters` echoes the ones in force;
      * with both `party` and `with` the entries carry a `pair_effect`. `parties` are the members and contacts an entry
-     * can name; `today` is the day the household is on, which a new entry starts from.
+     * can name, `categories` what an expense can be for; `today` is the day the household is on, which a new entry starts from.
      */
     #[TypefinderPage(
         component: 'ledger/Index',
@@ -52,6 +53,7 @@ final class LedgerController extends Controller
             'entries' => 'CursorPaginatedResourceCollection<'.LedgerEntryResource::class.'>',
             'parties' => 'list<'.PartyResource::class.'>',
             'filters' => 'array{kind: ?string, party: ?string, with: ?string, from: ?string, to: ?string}',
+            'categories' => 'list<'.CategoryResource::class.'>',
             'baseCurrency' => 'string',
             'today' => 'string',
         ],
@@ -99,6 +101,7 @@ final class LedgerController extends Controller
                 'from' => is_string($query['from'] ?? null) ? $query['from'] : null,
                 'to' => is_string($query['to'] ?? null) ? $query['to'] : null,
             ],
+            'categories' => CategoryResource::collection($household->categories()->get())->response($request)->getData(true)['data'],
             'baseCurrency' => $household->base_currency,
             'today' => CarbonImmutable::now()->toDateString(),
         ]);

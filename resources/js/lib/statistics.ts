@@ -11,6 +11,7 @@ export type StatisticsTab = StatisticsProps['tab'];
 /** The tabs of the statistics page, in the order it shows them. */
 export const TABS: StatisticsTab[] = [
     'overview',
+    'categories',
     'items',
     'changes',
     'year-over-year',
@@ -21,6 +22,7 @@ export const TABS: StatisticsTab[] = [
 /** The tabs that read a range of months (`from` and `to`). */
 export const RANGE_TABS: StatisticsTab[] = [
     'overview',
+    'categories',
     'items',
     'utilities',
     'interest',

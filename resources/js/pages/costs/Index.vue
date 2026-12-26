@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import DeleteDialog from '@/components/costs/DeleteDialog.vue';
@@ -19,6 +19,7 @@ import { shiftMonth } from '@/lib/months';
 import { destroy as destroyVersion } from '@/routes/cost-item-versions';
 import { destroy as destroyItem } from '@/routes/cost-items';
 import { index } from '@/routes/cost-pages';
+import { categories as chooseCategories } from '@/routes/personal-pages';
 import type { PageProps } from '@/typefinder/pages';
 import type { CostGroupResource } from '@/typefinder/resources';
 import type { RouteDefinition } from '@/wayfinder';
@@ -148,6 +149,15 @@ function confirmDeleteVersion(item: CostItemRow, version: CostVersion): void {
                     )
                 }}
             </p>
+            <p v-if="items.length > 0" class="text-sm">
+                <Link
+                    :href="chooseCategories()"
+                    class="underline underline-offset-4"
+                    data-testid="choose-categories"
+                >
+                    {{ t('Choose categories') }}
+                </Link>
+            </p>
         </header>
 
         <p v-if="groups.length === 0" class="text-sm text-muted-foreground">
@@ -216,6 +226,7 @@ function confirmDeleteVersion(item: CostItemRow, version: CostVersion): void {
                 <li v-for="item in section.items" :key="item.id">
                     <ItemCard
                         :item="item"
+                        :categories="categories"
                         :current-month="currentMonth"
                         @add-version="addVersion"
                         @settings="changeSettings"
@@ -235,6 +246,7 @@ function confirmDeleteVersion(item: CostItemRow, version: CostVersion): void {
         <ItemForm
             v-model:open="itemOpen"
             :groups="groups"
+            :categories="categories"
             :split-rules="splitRules"
             :base-currency="baseCurrency"
             :current-month="currentMonth"

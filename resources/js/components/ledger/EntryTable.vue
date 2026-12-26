@@ -4,7 +4,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatMoney, formatRate } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import type { LedgerEntryResource } from '@/typefinder/resources';
+import { categoryName } from '@/lib/expenses';
+import type {
+    CategoryResource,
+    LedgerEntryResource,
+} from '@/typefinder/resources';
 
 /**
  * The entries of the ledger, newest first, with who paid, what it was in its own currency (and in the base currency
@@ -13,6 +17,7 @@ import type { LedgerEntryResource } from '@/typefinder/resources';
  */
 const props = defineProps<{
     entries: LedgerEntryResource[];
+    categories: CategoryResource[];
     baseCurrency: string;
     /** Whether the entries are those between two parties, and carry a `pair_effect`. */
     pair: boolean;
@@ -100,6 +105,23 @@ const isForeign = (entry: LedgerEntryResource): boolean =>
                                                 `${share.party.name} ${formatMoney(share.amount)}`,
                                         )
                                         .join(', '),
+                                })
+                            }}
+                        </p>
+                        <p
+                            v-if="
+                                entry.kind === 'expense' &&
+                                entry.category_id !== null
+                            "
+                            class="text-xs break-words text-muted-foreground"
+                            data-testid="entry-category"
+                        >
+                            {{
+                                t('Category: :name', {
+                                    name: categoryName(
+                                        categories,
+                                        entry.category_id,
+                                    ),
                                 })
                             }}
                         </p>
