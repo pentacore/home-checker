@@ -134,10 +134,12 @@ final readonly class DebtChanges
      * New borrowing is part of a balance that comes after another. What is bought on a card is known from its bills, and all of
      * a first balance is either new or old.
      *
+     * @param  int|null  $place  that of the balance among those entered together; null for one by itself
+     *
      * @throws CurrencyMismatch when it is not in the currency of the balance
      * @throws PersonalChangeRefused
      */
-    public function refuseUnlessCanBorrow(PersonalDebt|DebtLoan $entered, CarbonImmutable $month, #[SensitiveParameter] Money $balance, #[SensitiveParameter] ?Money $borrowed): void
+    public function refuseUnlessCanBorrow(PersonalDebt|DebtLoan $entered, CarbonImmutable $month, #[SensitiveParameter] Money $balance, #[SensitiveParameter] ?Money $borrowed, ?int $place = null): void
     {
         if (! $borrowed instanceof Money) {
             return;
@@ -151,7 +153,7 @@ final readonly class DebtChanges
 
         $isCard = $entered instanceof PersonalDebt && $entered->kind->isCard();
         $isFirst = $entered->balances()->where('month', '<', $month->toDateString())->doesntExist();
-        throw_if($isCard || $isFirst || $borrowed->minor > $balance->minor, PersonalChangeRefused::borrowedNotHere());
+        throw_if($isCard || $isFirst || $borrowed->minor > $balance->minor, PersonalChangeRefused::borrowedNotHere($place));
     }
 
     /**

@@ -69,12 +69,12 @@ final class DebtController extends Controller
     /**
      * Update Personal Debt
      *
-     * Changes the name, the comment, the category or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment or the category away or the card up again. A card can only be ended when nothing is owed on it, and `ended_from` is refused, null too, for a debt that has moved into another. What is owed, the rate and the payment are changed with a new balance, rate or plan, and for a collected debt with those of its loans. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.
+     * Changes the name, the comment, the category, `shared` or `is_new` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment or the category away or the card up again. A card can only be ended when nothing is owed on it, and `ended_from` is refused, null too, for a debt that has moved into another. What is owed, the rate and the payment are changed with a new balance, rate or plan, and for a collected debt with those of its loans. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The debt is not one of the caller's.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A field is not valid, a card would be shared, or the debt cannot be ended from that month or has moved: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'A field is not valid, a card would be shared, the debt cannot be ended from that month or has moved, or it is not one that can be new: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function update(UpdatePersonalDebtRequest $request, PersonalDebt $debt, DebtEditor $editor): PersonalDebtResource
     {
         $editor->change($debt, $request->changes());

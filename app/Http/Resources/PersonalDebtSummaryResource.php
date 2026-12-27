@@ -24,7 +24,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtSummaryResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, ended_from: string|null, moved: array{to_id?: string, to_name: string, from: string}|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, minimums: MoneyResource|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, payable?: list<PersonalDebtPayableResource>, category_id?: int|null}
+     * @return array{id: string, name: string, kind: DebtKind, currency: string, comment: string|null, shared?: bool, is_new: bool|null, ended_from: string|null, moved: array{to_id?: string, to_name: string, from: string}|null, left: MoneyResource, counted_from: string|null, next_payment: array{month: string, amount: MoneyResource, interval: PaymentInterval}|null, next_due: string|null, minimums: MoneyResource|null, is_over: bool, in_use: bool, without_purchases: bool, lowest_payment: MoneyResource|null, forecast: PersonalDebtForecastResource, payable?: list<PersonalDebtPayableResource>, category_id?: int|null}
      */
     public function toArray(Request $request): array
     {
@@ -46,6 +46,8 @@ final class PersonalDebtSummaryResource extends JsonResource
             'comment' => $debt->comment,
             /** Whether those the person shares picked payments with see its payment, without the balance; the last one is what was left. Only told to the owner. */
             ...($view->isOwn ? ['shared' => $debt->shared] : []),
+            /** Whether it was taken in its first month, and not only followed from then: its history counts the first balance as new debt. Null for a collected debt, where each loan tells it. */
+            'is_new' => $debt->kind === DebtKind::Collected ? null : $debt->is_new,
             /** The first month a card is no longer used, as `YYYY-MM`; null while it is, and for any other debt. */
             'ended_from' => $month($debt->ended_from),
             /** Set for a debt that is part of a collected one (`to_name`) from the month `from` on, as `YYYY-MM`, also when that month is still to come: from then on it makes no lines and `left` is 0. Before it, `left`, `counted_from` and `next_payment` are those of its next payment, or 0 and null once the last one is made, though `is_over` is true, while the other debt already counts the loans it became with their first balances. So never add the two: use `total_left` of the list. Null for any other. `to_id` is only told to the owner. */

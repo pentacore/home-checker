@@ -89,14 +89,16 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/payments`, `/payments/{payment}` | `GET`, `POST`; `PATCH`, `DELETE` | Payments and extra incomes |
 | `/payments/{payment}/prices`, `/prices/{price}` | `POST`; `DELETE` | Prices from a given month |
 | `/debts` | `GET`, `POST` | Your debts and what they come to; add one |
-| `/debts/{debt}` | `GET`, `PATCH`, `DELETE` | One debt month by month; change its name, comment or sharing, or end a card |
+| `/debts/{debt}` | `GET`, `PATCH`, `DELETE` | One debt month by month; change its name, comment or sharing, say whether it is new, or end a card |
+| `/debts/history`, `/debts/{debt}/history` | `GET` | [What happened](#the-history-of-debts) to all debts, or to one, month by month |
+| `/debts/{debt}/older-balances`, `/older-balances/{older}` | `POST`; `DELETE` | What was owed before you followed the debt, for the history only |
 | `/debts/instalment` | `POST` | Work out what a [loan](#collected-loans) costs each month. It stores nothing, so the token needs only `read` |
 | `/debts/{debt}/try` | `POST` | Try another payment. It stores nothing, so the token needs only `read` |
 | `/debts/{debt}/balances`, `/balances/{balance}` | `POST`; `DELETE` | What was owed before the payment of a month |
 | `/debts/{debt}/rates`, `/rates/{rate}` | `POST`; `DELETE` | Interest and fee from a given month |
 | `/debts/{debt}/plans`, `/plans/{plan}` | `POST`; `DELETE` | How it is paid from a given month |
 | `/collected-debts` | `POST` | Add [collected loans](#collected-loans): several loans with one payment |
-| `/debts/{debt}/loans`, `/loans/{loan}` | `POST`; `PATCH`, `DELETE` | Add loans to them; rename or delete one |
+| `/debts/{debt}/loans`, `/loans/{loan}` | `POST`; `PATCH`, `DELETE` | Add loans to them; rename one, say whether it is new, or delete it |
 | `/debts/{debt}/loan-balances` | `POST` | What was owed on one or more of the loans before the payment of a month |
 | `/debts/{debt}/loans/{loan}/balances/{balance}` | `DELETE` | Remove the balance of a loan |
 | `/debts/{debt}/loans/{loan}/terms`, `/terms/{terms}` | `POST`; `DELETE` | Interest and lowest amount of a loan from a given month |
@@ -114,6 +116,7 @@ Everything on the [personal page](user-guide.md#personal-page) is under `/api/v1
 | `/shared/{owner}/payments` | `GET` | Their payments: the picked ones, or all of them |
 | `/shared/{owner}/months`, `/months/{month}`, `/coming` | `GET` | Their months, when they share the whole page |
 | `/shared/{owner}/debts`, `/debts/{debt}` | `GET` | Their debts, when they share the whole page |
+| `/shared/{owner}/debts/history`, `/debts/{debt}/history` | `GET` | The history of their debts, when they share the whole page |
 | `/shared/{owner}/expenses`, `/overview` | `GET` | Their expenses and overview, when they share those too |
 
 - A figure that isn't known is `null`, never zero.
@@ -173,6 +176,59 @@ A debt tells more than before. Unless it says so below, the fields are there for
 | `months[].loans`, `months[].overpaid` | The part of each loan in the month, and what was paid beyond all that was owed. Only for collected loans |
 
 The list of debts has only `minimums`, `moved` and `payable` of these. The answer to a try has `loans` with the month each is paid off, `now` and `tried`.
+
+#### The history of debts
+
+The history tells why what you owe changed. It is worked out from what is stored each time, so a correction changes it.
+
+| Request | MCP tool |
+|---|---|
+| `GET /debts/history` | `homechecker_personal_debts_history` |
+| `GET /debts/{debt}/history` | `homechecker_personal_debt_history_show` |
+| `POST /debts/{debt}/older-balances` | `homechecker_personal_debt_older_balances_create` |
+| `DELETE /debts/{debt}/older-balances/{older}` | `homechecker_personal_debt_older_balances_delete` |
+| `GET /shared/{owner}/debts/history` | `homechecker_personal_shared_debts_history` |
+| `GET /shared/{owner}/debts/{debt}/history` | `homechecker_personal_shared_debt_history` |
+
+`months` has the months up to the present one, the earliest first. In each, `owed_after` = `owed_before` + `started` + `moved` + `new` + `corrections` + `costs` - `paid`:
+
+| Field | What |
+|---|---|
+| `started` | What was owed when you began to follow the debt. It isn't new debt |
+| `moved` | What came with debts that moved in, below zero what left when the debt moved |
+| `new` | A new debt or loan, what was borrowed, and what was bought on a card. With `expected: true` some of the purchases are only expected, since the next bill isn't entered |
+| `corrections` | Any other difference between a balance you entered and what was calculated, up or down |
+| `costs` | Interest and fees |
+| `paid`, `planned` | What was paid, and what was to be paid. With `by_plan: true` nothing is entered and the month isn't closed, so `paid` is only the plan |
+| `overpaid` | What was paid beyond all that was owed |
+| `change` | `owed_after` - `owed_before`, without `started` and `moved` |
+
+Beside the months:
+
+| Field | What |
+|---|---|
+| `periods` | How much more is owed after the present month than after `from`, for the latest 12 months (`12`) and for all that are listed (`all`). Each is `null` when there are no months |
+| `costs_this_year` | Interest and fees since January |
+| `above_plan` | All that was paid beyond the plan since the start. The months below it aren't set off against it, and for all debts neither are the debts against each other: don't work it out from the sums in `months` |
+| `below_plan` | The months in which less was paid than planned |
+| `line` | What is owed after each month, with older balances and 12 months of forecast. `kind` is `known`, `between` (on a straight line between two balances), `partial` (a debt in `missing` was there but has no figure) or `coming` |
+| `joins` | Where the line rises only because something that was there before gets its first figure. It isn't new debt |
+| `older` | The older balances, each with its `id`, `amount` and the `change` from the one before. Only for one debt |
+
+- All debts are in the household's currency at today's rate for every month, and each month has the figures of every debt in `debts`. One debt is in its own currency.
+- What isn't known is `null`, never 0 or an empty list. When an exchange rate is missing, `months`, both `periods`, `costs_this_year`, `above_plan`, `line` and `joins` of all debts are `null`. When a debt has grown past what can be counted, `line` ends before that and the sums are `null`; `months` is `null` for all debts, and ends before that for the debt itself. `below_plan` is always known.
+- Add `?loan=` with the id of a loan to have the history of that loan alone. It has no plan of its own, so `planned` is its share of what was paid, `overpaid` and `above_plan` are 0, and `older` isn't there. A loan of another debt answers 404.
+- Send older balances as `balances`, 1 to 120 at once, each with `month` and `amount_minor`. The month must be before the first one of the debt and at most 10 years back. All are stored, or none. A balance for the same month is replaced. The answer is the history of the debt: 201 when any was added, else 200. They change no month and no forecast.
+- On collected loans the older balances are what the first loans were owed together, but not those that came with a move: enter those on the debts that moved. A new debt takes none.
+
+What the history needs to know is given with the debts. All of it is optional:
+
+| Field | Where | What |
+|---|---|---|
+| `is_new` | When you add a debt or a loan, and in the `PATCH` of either | Whether it was taken in its first month, and not only followed from then. `false` when left out. A loan with `came_with_move` can't be new, nor can a debt with older balances. In answers it is `null` for a debt that is collected loans, since each loan has its own |
+| `borrowed_minor` | With a balance of a debt or a loan | How much of the balance is new borrowing. The history counts it as far as the balance is above what was calculated, and the rest is a correction. 0 when left out, also when it replaces a balance. It can't be more than the balance, and not on a card or with the first balance. Answers have it as `borrowed` in `balances` |
+
+A refusal names its field, such as `balances.1.borrowed_minor` for the second row.
 
 #### Expenses and the overview
 
@@ -276,7 +332,7 @@ Tools are named `homechecker_<group>_<verb>`, such as `homechecker_months_show` 
 |---|---|
 | Household | `me`, `household`, `members`, `member_incomes`, `member_contributions`, `contacts`, `audit` |
 | Your own figures | `my_contributions`, `my_transfers`, `my_ledger_entries`, `my_ledger_balances` |
-| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_debt_paid`, `personal_collected_debts`, `personal_debt_loans`, `personal_debt_loan_balances`, `personal_debt_loan_terms`, `personal_debt_moves`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
+| Your personal page | `personal_months`, `personal_month_lines`, `personal_coming`, `personal_payments`, `personal_payment_prices`, `personal_debts`, `personal_debt_balances`, `personal_debt_rates`, `personal_debt_plans`, `personal_debt_payments`, `personal_debt_paid`, `personal_collected_debts`, `personal_debt_loans`, `personal_debt_loan_balances`, `personal_debt_loan_terms`, `personal_debt_moves`, `personal_debt_history`, `personal_debt_older_balances`, `personal_expenses`, `personal_ledger_card`, `personal_overview`, `personal_pay`, `personal_shares`, `personal_shared` |
 | Costs | `cost_groups`, `cost_items`, `cost_item_versions`, `utility_readings` |
 | Months | `months`, `month_lines`, `month_transfers`, `forecast` |
 | Categories | `categories` |

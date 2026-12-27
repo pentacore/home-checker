@@ -97,28 +97,13 @@ final readonly class HistoryOverview
     }
 
     /**
-     * How much more is owed after the present month than after the month `from`, but for what only began to be followed in
-     * between.
+     * As `HistoryFigures::period()`.
      *
-     * @param  int|null  $months  how many, the present one with them; null for all that are listed
-     * @return array{from: CarbonImmutable, change: int}|null null also when no month is listed
+     * @return array{from: CarbonImmutable, change: int}|null
      */
     public function period(?int $months): ?array
     {
-        if ($this->months === null || $this->months === []) {
-            return null;
-        }
-
-        $first = $this->months[0]['total']->month;
-        $first = $months === null ? $first : max($first, $this->present->subMonths($months - 1));
-
-        $change = 0;
-
-        foreach ($this->months as ['total' => $total]) {
-            $change += $total->month >= $first ? $total->changeMinor() : 0;
-        }
-
-        return ['from' => $first->subMonth(), 'change' => $change];
+        return $this->figures()->period($months);
     }
 
     /**
@@ -126,17 +111,7 @@ final readonly class HistoryOverview
      */
     public function costsThisYear(): ?int
     {
-        if ($this->months === null) {
-            return null;
-        }
-
-        $costs = 0;
-
-        foreach ($this->months as ['total' => $total]) {
-            $costs += $total->month->year === $this->present->year ? $total->costsMinor : 0;
-        }
-
-        return $costs;
+        return $this->figures()->costsThisYear();
     }
 
     /**
@@ -154,6 +129,11 @@ final readonly class HistoryOverview
     public function belowPlan(): array
     {
         return $this->belowPlan;
+    }
+
+    private function figures(): HistoryFigures
+    {
+        return new HistoryFigures($this->months === null ? null : array_column($this->months, 'total'), $this->present);
     }
 
     /**

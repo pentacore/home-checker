@@ -22,7 +22,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 final class PersonalDebtLoanResource extends JsonResource
 {
     /**
-     * @return array{id: string, name: string, left: MoneyResource, percent: string, minimum: MoneyResource, gets: MoneyResource|null, payoff_month: string|null, cleared_in: string|null, is_cleared: bool, came_with_move?: bool, balances: list<array{id: string, month: string, amount: MoneyResource}>, terms: list<array{id: string, from: string, percent: string, minimum: MoneyResource}>}
+     * @return array{id: string, name: string, left: MoneyResource, percent: string, minimum: MoneyResource, gets: MoneyResource|null, payoff_month: string|null, cleared_in: string|null, is_cleared: bool, came_with_move?: bool, is_new: bool, balances: list<array{id: string, month: string, amount: MoneyResource, borrowed: MoneyResource}>, terms: list<array{id: string, from: string, percent: string, minimum: MoneyResource}>}
      */
     public function toArray(Request $request): array
     {
@@ -50,11 +50,15 @@ final class PersonalDebtLoanResource extends JsonResource
             'is_cleared' => $view->isCleared,
             /** Whether it was, or was part of, a debt that moved here in its first month. Only told to the owner. */
             ...($view->isOwn ? ['came_with_move' => $loan->came_with_move] : []),
+            /** Whether it was taken in its first month, and not only followed from then: the history counts its first balance as new debt. */
+            'is_new' => $loan->is_new,
             /** What was owed on it before the payment of `month`, without interest not yet paid, as it was entered; the earliest first. The latest is what counts. */
             'balances' => array_values($loan->balances->map(fn (DebtLoanBalance $balance): array => [
                 'id' => $balance->id,
                 'month' => MonthKey::format($balance->month),
                 'amount' => $money($balance->balance_minor),
+                /** How much of it was told to be new borrowing; 0 for none. Only the history goes by it. */
+                'borrowed' => $money($balance->borrowed_minor),
             ])->all()),
             /** The yearly interest in percent and the minimum, each in force from `from` until the next; the earliest first. Nothing can be entered on the loan before the month of the first. */
             'terms' => array_values($loan->terms->map(fn (DebtLoanTerms $terms): array => [

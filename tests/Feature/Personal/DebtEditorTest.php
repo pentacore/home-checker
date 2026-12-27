@@ -27,6 +27,7 @@ use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtForecast;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtHistory;
+use App\Personal\Debts\DebtHistoryView;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtLoan;
 use App\Personal\Debts\DebtLoanBalance;
@@ -39,6 +40,7 @@ use App\Personal\Debts\DebtPlan;
 use App\Personal\Debts\DebtProjector;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\DebtTerms;
+use App\Personal\Debts\HistoryFigures;
 use App\Personal\Debts\HistoryLine;
 use App\Personal\Debts\HistoryMonth;
 use App\Personal\Debts\HistoryOverview;
@@ -821,5 +823,5 @@ it('marks every text and amount in the signatures as sensitive', function (strin
     PersonalDebt::class, PersonalDebtBalance::class, PersonalDebtRate::class, PersonalDebtPlan::class,
     DebtChanges::class, DebtMoves::class, LoanEditor::class, LoanDraft::class, CollectedDraft::class, LoanRate::class, LoanTerms::class, CollectedTerms::class, CollectedForecast::class, CollectedProjector::class,
     DebtLoan::class, DebtLoanBalance::class, DebtLoanTerms::class, OlderBalance::class, OlderBalances::class, DebtHistory::class, HistoryMonth::class,
-    HistoryOverview::class, HistoryLine::class, HistoryPoint::class,
+    HistoryOverview::class, HistoryLine::class, HistoryPoint::class, HistoryFigures::class, DebtHistoryView::class,
 ]);

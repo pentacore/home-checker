@@ -27,7 +27,7 @@ it('gives nothing personal to a token without the ability for it', function (arr
     sharePicked($this->sam);
     $ids = [...keepToOneself($this->sam), ...spendAlone($this->sam)];
     PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
-    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$ids['expense'], ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...historySecrets($this->sam), ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$ids['expense'], ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
     $with = [$read($this->sam, $ids), $read($this->alex, $ids)];
     DB::rollBack();
 
@@ -50,7 +50,7 @@ it('gives nothing to someone who was deactivated, or is of another household', f
     sharePicked($this->sam);
     ledgerOfSam($this->household, $this->alex, $this->sam, $this->kim);
     $walk = $this->walk->with([...keepToOneself($this->sam), ...$spent = spendAlone($this->sam)]);
-    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$spent['expense'], PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...historySecrets($this->sam), ...NEVER_SHOWN, ...OWN_ONLY, ...SPENT, SPENT_WITH_DINNER, SPENT_ALONE, ...$spent['expense'], PART, ...personalIds($this->sam), ...$this->sam->personalPays()->pluck('id')->all()];
     PersonalShares::set($this->sam, $this->alex, ShareLevel::All, true);
 
     // With their session and with a token: they get in nowhere, also after they were shared with.

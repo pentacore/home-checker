@@ -10,4 +10,5 @@ export type UpdatePersonalDebtRequest = {
   shared?: boolean;
   ended_from?: string | null;
   category_id?: number | null;
+  is_new?: boolean;
 };

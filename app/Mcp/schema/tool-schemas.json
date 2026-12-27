@@ -808,6 +808,10 @@
                         "came_with_move": {
                             "type": "boolean",
                             "description": "Whether the loan was, or was part of, a debt in `move_debt_ids`. Default false. At least one loan is when debts move, and none otherwise."
+                        },
+                        "is_new": {
+                            "type": "boolean",
+                            "description": "Whether the loan was taken in `month`, and not only followed from then: the history then counts its first balance as new debt. Default false, and never true for one that came with a move."
                         }
                     },
                     "required": [
@@ -907,6 +911,12 @@
                             "description": "What is owed on the loan before the payment of `month`, in minor units of the debt's currency, without interest not yet paid. 0 when it is paid off; above 0 brings a cleared one back.",
                             "minimum": 0,
                             "maximum": 1000000000000
+                        },
+                        "borrowed_minor": {
+                            "type": "integer",
+                            "description": "How much of the balance is new borrowing since the month before, in minor units; 0 when left out, also in place of one that had some. Only the history goes by it. Not with the first balance of a loan.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
                         }
                     },
                     "required": [
@@ -963,6 +973,10 @@
                         "came_with_move": {
                             "type": "boolean",
                             "description": "Whether the loan was, or was part of, a debt in `move_debt_ids`. Default false. At least one loan is when debts move, and none otherwise."
+                        },
+                        "is_new": {
+                            "type": "boolean",
+                            "description": "Whether the loan was taken in `month`, and not only followed from then: the history then counts its first balance as new debt. Default false, and never true for one that came with a move."
                         }
                     },
                     "required": [
@@ -988,6 +1002,41 @@
         "required": [
             "month",
             "loans"
+        ],
+        "description": "The JSON request body."
+    },
+    "homechecker_personal_debt_older_balances_create": {
+        "type": "object",
+        "properties": {
+            "balances": {
+                "type": "array",
+                "description": "What was owed in earlier months, 1 to 120 and no month twice. Those entered before for other months stay.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "month": {
+                            "type": "string",
+                            "description": "The month as `YYYY-MM`: before the first one of the debt, and at most 10 years back.",
+                            "pattern": "^[1-9]\\d{3}-(0[1-9]|1[0-2])$"
+                        },
+                        "amount_minor": {
+                            "type": "integer",
+                            "description": "What was owed then before the payment of the month, in minor units (öre, cent) of the debt's currency, without interest not yet paid. For a card the bill.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        }
+                    },
+                    "required": [
+                        "month",
+                        "amount_minor"
+                    ]
+                },
+                "minItems": 1,
+                "maxItems": 120
+            }
+        },
+        "required": [
+            "balances"
         ],
         "description": "The JSON request body."
     },

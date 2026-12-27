@@ -41,6 +41,7 @@ trait ReadsLoans
             $this->string("loans.{$place}.percent")->toString(),
             $this->integer("loans.{$place}.minimum_minor"),
             $this->boolean("loans.{$place}.came_with_move"),
+            $this->boolean("loans.{$place}.is_new"),
         );
 
         // The rules want one loan at least.
@@ -65,6 +66,8 @@ trait ReadsLoans
             'loans.*.minimum_minor' => ['sometimes', 'required', ...PersonalRules::amount()],
             /** Whether the loan was, or was part of, a debt in `move_debt_ids`. Default false. At least one loan is when debts move, and none otherwise. */
             'loans.*.came_with_move' => ['sometimes', 'required', 'boolean'],
+            /** Whether the loan was taken in `month`, and not only followed from then: the history then counts its first balance as new debt. Default false, and never true for one that came with a move. */
+            'loans.*.is_new' => ['sometimes', 'required', 'boolean'],
             /** The ids of the caller's own debts that these loans take the place of: from `month` on they make no lines and owe nothing, so that nothing is counted twice. Each is in the same currency, not made of loans or moved already, and has nothing closed, paid, entered or bought in `month` or later. */
             'move_debt_ids' => ['sometimes', 'array', 'list', 'max:'.DebtEditor::MAX_DEBTS],
             'move_debt_ids.*' => ['required', 'uuid', 'distinct:ignore_case'],

@@ -24,15 +24,15 @@ final class DebtBalanceController extends Controller
     /**
      * Set Personal Debt Balance
      *
-     * Sets what is owed on one of the caller's own debts in a `month` (`YYYY-MM`), such as the new bill of a card or what the bank says today: the forecast goes on from the latest balance. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A balance of the same month is replaced (200), else one is added (201). Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.
+     * Sets what is owed on one of the caller's own debts in a `month` (`YYYY-MM`), such as the new bill of a card or what the bank says today: the forecast goes on from the latest balance. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. `borrowed_minor` tells how much of it is new borrowing, for the history alone: ask the owner when the balance is above the forecast. A balance of the same month is replaced (200), else one is added (201). Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `create` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The debt is not one of the caller's.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A field is not valid, the month is outside the debt or closed, or an ended card would owe something: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'A field is not valid, the month is outside the debt or closed, an ended card would owe something, or something is borrowed on a card, with the first balance or above the balance: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function store(StorePersonalDebtBalanceRequest $request, PersonalDebt $debt, DebtEditor $editor): JsonResponse
     {
-        $balance = $editor->setBalance($debt, $request->month(), Money::of($request->integer('balance_minor'), $debt->currency));
+        $balance = $editor->setBalance($debt, $request->month(), Money::of($request->integer('balance_minor'), $debt->currency), $request->borrowed($debt->currency));
 
         return PersonalDebtResource::make(DebtView::find($request->user(), $debt->id))->response()->setStatusCode($balance->wasRecentlyCreated ? 201 : 200);
     }

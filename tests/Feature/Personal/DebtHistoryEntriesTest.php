@@ -416,7 +416,8 @@ it('changes no month, forecast or line', function (): void {
         $paths = ['/months', '/months/2027-01', '/months/2027-02', '/coming', '/debts', '/expenses?month=2027-02', '/payments', '/overview', ...array_map(fn (PersonalDebt $debt): string => '/debts/'.$debt->id, $all)];
 
         return [
-            'answers' => array_combine($paths, array_map(fn (string $path): string => (string) $this->getJson('/api/v1/me/personal'.$path, $headers)->assertOk()->getContent(), $paths)),
+            // But for what was entered itself.
+            'answers' => array_combine($paths, array_map(fn (string $path): string => (string) preg_replace('/"is_new":\w+|"borrowed":\{"minor":\d+/', '', (string) $this->getJson('/api/v1/me/personal'.$path, $headers)->assertOk()->getContent()), $paths)),
             'forecasts' => array_map(fn (PersonalDebt $debt): string => json_encode(DebtForecasts::for($this->sam)->of($debt->fresh())->rows(), JSON_THROW_ON_ERROR), $all),
             'rows' => historyRows('personal_months', 'personal_month_lines'),
         ];

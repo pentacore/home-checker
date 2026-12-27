@@ -12,6 +12,7 @@ export type StoreDebtLoansRequest = {
     percent: string;
     minimum_minor?: number;
     came_with_move?: boolean;
+    is_new?: boolean;
   }[];
   move_debt_ids?: string[];
 };

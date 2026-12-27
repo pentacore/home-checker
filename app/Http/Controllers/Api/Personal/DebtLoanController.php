@@ -18,6 +18,7 @@ use Dedoc\Scramble\Attributes\PathParameter;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 #[Group('Personal Debt Loans', "The loans of the caller's own collected debts, which are paid together. Private to the caller.")]
 final class DebtLoanController extends Controller
@@ -41,18 +42,27 @@ final class DebtLoanController extends Controller
     }
 
     /**
-     * Rename Personal Debt Loan
+     * Update Personal Debt Loan
      *
-     * Changes the name of a loan of one of the caller's own collected debts. What is owed on it is changed with new balances, and its interest and minimum with new terms. The answer is the loan. It is private to the token's owner. The token needs the `update` and `personal` abilities.
+     * Changes the name of a loan of one of the caller's own collected debts, or `is_new`, whether it was taken in its first month, which only the history goes by. A field left out stays as it is. What is owed on it is changed with new balances, and its interest and minimum with new terms. The answer is the loan. It is private to the token's owner. The token needs the `update` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts, one that is made of loans.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[PathParameter('debtLoan', 'The id of a loan of that debt.', type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `update` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The loan is not one of that debt, or the debt is not one of the caller's.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'The name is not valid.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'A field is not valid, or the loan came with a move or is in the older balances of the debt, so that it cannot be new: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function update(UpdateDebtLoanRequest $request, PersonalDebt $debt, DebtLoan $debtLoan, LoanEditor $editor): PersonalDebtLoanResource
     {
-        $editor->rename($debtLoan, $request->string('name')->toString());
+        // Both, or none.
+        DB::transaction(function () use ($request, $debtLoan, $editor): void {
+            if ($request->has('is_new')) {
+                $editor->mark($debtLoan, $request->boolean('is_new'));
+            }
+
+            if ($request->has('name')) {
+                $editor->rename($debtLoan, $request->string('name')->toString());
+            }
+        });
 
         return PersonalDebtLoanResource::make(DebtView::find($request->user(), $debt->id)->loan($debtLoan->id));
     }
@@ -60,13 +70,13 @@ final class DebtLoanController extends Controller
     /**
      * Delete Personal Debt Loan
      *
-     * Deletes a loan of one of the caller's own collected debts that was entered by mistake, with its balances and terms. It is refused (422) for the only loan, for the last one that came with a move, which is undone instead, and when the debt has a closed line or an actual amount in the first month of the loan or later: set the balance of a loan that is paid off to 0. It is private to the token's owner. The token needs the `delete` and `personal` abilities.
+     * Deletes a loan of one of the caller's own collected debts that was entered by mistake, with its balances and terms. It is refused (422) for the only loan, for the last one that came with a move, which is undone instead, for the last one that the older balances of the debt are about, and when the debt has a closed line or an actual amount in the first month of the loan or later: set the balance of a loan that is paid off to 0. It is private to the token's owner. The token needs the `delete` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts, one that is made of loans.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[PathParameter('debtLoan', 'The id of a loan of that debt.', type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `delete` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "The loan is not one of that debt, or the debt is not one of the caller's.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'The loan is the only one, the last that came with a move or has been paid on, or another loan would lack a minimum.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The loan is the only one, the last that came with a move or that the older balances are about, or has been paid on, or another loan would lack a minimum.', type: 'array{message: string}')]
     public function destroy(PersonalDebt $debt, DebtLoan $debtLoan, LoanEditor $editor): Response
     {
         $editor->remove($debtLoan);

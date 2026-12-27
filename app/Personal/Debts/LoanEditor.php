@@ -234,13 +234,14 @@ final readonly class LoanEditor
             $this->changes->refuseIfSettled($current, [$month->toDateString()], whenPaid: false);
             $loans = $current->loans()->with('terms')->get()->keyBy('id');
             $before = $this->changes->withoutMinimum($current, $month, ...array_values($loans->only(array_keys($balances))->all()));
+            $places = array_flip(array_keys($balances));
             $isAdded = false;
 
             foreach ($balances as $id => $balance) {
                 $loan = $loans->get($id) ?? throw new ModelNotFoundException()->setModel(DebtLoan::class);
                 $this->assertCurrency($current->currency, [$balance]);
                 $this->changes->refuseBeforeStart($loan, $month, 'month');
-                $this->changes->refuseUnlessCanBorrow($loan, $month, $balance, $borrowed[$id] ?? null);
+                $this->changes->refuseUnlessCanBorrow($loan, $month, $balance, $borrowed[$id] ?? null, $places[$id]);
                 $isAdded = $this->putBalance($loan, $month, $balance, $borrowed[$id] ?? null)->wasRecentlyCreated || $isAdded;
             }
 
@@ -387,7 +388,8 @@ final readonly class LoanEditor
     private function refuseUnlessMarked(#[SensitiveParameter] array $loans, #[SensitiveParameter] array $moves): void
     {
         throw_if(array_any($loans, fn (LoanDraft $loan): bool => $loan->cameWithMove) === ($moves === []), PersonalChangeRefused::moveNeedsLoan());
-        throw_if(array_any($loans, fn (LoanDraft $loan): bool => $loan->cameWithMove && $loan->isNew), PersonalChangeRefused::loanCameWithMoveIsNotNew());
+        $refused = array_find_key($loans, fn (LoanDraft $loan): bool => $loan->cameWithMove && $loan->isNew);
+        throw_if($refused !== null, PersonalChangeRefused::loanCameWithMoveIsNotNew($refused));
     }
 
     private function assertTerms(#[SensitiveParameter] LoanRate $terms): void

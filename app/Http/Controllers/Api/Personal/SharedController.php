@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Personal;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Personal\ShowDebtHistoryRequest;
 use App\Http\Requests\Api\Personal\ShowPersonalDebtRequest;
 use App\Http\Requests\Api\Personal\ShowPersonalExpensesRequest;
+use App\Http\Resources\PersonalDebtHistoryResource;
 use App\Http\Resources\PersonalDebtResource;
+use App\Http\Resources\PersonalDebtsHistoryResource;
 use App\Http\Resources\PersonalDebtsResource;
 use App\Http\Resources\PersonalExpensesResource;
 use App\Http\Resources\PersonalMonthSummaryResource;
@@ -16,8 +19,10 @@ use App\Http\Resources\SharedMonthResource;
 use App\Http\Resources\SharedPagePaymentResource;
 use App\Http\Resources\SharedPageResource;
 use App\Http\Resources\SharedPaymentsResource;
+use App\Personal\Debts\DebtHistoryView;
 use App\Personal\Debts\DebtOverview;
 use App\Personal\Debts\DebtView;
+use App\Personal\Debts\HistoryOverview;
 use App\Personal\PersonalAccess;
 use App\Personal\PersonalMonths;
 use App\Personal\PersonalPaymentView;
@@ -133,6 +138,34 @@ final class SharedController extends Controller
         $share = PersonalAccess::share($request->user(), $owner, ShareLevel::All);
 
         return PersonalDebtResource::make(DebtView::find($share->owner, $sharedDebt, isOwn: false, from: $request->fromMonth(), tellsCategory: $share->includesExpenses()));
+    }
+
+    /**
+     * Show Shared Personal Debts History
+     *
+     * Returns what all debts of someone who shares their whole page with the caller went through month by month, as the owner sees it: what was owed, borrowed, paid and cost, and the line of what they come to with a forecast for 12 months. A payment with `by_plan` is only what is planned, `started` is a debt that began to be followed and no new debt, and a null is not known, not zero: say so. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.
+     */
+    #[PathParameter('owner', 'The `owner_id` of someone who shares with the caller.', type: 'integer', example: 1)]
+    #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'Nobody with that id shares this with the caller.', type: 'array{message: string}')]
+    public function debtsHistory(Request $request, int $owner): PersonalDebtsHistoryResource
+    {
+        return PersonalDebtsHistoryResource::make(HistoryOverview::of(PersonalAccess::share($request->user(), $owner, ShareLevel::All)->owner));
+    }
+
+    /**
+     * Show Shared Personal Debt History
+     *
+     * Returns what one debt of someone who shares their whole page with the caller went through month by month, as the owner sees it, or with `loan` one loan of a collected debt: what was owed, borrowed, paid and cost, a line with a forecast for 12 months, and in `older` what was owed before it was followed. A payment with `by_plan` is only what is planned, `started` is no new debt, and a null is not known, not zero: say so. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.
+     */
+    #[PathParameter('owner', 'The `owner_id` of someone who shares with the caller.', type: 'integer', example: 1)]
+    #[PathParameter('sharedDebt', 'The id of one of their debts.', type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
+    #[ResponseDoc(403, 'The token does not have both the `read` and the `personal` ability.', type: 'array{message: string}')]
+    #[ResponseDoc(404, 'Nobody with that id shares this with the caller, the debt is not one of theirs, or the loan not one of that debt.', type: 'array{message: string}')]
+    #[ResponseDoc(422, 'The loan is not an id.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    public function debtHistory(ShowDebtHistoryRequest $request, int $owner, string $sharedDebt): PersonalDebtHistoryResource
+    {
+        return PersonalDebtHistoryResource::make(DebtHistoryView::find(PersonalAccess::share($request->user(), $owner, ShareLevel::All)->owner, $sharedDebt, $request->loanId()));
     }
 
     /**

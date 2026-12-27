@@ -21,6 +21,7 @@ export type { ListMyLedgerEntriesRequest, ListMyLedgerEntriesRequestQuery } from
 export type { PasswordUpdateRequest } from './PasswordUpdateRequest';
 export type { ProfileUpdateRequest } from './ProfileUpdateRequest';
 export type { SharePersonalExpenseRequest } from './SharePersonalExpenseRequest';
+export type { ShowDebtHistoryRequest, ShowDebtHistoryRequestQuery } from './ShowDebtHistoryRequest';
 export type { ShowLoanInstalmentRequest } from './ShowLoanInstalmentRequest';
 export type { ShowMortgageProjectionRequest, ShowMortgageProjectionRequestQuery } from './ShowMortgageProjectionRequest';
 export type { ShowPersonalDebtRequest, ShowPersonalDebtRequestQuery } from './ShowPersonalDebtRequest';
@@ -46,6 +47,7 @@ export type { StoreMonthRequest } from './StoreMonthRequest';
 export type { StoreMortgagePartRequest } from './StoreMortgagePartRequest';
 export type { StoreMortgagePartTermRequest } from './StoreMortgagePartTermRequest';
 export type { StoreMortgageScenarioRequest } from './StoreMortgageScenarioRequest';
+export type { StoreOlderBalancesRequest } from './StoreOlderBalancesRequest';
 export type { StorePersonalDebtBalanceRequest } from './StorePersonalDebtBalanceRequest';
 export type { StorePersonalDebtPaymentRequest } from './StorePersonalDebtPaymentRequest';
 export type { StorePersonalDebtPlanRequest } from './StorePersonalDebtPlanRequest';

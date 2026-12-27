@@ -175,6 +175,7 @@ it('runs collected loans from start to paid off through the API', function (): v
             'currency' => 'SEK',
             'comment' => 'En faktura',
             'shared' => false,
+            'is_new' => null,
             'ended_from' => null,
             'moved' => null,
             'left' => loanMoney(5500000),
@@ -208,14 +209,14 @@ it('runs collected loans from start to paid off through the API', function (): v
             'loans' => [
                 [
                     'id' => $a->id, 'name' => 'Lån A', 'left' => loanMoney(4000000), 'percent' => '14.0000', 'minimum' => loanMoney(90000), 'gets' => loanMoney(140000),
-                    'payoff_month' => '2029-11', 'cleared_in' => null, 'is_cleared' => false, 'came_with_move' => false,
-                    'balances' => [['id' => $a->balances->sole()->id, 'month' => '2027-01', 'amount' => loanMoney(4000000)]],
+                    'payoff_month' => '2029-11', 'cleared_in' => null, 'is_cleared' => false, 'came_with_move' => false, 'is_new' => false,
+                    'balances' => [['id' => $a->balances->sole()->id, 'month' => '2027-01', 'amount' => loanMoney(4000000), 'borrowed' => loanMoney(0)]],
                     'terms' => [['id' => $a->terms->sole()->id, 'from' => '2027-01', 'percent' => '14.0000', 'minimum' => loanMoney(90000)]],
                 ],
                 [
                     'id' => $b->id, 'name' => 'Lån B', 'left' => loanMoney(1500000), 'percent' => '9.0000', 'minimum' => loanMoney(40000), 'gets' => loanMoney(40000),
-                    'payoff_month' => '2030-01', 'cleared_in' => null, 'is_cleared' => false, 'came_with_move' => false,
-                    'balances' => [['id' => $b->balances->sole()->id, 'month' => '2027-01', 'amount' => loanMoney(1500000)]],
+                    'payoff_month' => '2030-01', 'cleared_in' => null, 'is_cleared' => false, 'came_with_move' => false, 'is_new' => false,
+                    'balances' => [['id' => $b->balances->sole()->id, 'month' => '2027-01', 'amount' => loanMoney(1500000), 'borrowed' => loanMoney(0)]],
                     'terms' => [['id' => $b->terms->sole()->id, 'from' => '2027-01', 'percent' => '9.0000', 'minimum' => loanMoney(40000)]],
                 ],
             ],
@@ -275,9 +276,16 @@ it('runs collected loans from start to paid off through the API', function (): v
 it('answers as before for the other kinds', function (): void {
     $answers = answersOfEachKind($this->sam);
     $before = json_decode((string) file_get_contents(__DIR__.'/debt-answers.json'), true, flags: JSON_THROW_ON_ERROR);
-    // What can be chosen as paid came later, and has its own tests.
-    $of = fn (array $answer, array $new): array => array_diff_key($answer, [...$new, 'payable' => null]);
-    $summary = ['minimums' => null, 'moved' => null];
+    // What can be chosen as paid, what is new and what was borrowed came later, and have their own tests.
+    $of = function (array $answer, array $new): array {
+        if (isset($answer['balances'])) {
+            expect(array_unique(array_column(array_column($answer['balances'], 'borrowed'), 'minor')))->toBe([0]);
+            $answer['balances'] = array_map(fn (array $balance): array => array_diff_key($balance, ['borrowed' => null]), $answer['balances']);
+        }
+
+        return array_diff_key($answer, [...$new, 'payable' => null]);
+    };
+    $summary = ['minimums' => null, 'moved' => null, 'is_new' => false];
     $full = [...$summary, 'loans' => [], 'moves' => []];
 
     expect(array_column($answers['list']['paid_off'], 'name'))->toBe(['Gammalt lån', 'Gammalt kort']);

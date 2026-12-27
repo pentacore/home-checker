@@ -16,6 +16,7 @@ export type PersonalDebtSummaryResource = {
   currency: string;
   comment: string | null;
   shared?: boolean;
+  is_new: boolean | null;
   ended_from: string | null;
   moved: { to_id?: string; to_name: string; from: string } | null;
   left: MoneyResource;

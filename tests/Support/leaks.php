@@ -37,6 +37,8 @@ use App\Personal\Debts\DebtPlan;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\LoanDraft;
 use App\Personal\Debts\LoanEditor;
+use App\Personal\Debts\OlderBalance;
+use App\Personal\Debts\OlderBalances;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
@@ -125,8 +127,19 @@ use Tests\TestCase;
  *   Ballongturen: 11 583,61 at 12,9473 % with a fee of 117,23, paid with 313,47 in December and then moved to Fakturaknippet.
  *     December   124,98 in interest, so 11 512,35 is left.
  *
+ *   Stjärnkikaren, from October: 23 417,89 without interest, to be paid with 5 123,61 a month from January. In November
+ *   26 138,47 is owed, of which 1 365,92 was borrowed, and in December nothing: it has no line in any month there is.
+ *
  *   Left of them all 41 846,95 + 89 123,47 + 26 539,71 + 43 374,89 + 9 108,90 = 209 993,92, where Ballongturen is counted as
  *   Luftballongen, and paid in December 1 713,13 + 3 252,32 + 4 625,87 + 787,41 + 284,02 + 313,47 = 10 976,22.
+ *
+ * What only the history tells. Smygbåten is a new debt, and Orgellånet and Fakturaknippet have older balances:
+ *
+ *   November   26 138,47 - 23 417,89 - 1 365,92 = 1 354,66 is a correction on Stjärnkikaren.
+ *   December   89 123,47 + 1 429,53 to be bought on Skuggkortet = 90 553,00 is new.
+ *              Interest and fees are 383,79 + 533,95 + 479,87 + 264,69 + 96,91 + 242,21 = 2 001,42, all there are this year.
+ *              41 846,95 + 86 405,10 + 23 823,24 + 31 434,88 + 8 921,79 + 11 512,35 = 203 944,31 is owed after it.
+ *   Orgellånet has 1 713,13 - 1 639,27 = 73,86 paid above the plan.
  */
 
 /** What is seen with picked payments, and nothing else of it. */
@@ -162,10 +175,19 @@ const DEBTS = [
     4317629, '7.3519', 11927, 26452, 171313, 'Orgeln fick lite extra', 4184695, 412520,
     'Smygbåten', 'Göms i vassen', 8912347, '5.2837', 14153, 271837, 39242, 325232, 8640510, 114135, 400125, 1910531,
     'Skuggkortet', 'Används bara nattetid', 2653971, '18.7391', 13767, '17.43', 61193, 142953, 462587, 2191384, 34220, 2382324, 415239, 342236, 970972,
+    'Stjärnkikaren', 'Syns bara på natten', 2341789, 512361, 2613847, 136592,
+    // Borrowed with a balance of Vinterdäcken that is what the forecast has.
+    841739,
     // All of them together.
     20999392, 1097622,
     ...LOANS,
 ];
+
+/** What only the history of the debts tells: older balances, a correction, what is new, what it cost, what is owed, and what is above the plan. */
+const HISTORY = [4581736, 3328614, 135466, 9055300, 200142, 20394431, 7386];
+
+/** Where the history is given: no page has it yet. */
+const HISTORY_CHANNELS = ['api', 'mcp'];
 
 /** The rest of what is seen with the whole page. */
 const UNPICKED = [
@@ -188,7 +210,10 @@ const UNPICKED = [
 const OWN_FIELDS = ['to_id', 'came_with_move', 'loan_ids', 'payable', 'debt_payable'];
 
 /** What a debt has, and a payment has not. */
-const DEBT_FIELDS = ['kind', 'loans', 'minimums'];
+const DEBT_FIELDS = ['kind', 'loans', 'minimums', 'is_new', 'borrowed'];
+
+/** What only a history has. */
+const HISTORY_FIELDS = ['older', 'owed_before', 'corrections', 'above_plan', 'joins'];
 
 /**
  * What not even the whole page shows: the pay before the first month, and what pays all of a debt in December, which is what is
@@ -323,6 +348,7 @@ function householdParameters(Household $household, CostItem $item, User $sam, Us
         'loanTerms' => [$none],
         'moveMonth' => ['2026-12'],
         'sharedDebt' => [$none],
+        'olderBalance' => [$none],
     ];
 }
 
@@ -391,6 +417,7 @@ function keepToOneself(User $sam): array
     resolve(LoanEditor::class)->add($sam->personalDebts()->where('name', 'Fakturaknippet')->sole(), PersonalHome::month('2027-01'), [
         PersonalHome::loan('Luftballongen', 1141729, '13.2761', 18359, cameWithMove: true),
     ], [$balloon]);
+    enterHistory($sam);
     PersonalHome::pay($sam, 3141759, '2026-01');
     PersonalHome::pay($sam, 3271843, '2026-11');
 
@@ -421,11 +448,42 @@ function keepToOneself(User $sam): array
         'loanBalance' => [$loan->balances()->sole()->id],
         'loanTerms' => [$loan->terms()->sole()->id],
         'moveMonth' => ['2027-01'],
+        'olderBalance' => [OlderBalance::query()->whereIn('personal_debt_id', $debts)->firstOrFail()->id],
         'payment' => [$fiddle->id],
         'price' => [$fiddle->prices()->firstOrFail()->id],
         'pay' => [$sam->personalPays()->firstOrFail()->id],
         'personalLine' => [$gift->id],
     ];
+}
+
+/**
+ * What is entered for the history of the debts, which changes no other figure.
+ */
+function enterHistory(User $sam): void
+{
+    $editor = resolve(DebtEditor::class);
+    $debt = fn (string $name): PersonalDebt => $sam->personalDebts()->where('name', $name)->sole();
+    $editor->change($debt('Smygbåten'), ['is_new' => true]);
+    resolve(OlderBalances::class)->put($debt('Orgellånet'), ['2026-08' => Money::of(4581736, 'SEK')]);
+    resolve(OlderBalances::class)->put($debt('Fakturaknippet'), ['2026-07' => Money::of(3328614, 'SEK')]);
+
+    $october = PersonalHome::month('2026-10');
+    $telescope = $editor->create($sam, new DebtDraft('Stjärnkikaren', DebtKind::Loan, Money::of(2341789, 'SEK'), $october, new DebtRate($october, '0', 0), PersonalHome::plan('2026-10', 512361, dueFrom: '2027-01'), 'Syns bara på natten', false));
+    $editor->setBalance($telescope, PersonalHome::month('2026-11'), Money::of(2613847, 'SEK'), Money::of(136592, 'SEK'));
+    $editor->setBalance($telescope, PersonalHome::month('2026-12'), Money::zero('SEK'));
+
+    $tyres = DebtLoan::query()->where('name', 'Vinterdäcken')->sole()->id;
+    resolve(LoanEditor::class)->setBalances($debt('Fakturaknippet'), PersonalHome::month('2027-01'), [$tyres => Money::of(1666625, 'SEK')], [$tyres => Money::of(841739, 'SEK')]);
+}
+
+/**
+ * What only the history has: its figures, and the ids of the older balances.
+ *
+ * @return list<int|string>
+ */
+function historySecrets(User $sam): array
+{
+    return [...HISTORY, ...OlderBalance::query()->whereIn('personal_debt_id', $sam->personalDebts()->select('id'))->pluck('id')->all()];
 }
 
 /**

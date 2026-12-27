@@ -38,6 +38,7 @@ use App\Http\Controllers\Api\Personal\CardMarkController;
 use App\Http\Controllers\Api\Personal\CollectedDebtController;
 use App\Http\Controllers\Api\Personal\DebtBalanceController;
 use App\Http\Controllers\Api\Personal\DebtController;
+use App\Http\Controllers\Api\Personal\DebtHistoryController;
 use App\Http\Controllers\Api\Personal\DebtLoanBalanceController;
 use App\Http\Controllers\Api\Personal\DebtLoanController;
 use App\Http\Controllers\Api\Personal\DebtLoanTermsController;
@@ -50,6 +51,7 @@ use App\Http\Controllers\Api\Personal\DebtTrialController;
 use App\Http\Controllers\Api\Personal\ExpenseController;
 use App\Http\Controllers\Api\Personal\ExpenseSharingController;
 use App\Http\Controllers\Api\Personal\LoanInstalmentController;
+use App\Http\Controllers\Api\Personal\OlderBalanceController;
 use App\Http\Controllers\Api\Personal\OverviewController;
 use App\Http\Controllers\Api\Personal\PayController;
 use App\Http\Controllers\Api\Personal\PaymentController;
@@ -140,6 +142,15 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
 
         Route::get('debts', [DebtController::class, 'index'])->middleware('ability:read')->name('personal-debts.index');
         Route::post('debts', [DebtController::class, 'store'])->middleware('ability:create')->name('personal-debts.store');
+        // `history` is no id of a debt, so it comes before them.
+        Route::get('debts/history', [DebtHistoryController::class, 'index'])->middleware('ability:read')->name('personal-debts.history');
+        Route::get('debts/{debt}/history', [DebtHistoryController::class, 'show'])->middleware('ability:read')->name('personal-debt-history.show');
+        Route::post('debts/{debt}/older-balances', [OlderBalanceController::class, 'store'])
+            ->middleware('ability:create')
+            ->name('personal-debt-older-balances.store');
+        Route::delete('debts/{debt}/older-balances/{olderBalance}', [OlderBalanceController::class, 'destroy'])
+            ->middleware('ability:delete')
+            ->name('personal-debt-older-balances.destroy');
         Route::get('debts/{debt}', [DebtController::class, 'show'])->middleware('ability:read')->name('personal-debts.show');
         Route::patch('debts/{debt}', [DebtController::class, 'update'])->middleware('ability:update')->name('personal-debts.update');
         Route::delete('debts/{debt}', [DebtController::class, 'destroy'])->middleware('ability:delete')->name('personal-debts.destroy');
@@ -246,6 +257,14 @@ Route::middleware(['auth:sanctum', SetLocale::class, EnforceRole::class, 'thrott
             ->where('owner', '[0-9]{1,18}')
             ->middleware('ability:read')
             ->name('personal-shared.debts');
+        Route::get('shared/{owner}/debts/history', [SharedController::class, 'debtsHistory'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.debts-history');
+        Route::get('shared/{owner}/debts/{sharedDebt}/history', [SharedController::class, 'debtHistory'])
+            ->where('owner', '[0-9]{1,18}')
+            ->middleware('ability:read')
+            ->name('personal-shared.debt-history');
         Route::get('shared/{owner}/debts/{sharedDebt}', [SharedController::class, 'debt'])
             ->where('owner', '[0-9]{1,18}')
             ->middleware('ability:read')

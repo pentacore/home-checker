@@ -24,15 +24,15 @@ final class DebtLoanBalanceController extends Controller
     /**
      * Set Personal Debt Loan Balances
      *
-     * Sets what is owed on some or all loans of one of the caller's own collected debts in a `month` (`YYYY-MM`), such as what the latest invoice says. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid. Each loan goes on from its latest balance, and a loan that is left out goes on as it was. All are stored, or none. 0 clears a loan, and more than 0 brings a cleared one back. Balances of the same month are replaced (200); when any is added the answer is 201. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.
+     * Sets what is owed on some or all loans of one of the caller's own collected debts in a `month` (`YYYY-MM`), such as what the latest invoice says. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid. Each loan goes on from its latest balance, and a loan that is left out goes on as it was. All are stored, or none. 0 clears a loan, and more than 0 brings a cleared one back. `borrowed_minor` tells how much of a balance is new borrowing, for the history alone. Balances of the same month are replaced (200); when any is added the answer is 201. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.
      */
     #[PathParameter('debt', "The id of one of the caller's own debts, one that is made of loans.", type: 'string', format: 'uuid', example: '01942f1e-7c1b-7000-8000-000000000000')]
     #[ResponseDoc(403, 'The token does not have both the `create` and the `personal` ability.', type: 'array{message: string}')]
     #[ResponseDoc(404, "A loan is not one of that debt, or the debt is not one of the caller's.", type: 'array{message: string}')]
-    #[ResponseDoc(422, 'A field is not valid, a loan is there twice, the debt is not made of loans, the month is before a loan or closed, the loans are too large together or one lacks a minimum: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[ResponseDoc(422, 'A field is not valid, a loan is there twice, the debt is not made of loans, the month is before a loan or closed, the loans are too large together, one lacks a minimum, or something is borrowed with the first balance of a loan or above its balance: the message says which.', type: 'array{message: string, errors?: array<string, list<string>>}')]
     public function store(StoreDebtLoanBalancesRequest $request, PersonalDebt $debt, LoanEditor $editor): JsonResponse
     {
-        $isAdded = $editor->setBalances($debt, $request->month(), $request->balances($debt->currency));
+        $isAdded = $editor->setBalances($debt, $request->month(), $request->balances($debt->currency), $request->borrowed($debt->currency));
 
         return PersonalDebtResource::make(DebtView::find($request->user(), $debt->id))->response()->setStatusCode($isAdded ? 201 : 200);
     }
