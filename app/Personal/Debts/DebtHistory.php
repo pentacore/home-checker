@@ -21,7 +21,8 @@ final readonly class DebtHistory
     /** The most months listed; the latest are kept. */
     public const int MAX_MONTHS = 600;
 
-    private const int MONTHS_TO_COME = 12;
+    /** How many months after the present one are told from the forecast. */
+    public const int MONTHS_TO_COME = 12;
 
     /**
      * @param  list<HistoryMonth>  $months  up to the present one

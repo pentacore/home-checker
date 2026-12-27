@@ -2,16 +2,20 @@
 
 declare(strict_types=1);
 
+use App\Money\Money;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtHistory;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtLoan;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\HistoryMonth;
+use App\Personal\Debts\HistoryOverview;
+use App\Personal\Debts\HistoryPoint;
 use App\Personal\Debts\LoanMonth;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentInterval;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\PersonalHome;
 use Tests\Support\RandomDebts;
 use Tests\Support\RandomHome;
 
@@ -91,6 +95,52 @@ function heldToFacts(DebtForecasts $forecasts, PersonalDebt $debt, array $months
     }
 }
 
+/**
+ * Holds the history of all debts to the sum of theirs: of each figure as it is in the currency of the household, and else of
+ * what is owed at the rate of today.
+ */
+function heldToDebts(DebtForecasts $forecasts, HistoryOverview $all, string $told): void
+{
+    $histories = [];
+
+    foreach ($forecasts->debts() as $debt) {
+        foreach (DebtHistory::of($forecasts, $debt)->months() as $month) {
+            $histories[$month->month->format('Y-m')][$debt->id] = $month;
+        }
+    }
+
+    $before = 0;
+    $months = $all->months();
+    $line = array_column(array_map(fn (HistoryPoint $point): array => [$point->month->format('Y-m'), $point->minor], $all->line()), 1, 0);
+    expect(count($months))->toBe(count($histories), $told);
+
+    foreach ($months as ['total' => $total, 'debts' => $debts]) {
+        $key = $total->month->format('Y-m');
+        $at = $told.' in all '.$key;
+        expect($total->beforeMinor)->toBe($before, $at)
+            ->and($total->movedMinor)->toBe(0, $at)
+            ->and($total->afterMinor)->toBe($before + $total->startedMinor + $total->newMinor + $total->correctionMinor + $total->costsMinor - $total->paidMinor, $at)
+            ->and($line[$key])->toBe($total->afterMinor, $at)
+            ->and(array_map(fn (array $row): string => $row[0]->id, $debts))->toEqualCanonicalizing(array_keys($histories[$key]), $at);
+        $before = $total->afterMinor;
+
+        foreach (['before', ...HISTORY_TERMS, 'after', 'planned'] as $figure) {
+            $sum = 0;
+
+            foreach ($debts as [$debt, $month]) {
+                $own = $histories[$key][$debt->id]->{$figure.'Minor'};
+                $sum += $month->{$figure.'Minor'};
+
+                if ($debt->currency === $all->currency || $figure !== 'costs') {
+                    expect($month->{$figure.'Minor'})->toBe($debt->currency === $all->currency ? $own : Money::of($own, $debt->currency)->multiplyBy('11.2345')->minor, $at.' '.$figure);
+                }
+            }
+
+            expect($total->{$figure.'Minor'})->toBe($sum, $at.' '.$figure);
+        }
+    }
+}
+
 it('holds the formula in every home made at random', function (): void {
     $seen = array_fill_keys([...HISTORY_TERMS, 'left by a move', 'corrected down', 'expected', 'by the plan', 'above the plan', 'below the plan', 'collected', 'quarterly', 'ended', 'loan'], 0);
 
@@ -139,6 +189,9 @@ it('holds the formula in every home made at random', function (): void {
             $seen['quarterly'] += $debt->plans->contains('interval', PaymentInterval::Quarter) ? 1 : 0;
             $seen['ended'] += $debt->ended_from?->isPast() ? 1 : 0;
         }
+
+        PersonalHome::euro(now()->toDateString(), '11.2345');
+        heldToDebts($forecasts, HistoryOverview::of($owner), 'Seed '.$seed);
 
         // What leaves one debt comes into another.
         expect($moved)->toBe(0, 'Seed '.$seed);
