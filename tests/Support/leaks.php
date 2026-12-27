@@ -140,6 +140,7 @@ use Tests\TestCase;
  *              Interest and fees are 383,79 + 533,95 + 479,87 + 264,69 + 96,91 + 242,21 = 2 001,42, all there are this year.
  *              41 846,95 + 86 405,10 + 23 823,24 + 31 434,88 + 8 921,79 + 11 512,35 = 203 944,31 is owed after it.
  *   Orgellånet has 1 713,13 - 1 639,27 = 73,86 paid above the plan.
+ *   Vinterdäcken by itself goes down by 16 718,43 - 16 666,25 = 52,18 in December.
  */
 
 /** What is seen with picked payments, and nothing else of it. */
@@ -183,8 +184,8 @@ const DEBTS = [
     ...LOANS,
 ];
 
-/** What only the history of the debts tells: older balances, a correction, what is new, what it cost, what is owed, and what is above the plan. */
-const HISTORY = [4581736, 3328614, 135466, 9055300, 200142, 20394431, 7386];
+/** What only the history of the debts tells: older balances, a correction, what is new, what it cost, what is owed, what is above the plan, and how a loan by itself changed. */
+const HISTORY = [4581736, 3328614, 135466, 9055300, 200142, 20394431, 7386, 5218];
 
 /** Where the history is given: no page has it yet. */
 const HISTORY_CHANNELS = ['api', 'mcp'];
@@ -448,6 +449,8 @@ function keepToOneself(User $sam): array
         'loanBalance' => [$loan->balances()->sole()->id],
         'loanTerms' => [$loan->terms()->sole()->id],
         'moveMonth' => ['2027-01'],
+        'personal-debt-history.show?loan' => [$tyres = DebtLoan::query()->where('name', 'Vinterdäcken')->sole()->id],
+        'personal-shared.debt-history?loan' => [$tyres],
         'olderBalance' => [OlderBalance::query()->whereIn('personal_debt_id', $debts)->firstOrFail()->id],
         'payment' => [$fiddle->id],
         'price' => [$fiddle->prices()->firstOrFail()->id],

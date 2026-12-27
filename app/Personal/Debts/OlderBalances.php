@@ -52,12 +52,13 @@ final readonly class OlderBalances
             $this->refuseUnlessTakesOlder($current);
             $first = $current->startsFrom();
             $earliest = CarbonImmutable::now()->startOfMonth()->subMonths(self::MOST_MONTHS_BACK);
+            $places = array_flip(array_keys($balances));
             $rows = [];
 
             foreach ($balances as $key => $balance) {
                 throw_if($balance->currency !== $current->currency, CurrencyMismatch::between($current->currency, $balance->currency));
-                throw_if($months[$key] >= $first, PersonalChangeRefused::olderNotBefore());
-                throw_if($months[$key] < $earliest, PersonalChangeRefused::olderTooFarBack());
+                throw_if($months[$key] >= $first, PersonalChangeRefused::olderNotBefore($places[$key]));
+                throw_if($months[$key] < $earliest, PersonalChangeRefused::olderTooFarBack($places[$key]));
                 $rows[] = ['month' => $months[$key]->toDateString(), 'balance_minor' => $balance->minor];
             }
 

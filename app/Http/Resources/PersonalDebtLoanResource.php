@@ -48,7 +48,7 @@ final class PersonalDebtLoanResource extends JsonResource
             'cleared_in' => $month($view->clearedIn),
             /** Whether it is paid off: the month of its last payment has passed, or a balance of 0 was entered for this month or an earlier one. A balance above 0 brings it back. */
             'is_cleared' => $view->isCleared,
-            /** Whether it was, or was part of, a debt that moved here in its first month. Only told to the owner. */
+            /** Whether it was, or was part of, a debt that moved here in its first month. Only told to the owner, who can undo the move; someone who reads the whole page can see it in the history of the loan. */
             ...($view->isOwn ? ['came_with_move' => $loan->came_with_move] : []),
             /** Whether it was taken in its first month, and not only followed from then: the history counts its first balance as new debt. */
             'is_new' => $loan->is_new,

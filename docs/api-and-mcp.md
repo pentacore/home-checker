@@ -190,7 +190,7 @@ The history tells why what you owe changed. It is worked out from what is stored
 | `GET /shared/{owner}/debts/history` | `homechecker_personal_shared_debts_history` |
 | `GET /shared/{owner}/debts/{debt}/history` | `homechecker_personal_shared_debt_history` |
 
-`months` has the months up to the present one, the earliest first. In each, `owed_after` = `owed_before` + `started` + `moved` + `new` + `corrections` + `costs` - `paid`:
+`months` has the months up to the present one, the earliest first and at most the latest 600. Months in which nothing was owed and nothing happened are left out. In each, `owed_after` = `owed_before` + `started` + `moved` + `new` + `corrections` + `costs` - `paid`:
 
 | Field | What |
 |---|---|
@@ -211,12 +211,12 @@ Beside the months:
 | `costs_this_year` | Interest and fees since January |
 | `above_plan` | All that was paid beyond the plan since the start. The months below it aren't set off against it, and for all debts neither are the debts against each other: don't work it out from the sums in `months` |
 | `below_plan` | The months in which less was paid than planned |
-| `line` | What is owed after each month, with older balances and 12 months of forecast. `kind` is `known`, `between` (on a straight line between two balances), `partial` (a debt in `missing` was there but has no figure) or `coming` |
+| `line` | What is owed after each month, with older balances and 12 months of forecast. `kind` is `known`, `between` (on a straight line between two balances), `partial` (a debt in `missing` was there but has no figure) or `coming`. In the month of an older balance, it is what was owed before that month's payment |
 | `joins` | Where the line rises only because something that was there before gets its first figure. It isn't new debt |
 | `older` | The older balances, each with its `id`, `amount` and the `change` from the one before. Only for one debt |
 
-- All debts are in the household's currency at today's rate for every month, and each month has the figures of every debt in `debts`. One debt is in its own currency.
-- What isn't known is `null`, never 0 or an empty list. When an exchange rate is missing, `months`, both `periods`, `costs_this_year`, `above_plan`, `line` and `joins` of all debts are `null`. When a debt has grown past what can be counted, `line` ends before that and the sums are `null`; `months` is `null` for all debts, and ends before that for the debt itself. `below_plan` is always known.
+- All debts are in the household's currency at today's rate for every month, and each month has the figures of the debts that have something that month in `debts`. One debt is in its own currency.
+- What isn't known is `null`, never 0 or an empty list. When an exchange rate is missing, `months`, both `periods`, `costs_this_year`, `above_plan`, `line` and `joins` of all debts are `null`. When only a debt that is still to come needs the rate, just `line` and `joins` are. When a debt has grown past what can be counted, `line` ends before that and the sums are `null`; `months` is `null` for all debts, and ends before that for the debt itself. `below_plan` is never `null`, but for such a debt it has only the months before that.
 - Add `?loan=` with the id of a loan to have the history of that loan alone. It has no plan of its own, so `planned` is its share of what was paid, `overpaid` and `above_plan` are 0, and `older` isn't there. A loan of another debt answers 404.
 - Send older balances as `balances`, 1 to 120 at once, each with `month` and `amount_minor`. The month must be before the first one of the debt and at most 10 years back. All are stored, or none. A balance for the same month is replaced. The answer is the history of the debt: 201 when any was added, else 200. They change no month and no forecast.
 - On collected loans the older balances are what the first loans were owed together, but not those that came with a move: enter those on the debts that moved. A new debt takes none.
@@ -228,7 +228,7 @@ What the history needs to know is given with the debts. All of it is optional:
 | `is_new` | When you add a debt or a loan, and in the `PATCH` of either | Whether it was taken in its first month, and not only followed from then. `false` when left out. A loan with `came_with_move` can't be new, nor can a debt with older balances. In answers it is `null` for a debt that is collected loans, since each loan has its own |
 | `borrowed_minor` | With a balance of a debt or a loan | How much of the balance is new borrowing. The history counts it as far as the balance is above what was calculated, and the rest is a correction. 0 when left out, also when it replaces a balance. It can't be more than the balance, and not on a card or with the first balance. Answers have it as `borrowed` in `balances` |
 
-A refusal names its field, such as `balances.1.borrowed_minor` for the second row.
+When a value you send is refused, `errors` names its field, such as `balances.1.borrowed_minor` or `balances.1.month` for the second row. A refusal that isn't about a field, as when something can't be deleted, has only a `message`.
 
 #### Expenses and the overview
 

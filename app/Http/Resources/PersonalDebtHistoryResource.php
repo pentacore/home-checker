@@ -45,7 +45,7 @@ final class PersonalDebtHistoryResource extends JsonResource
             'costs_this_year' => $costs === null ? null : $money($costs),
             /** What was paid beyond the plan since the start. The months below the plan are not set off against it; always 0 for a loan by itself; null when it is not known, never 0. */
             'above_plan' => $above === null ? null : $money($above),
-            /** The months as `YYYY-MM` in which less was paid than planned, the earliest first. Always known. */
+            /** The months as `YYYY-MM` in which less was paid than planned, the earliest first. Never null, but when the debt has grown past what can be counted it has only the months before that. */
             'below_plan' => array_map(MonthKey::format(...), $view->belowPlan()),
             /** What is owed after each month, from the first figure there is, older balances too, to 12 months ahead by the forecast. It ends before a month in which the debt has grown past what can be counted. */
             'line' => array_map(fn (HistoryPoint $point): PersonalHistoryPointResource => PersonalHistoryPointResource::make(['point' => $point, 'currency' => $view->currency]), $view->line->points),

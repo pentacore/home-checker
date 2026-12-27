@@ -37,7 +37,7 @@ final class PersonalDebtsHistoryResource extends JsonResource
         return [
             /** The currency of every amount: that of the household, at the rates of today for every month. */
             'currency' => $view->currency,
-            /** Every month up to the present one in which any debt has something, the earliest first and at most the latest 600, with the sums and, in `debts`, the debts that have. `by_plan` and `expected` are true when they are for any of them. What is above or below the plan is in `above_plan` and `below_plan`, never the difference of the sums here. Null when it is not known, as an exchange rate is missing or a debt has grown past what can be counted; empty when there is nothing. */
+            /** Every month up to the present one in which any debt has something, the earliest first and at most the latest 600, with the sums and, in `debts`, the debts that have. `by_plan` and `expected` are true when they are for any of them. What is above or below the plan is in `above_plan` and `below_plan`, never the difference of the sums here. A month in which no debt has anything is left out. Null when it is not known, as an exchange rate that a debt in them needs is missing or a debt has grown past what can be counted; empty when there is nothing. */
             'months' => $months === null ? null : array_map(fn (array $listed): array => [
                 ...$month($listed['total']),
                 'debts' => array_map(fn (array $ofDebt): array => ['id' => $ofDebt[0]->id, 'name' => $ofDebt[0]->name, ...$month($ofDebt[1])], $listed['debts']),
@@ -51,9 +51,9 @@ final class PersonalDebtsHistoryResource extends JsonResource
             'costs_this_year' => $costs === null ? null : $money($costs),
             /** What was paid beyond the plan since the start. The months below the plan and those of other debts are not set off against it; null when it is not known, never 0. */
             'above_plan' => $above === null ? null : $money($above),
-            /** The months as `YYYY-MM` in which less was paid than planned on any debt, the earliest first. Always known. */
+            /** The months as `YYYY-MM` in which less was paid than planned on any debt, the earliest first. Never null, but of a debt that has grown past what can be counted it has only the months before that. */
             'below_plan' => array_map(MonthKey::format(...), $view->belowPlan()),
-            /** What is owed on them all after each month, from the first figure of any, older balances too, to 12 months ahead by the forecast. It ends before a month in which a debt has grown past what can be counted. Null when an exchange rate is missing; empty without debts. */
+            /** What is owed on them all after each month, from the first figure of any, older balances too, to 12 months ahead by the forecast. It ends before a month in which a debt has grown past what can be counted. Null when an exchange rate is missing, also when only a debt that is still to come needs it, though `months` and the sums are known then; empty without debts. */
             'line' => $line === null ? null : array_map(fn (HistoryPoint $point): PersonalHistoryPointResource => PersonalHistoryPointResource::make(['point' => $point, 'currency' => $view->currency]), $line),
             /** Where the line rises only because a debt, or a loan of a collected one, that was there before gets its first figure, by month as `YYYY-MM` and name. That is no new debt. Null when `line` is. */
             'joins' => $joins === null ? null : array_map(fn (array $join): array => ['month' => MonthKey::format($join['month']), 'name' => $join['name']], $joins),

@@ -126,7 +126,7 @@ it('tells of each loan and not of the collected debt whether it is new', functio
     $collected = PersonalHome::collected($this->sam);
     $this->debts->change($collected, ['is_new' => false]);
 
-    expect(fn () => $this->debts->change($collected, ['is_new' => true, 'name' => 'Lånen']))->toThrow(PersonalChangeRefused::class, 'This debt is made of loans.')
+    expect(fn () => $this->debts->change($collected, ['is_new' => true, 'name' => 'Lånen']))->toThrow(PersonalChangeRefused::class, 'Say for each loan whether it is new.')
         ->and($collected->fresh()?->only(['name', 'is_new']))->toBe(['name' => 'Samlingslånet', 'is_new' => false]);
 });
 
@@ -587,8 +587,9 @@ it('tells a refusal in the language of the caller, with its field', function (Cl
 })->with([
     [fn (): PersonalChangeRefused => PersonalChangeRefused::newDebtHasOlder(), 'Skulden är markerad som ny, så den har inga äldre saldon. Ändra det först.', 'balances'],
     [fn (): PersonalChangeRefused => PersonalChangeRefused::newDebtHasOlder(isMarked: true), 'Äldre saldon är inlagda, så det kan inte vara en ny skuld. Ta bort dem först.', 'is_new'],
-    [PersonalChangeRefused::olderNotBefore(...), 'Ett äldre saldo måste vara från en månad före skuldens första månad.', 'balances'],
-    [PersonalChangeRefused::olderTooFarBack(...), 'Ett äldre saldo kan vara från högst 10 år tillbaka.', 'balances'],
+    [fn (): PersonalChangeRefused => PersonalChangeRefused::olderNotBefore(0), 'Ett äldre saldo måste vara från en månad före skuldens första månad.', 'balances.0.month'],
+    [fn (): PersonalChangeRefused => PersonalChangeRefused::olderTooFarBack(2), 'Ett äldre saldo kan vara från högst 10 år tillbaka.', 'balances.2.month'],
+    [PersonalChangeRefused::collectedIsNotNew(...), 'Den här skulden består av lån. Ange för varje lån om det är nytt.', 'is_new'],
     [PersonalChangeRefused::nothingOlderHere(...), 'Skulden har inget eget lån från sin första månad, så den tar inga äldre saldon. Vad du var skyldig på en skuld som har flyttats hit lägger du in på den skulden.', 'balances'],
     [PersonalChangeRefused::borrowedNotHere(...), 'Vad du har lånat mer kan inte anges på ett kort, vid det första saldot eller som mer än saldot.', 'borrowed_minor'],
     [PersonalChangeRefused::loanHasOlder(...), 'Skuldens äldre saldon är vad du var skyldig på det här lånet. Ta bort dem innan du tar bort lånet.', null],

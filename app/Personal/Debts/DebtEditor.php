@@ -100,7 +100,7 @@ final readonly class DebtEditor
             $isNew = $changes['is_new'] ?? $current->is_new;
 
             if ($isNew && ! $current->is_new) {
-                $this->refuseCollected($current->kind);
+                throw_if($current->kind === DebtKind::Collected, PersonalChangeRefused::collectedIsNotNew());
                 throw_if($current->olderBalances()->exists(), PersonalChangeRefused::newDebtHasOlder(isMarked: true));
             }
 
