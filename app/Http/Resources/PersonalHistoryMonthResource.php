@@ -29,7 +29,7 @@ final class PersonalHistoryMonthResource extends JsonResource
         return [
             /** The month as `YYYY-MM`. */
             'month' => MonthKey::format($month->month),
-            /** Whether `paid` is only what is planned, as nothing was entered and the month is not closed: say so with it. */
+            /** Whether `paid` is only what is planned, as nothing was entered and the debt has no line in a closed month: say so with it. */
             'by_plan' => $month->byPlan,
             /** Whether `new` has purchases on a card that are only expected, as the next bill is not entered: say so with it. */
             'expected' => $month->isExpected,

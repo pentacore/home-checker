@@ -199,7 +199,7 @@ The history tells why what you owe changed. It is worked out from what is stored
 | `new` | A new debt or loan, what was borrowed, and what was bought on a card. With `expected: true` some of the purchases are only expected, since the next bill isn't entered |
 | `corrections` | Any other difference between a balance you entered and what was calculated, up or down |
 | `costs` | Interest and fees |
-| `paid`, `planned` | What was paid, and what was to be paid. With `by_plan: true` nothing is entered and the month isn't closed, so `paid` is only the plan |
+| `paid`, `planned` | What was paid, and what was to be paid. With `by_plan: true` nothing is entered and the debt has no line in a closed month, so `paid` is only the plan |
 | `overpaid` | What was paid beyond all that was owed |
 | `change` | `owed_after` - `owed_before`, without `started` and `moved` |
 

@@ -352,7 +352,7 @@ At the top is what you owe after this month's payment, and how much that differs
 
 - **Is it a new debt?** is a question in the form for a debt, and for each loan of a collected debt. It is no unless you say otherwise. You can change it later with **Edit**.
 - **Have you borrowed more?** is asked when a new balance is higher than the forecast. Enter how much of the difference is new. The rest is a correction. It isn't asked for a card.
-- **Paid beyond the plan** and **Less than planned** only count months where you entered an amount or that are closed. They are not set off against each other. A loan of a collected debt has neither, as the plan is for all of them.
+- **Paid beyond the plan** and **Less than planned** only count months where you entered an amount, or that you closed with the debt in them. They are not set off against each other. A loan of a collected debt has neither, as the plan is for all of them.
 - Everything is in the household's currency at today's rate, also for earlier months. The page of one debt uses its own currency. If a rate is missing there is a dash, and the page says for which currency.
 
 **Add older balances** on the page of a debt is for what you owed before you began to follow it here, up to 10 years back from now. You can enter several months at once. Only the history uses them. Enter what was owed *before* that month's payment. The table shows it in the column **Owed after**, though it is from before the payment, and says so in the row. Such a month has no payment, interest or new debt, and the line between two of them is only a guess. Among all debts they are in the line and not in the table.
