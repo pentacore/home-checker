@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Money\Money;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\OlderBalances;
+use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
@@ -399,6 +401,88 @@ it('asks what is newly borrowed when a balance is above the forecast', function 
     // The rest is a correction, which has a column only now.
     waitForHistoryText($page, '[data-history-month="2026-12"] [data-column="corrections"]', $sv ? '+1 000,00' : '+SEK 1,000.00');
     expect(historyText($page, '[data-history-month="2026-12"] [data-column="new"]'))->toContain($sv ? '4 000,00 kr' : 'SEK 4,000.00');
+})->with('history screens');
+
+it('has what was borrowed when a balance is corrected', function (int $width): void {
+    $car = PersonalHome::debt($this->sam, 'Billånet', from: '2026-11', plan: PersonalHome::plan('2026-11'));
+    resolve(DebtEditor::class)->setBalance($car, PersonalHome::month('2026-12'), Money::of(2420000, 'SEK'), Money::of(400000, 'SEK'));
+    debtHistorySignIn($this, $this->sam);
+    $page = historyPage(visit('/personal/debts/'.$car->id), $width);
+    $borrowed = fn (): mixed => $page->script("document.querySelector('#balance-borrowed')?.value");
+
+    $page->click('[data-testid="new-balance"]');
+    waitForHistory($page, "document.querySelector('#balance-amount')");
+    $page->fill('#balance-month', '2026-12');
+    $page->type('#balance-amount', '24300');
+    waitForHistory($page, "document.querySelector('#balance-borrowed')");
+    historyShot($page, 'borrowed-again', $width);
+    expect($borrowed())->toBe('4000.00');
+
+    // It is of that month alone.
+    $page->fill('#balance-month', '2027-01');
+    waitForHistory($page, "document.querySelector('#balance-borrowed')?.value === ''");
+    $page->fill('#balance-month', '2026-12');
+    waitForHistory($page, "document.querySelector('#balance-borrowed')?.value === '4000.00'");
+    saveHistory($page, 'save-balance');
+    waitForHistoryText($page, '[data-history-month="2026-12"] [data-column="corrections"]', '+1 100,00');
+
+    expect($car->balances()->where('month', '2026-12-01')->sole()->borrowed_minor)->toBe(400000);
+})->with([375, 1280]);
+
+it('has what was borrowed on each loan when its balance is corrected', function (int $width): void {
+    $debt = PersonalHome::collected($this->sam, from: '2026-10');
+    $b = $debt->loans()->where('name', 'Lån B')->sole();
+    resolve(LoanEditor::class)->setBalances($debt, PersonalHome::month('2026-12'), [$b->id => Money::of(2000000, 'SEK')], [$b->id => Money::of(300000, 'SEK')]);
+    debtHistorySignIn($this, $this->sam);
+    $page = historyPage(visit('/personal/debts/'.$debt->id), $width);
+
+    $page->click('[data-testid="new-balance"]');
+    waitForHistory($page, "document.querySelector('[data-balance=\"Lån B\"] input')");
+    $page->fill('#loan-balances-month', '2026-12');
+    $page->type('[data-balance="Lån A"] input', '45000');
+    $page->type('[data-balance="Lån B"] input', '20100');
+    waitForHistory($page, "document.querySelectorAll('[id$=\"-borrowed\"]').length === 2");
+    historyShot($page, 'loan-borrowed-again', $width);
+    expect($page->script("document.querySelector('[data-balance=\"Lån B\"] [id$=\"-borrowed\"]').value"))->toBe('3000.00')
+        ->and($page->script("document.querySelector('[data-balance=\"Lån A\"] [id$=\"-borrowed\"]').value"))->toBe('');
+    saveHistory($page, 'save-balances');
+    waitForHistoryText($page, '[data-history-month="2026-12"] [data-column="new"]', '3 000,00 kr');
+
+    expect($b->balances()->where('month', '2026-12-01')->sole()->borrowed_minor)->toBe(300000);
+})->with([375, 1280]);
+
+it('offers no older month than the earliest one allowed', function (): void {
+    $car = PersonalHome::debt($this->sam, 'Billånet', from: '2017-02', plan: PersonalHome::plan('2017-02', 0));
+    debtHistorySignIn($this, $this->sam);
+    $page = historyPage(visit('/personal/debts/'.$car->id));
+    $page->click('[data-testid="add-older"]');
+    waitForHistory($page, "document.querySelector('#older-1-month')?.value === '2017-01'");
+    $page->click('#older-add');
+    waitForHistory($page, "document.querySelector('#older-2-month')?.value === '2016-12'");
+    expect($page->script("document.querySelectorAll('#older-add').length"))->toBe(0);
+
+    // With a row less there is one to add again.
+    $page->click('[data-testid="older-row"]:nth-child(2) button');
+    waitForHistory($page, "document.activeElement?.id === 'older-add'");
+});
+
+it('shows an ended card that still owes in every month', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $card = PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 500000, '2026-10', PersonalHome::plan('2026-10', 0, way: PaymentWay::Full), '18');
+    paidThen($this->sam, $card, '2026-10', 500000);
+    resolve(DebtEditor::class)->end($card, PersonalHome::month('2026-11'));
+    paidThen($this->sam, $card, '2026-10', 300000);
+    debtHistorySignIn($this, $this->sam, $locale);
+
+    foreach (['/personal/debts', '/personal/debts/'.$card->id] as $path) {
+        $page = historyPage(visit($path), $width);
+        historyShot($page, $path === '/personal/debts' ? 'card-owes-all' : 'card-owes', $width, $locale);
+        expect(historyText($page, '[data-testid="debt-history"]'))->toContain($sv ? 'Du är skyldig 2 000,00 kr' : 'You owe SEK 2,000.00')
+            ->and(historyText($page, '[data-history-month="2026-12"]'))->toContain($sv ? '2 000,00 kr' : 'SEK 2,000.00')
+            ->not->toContain($sv ? 'enligt plan' : 'by plan')
+            ->and($page->script("document.querySelectorAll('[data-history-month]').length"))->toBe(3)
+            ->and($page->script(HISTORY_FITS))->toBeTrue();
+    }
 })->with('history screens');
 
 it('asks nothing of a card', function (): void {

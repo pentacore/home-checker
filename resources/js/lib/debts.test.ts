@@ -5,7 +5,9 @@ import {
     dueSuggestion,
     endedOwingText,
     endSuggestion,
+    borrowedIn,
     forecastFor,
+    keepTyped,
     monthBeside,
     outcomeOf,
     owedAtStart,
@@ -699,5 +701,31 @@ describe('forecastFor', () => {
         expect(
             forecastFor({ ...debt, next_from: '2027-01' }, '2027-05'),
         ).toBeNull();
+    });
+});
+
+describe('borrowedIn', () => {
+    const balance = (month: string, borrowed: number) => ({
+        month,
+        amount: { minor: 100000, currency: 'SEK' },
+        borrowed: { minor: borrowed, currency: 'SEK' },
+    });
+
+    it('is what a field holds for what the balance of a month has as borrowed', () => {
+        const balances = [balance('2026-10', 0), balance('2026-12', 400050)];
+
+        expect(borrowedIn(balances, '2026-12')).toBe('4000.50');
+        expect(borrowedIn(balances, '2026-10')).toBe('');
+        expect(borrowedIn(balances, '2026-11')).toBe('');
+    });
+});
+
+describe('keepTyped', () => {
+    it('takes what is stored for the new choice unless something else is typed', () => {
+        expect(keepTyped('stored', 'stored', 'next')).toBe('next');
+        expect(keepTyped('', '', 'next')).toBe('next');
+        expect(keepTyped('typed', 'stored', 'next')).toBe('typed');
+        // An empty field would take away what is stored there.
+        expect(keepTyped(' ', 'stored', 'next')).toBe('next');
     });
 });

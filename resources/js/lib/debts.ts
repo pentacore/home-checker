@@ -10,7 +10,7 @@ import type { Translate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { shiftMonth } from '@/lib/months';
-import { parseMoneyInput } from '@/lib/parseMoneyInput';
+import { moneyInputValue, parseMoneyInput } from '@/lib/parseMoneyInput';
 import { plural } from '@/lib/plural';
 import type { DebtKind, PaymentWay } from '@/typefinder/enums';
 import type {
@@ -363,6 +363,29 @@ export function forecastFor(
             : null)
     );
 }
+
+/** What a field holds for what the balance of a month has as borrowed: nothing without such a balance, or when it has none. */
+export function borrowedIn(
+    balances: Pick<Debt['balances'][number], 'month' | 'borrowed'>[],
+    month: string,
+): string {
+    const borrowed = balances.find((one) => one.month === month)?.borrowed;
+
+    return borrowed === undefined || borrowed.minor === 0
+        ? ''
+        : moneyInputValue(borrowed.minor, borrowed.currency);
+}
+
+/**
+ * What a field holds when another month is chosen: what is stored for that month, but what is typed stays. Only text that
+ * differs from what is stored for the month one leaves is typed.
+ */
+export const keepTyped = (
+    value: string,
+    storedBefore: string,
+    storedNow: string,
+): string =>
+    value.trim() === '' || value === storedBefore ? storedNow : value;
 
 /** What is in force in a month: the latest that has started by then, else the first. */
 export const inForce = <T extends { from: string }>(

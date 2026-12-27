@@ -21,6 +21,7 @@ import { useTranslate } from '@/composables/useTranslate';
 import {
     amountError,
     capitalised,
+    keepTyped,
     paidChoices,
     startingChoice,
 } from '@/lib/debts';
@@ -64,9 +65,9 @@ const choice = ref<PaidChoice | null>(null);
 const amount = ref('');
 const note = ref('');
 
-const payable = computed(
-    () => props.debt?.payable.find((one) => one.month === month.value) ?? null,
-);
+const payableIn = (of: string) =>
+    props.debt?.payable.find((one) => one.month === of) ?? null;
+const payable = computed(() => payableIn(month.value));
 const choices = computed(() =>
     payable.value === null ? [] : paidChoices(payable.value),
 );
@@ -111,8 +112,8 @@ function clearErrors(): void {
     clear();
 }
 
-/** Fills in what is entered for the month now. */
-function start(): void {
+/** Fills in what is entered for the month now. A comment that is typed stays when the month is changed. */
+function start(noteBefore: string): void {
     const now = payable.value;
 
     if (now === null) {
@@ -125,7 +126,7 @@ function start(): void {
         choice.value === 'own' && now.actual !== null
             ? moneyInputValue(now.actual.minor, now.actual.currency)
             : '';
-    note.value = now.note ?? '';
+    note.value = keepTyped(note.value, noteBefore, now.note ?? '');
     clearErrors();
 }
 
@@ -133,11 +134,12 @@ watch(open, (isOpen) => {
     if (isOpen) {
         month.value =
             props.startMonth ?? props.debt?.payable.at(0)?.month ?? '';
-        start();
+        note.value = '';
+        start('');
     }
 });
 
-watch(month, start);
+watch(month, (_now, before) => start(payableIn(before)?.note ?? ''));
 
 // What was wrong with one choice is not wrong with the next.
 watch(choice, () => {

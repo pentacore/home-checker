@@ -99,13 +99,17 @@ export function readOlder(
     };
 }
 
-/** The month before the first one that has a balance or a row, to suggest for the next. */
-export const nextOlderMonth = (firstMonth: string, taken: string[]): string => {
+/** The month before the first one that has a balance or a row, to suggest for the next; null when none is left to enter. */
+export const nextOlderMonth = (
+    firstMonth: string,
+    taken: string[],
+    earliest: string,
+): string | null => {
     let month = shiftMonth(firstMonth, -1);
 
     while (taken.includes(month)) {
         month = shiftMonth(month, -1);
     }
 
-    return month;
+    return month < earliest ? null : month;
 };
