@@ -100,6 +100,13 @@ docker/production/smoke-test.sh home-checker:local
 
 An older version runs on the newer database, since it doesn't undo migrations, and `migrate:rollback` is refused in production. So write a migration with that in mind, and try the code of the latest release against it. The steps for whoever runs a server are in [Deployment](deployment.md#upgrade).
 
+2.8.0 on the database of the version with the history of debts works as it did before: it reads none of the new columns, and they have defaults for what it writes. What was entered for the history stays, but isn't shown. Look over two things after going forward again:
+
+| What | Why |
+|---|---|
+| A balance that 2.8.0 replaced keeps what was borrowed with the old one | It changes only the amount, and doesn't know `borrowed_minor` |
+| Older balances of a collected debt may be about no loan | It can delete the last loan they are about, which the newer version refuses |
+
 2.6.0 on the database of the version with collected loans shows what it did before to everyone without such loans. It doesn't know the kind `collected`, so for a person who has a debt of that kind these fail with an error. 2.7.0 has the same kinds of debts as 2.6.0, so expect the same of it.
 
 | What | Why |
@@ -123,7 +130,7 @@ The page of a debt that has moved works, but shows it as if it hadn't. A balance
 
 It also knows nothing of the expenses, so Left is too high in open months, and in a closed one it isn't the sum of what is shown. That is why going back takes the backup.
 
-In a development database, `migrate:rollback` undoes what was migrated last. For collected loans that deletes them and their lines in every month, also closed ones, and brings back the debts that moved into them. For the four migrations of the expenses it deletes the expenses, the card marks, the categories and every answer about sharing.
+In a development database, `migrate:rollback` undoes what was migrated last. For the history of debts it deletes the older balances, what was marked as new and what was told as borrowed, and nothing else. For collected loans it deletes them and their lines in every month, also closed ones, and brings back the debts that moved into them. For the four migrations of the expenses it deletes the expenses, the card marks, the categories and every answer about sharing.
 
 ## CI and releases
 
