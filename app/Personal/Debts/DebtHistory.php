@@ -176,7 +176,7 @@ final readonly class DebtHistory
 
     /**
      * Every month of a debt from its first one, none left out, up to the last one to come; and after its end the one it moved
-     * in, those in which something was paid all the same, and every month of a card that ended and still owes.
+     * in, those in which something was paid all the same, and every month of a card that ended and still owes, until it moves.
      *
      * @return array<string, HistoryMonth> by month (`Y-m`)
      */
@@ -194,72 +194,56 @@ final readonly class DebtHistory
         }
 
         $owed = $last->afterMinor;
-
-        if ($debt->moved_from instanceof CarbonImmutable && $debt->moved_from <= self::horizon($forecasts) && $forecasts->of($debt)->outcome === DebtOutcome::Moved) {
-            $months[$debt->moved_from->format('Y-m')] = new HistoryMonth(
-                month: $debt->moved_from,
-                beforeMinor: $owed,
-                startedMinor: 0,
-                movedMinor: -$owed,
-                newMinor: 0,
-                correctionMinor: 0,
-                costsMinor: 0,
-                paidMinor: 0,
-                overpaidMinor: 0,
-                afterMinor: 0,
-                plannedMinor: 0,
-                byPlan: false,
-                isExpected: false,
-            );
-            $owed = 0;
-        }
+        $horizon = self::horizon($forecasts);
+        // What is left on an ended card stays until it moves, and nothing more is known to happen to it.
+        $isLeft = $owed > 0 && $debt->ended_from?->equalTo($last->month->addMonth()) === true;
+        // The forecast of such a card stops at its end, so it does not say that it moved later.
+        $movesIn = $isLeft || $forecasts->of($debt)->outcome === DebtOutcome::Moved ? $debt->moved_from : null;
 
         foreach ($forecasts->paidOn($debt) as $key => $paid) {
             $month = CarbonImmutable::parse($key.'-01');
 
-            if ($paid > 0 && $month > $last->month && ! isset($months[$key]) && ! $forecasts->isUnknownIn($debt, $month)) {
-                $months[$key] = new HistoryMonth(
-                    month: $month,
-                    beforeMinor: $owed,
-                    startedMinor: 0,
-                    movedMinor: 0,
-                    newMinor: 0,
-                    correctionMinor: 0,
-                    costsMinor: 0,
-                    paidMinor: 0,
-                    overpaidMinor: $paid,
-                    afterMinor: $owed,
-                    plannedMinor: $forecasts->plannedOn($debt)[$key] ?? 0,
-                    byPlan: false,
-                    isExpected: false,
-                );
+            if ($paid > 0 && $month > $last->month && $movesIn?->equalTo($month) !== true && ! $forecasts->isUnknownIn($debt, $month)) {
+                $isGone = $movesIn instanceof CarbonImmutable && $month > $movesIn;
+                $months[$key] = self::still($month, $isGone ? 0 : $owed, overpaid: $paid, planned: $forecasts->plannedOn($debt)[$key] ?? 0);
             }
         }
 
-        // What is left on an ended card stays, and nothing more is known to happen to it.
-        if ($owed > 0 && $debt->ended_from?->equalTo($last->month->addMonth()) === true) {
-            for ($month = $debt->ended_from; $month <= self::horizon($forecasts); $month = $month->addMonth()) {
-                $months[$month->format('Y-m')] ??= new HistoryMonth(
-                    month: $month,
-                    beforeMinor: $owed,
-                    startedMinor: 0,
-                    movedMinor: 0,
-                    newMinor: 0,
-                    correctionMinor: 0,
-                    costsMinor: 0,
-                    paidMinor: 0,
-                    overpaidMinor: 0,
-                    afterMinor: $owed,
-                    plannedMinor: 0,
-                    byPlan: false,
-                    isExpected: false,
-                );
+        if ($isLeft) {
+            for ($month = $last->month->addMonth(); $month <= $horizon && ($movesIn === null || $month < $movesIn); $month = $month->addMonth()) {
+                $months[$month->format('Y-m')] ??= self::still($month, $owed);
             }
+        }
+
+        if ($movesIn instanceof CarbonImmutable && $movesIn <= $horizon) {
+            $months[$movesIn->format('Y-m')] = self::still($movesIn, $owed, moved: -$owed);
         }
 
         ksort($months);
 
         return $months;
+    }
+
+    /**
+     * A month after the last one of the forecast, in which nothing is bought, costs or counts as paid.
+     */
+    private static function still(CarbonImmutable $month, #[SensitiveParameter] int $before, #[SensitiveParameter] int $moved = 0, #[SensitiveParameter] int $overpaid = 0, #[SensitiveParameter] int $planned = 0): HistoryMonth
+    {
+        return new HistoryMonth(
+            month: $month,
+            beforeMinor: $before,
+            startedMinor: 0,
+            movedMinor: $moved,
+            newMinor: 0,
+            correctionMinor: 0,
+            costsMinor: 0,
+            paidMinor: 0,
+            overpaidMinor: $overpaid,
+            afterMinor: $before + $moved,
+            plannedMinor: $planned,
+            byPlan: false,
+            isExpected: false,
+        );
     }
 
     /**

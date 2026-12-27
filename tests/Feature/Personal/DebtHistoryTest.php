@@ -356,6 +356,68 @@ it('moves a debt into the loans that took its place', function (): void {
         ->and(toldIn(historyOf(historyLoanNamed($collected, 'Lån B')))['2027-01'])->toBe(['moved' => 420000, 'costs' => 4200, 'paid' => 10000, 'after' => 414200]);
 });
 
+/**
+ * A card with a bill of 500 in October that ends with that month, of which nothing was paid when `$paid` is 0, moved into a loan
+ * of the same amount without interest, paid with 10 a month.
+ *
+ * @return array{PersonalDebt, PersonalDebt} the card and the collected debt
+ */
+function endedCardMoved(string $moved, int $paid = 0): array
+{
+    $card = test()->debts->create(test()->sam, new DebtDraft('Kreditkort', DebtKind::Card, Money::of(50000, 'SEK'), PersonalHome::month('2026-10'), new DebtRate(PersonalHome::month('2026-10'), '18', 0), PersonalHome::plan('2026-10', way: PaymentWay::Full), null, false));
+    openHistoryMonths('2026-10');
+    test()->debts->end($card, PersonalHome::month('2026-11'));
+    payHistory($card, '2026-10', $paid);
+
+    return [$card, PersonalHome::collected(test()->sam, [PersonalHome::loan(balance: 50000, percent: '0', minimum: 1000, cameWithMove: true)], PersonalHome::plan($moved, 1000), $moved, moves: [$card])];
+}
+
+it('moves a card that ended before and still owes, once', function (string $now): void {
+    [$card, $collected] = endedCardMoved('2026-12');
+    $this->travelTo($now);
+    $into = ['2026-12' => ['moved' => 50000, 'paid' => 1000, 'after' => 49000]];
+
+    expect(toldIn(historyOf($card)))->toBe([
+        '2026-10' => ['started' => 50000, 'after' => 50000],
+        '2026-11' => ['before' => 50000, 'after' => 50000],
+        '2026-12' => ['before' => 50000, 'moved' => -50000],
+    ])
+        ->and(array_unique(array_values(historyOf($card)->coming())))->toBe([0])
+        ->and(array_slice(toldIn(historyOf($collected)), 0, 1))->toBe($into)
+        ->and(array_slice(toldIn(historyOf(historyLoanNamed($collected, 'Lån A'))), 0, 1))->toBe($into);
+})->with(['the month it moves' => '2026-12-17 10:00:00', 'two months later' => '2027-02-17 10:00:00']);
+
+it('has an ended card that still owes until the month to come in which it moves', function (): void {
+    [$card, $collected] = endedCardMoved('2027-02');
+
+    expect(toldIn(historyOf($card)))->toBe([
+        '2026-10' => ['started' => 50000, 'after' => 50000],
+        '2026-11' => ['before' => 50000, 'after' => 50000],
+        '2026-12' => ['before' => 50000, 'after' => 50000],
+    ])
+        ->and(array_slice(historyOf($card)->coming(), 0, 3))->toBe(['2027-01' => 50000, '2027-02' => 0, '2027-03' => 0])
+        ->and(historyOf($collected)->months())->toBe([])
+        ->and(array_slice(historyOf($collected)->coming(), 0, 2))->toBe(['2027-02' => 49000, '2027-03' => 48000]);
+});
+
+it('moves a card in the month it ends', function (): void {
+    [$card, $collected] = endedCardMoved('2026-11');
+
+    expect(toldIn(historyOf($card)))->toBe([
+        '2026-10' => ['started' => 50000, 'after' => 50000],
+        '2026-11' => ['before' => 50000, 'moved' => -50000],
+    ])
+        ->and(toldIn(historyOf($collected))['2026-11'])->toBe(['moved' => 50000, 'paid' => 1000, 'after' => 49000]);
+});
+
+it('says nothing of the move of an ended card that owes nothing', function (): void {
+    [$card, $collected] = endedCardMoved('2026-12', 50000);
+
+    expect(toldIn(historyOf($card)))->toBe(['2026-10' => ['started' => 50000, 'paid' => 50000]])
+        ->and(array_sum(historyOf($card)->coming()))->toBe(0)
+        ->and(toldIn(historyOf($collected))['2026-12'])->toBe(['correction' => 50000, 'paid' => 1000, 'after' => 49000]);
+});
+
 it('ends the last month of a moved card with its next bill, and moves several debts at once', function (): void {
     $card = historyCard();
     $loan = historyDebt(from: '2026-11');

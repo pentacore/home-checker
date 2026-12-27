@@ -8,7 +8,7 @@ use App\Personal\Debts\DebtHistory;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtLoan;
 use App\Personal\Debts\DebtMonth;
-use App\Personal\Debts\DebtOutcome;
+use App\Personal\Debts\DebtOverview;
 use App\Personal\Debts\HistoryMonth;
 use App\Personal\Debts\HistoryOverview;
 use App\Personal\Debts\HistoryPoint;
@@ -107,7 +107,7 @@ function owedAfter(DebtForecasts $forecasts, PersonalDebt $debt, CarbonImmutable
     $row = $forecast->month($month);
 
     if (! $row instanceof DebtMonth) {
-        return $month < $debt->firstMonth() || $forecast->outcome === DebtOutcome::Moved ? 0 : array_last($forecast->rows())->leftMinor ?? 0;
+        return $month < $debt->firstMonth() || $debt->isMovedIn($month) ? 0 : array_last($forecast->rows())->leftMinor ?? 0;
     }
 
     if (! $debt->kind->isCard() || $debt->ended_from?->equalTo($month->addMonth()) === true) {
@@ -171,7 +171,7 @@ function heldToDebts(DebtForecasts $forecasts, HistoryOverview $all, string $tol
 }
 
 it('holds the formula in every home made at random', function (): void {
-    $seen = array_fill_keys([...HISTORY_TERMS, 'left by a move', 'corrected down', 'expected', 'by the plan', 'above the plan', 'below the plan', 'collected', 'quarterly', 'ended', 'ended and owes', 'loan'], 0);
+    $seen = array_fill_keys([...HISTORY_TERMS, 'left by a move', 'corrected down', 'expected', 'by the plan', 'above the plan', 'below the plan', 'collected', 'quarterly', 'ended', 'ended and owes', 'moved after its end', 'left', 'loan'], 0);
 
     foreach (range(1, 25) as $seed) {
         DB::beginTransaction();
@@ -217,6 +217,7 @@ it('holds the formula in every home made at random', function (): void {
             $seen['collected'] += $debt->kind === DebtKind::Collected ? 1 : 0;
             $seen['quarterly'] += $debt->plans->contains('interval', PaymentInterval::Quarter) ? 1 : 0;
             $seen['ended and owes'] += $debt->ended_from?->isPast() && owedAfter($forecasts, $debt, $forecasts->now->startOfMonth()) > 0 ? 1 : 0;
+            $seen['moved after its end'] += $debt->ended_from instanceof CarbonImmutable && $debt->moved_from?->greaterThan($debt->ended_from) === true && array_any($months, fn (HistoryMonth $month): bool => $month->movedMinor < 0) ? 1 : 0;
             $seen['ended'] += $debt->ended_from?->isPast() ? 1 : 0;
         }
 
@@ -225,6 +226,18 @@ it('holds the formula in every home made at random', function (): void {
 
         // What leaves one debt comes into another.
         expect($moved)->toBe(0, 'Seed '.$seed);
+
+        // In the next month, before its payment, what is left is what is owed after this one. A debt that starts then has a balance
+        // of its own, which may be another than that of those it took over.
+        if (! array_any($forecasts->debts(), fn (PersonalDebt $debt): bool => $debt->firstMonth()->isFuture())) {
+            $present = $forecasts->now->format('Y-m');
+            $this->travelTo($forecasts->now->addMonth());
+            PersonalHome::euro(now()->toDateString(), '11.2345');
+            $point = array_find(HistoryOverview::of($owner)->line(), fn (HistoryPoint $point): bool => $point->month->format('Y-m') === $present);
+            expect($point->minor)->toBe(DebtOverview::of($owner)->left->minor, 'Seed '.$seed.' left');
+            $seen['left']++;
+        }
+
         DB::rollBack();
     }
 

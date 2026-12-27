@@ -145,8 +145,8 @@ final readonly class RandomDebts
     }
 
     /**
-     * A card that ended and still owes, as nothing was paid in its only month: seldom made by the others, as a bill that is paid in
-     * full makes up for it. Only where a month before the present one is open.
+     * Two cards that ended and still owe, as nothing was paid in their only month: seldom made by the others, as a bill that is
+     * paid in full makes up for it. One of them moves the month after its end. Only where a month before the present one is open.
      */
     private function endedOwing(): void
     {
@@ -157,9 +157,15 @@ final readonly class RandomDebts
         }
 
         $debts = resolve(DebtEditor::class);
-        $card = $debts->create($this->owner, new DebtDraft('Kort 4', DebtKind::Card, $this->money(123400), $open->month, new DebtRate($open->month, '18', 0), PersonalHome::plan($open->month->format('Y-m'), way: PaymentWay::Full), null, false));
-        $debts->end($card, $open->month->addMonth());
-        resolve(PersonalMonthEditor::class)->payDebt($open, $card, ['amount' => $this->money(0)]);
+
+        foreach (['Kort 4' => 123400, 'Kort 5' => 67800] as $name => $minor) {
+            $card = $debts->create($this->owner, new DebtDraft($name, DebtKind::Card, $this->money($minor), $open->month, new DebtRate($open->month, '18', 0), PersonalHome::plan($open->month->format('Y-m'), way: PaymentWay::Full), null, false));
+            $debts->end($card, $open->month->addMonth());
+            resolve(PersonalMonthEditor::class)->payDebt($open, $card, ['amount' => $this->money(0)]);
+        }
+
+        $moved = $open->month->addMonths(2)->format('Y-m');
+        $this->unlessRefused(fn (): PersonalDebt => PersonalHome::collected($this->owner, [PersonalHome::loan('Kortlån', 67800, '9', 5000, cameWithMove: true)], PersonalHome::plan($moved, 5000), $moved, 'Kort i lån', moves: [$card]));
     }
 
     private function loan(string $name, bool $cameWithMove): LoanDraft
