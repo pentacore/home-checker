@@ -1,3 +1,30 @@
+# [2.9.0](https://github.com/pentacore/home-checker/compare/v2.8.0...v2.9.0) (2026-12-27)
+
+### Bug Fixes
+
+* call the lowest amount of a loan one thing ([4c85cdb](https://github.com/pentacore/home-checker/commit/4c85cdbfdd724756cbf9886a64037c710461e33c))
+* count an ended card once when it is moved ([d44ad93](https://github.com/pentacore/home-checker/commit/d44ad934baa0d6f1090df3148a704c6d3c2112be))
+* keep a comment on a debt from storing a payment ([24e34f4](https://github.com/pentacore/home-checker/commit/24e34f45cff8228a57a3309fd4ba252e41fc8d8d))
+* keep older balances with the loans they are about ([97a37f4](https://github.com/pentacore/home-checker/commit/97a37f46f509d63eb57ec7d77ce85aac60aa6393))
+* keep what an ended card still owes in the history ([b528a6f](https://github.com/pentacore/home-checker/commit/b528a6f7edfb8bcfe51a837f5d679315866b592f))
+* keep what was borrowed, comments and allowed months in the debt dialogs ([501f4a1](https://github.com/pentacore/home-checker/commit/501f4a1594244f489baa041f17a0ca026b21f36f))
+* name every debt the history lacks ([ab3bd6b](https://github.com/pentacore/home-checker/commit/ab3bd6b068a044b7fa2b051344b3010cc0faf24e))
+* refuse a payment on a debt that owes nothing ([dac2e6d](https://github.com/pentacore/home-checker/commit/dac2e6d370aecb6d5b56eb94735893fbbd0bcbfa))
+* say by plan in a closed month without a line of the debt ([4bb9c1d](https://github.com/pentacore/home-checker/commit/4bb9c1dcc437ed573f18767a077af6bf482faf9d))
+* say by plan only where a payment is guessed ([59fb460](https://github.com/pentacore/home-checker/commit/59fb46043254538a10ee85c135a7b130dac2edee))
+* say which older balance is refused ([3985c70](https://github.com/pentacore/home-checker/commit/3985c70d44323d77e6cbb4645b112aba51ad5a66))
+* tell when the total of the debts cannot be worked out ([140e7d8](https://github.com/pentacore/home-checker/commit/140e7d8048e799140bb10e802608600ff406b362))
+
+### Features
+
+* add the history of debts to the API and MCP ([2d9cc00](https://github.com/pentacore/home-checker/commit/2d9cc006ca964ba5d7152d993628b120ae124abf))
+* add up the history of all debts ([8cbaf4f](https://github.com/pentacore/home-checker/commit/8cbaf4f734e3a540aada4854ef32786426b3f7f9))
+* choose what was paid on a debt ([9df009e](https://github.com/pentacore/home-checker/commit/9df009ebbbe86a0ceb8bf8b4849faf0cd5a4e642))
+* explain a debt month by month ([2891b6e](https://github.com/pentacore/home-checker/commit/2891b6e1431cb6dc0123665f8a090702750920f3))
+* show the history of the debts ([2ff0426](https://github.com/pentacore/home-checker/commit/2ff0426e655cbaf761e14d34fd5fda0cd1950d9a))
+* store what the history of debts needs ([f41de5c](https://github.com/pentacore/home-checker/commit/f41de5c3482ac81215d240e3f675919c69ede81a))
+* work out the lowest amount of a loan ([6977c4e](https://github.com/pentacore/home-checker/commit/6977c4eab056103291cf3d69a7eb129fe0a6032f))
+
 # [2.8.0](https://github.com/pentacore/home-checker/compare/v2.7.0...v2.8.0) (2026-12-26)
 
 ### Bug Fixes
