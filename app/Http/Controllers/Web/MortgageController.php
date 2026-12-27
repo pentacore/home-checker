@@ -42,7 +42,8 @@ final class MortgageController extends Controller
      * Everything the page shows, for the household's own home and mortgage; `property`, `mortgage`, `amortisation`,
      * `projection` and `loanLine` are null before they exist, which the page answers with the steps to make them. `rules`
      * are the amortisation rows of the household (every generation), the latest day first. `projection` is the baseline
-     * added up by calendar year (`years`), its payoff month and total interest. `costItems` are the household's fixed
+     * added up by calendar year (`years`), its payoff month and total interest. `remaining` is what the baseline has left to pay
+     * at the start of this month, in all and on each part that has opened. `costItems` are the household's fixed
      * costs in its base currency that can be the Loan line; `loanLine.item` is the one linked to the mortgage and
      * `planned_this_month` what this month plans it at from the mortgage, decided as the month decides it (`MonthAmounts`):
      * null when the month does not plan it from the mortgage (the cost is not in the base currency, has no version in force,
@@ -59,6 +60,7 @@ final class MortgageController extends Controller
             'amortisation' => '?'.AmortisationStatusResource::class,
             'rules' => 'list<'.AmortisationRuleResource::class.'>',
             'projection' => '?array{scenario: array{id: ?int, name: string}, currency: string, years: list<array{year: int, months: int, balance_start: '.MoneyResource::class.', interest: '.MoneyResource::class.', amortisation: '.MoneyResource::class.', lump_sum: '.MoneyResource::class.', paid: '.MoneyResource::class.', balance_end: '.MoneyResource::class.'}>, payoff_month: ?string, total_interest: '.MoneyResource::class.'}',
+            'remaining' => '?array{total: '.MoneyResource::class.', parts: list<array{part_id: int, balance: '.MoneyResource::class.'}>}',
             'loanLine' => '?array{item: ?'.CostItemResource::class.', planned_this_month: ?'.MoneyResource::class.'}',
             'costItems' => 'list<'.CostItemResource::class.'>',
             'today' => 'string',
@@ -90,6 +92,7 @@ final class MortgageController extends Controller
                 'scenarios' => [],
                 'amortisation' => null,
                 'projection' => null,
+                'remaining' => null,
                 'loanLine' => null,
                 'costItems' => [],
             ]);
@@ -114,6 +117,7 @@ final class MortgageController extends Controller
             'scenarios' => MortgageScenarioResource::collection($mortgage->scenarios()->get())->response($request)->getData(true)['data'],
             'amortisation' => AmortisationStatusResource::make($advisor->status($mortgage, $today)),
             'projection' => $this->yearly($request, $baseline->id, $baseline->name, $projection),
+            'remaining' => $this->remaining($request, $projection, $today),
             'loanLine' => [
                 'item' => $linked instanceof CostItem ? CostItemResource::make($linked)->response($request)->getData(true)['data'] : null,
                 'planned_this_month' => $this->money($request, match (true) {
@@ -151,6 +155,25 @@ final class MortgageController extends Controller
             'payoff_month' => $payoff instanceof CarbonImmutable ? MonthKey::format($payoff) : null,
             'total_interest' => $this->money($request, $projection->totalInterest()),
         ];
+    }
+
+    /**
+     * What is left to pay at the start of this month: the total, which is the credit the amortisation requirement counts, and
+     * the balance of each part that has opened.
+     *
+     * @return array{total: array<string, mixed>|null, parts: list<array{part_id: int, balance: array<string, mixed>|null}>}
+     */
+    private function remaining(Request $request, Projection $projection, CarbonImmutable $today): array
+    {
+        $total = '0';
+        $parts = [];
+
+        foreach ($projection->balancesAtStartOf($today) as $partId => $balance) {
+            $total = bcadd($total, (string) $balance->minor, 0);
+            $parts[] = ['part_id' => $partId, 'balance' => $this->money($request, $balance)];
+        }
+
+        return ['total' => $this->money($request, Money::of((int) $total, $projection->currency)), 'parts' => $parts];
     }
 
     /**

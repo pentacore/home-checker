@@ -16,6 +16,7 @@ import {
 import { useTranslate } from '@/composables/useTranslate';
 import { monthOf } from '@/lib/costs';
 import { bindingState } from '@/lib/mortgage';
+import type { MortgagePageProps } from '@/lib/mortgage';
 import { destroy as destroyTerm } from '@/routes/mortgage-part-terms';
 import { destroy } from '@/routes/mortgage-parts';
 import type {
@@ -24,12 +25,14 @@ import type {
 } from '@/typefinder/resources';
 
 /**
- * The loan parts of the mortgage: each with its balance at the start, the rate and amortisation in force, the end of
+ * The loan parts of the mortgage, with what is left to pay in all: each with what is left on it at the start of this
+ * month (a dash before it opens) and what is paid off so far, its balance at the start, the rate and amortisation in force, the end of
  * its rate binding (flagged within six months) and its term history. Terms and bank figures are added, never edited;
  * a part is changed by adding a term, and deleted only before the bank has reported figures for it.
  */
 const props = defineProps<{
     parts: MortgagePartResource[];
+    remaining: MortgagePageProps['remaining'];
     currency: string;
     today: string;
     currentMonth: string;
@@ -56,6 +59,36 @@ const states = computed(() =>
         ]),
     ),
 );
+
+/** What is left on each part that has opened, and what is paid off of what it opened with. */
+const balances = computed(() => {
+    const left = new Map(
+        props.remaining?.parts.map((row) => [row.part_id, row.balance]),
+    );
+
+    return Object.fromEntries(
+        props.parts.flatMap((part) => {
+            const balance = left.get(part.id);
+
+            return balance
+                ? [
+                      [
+                          part.id,
+                          {
+                              left: balance,
+                              paidOff: {
+                                  ...balance,
+                                  minor:
+                                      part.opening_balance.minor -
+                                      balance.minor,
+                              },
+                          },
+                      ],
+                  ]
+                : [];
+        }),
+    );
+});
 
 function addPart(): void {
     editing.value = null;
@@ -103,7 +136,19 @@ const canDeleteTerm = (
 <template>
     <section class="space-y-4 rounded-xl border p-4" data-testid="parts-panel">
         <header class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-base font-medium">{{ t('Loan parts') }}</h2>
+            <div class="space-y-1">
+                <h2 class="text-base font-medium">{{ t('Loan parts') }}</h2>
+                <p
+                    v-if="remaining && parts.length > 0"
+                    class="text-sm text-muted-foreground"
+                    data-testid="total-left"
+                >
+                    {{ t('Left to pay') }}:
+                    <span class="font-medium text-foreground tabular-nums">{{
+                        formatMoney(remaining.total)
+                    }}</span>
+                </p>
+            </div>
             <Button
                 type="button"
                 size="sm"
@@ -183,8 +228,31 @@ const canDeleteTerm = (
 
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                     <div>
-                        <dt class="text-muted-foreground">{{ t('Opened') }}</dt>
-                        <dd>{{ formatMonth(part.opening_month) }}</dd>
+                        <dt class="text-muted-foreground">
+                            {{ t('Left to pay') }}
+                        </dt>
+                        <dd
+                            class="font-medium tabular-nums"
+                            data-testid="part-left"
+                        >
+                            <template v-if="balances[part.id]">
+                                {{ formatMoney(balances[part.id].left) }}
+                            </template>
+                            <template v-else>–</template>
+                        </dd>
+                        <dd
+                            v-if="balances[part.id]?.paidOff.minor > 0"
+                            class="text-xs text-muted-foreground tabular-nums"
+                            data-testid="part-paid-off"
+                        >
+                            {{
+                                t(':amount paid off', {
+                                    amount: formatMoney(
+                                        balances[part.id].paidOff,
+                                    ),
+                                })
+                            }}
+                        </dd>
                     </div>
                     <div>
                         <dt class="text-muted-foreground">
@@ -192,6 +260,9 @@ const canDeleteTerm = (
                         </dt>
                         <dd class="tabular-nums">
                             {{ formatMoney(part.opening_balance) }}
+                        </dd>
+                        <dd class="text-xs text-muted-foreground">
+                            {{ formatMonth(part.opening_month) }}
                         </dd>
                     </div>
                     <div>
