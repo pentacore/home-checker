@@ -5,6 +5,7 @@ import {
     formatDateTime,
     formatDayShort,
     formatMonth,
+    formatList,
     formatMonthShort,
     formatMoney,
     formatMoneyLoose,
@@ -164,5 +165,13 @@ describe('formatMonthShort', () => {
     it('shortens the month and keeps the year', () => {
         expect(formatMonthShort('2027-01', 'sv')).toBe('jan. 2027');
         expect(formatMonthShort('2027-01', 'en')).toBe('Jan 2027');
+    });
+});
+
+describe('formatList', () => {
+    it('joins names as the language does', () => {
+        expect(formatList(['A'], 'sv')).toBe('A');
+        expect(formatList(['A', 'B', 'C'], 'sv')).toBe('A, B och C');
+        expect(formatList(['A', 'B'], 'en')).toBe('A and B');
     });
 });

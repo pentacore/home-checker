@@ -46,6 +46,15 @@ const all = computed(() => props.overview.data);
 /** Those that are paid off have a history too. */
 const everyDebt = computed(() => [...all.value.debts, ...all.value.paid_off]);
 
+/** Where the first of them begins, when none has yet: each is then still to pay from its first month. */
+const firstMonth = computed(
+    () =>
+        everyDebt.value
+            .map((debt) => debt.counted_from)
+            .filter((month) => month !== null)
+            .sort()[0] ?? null,
+);
+
 const hrefOf = (debt: DebtSummary) =>
     props.owner === null
         ? ownDebt({ debt: debt.id })
@@ -268,6 +277,7 @@ const focusIfLost = useFocusIfLost(heading);
             :debts="everyDebt"
             is-all
             :current-month="currentMonth"
+            :first-month="firstMonth"
             :owner="owner"
         />
 

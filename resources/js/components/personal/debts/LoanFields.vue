@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
-import { nextTick } from 'vue';
+import { computed, nextTick } from 'vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import InstalmentDialog from '@/components/personal/debts/InstalmentDialog.vue';
 import NewDebtField from '@/components/personal/debts/NewDebtField.vue';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
-import { emptyLoan } from '@/lib/loans';
+import { emptyLoan, markMoved } from '@/lib/loans';
 import type { LoanInput, UsedInstalment } from '@/lib/loans';
 
 /** The loans of a debt as they are first entered, one at least: what each is, what is owed on it, its interest and its lowest amount. */
@@ -18,13 +18,18 @@ const props = defineProps<{
     /** How many there can be. */
     max: number;
     currency: string;
-    /** Whether debts move here: a loan that came with one of them is not asked whether it is new. */
-    hasMoves: boolean;
+    /** The debts that move here: a loan that came with one of them is not asked whether it is new. */
+    moves: string[];
 }>();
 
 const rows = defineModel<LoanInput[]>({ required: true });
 
 const { t } = useTranslate();
+
+/** By place, as it is when it is saved: a single loan came with a move without being asked about. */
+const cameWithMove = computed(() =>
+    markMoved(rows.value, props.moves).map((row) => row.cameWithMove),
+);
 
 const fieldId = (key: number, field: string): string =>
     `${props.id}-${key}-${field}`;
@@ -143,7 +148,7 @@ function remove(index: number): void {
                 </div>
             </div>
             <NewDebtField
-                v-if="!(hasMoves && row.cameWithMove)"
+                v-if="!cameWithMove[index]"
                 :id="fieldId(row.key, 'is-new')"
                 :model-value="row.isNew"
                 :error="errors[`loans.${index}.is_new`]"

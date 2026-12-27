@@ -2,7 +2,7 @@ import { formatMoney, formatMonth } from '@/composables/useFormat';
 import type { MoneyAmount } from '@/composables/useFormat';
 import type { Translate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
-import { RATE_LIMITS, amountError, rateError } from '@/lib/debts';
+import { RATE_LIMITS, amountError, isAfterLast, rateError } from '@/lib/debts';
 import type { Debt, DebtTrial } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { shiftMonth } from '@/lib/months';
@@ -352,12 +352,8 @@ export function forecastIn(
     }
 
     const row = debt.months.find((one) => one.month === month);
-    const isAfterAll =
-        debt.next_from === null &&
-        debt.forecast.outcome === 'paid_off' &&
-        debt.months.every((one) => one.month < month);
 
-    if (row === undefined && !isAfterAll) {
+    if (row === undefined && !isAfterLast(debt, month)) {
         return null;
     }
 

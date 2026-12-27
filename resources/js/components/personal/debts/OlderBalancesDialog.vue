@@ -16,24 +16,26 @@ import {
 } from '@/components/ui/dialog';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
+import type { Debt } from '@/lib/debts';
+import { shiftMonth } from '@/lib/months';
 import {
     OLDER_MONTHS_BACK,
+    earliestOlder,
     firstMonthOf,
     loansWithOlder,
     nextOlderMonth,
     readOlder,
-} from '@/lib/debtHistory';
-import type { OlderBody, OlderInput } from '@/lib/debtHistory';
-import type { Debt } from '@/lib/debts';
-import { shiftMonth } from '@/lib/months';
+} from '@/lib/olderBalances';
+import type { OlderBody, OlderInput } from '@/lib/olderBalances';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-older-balances';
 
 /** What was owed in months before the debt was followed here, several at once. Only the history uses it. */
 const props = defineProps<{
     debt: Debt;
-    /** The months that have an older balance already. */
-    entered: string[];
+    currentMonth: string;
+    /** The months that have an older balance already; null when that is not known, and then no month is suggested. */
+    entered: string[] | null;
     /** What to look over when the loans of a debt have changed. */
     note: string | null;
 }>();
@@ -57,9 +59,7 @@ const errors = computed<Record<string, string | undefined>>(() => ({
 }));
 
 const firstMonth = computed(() => firstMonthOf(props.debt));
-const earliest = computed(() =>
-    shiftMonth(firstMonth.value, -OLDER_MONTHS_BACK),
-);
+const earliest = computed(() => earliestOlder(props.currentMonth));
 const loanNames = computed(() =>
     props.debt.kind === 'collected'
         ? loansWithOlder(props.debt)
@@ -68,14 +68,32 @@ const loanNames = computed(() =>
         : '',
 );
 
+/** What was saved since the page last told which months are entered. */
+const justSaved = ref<string[]>([]);
+
+watch(
+    () => props.entered,
+    () => {
+        justSaved.value = [];
+    },
+);
+
 const nextRow = (key: number): OlderInput => ({
     key,
-    month: nextOlderMonth(firstMonth.value, [
-        ...props.entered,
-        ...rows.value.map(({ month }) => month),
-    ]),
+    month:
+        props.entered === null
+            ? ''
+            : nextOlderMonth(firstMonth.value, [
+                  ...props.entered,
+                  ...justSaved.value,
+                  ...rows.value.map(({ month }) => month),
+              ]),
     amount: '',
 });
+
+/** Where to begin in a row: at the month when none is suggested. */
+const startOfRow = ({ key, month }: OlderInput): string =>
+    fieldId(key, month === '' ? 'month' : 'amount');
 
 const fieldId = (key: number, field: string): string => `older-${key}-${field}`;
 
@@ -94,30 +112,31 @@ watch(open, (isOpen) => {
     clear();
 });
 
-/** An error is about the row in its place, so it goes when they change places. */
-watch(
-    () => rows.value.length,
-    () => {
-        localErrors.value = {};
-        form.clearErrors();
-    },
-);
-
 function add(): void {
     const key = Math.max(0, ...rows.value.map((row) => row.key)) + 1;
 
-    rows.value = [...rows.value, nextRow(key)];
-    focus(fieldId(key, 'amount'));
+    const row = nextRow(key);
+
+    rows.value = [...rows.value, row];
+    focus(startOfRow(row));
 }
 
 function remove(index: number): void {
     rows.value = rows.value.filter((_row, place) => place !== index);
+    // An error is about the row in its place, and those after it have moved.
+    localErrors.value = {};
+    form.clearErrors();
     focus('older-add');
 }
 
 function focusFirst(event: Event): void {
     event.preventDefault();
-    document.getElementById(fieldId(1, 'amount'))?.focus();
+
+    const [first] = rows.value;
+
+    if (first !== undefined) {
+        document.getElementById(startOfRow(first))?.focus();
+    }
 }
 
 async function save(): Promise<void> {
@@ -143,6 +162,10 @@ async function save(): Promise<void> {
             `balances.${index}.amount_minor`,
         ]),
         onSuccess: () => {
+            justSaved.value = [
+                ...justSaved.value,
+                ...read.balances.map(({ month }) => month),
+            ];
             open.value = false;
             emit('saved');
             router.reload();
@@ -241,6 +264,7 @@ async function save(): Promise<void> {
                             variant="ghost"
                             size="icon-sm"
                             class="mt-6"
+                            :disabled="form.processing"
                             :aria-label="
                                 t('Remove balance :number', {
                                     number: index + 1,
@@ -257,6 +281,7 @@ async function save(): Promise<void> {
                         type="button"
                         variant="outline"
                         size="sm"
+                        :disabled="form.processing"
                         @click="add"
                     >
                         <Plus />

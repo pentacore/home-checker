@@ -321,6 +321,18 @@ export function balanceFromPayments(
     return Number.isSafeInteger(balance) ? balance : null;
 }
 
+/** Whether a month comes after all of a debt that is paid off, so that nothing is owed then. */
+export const isAfterLast = (
+    debt: Pick<Debt, 'next_from'> & {
+        forecast: Pick<DebtForecast, 'outcome'>;
+        months: Pick<Debt['months'][number], 'month'>[];
+    },
+    month: string,
+): boolean =>
+    debt.next_from === null &&
+    debt.forecast.outcome === 'paid_off' &&
+    debt.months.every((one) => one.month < month);
+
 /**
  * What a debt that is no card owes before the payment of a month by the forecast, which a new balance is compared with. A
  * balance entered for the month itself is no forecast, so it is left out: what the month before ended with is there. Null
@@ -342,15 +354,13 @@ export function forecastFor(
 
     const at = (key: string) => debt.months.find((one) => one.month === key);
     const isEntered = debt.balances.some((one) => one.month === month);
-    const isAfterAll =
-        debt.next_from === null &&
-        debt.forecast.outcome === 'paid_off' &&
-        debt.months.every((one) => one.month < month);
 
     return (
         (isEntered ? at(shiftMonth(month, -1))?.left : undefined) ??
         at(month)?.owed ??
-        (isAfterAll ? { minor: 0, currency: debt.currency } : null)
+        (isAfterLast(debt, month)
+            ? { minor: 0, currency: debt.currency }
+            : null)
     );
 }
 

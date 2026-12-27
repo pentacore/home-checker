@@ -175,6 +175,41 @@ it('tells how all debts have changed', function (int $width, string $locale): vo
     expect($page->script("document.querySelector('[data-testid=\"debt-history\"]').compareDocumentPosition(document.querySelector('[data-debt]')) === Node.DOCUMENT_POSITION_PRECEDING"))->toBeTrue();
 })->with('history screens');
 
+it('names every debt the line lacks, for each stretch by itself', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    PersonalHome::debt($this->sam, 'Billånet', from: '2026-07', plan: PersonalHome::plan('2026-07'));
+    PersonalHome::debt($this->sam, 'Kreditkort', DebtKind::Card, 500000, '2026-09', PersonalHome::plan('2026-09', 50000), '18');
+    PersonalHome::debt($this->sam, 'Soffan', DebtKind::Instalment, 600000, '2026-11', PersonalHome::plan('2026-11', 50000), '0');
+    debtHistorySignIn($this, $this->sam, $locale);
+    $page = historyPage(visit('/personal/debts'), $width);
+    historyShot($page, 'two-missing', $width, $locale);
+
+    expect($page->script("[...document.querySelectorAll('[data-testid=\"line-chart-legend\"] li')].map((item) => item.innerText.trim())"))->toBe($sv
+        ? ['Skyldig efter', 'Utan Kreditkort och Soffan', 'Utan Soffan', 'Prognos']
+        : ['Owed after', 'Without Kreditkort and Soffan', 'Without Soffan', 'Forecast'])
+        ->and($page->script("document.querySelectorAll('[data-testid=\"line-chart-marks\"] li').length"))->toBe(2)
+        ->and($page->script(HISTORY_FITS))->toBeTrue();
+})->with('history screens');
+
+it('says when a debt with older balances begins, and lets them be seen', function (int $width, string $locale): void {
+    $sv = $locale === 'sv';
+    $car = PersonalHome::debt($this->sam, 'Billånet', from: '2027-03', plan: PersonalHome::plan('2027-03'));
+    PersonalHome::debt($this->sam, 'Soffan', from: '2027-05', plan: PersonalHome::plan('2027-05'));
+    resolve(OlderBalances::class)->put($car, ['2026-10' => Money::of(2200000, 'SEK'), '2025-06' => Money::of(2600000, 'SEK')]);
+    debtHistorySignIn($this, $this->sam, $locale);
+
+    foreach (['/personal/debts', '/personal/debts/'.$car->id] as $path) {
+        $page = historyPage(visit($path), $width, '[data-testid="history-begins"]');
+        expect(historyText($page, '[data-testid="history-begins"]'))->toBe($sv ? 'Det finns ingen historik än. Den börjar i mars 2027.' : 'There is no history yet. It begins in March 2027.')
+            ->and($page->script("document.querySelectorAll('[data-testid=\"history-period\"] input').length"))->toBe(2);
+    }
+
+    expect($page->script("document.querySelectorAll('[data-history-older]').length"))->toBe(1);
+    wholeHistory($page);
+    waitForHistory($page, "document.querySelectorAll('[data-history-older]').length === 2");
+    historyShot($page, 'begins-older', $width, $locale);
+})->with('history screens');
+
 it('opens a month with the keyboard, and has names for a screen reader', function (int $width): void {
     historyDebts($this->sam);
     debtHistorySignIn($this, $this->sam);
@@ -270,6 +305,14 @@ it('adds older balances, several at once, and removes one', function (int $width
         ->and($page->script("document.querySelector('#older-1-month').clientWidth"))->toBeGreaterThan(180)
         ->and($car->olderBalances()->count())->toBe(0);
 
+    // One more row changes nothing about the others, but without it they may have moved.
+    $page->click('#older-add');
+    waitForHistory($page, "document.activeElement?.id === 'older-3-amount'");
+    expect($page->script("document.querySelector('div:has(> #older-1-month) [data-slot=\"input-error\"]').innerText.trim()"))->not->toBe('');
+    $page->click('[data-testid="older-row"]:nth-child(3) button');
+    waitForHistory($page, "document.querySelectorAll('[data-testid=\"older-row\"]').length === 2");
+    waitForHistory($page, "(document.querySelector('div:has(> #older-1-month) [data-slot=\"input-error\"]')?.innerText ?? '').trim() === ''");
+
     $page->fill('#older-1-month', '2026-02');
     saveHistory($page, 'save-older');
     // They are from long ago, so all of the history is shown.
@@ -278,7 +321,7 @@ it('adds older balances, several at once, and removes one', function (int $width
 
     expect(historyText($page, '[data-history-older="2025-10"]'))->toContain($sv ? '75 000,00 kr' : 'SEK 75,000.00', '–')
         ->and(historyText($page, '[data-history-older="2026-02"]'))->toContain($sv ? '−14 000,00 kr' : '-SEK 14,000.00')
-        ->and(historyText($page, '[data-testid="history-table"]'))->toContain($sv ? 'Bara saldot är känt' : 'Only the balance is known')
+        ->and(historyText($page, '[data-testid="history-table"]'))->toContain($sv ? 'Bara saldot är känt: det före månadens betalning' : "Only the balance is known: the one before that month's payment")
         ->and(historyText($page, '[data-testid="line-chart-legend"]'))->toContain($sv ? 'Mellan två saldon' : 'Between two balances')
         ->and($page->script(HISTORY_FITS))->toBeTrue();
 
@@ -389,6 +432,10 @@ it('shows a loan by itself, and what is asked about each', function (int $width,
         ->and($page->script("document.querySelectorAll('[data-history-month]').length"))->toBe(3)
         ->and($page->script(HISTORY_FITS))->toBeTrue();
 
+    // It has no plan of its own to be above or below.
+    expect(historyText($page, '[data-testid="history-sums"]'))->toContain($sv ? 'Ränta och avgifter' : 'Interest and fees')
+        ->not->toContain($sv ? 'planen' : 'plan');
+
     // More is borrowed on one of the loans.
     $page->click('[data-testid="new-balance"]');
     waitForHistory($page, "document.querySelector('[data-balance=\"Lån B\"] input')");
@@ -437,6 +484,26 @@ it('asks of each new loan whether it is new, but not of one that comes with a mo
     waitForHistory($page, "document.querySelector('[data-debt=\"Samlingslånet\"]')");
 
     expect(PersonalDebt::query()->where('name', 'Samlingslånet')->sole()->loans()->sole()->is_new)->toBeTrue();
+})->with([375, 1280]);
+
+it('does not ask whether the only loan is new when a debt moves to it', function (int $width): void {
+    PersonalHome::debt($this->sam, 'Soffan', from: '2026-10', plan: PersonalHome::plan('2026-10'));
+    debtHistorySignIn($this, $this->sam);
+    $page = historyPage(visit('/personal/debts'), $width);
+    $page->click('[data-testid="add-debt"]');
+    $page->click('[data-testid="kind-collected"]');
+    waitForHistory($page, "document.querySelector('#collected-loan-1-is-new')");
+    $page->click('[data-testid="another-loan"]');
+    waitForHistory($page, "document.querySelector('#collected-loan-2-is-new')");
+    $page->click('[data-move="Soffan"]');
+    waitForHistory($page, "document.querySelector('#collected-move-loan-1')");
+    // The first did not come from there, so it may be new. When it is the only one left it is what the debt became.
+    $page->click('#collected-move-loan-1');
+    waitForHistory($page, "document.querySelector('#collected-loan-1-is-new') && !document.querySelector('#collected-loan-2-is-new')");
+    $page->click('[aria-label="Ta bort Lån 2"]');
+    waitForHistory($page, "document.querySelectorAll('[data-testid=\"loan-row\"]').length === 1");
+
+    expect($page->script("document.querySelectorAll('#collected-loan-1-is-new').length"))->toBe(0);
 })->with([375, 1280]);
 
 it('shows someone else the history, with nothing to change', function (int $width, string $locale): void {
@@ -526,6 +593,11 @@ it('shows a first month, what is paid off and what was paid too much', function 
     historyShot($page, 'paid-off', $width);
     expect(historyText($page, '[data-testid="history-headline"]'))->toStartWith('Du är skyldig 0,00 kr')
         ->and(historyText($page, '[data-testid="history-notes"]'))->toBe('Betalt för mycket: 200,00 kr');
+
+    // Among all debts it says which.
+    $page = historyPage(visit('/personal/debts'), $width);
+    historyShot($page, 'paid-too-much', $width);
+    expect(historyText($page, '[data-testid="history-notes"]'))->toBe('Betalt för mycket: Soffan 200,00 kr');
 })->with([375, 1280]);
 
 it('takes older balances of a debt that has moved, too', function (int $width): void {
@@ -548,6 +620,35 @@ it('takes older balances of a debt that has moved, too', function (int $width): 
     expect($car->olderBalances()->count())->toBe(0);
 })->with([375, 1280]);
 
+it('changes no rows while older balances are saved', function (): void {
+    $car = PersonalHome::debt($this->sam, 'Billånet', from: '2026-10', plan: PersonalHome::plan('2026-10'));
+    debtHistorySignIn($this, $this->sam);
+    $page = historyPage(visit('/personal/debts/'.$car->id));
+    $page->click('[data-testid="add-older"]');
+    waitForHistory($page, "document.querySelector('#older-1-amount')");
+    $page->click('#older-add');
+    $page->type('#older-1-amount', '21000');
+    $page->type('#older-2-amount', '22000');
+    $page->script(<<<'JS'
+        (() => {
+            const send = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.send = function (...rest) {
+                window.answer = () => {
+                    XMLHttpRequest.prototype.send = send;
+                    send.apply(this, rest);
+                };
+            };
+        })()
+        JS);
+    $page->click('[data-testid="save-older"]');
+    waitForHistory($page, 'window.answer');
+    expect($page->script("[...document.querySelectorAll('#older-add, [data-testid=\"older-row\"] button')].map((button) => button.disabled)"))->toBe([true, true, true]);
+
+    $page->script('window.answer()');
+    waitForHistory($page, "document.querySelectorAll('[data-history-older]').length === 2");
+    expect($car->olderBalances()->count())->toBe(2);
+});
+
 it('has no history without debts', function (): void {
     debtHistorySignIn($this, $this->sam);
     $page = historyPage(visit('/personal/debts'), 375, '[data-testid="no-debts"]');
@@ -558,6 +659,16 @@ it('has no history without debts', function (): void {
 it('can be read again when it failed', function (int $width, string $locale): void {
     $sv = $locale === 'sv';
     $car = PersonalHome::debt($this->sam, 'Billånet', from: '2026-10', plan: PersonalHome::plan('2026-10'));
+    resolve(OlderBalances::class)->put($car, ['2026-09' => Money::of(2100000, 'SEK')]);
+    $older = function () use (&$page): string {
+        $page->click('[data-testid="add-older"]');
+        waitForHistory($page, "document.querySelector('#older-1-month')");
+        $month = (string) $page->script("document.querySelector('#older-1-month').value");
+        $page->keys('#older-1-amount', 'Escape');
+        waitForHistory($page, "!document.querySelector('[role=\"dialog\"]')");
+
+        return $month;
+    };
     $fails = true;
     DB::listen(function (QueryExecuted $query) use (&$fails): void {
         throw_if($fails && str_contains($query->sql, 'personal_debt_older_balances'), RuntimeException::class, 'Broken on purpose.');
@@ -569,6 +680,9 @@ it('can be read again when it failed', function (int $width, string $locale): vo
     // The rest of the page is there.
     expect(historyText($page, '[data-testid="history-failed"]'))->toBe($sv ? 'Det gick inte att läsa in historiken. Försök igen' : 'The history could not be read. Try again')
         ->and(historyText($page, '[data-testid="left"]'))->not->toBe('');
+
+    // Which months are entered is not known, so none is suggested.
+    expect($older())->toBe('');
 
     $fails = false;
     $page->click('[data-testid="history-retry"]');
@@ -593,6 +707,8 @@ it('can be read again when it failed', function (int $width, string $locale): vo
     $page->type('#balance-amount', '15000');
     saveHistory($page, 'save-balance');
     waitForHistory($page, "document.querySelector('[data-testid=\"history-failed\"]')");
+    // It is still known which months are entered.
+    expect($older())->toBe('2026-08');
     $page->script('window.answers = true');
     $page->click('[data-testid="history-retry"]');
     waitForHistory($page, "document.querySelector('[data-testid=\"history-headline\"]')");

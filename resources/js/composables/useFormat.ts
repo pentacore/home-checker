@@ -171,6 +171,10 @@ export function formatMonthShort(key: string, locale?: string): string {
     }).format(date);
 }
 
+/** Names after each other, "A, B och C" in Swedish and "A, B, and C" in English. */
+export const formatList = (names: string[], locale?: string): string =>
+    new Intl.ListFormat(locale ?? currentLocale()).format(names);
+
 /**
  * Formats a decimal string such as "11.4825000000" (an exchange rate, a price
  * per kWh, a quantity), with the trailing zeros dropped and the decimal mark

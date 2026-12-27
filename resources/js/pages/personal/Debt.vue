@@ -31,7 +31,6 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
-import { olderRefusal } from '@/lib/debtHistory';
 import type { OlderBalance } from '@/lib/debtHistory';
 import {
     forecastFor,
@@ -44,6 +43,7 @@ import {
 import type { DebtTrial, Removal } from '@/lib/debts';
 import type { Loan } from '@/lib/loans';
 import { shiftMonth } from '@/lib/months';
+import { olderRefusal } from '@/lib/olderBalances';
 import { destroy as destroyLoan } from '@/routes/personal-debt-loans';
 import { destroy as destroyOlder } from '@/routes/personal-debt-older-balances';
 import { destroy as destroyDebt, update } from '@/routes/personal-debts';
@@ -263,7 +263,9 @@ function add(what: 'rates' | 'plans'): void {
 const olderOpen = ref(false);
 const historySection = ref<InstanceType<typeof DebtHistory> | null>(null);
 /** One that has moved takes older balances still: they are of its own time. */
-const refusesOlder = computed(() => olderRefusal(t, debt.value));
+const refusesOlder = computed(() =>
+    olderRefusal(t, debt.value, props.currentMonth),
+);
 /** Nobody knows of the loans before they were entered here, so what is said is always so. */
 const olderNote = computed(() =>
     isCollected.value && !props.readOnly
@@ -577,6 +579,10 @@ function resume(): void {
             :is-all="false"
             :loans="debt.loans"
             :current-month="currentMonth"
+            :first-month="
+                (isCollected ? debt.plans[0]?.from : debt.balances[0]?.month) ??
+                null
+            "
             :owner="owner"
             :can-change="!readOnly"
             :older-note="olderNote"
@@ -723,7 +729,8 @@ function resume(): void {
                 v-if="refusesOlder === null"
                 v-model:open="olderOpen"
                 :debt="debt"
-                :entered="(history?.data.older ?? []).map(({ month }) => month)"
+                :current-month="currentMonth"
+                :entered="historySection?.olderMonths ?? null"
                 :note="olderNote"
                 @saved="historySection?.showAll()"
             />

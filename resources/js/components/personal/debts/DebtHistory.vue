@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useApiAction } from '@/composables/useApiAction';
 import { useDeferredProp } from '@/composables/useDeferredProp';
-import { formatMoney } from '@/composables/useFormat';
+import { formatList, formatMoney } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import {
     beginsText,
@@ -48,6 +48,8 @@ const props = defineProps<{
     /** Those of a collected debt; none for any other. */
     loans?: { id: string; name: string }[];
     currentMonth: string;
+    /** The first month of them all; null when nothing is left to pay, so that none is still to begin. */
+    firstMonth: string | null;
     owner: { id: number; name: string } | null;
     /** Whether older balances can be removed. */
     canChange?: boolean;
@@ -77,8 +79,14 @@ const periods = computed<{ value: HistoryPeriod; label: string }[]>(() => [
     { value: 'all', label: t('All of it') },
 ]);
 
-/** For the page, when something from long ago has been entered. */
+/** The months with an older balance, by the latest answer there is; null before the first. */
+const olderMonths = computed(
+    () => shown.value?.data.older?.map(({ month }) => month) ?? null,
+);
+
 defineExpose({
+    olderMonths,
+    /** For when something from long ago has been entered. */
     showAll: (): void => {
         period.value = 'all';
     },
@@ -163,6 +171,7 @@ const view = computed(() => {
     );
     const compared = history.periods[period.value];
     const last = months.at(-1)?.month;
+    const isLoan = loanId.value !== WHOLE;
 
     return {
         history,
@@ -180,8 +189,18 @@ const view = computed(() => {
         reason: unknownReason(t, history, props.debts, props.isAll),
         begins:
             history.months?.length === 0
-                ? (beginsText(t, history) ?? t('There is no history yet.'))
+                ? beginsText(
+                      t,
+                      // The line of a loan starts with the loan.
+                      isLoan
+                          ? (history.line?.[0]?.month ?? null)
+                          : props.firstMonth,
+                      props.currentMonth,
+                  )
                 : null,
+        hasPeriod: [history.months, history.line, history.older].some(
+            (all) => (all?.length ?? 0) > 0,
+        ),
         note:
             compared === null
                 ? null
@@ -209,16 +228,24 @@ const view = computed(() => {
                 label: t('Interest and fees so far this year'),
                 text: history.costs_this_year,
             },
-            {
-                key: 'above',
-                label: t('Paid beyond the plan since the start'),
-                text: history.above_plan,
-            },
+            // A loan has no plan of its own.
+            ...(isLoan
+                ? []
+                : [
+                      {
+                          key: 'above',
+                          label: t('Paid beyond the plan since the start'),
+                          text: history.above_plan,
+                      },
+                  ]),
         ].map((sum) => ({
             ...sum,
             text: sum.text === null ? UNKNOWN : formatMoney(sum.text),
         })),
-        below: belowPlanSum(t, history.below_plan, props.currentMonth),
+        belowPlan: isLoan ? [] : history.below_plan,
+        below: isLoan
+            ? null
+            : belowPlanSum(t, history.below_plan, props.currentMonth),
     };
 });
 </script>
@@ -241,7 +268,7 @@ const view = computed(() => {
             <div class="flex flex-wrap items-center gap-2">
                 <slot name="actions" />
                 <fieldset
-                    v-if="view && !failed && view.begins === null"
+                    v-if="view?.hasPeriod && !failed"
                     class="flex rounded-lg border p-0.5"
                     data-testid="history-period"
                 >
@@ -341,7 +368,7 @@ const view = computed(() => {
                         >
                             {{
                                 t('Without :names', {
-                                    names: view.missing.join(', '),
+                                    names: formatList(view.missing),
                                 })
                             }}.
                         </template>
@@ -379,7 +406,7 @@ const view = computed(() => {
                     v-if="view.months.length + view.older.length > 0"
                     :months="view.months"
                     :older="view.older"
-                    :below-plan="view.history.below_plan"
+                    :below-plan="view.belowPlan"
                     :current-month="currentMonth"
                     :can-change="canChange === true"
                     @remove="$emit('remove', $event)"
