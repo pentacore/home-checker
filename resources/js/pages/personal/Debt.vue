@@ -33,6 +33,7 @@ import {
 import { useTranslate } from '@/composables/useTranslate';
 import type { OlderBalance } from '@/lib/debtHistory';
 import {
+    borrowedIn,
     forecastFor,
     kindLabel,
     monthBeside,
@@ -704,6 +705,7 @@ function resume(): void {
                 }"
                 :suggested="balanceMonth"
                 :forecast-for="(month) => forecastFor(debt, month)"
+                :borrowed-for="(month) => borrowedIn(debt.balances, month)"
             />
             <RateDialog
                 v-if="!isCollected"

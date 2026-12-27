@@ -1047,6 +1047,37 @@ it('pays all of a debt from its page, and goes back to another month', function 
         ->and($page->script(DEBTS_FIT))->toBeTrue();
 })->with([375, 1280]);
 
+it('keeps a comment that is typed when another month is chosen', function (int $width): void {
+    $debt = PersonalHome::debt($this->sam, 'Billånet', balance: 1200000);
+    $months = resolve(PersonalMonthEditor::class);
+    $december = $months->open($this->sam, PersonalHome::month('2026-12'));
+    $months->payDebt($december, $debt, ['amount' => Money::of(100000, 'SEK'), 'note' => 'I december']);
+    $this->travelTo('2027-01-17 10:00:00');
+    $months->open($this->sam, PersonalHome::month('2027-01'));
+    debtsSignIn($this, $this->sam);
+    $page = debtsPage(visit("/personal/debts/{$debt->id}"), $width);
+    $note = fn (): mixed => $page->script("document.querySelector('#paid-note').value");
+
+    // The comment of a month goes with it.
+    $page->click('[data-testid="pay-debt"]');
+    waitForDebts($page, "document.querySelector('#paid-month')");
+    chooseDebt($page, '#paid-month', 'december 2026');
+    waitForDebts($page, "document.querySelector('#paid-note').value === 'I december'");
+    chooseDebt($page, '#paid-month', 'januari 2027');
+    waitForDebts($page, "document.querySelector('#paid-note').value === ''");
+
+    // What is typed stays.
+    $page->type('#paid-note', 'Skatteåterbäring');
+    chooseDebt($page, '#paid-month', 'december 2026');
+    expect($note())->toBe('Skatteåterbäring');
+    $page->click('[data-testid="paid-nothing"]');
+    saveDebt($page, 'save-paid');
+    waitForDebtsText($page, '[data-testid="left"]', '12 120,00 kr');
+
+    expect(paidStored($debt))->toBe([0, 'Skatteåterbäring'])
+        ->and(paidStored($debt, '2027-01'))->toBe([null, null]);
+})->with([375, 1280]);
+
 it('chooses what was paid with the keyboard alone', function (int $width): void {
     $debt = PersonalHome::collected($this->sam, from: '2026-12');
     resolve(PersonalMonthEditor::class)->open($this->sam, PersonalHome::month('2026-12'));

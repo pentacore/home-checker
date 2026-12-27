@@ -20,6 +20,7 @@ import { useApiAction } from '@/composables/useApiAction';
 import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
+import { borrowedIn, keepTyped } from '@/lib/debts';
 import type { Debt } from '@/lib/debts';
 import {
     forecastIn,
@@ -137,6 +138,26 @@ const fieldId = (id: string): string => `loan-balance-${id}`;
 const focusOn = (loan: { id: string } | undefined): void =>
     document.getElementById(fieldId(loan?.id ?? ''))?.focus();
 
+/** Saved without it, a correction would take away what the balances of a month have as borrowed. */
+const storedBorrowed = (of: string): Record<string, string> =>
+    Object.fromEntries(
+        props.debt.loans.map(({ id, balances }) => [
+            id,
+            borrowedIn(balances, of),
+        ]),
+    );
+
+watch(month, (now, before) => {
+    const storedBefore = storedBorrowed(before);
+
+    borrowed.value = Object.fromEntries(
+        Object.entries(storedBorrowed(now)).map(([id, stored]) => [
+            id,
+            keepTyped(borrowed.value[id] ?? '', storedBefore[id] ?? '', stored),
+        ]),
+    );
+});
+
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
@@ -144,7 +165,7 @@ watch(open, (isOpen) => {
 
     month.value = props.suggested;
     typed.value = {};
-    borrowed.value = {};
+    borrowed.value = storedBorrowed(props.suggested);
     // With nothing left on any of them, they are what there is to correct.
     showsCleared.value = cleared.value.length === props.debt.loans.length;
     localErrors.value = {};

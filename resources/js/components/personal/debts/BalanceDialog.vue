@@ -18,7 +18,7 @@ import { useApiAction } from '@/composables/useApiAction';
 import type { MoneyAmount } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
-import { amountError } from '@/lib/debts';
+import { amountError, keepTyped } from '@/lib/debts';
 import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-balances';
@@ -37,6 +37,8 @@ const props = defineProps<{
     suggested: string;
     /** What the forecast has in a month, for a debt on which more can be borrowed. */
     forecastFor?: (month: string) => MoneyAmount | null;
+    /** What the balance of a month has as borrowed, as the field holds it. Saved without it, a correction would take it away. */
+    borrowedFor?: (month: string) => string;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -74,6 +76,16 @@ const above = computed(() => {
         : { forecast, balance: minor };
 });
 
+const storedBorrowed = (of: string): string => props.borrowedFor?.(of) ?? '';
+
+watch(month, (now, before) => {
+    borrowed.value = keepTyped(
+        borrowed.value,
+        storedBorrowed(before),
+        storedBorrowed(now),
+    );
+});
+
 watch(open, (isOpen) => {
     if (!isOpen) {
         return;
@@ -81,7 +93,7 @@ watch(open, (isOpen) => {
 
     month.value = props.suggested;
     balance.value = '';
-    borrowed.value = '';
+    borrowed.value = storedBorrowed(props.suggested);
     localErrors.value = {};
     form.clearErrors();
     clear();

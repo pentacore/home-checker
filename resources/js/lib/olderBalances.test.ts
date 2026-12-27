@@ -74,10 +74,20 @@ describe('older balances', () => {
     });
 
     it('suggests the month before those there are', () => {
-        expect(nextOlderMonth('2026-02', [])).toBe('2026-01');
-        expect(nextOlderMonth('2026-02', ['2026-01', '2025-11'])).toBe(
-            '2025-12',
+        expect(nextOlderMonth('2026-02', [], '2016-12')).toBe('2026-01');
+        expect(
+            nextOlderMonth('2026-02', ['2026-01', '2025-11'], '2016-12'),
+        ).toBe('2025-12');
+    });
+
+    it('suggests no month before the earliest one allowed', () => {
+        expect(nextOlderMonth('2017-02', ['2017-01'], '2016-12')).toBe(
+            '2016-12',
         );
+        expect(
+            nextOlderMonth('2017-02', ['2016-12', '2017-01'], '2016-12'),
+        ).toBeNull();
+        expect(nextOlderMonth('2016-12', [], '2016-12')).toBeNull();
     });
 });
 

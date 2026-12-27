@@ -78,16 +78,24 @@ watch(
     },
 );
 
-const nextRow = (key: number): OlderInput => ({
-    key,
-    month:
-        props.entered === null
-            ? ''
-            : nextOlderMonth(firstMonth.value, [
+/** The month of the next row; null when none is left, and empty when it is not known which are entered. */
+const nextMonth = computed(() =>
+    props.entered === null
+        ? ''
+        : nextOlderMonth(
+              firstMonth.value,
+              [
                   ...props.entered,
                   ...justSaved.value,
                   ...rows.value.map(({ month }) => month),
-              ]),
+              ],
+              earliest.value,
+          ),
+);
+
+const nextRow = (key: number): OlderInput => ({
+    key,
+    month: nextMonth.value ?? '',
     amount: '',
 });
 
@@ -126,7 +134,15 @@ function remove(index: number): void {
     // An error is about the row in its place, and those after it have moved.
     localErrors.value = {};
     form.clearErrors();
-    focus('older-add');
+
+    // There is no such button when no month is left to add.
+    const last = rows.value.at(-1);
+
+    focus(
+        nextMonth.value === null && last !== undefined
+            ? startOfRow(last)
+            : 'older-add',
+    );
 }
 
 function focusFirst(event: Event): void {
@@ -276,7 +292,10 @@ async function save(): Promise<void> {
                         </Button>
                     </div>
                     <Button
-                        v-if="rows.length < OLDER_MONTHS_BACK"
+                        v-if="
+                            nextMonth !== null &&
+                            rows.length < OLDER_MONTHS_BACK
+                        "
                         id="older-add"
                         type="button"
                         variant="outline"
