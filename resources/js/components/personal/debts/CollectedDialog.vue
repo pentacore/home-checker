@@ -292,7 +292,7 @@ async function save(): Promise<void> {
                         id="collected-loan"
                         v-model="loans"
                         :errors="errors"
-                        :has-moves="moves.length > 0"
+                        :moves="moves"
                         :max="MAX_LOANS"
                         :currency="currency"
                     />

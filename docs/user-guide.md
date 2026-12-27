@@ -333,28 +333,29 @@ You can choose any open month that the debt is in, and the present one comes fir
 
 **History** is last on My debts, for all debts together, and on the page of each debt. Choose **12 months** or **All of it**; the browser remembers which. On a collected debt you can choose one of its loans too.
 
-At the top is what you owe after this month's payment, and how much that differs from the start of the period. **Left to pay** at the top of the page is *before* the payment until you have entered it, so the two differ by it. If nothing is entered the history goes by the plan and says so.
+At the top is what you owe after this month's payment, and how much that differs from the start of the period. **Left to pay** at the top of the page is *before* the payment until you have entered it. So the two differ by the payment, by the month's interest and fees, and for a card by new purchases. If nothing is entered the history goes by the plan and says so.
 
-- **The line** is what was owed after each month, and the dashed part is the forecast. It is dotted where a debt has no figure, with its name: "Without Credit card".
+- **The line** is what was owed after each month, and the dashed part is the forecast. It is dotted where debts have no figure yet, with their names: "Without Credit card and Sofa", and from the month the card has one "Without Sofa". If that changes more than three times, one name tells all of them, and the numbers under the line tell which are missing each month.
 - **The bars** are what you paid, below the line, and new debt and interest, above it.
 - **The table** has the latest month first. Open a month to see the debts in it.
 
 | | What it is |
 |---|---|
 | **Owed after** | What is left after the month's payment. For a card it is the next bill |
-| **Amount paid** | What you entered as paid, otherwise the plan. What you paid beyond the debt is named apart, as paid too much |
+| **Amount paid** | What you entered as paid, otherwise the plan. What you paid beyond the debt is named apart, as paid too much, with the debt |
 | **Interest** | Interest and fees |
 | **New debt** | A debt you have marked as new, purchases on a card, and what you say that you have borrowed more. On a card without its next bill it is what you expect to buy |
 | **Correction** | Any other difference between a balance you entered and the forecast |
 | **Began to be followed** | What was owed on a debt you already had when you added it. It is never called new debt |
-| **Net change** | How much more or less was owed. What began to be followed is not in it |
+| **Moved** | What left with a debt that became part of collected loans, and what came to them. For all debts together it evens out |
+| **Net change** | How much more or less was owed. What began to be followed or moved is not in it |
 
 - **Is it a new debt?** is a question in the form for a debt, and for each loan of a collected debt. It is no unless you say otherwise. You can change it later with **Edit**.
 - **Have you borrowed more?** is asked when a new balance is higher than the forecast. Enter how much of the difference is new. The rest is a correction. It isn't asked for a card.
-- **Paid beyond the plan** and **Less than planned** only count months where you entered an amount or that are closed. They are not set off against each other.
+- **Paid beyond the plan** and **Less than planned** only count months where you entered an amount or that are closed. They are not set off against each other. A loan of a collected debt has neither, as the plan is for all of them.
 - Everything is in the household's currency at today's rate, also for earlier months. The page of one debt uses its own currency. If a rate is missing there is a dash, and the page says for which currency.
 
-**Add older balances** on the page of a debt is for what you owed before you began to follow it here, up to 10 years back. You can enter several months at once. Only the history uses them. Such a month has no payment, interest or new debt, and the line between two of them is only a guess. Among all debts they are in the line and not in the table.
+**Add older balances** on the page of a debt is for what you owed before you began to follow it here, up to 10 years back from now. You can enter several months at once. Only the history uses them. Enter what was owed *before* that month's payment. The table shows it in the column **Owed after**, though it is from before the payment, and says so in the row. Such a month has no payment, interest or new debt, and the line between two of them is only a guess. Among all debts they are in the line and not in the table.
 
 - A debt marked as new takes none, and a debt that has some can't be marked as new.
 - On a collected debt they are the sum of the loans it began with, without those that came with a move or are new. If you add or remove loans, or change whether one was new, look over the older balances.

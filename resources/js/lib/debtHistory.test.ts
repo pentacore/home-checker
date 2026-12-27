@@ -12,13 +12,10 @@ import {
     inPeriod,
     joinMarks,
     lineSeries,
-    loansWithOlder,
     missingNow,
-    nextOlderMonth,
-    olderRefusal,
+    overpaidText,
     owedNow,
     planWord,
-    readOlder,
     unknownReason,
 } from '@/lib/debtHistory';
 import type {
@@ -27,7 +24,6 @@ import type {
     HistoryMonth,
     HistoryPoint,
 } from '@/lib/debtHistory';
-import type { Debt } from '@/lib/debts';
 
 vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ props: { locale: 'en', translations: {} } }),
@@ -384,17 +380,57 @@ describe('lineSeries', () => {
         expect(partial?.points[1]?.note).toBe('not counting Kreditkort');
     });
 
-    it('has a common name when different debts are missing', () => {
-        const [series] = lineSeries(
+    it('has a line for each set of debts that is missing, and joins them', () => {
+        const series = lineSeries(
             t,
             [
-                point('2026-10', 1, 'partial', ['A', 'B']),
-                point('2026-11', 1, 'partial', ['B']),
+                point('2026-09', 1, 'partial', ['A', 'B']),
+                point('2026-10', 2, 'partial', ['B']),
+                point('2026-11', 3, 'partial', ['B']),
+                point(PRESENT, 4),
             ],
             true,
         );
 
-        expect(series?.name).toBe('Something is missing');
+        expect(series.map(({ name }) => name)).toEqual([
+            'Owed after',
+            'Without A and B',
+            'Without B',
+        ]);
+        expect(series.map(({ dotted }) => dotted)).toEqual([
+            undefined,
+            true,
+            true,
+        ]);
+        expect(new Set(series.map(({ color }) => color)).size).toBe(1);
+        expect(series[1]?.points).toEqual([
+            { x: '2026-09', y: 1, note: 'not counting A and B' },
+        ]);
+        expect(series[2]?.points.map(({ x, isJoint }) => [x, isJoint])).toEqual(
+            [
+                ['2026-09', true],
+                ['2026-10', undefined],
+                ['2026-11', undefined],
+                [PRESENT, true],
+            ],
+        );
+    });
+
+    it('names all that is missing in one, when there are more than three sets', () => {
+        const all = ['A', 'B', 'C', 'D'];
+        const sets = (count: number) =>
+            all
+                .slice(0, count)
+                .map((_name, n) =>
+                    point(`2026-0${n + 1}`, n, 'partial', all.slice(n)),
+                );
+
+        expect(lineSeries(t, sets(3), true)).toHaveLength(3);
+        const [series, ...rest] = lineSeries(t, sets(4), true);
+
+        expect(rest).toEqual([]);
+        expect(series?.name).toBe('Without A, B, C, and D');
+        expect(series?.points[3]?.note).toBe('not counting D');
     });
 });
 
@@ -527,115 +563,38 @@ describe('below the plan', () => {
     });
 });
 
-describe('older balances', () => {
-    const loan = (changes = {}) => ({
-        id: 'a',
-        name: 'Lån A',
-        is_new: false,
-        came_with_move: false,
-        terms: [{ from: '2026-10' }],
-        ...changes,
-    });
-    const collected = (...loans: object[]) =>
-        ({
-            kind: 'collected',
-            is_new: null,
-            plans: [{ from: '2026-10' }],
-            loans,
-        }) as unknown as Debt;
-
-    it('takes those of the loans it began with, which did not come with a move and are not new', () => {
-        const mixed = collected(
-            loan(),
-            loan({ name: 'Senare', terms: [{ from: '2026-11' }] }),
-            loan({ name: 'Flyttat', came_with_move: true }),
-            loan({ name: 'Nytt', is_new: true }),
-        );
-
-        expect(loansWithOlder(mixed).map(({ name }) => name)).toEqual([
-            'Lån A',
-        ]);
-        expect(olderRefusal(t, mixed)).toBeNull();
-    });
-
-    it('says why there is nothing to enter', () => {
-        expect(
-            olderRefusal(t, collected(loan({ came_with_move: true }))),
-        ).toContain('no loan of its own');
-        expect(olderRefusal(t, collected(loan({ is_new: true })))).toContain(
-            'marked as new',
-        );
-        expect(
-            olderRefusal(t, { kind: 'loan', is_new: true } as Debt),
-        ).toContain('marked as new');
-        expect(
-            olderRefusal(t, { kind: 'loan', is_new: false } as Debt),
-        ).toBeNull();
-    });
-
-    it('suggests the month before those there are', () => {
-        expect(nextOlderMonth('2026-02', [])).toBe('2026-01');
-        expect(nextOlderMonth('2026-02', ['2026-01', '2025-11'])).toBe(
-            '2025-12',
-        );
-    });
-});
-
-describe('readOlder', () => {
-    const row = (month: string, amount: string, key = 1) => ({
-        key,
-        month,
-        amount,
-    });
-
-    it('gives several months at once', () => {
-        expect(
-            readOlder(
-                t,
-                [row('2026-08', '12 500'), row('2026-06', '0')],
-                'SEK',
-            ),
-        ).toEqual({
-            errors: {},
-            balances: [
-                { month: '2026-08', amount_minor: 1250000 },
-                { month: '2026-06', amount_minor: 0 },
-            ],
-        });
-    });
-
-    it('says at the row what is wrong, and gives nothing to save', () => {
-        const { balances, errors } = readOlder(
-            t,
-            [
-                row('2026-08', '1'),
-                row('2026-08', '1'),
-                row('', '1'),
-                row('2026-05', 'x'),
-            ],
-            'SEK',
-        );
-
-        expect(balances).toEqual([]);
-        expect(Object.keys(errors)).toEqual([
-            'balances.1.month',
-            'balances.2.month',
-            'balances.3.amount_minor',
-        ]);
-    });
-});
-
 it('writes a change with its sign', () => {
     expect(plain(formatChange(sek(5000)))).toBe('+SEK 50.00');
     expect(plain(formatChange(sek(0)))).toBe('SEK 0.00');
     expect(formatChange(sek(-5000))).toMatch(/^[-−]/);
 });
 
-it('says when a history that has not begun does', () => {
-    const line = [point('2027-02', 1, 'coming')];
-
-    expect(beginsText(t, history({ line }))).toBe(
-        'There is no history yet. It begins in February 2027.',
+it('says when a history that has not begun does, and only then', () => {
+    expect(beginsText(t, '2027-03', PRESENT)).toBe(
+        'There is no history yet. It begins in March 2027.',
     );
-    expect(beginsText(t, history({ line: [] }))).toBeNull();
+    expect(beginsText(t, PRESENT, PRESENT)).toBe('There is no history yet.');
+    expect(beginsText(t, null, PRESENT)).toBe('There is no history yet.');
+});
+
+it('names the debts on which too much was paid', () => {
+    const all = month(
+        PRESENT,
+        { overpaid: 30000 },
+        {
+            debts: [
+                debtMonth('Billånet', { overpaid: 10000 }),
+                debtMonth('Kreditkort'),
+                debtMonth('Soffan', { overpaid: 20000 }),
+            ],
+        },
+    );
+
+    expect(plain(overpaidText(t, all))).toBe(
+        'Paid too much: Billånet SEK 100.00, Soffan SEK 200.00',
+    );
+    expect(plain(overpaidText(t, month(PRESENT, { overpaid: 5000 })))).toBe(
+        'Paid too much: SEK 50.00',
+    );
+    expect(overpaidText(t, month(PRESENT))).toBeNull();
 });

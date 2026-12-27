@@ -3,14 +3,12 @@ import type {
     ChartPoint,
     ChartSeries,
 } from '@/components/charts/chartData';
-import { formatMoney, formatMonth } from '@/composables/useFormat';
+import { formatList, formatMoney, formatMonth } from '@/composables/useFormat';
 import type { MoneyAmount } from '@/composables/useFormat';
 import type { Translate } from '@/composables/useTranslate';
-import { isMonthKey } from '@/lib/costs';
-import { amountError, monthBeside } from '@/lib/debts';
-import type { Debt, DebtSummary } from '@/lib/debts';
+import { monthBeside } from '@/lib/debts';
+import type { DebtSummary } from '@/lib/debts';
 import { shiftMonth } from '@/lib/months';
-import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import { plural } from '@/lib/plural';
 import type {
     PersonalDebtHistoryResource,
@@ -268,86 +266,97 @@ export function differenceNote(
         : null;
 }
 
-/** What a line is drawn as. */
-type Stretch = 'known' | 'between' | 'partial' | 'coming';
+/** How many sets of missing debts have a line of their own. */
+const MAX_WITHOUT = 3;
 
 /**
- * The line as one series for each way it is drawn: full where all is known, dotted where a debt is missing, dashed for the
- * forecast. Between two older balances a debt by itself is dotted, while among all debts that counts as known. Where one way
- * takes over from another they share a point, so that the line does not break.
+ * The line as one series for each way it is drawn: full where all is known, dashed for the forecast, and dotted where debts are
+ * missing, one for each set of them with their names. With many sets they are one, which names all of them. Between two older
+ * balances a debt by itself is dotted, while among all debts that counts as known. Where one way takes over from another they
+ * share a point, so that the line does not break.
  */
 export function lineSeries(
     t: Translate,
     points: HistoryPoint[],
     isAll: boolean,
 ): ChartSeries[] {
-    const stretchOf = ({ kind }: HistoryPoint): Stretch =>
-        isAll && kind === 'between' ? 'known' : kind;
-    const without = [
-        ...new Set(
-            points
-                .filter((point) => stretchOf(point) === 'partial')
-                .map(({ missing }) => missing.join(', ')),
-        ),
-    ];
-    const looks: Record<Stretch, Omit<ChartSeries, 'points'>> = {
-        known: { name: t('Owed after') },
-        between: { name: t('Between two balances'), dotted: true },
-        partial: {
-            name:
-                without.length === 1
-                    ? t('Without :names', { names: without[0] ?? '' })
-                    : t('Something is missing'),
-            dotted: true,
-        },
-        coming: { name: t('Forecast'), dashed: true },
+    const partial = points.filter(({ kind }) => kind === 'partial');
+    const keyOf = (missing: string[]): string => JSON.stringify(missing);
+    const sets = new Map(
+        partial.map(({ missing }) => [keyOf(missing), missing]),
+    );
+    const isOne = sets.size > MAX_WITHOUT;
+    const without = (names: string[]): Omit<ChartSeries, 'points'> => ({
+        name: t('Without :names', { names: formatList(names) }),
+        dotted: true,
+    });
+
+    /** What each way is called and looks like, in the order of the legend. */
+    const looks = new Map<string, Omit<ChartSeries, 'points'>>([
+        ['known', { name: t('Owed after') }],
+        ['between', { name: t('Between two balances'), dotted: true }],
+        ...(isOne
+            ? [
+                  [
+                      'partial',
+                      without([
+                          ...new Set(partial.flatMap(({ missing }) => missing)),
+                      ]),
+                  ] as const,
+              ]
+            : [...sets].map(
+                  ([key, missing]) => [key, without(missing)] as const,
+              )),
+        ['coming', { name: t('Forecast'), dashed: true }],
+    ]);
+    const wayOf = ({ kind, missing }: HistoryPoint): string => {
+        if (kind === 'partial' && !isOne) {
+            return keyOf(missing);
+        }
+
+        return isAll && kind === 'between' ? 'known' : kind;
     };
-    const drawn: Record<Stretch, ChartPoint[]> = {
-        known: [],
-        between: [],
-        partial: [],
-        coming: [],
-    };
+    const drawn = new Map<string, ChartPoint[]>(
+        [...looks.keys()].map((way) => [way, []]),
+    );
 
     points.forEach((point, index) => {
-        const stretch = stretchOf(point);
+        const way = wayOf(point);
         const before = points[index - 1];
         const at = { x: point.month, y: point.owed.minor };
 
-        if (before !== undefined && stretchOf(before) !== stretch) {
-            const joint = { isJoint: true };
-
+        if (before !== undefined && wayOf(before) !== way) {
             // The full line is only drawn where all is known.
-            if (stretch === 'known') {
-                drawn[stretchOf(before)].push({ ...at, ...joint });
+            if (way === 'known') {
+                drawn.get(wayOf(before))?.push({ ...at, isJoint: true });
             } else {
-                drawn[stretch].push({
+                drawn.get(way)?.push({
                     x: before.month,
                     y: before.owed.minor,
-                    ...joint,
+                    isJoint: true,
                 });
             }
         }
 
-        drawn[stretch].push({
+        drawn.get(way)?.push({
             ...at,
             ...(point.missing.length === 0
                 ? {}
                 : {
                       note: t('not counting :names', {
-                          names: point.missing.join(', '),
+                          names: formatList(point.missing),
                       }),
                   }),
         });
     });
 
-    return (Object.keys(looks) as Stretch[])
-        .filter((stretch) => drawn[stretch].length > 0)
-        .map((stretch) => ({
-            ...looks[stretch],
+    return [...looks]
+        .map(([way, look]) => ({
+            ...look,
             color: 'chart-1',
-            points: drawn[stretch],
-        }));
+            points: drawn.get(way) ?? [],
+        }))
+        .filter((series) => series.points.length > 0);
 }
 
 /**
@@ -507,6 +516,24 @@ export function belowPlanText(
         : t('Less than planned: :names', { names: names.join(', ') });
 }
 
+/** What was paid beyond what was owed in a month, with the debts it is about among all of them; null when nothing was. */
+export function overpaidText(
+    t: Translate,
+    { overpaid, debts = [] }: HistoryMonth,
+): string | null {
+    if (overpaid.minor === 0) {
+        return null;
+    }
+
+    const named = debts
+        .filter((debt) => debt.overpaid.minor > 0)
+        .map((debt) => `${debt.name} ${formatMoney(debt.overpaid)}`);
+
+    return t('Paid too much: :amount', {
+        amount: named.length > 0 ? named.join(', ') : formatMoney(overpaid),
+    });
+}
+
 /** How many months are named before the rest are only counted. */
 const NAMED_MONTHS = 6;
 
@@ -532,100 +559,14 @@ export function belowPlanSum(
     })`;
 }
 
-/** The loans of a collected debt that its older balances are the sum of: those it began with that were owed before. */
-export const loansWithOlder = (debt: Debt): Debt['loans'] =>
-    debt.loans.filter(
-        ({ terms, came_with_move, is_new }) =>
-            terms[0]?.from === debt.plans[0]?.from &&
-            came_with_move !== true &&
-            !is_new,
-    );
-
-/** The first month of a debt: older balances are from before it. */
-export const firstMonthOf = (debt: Debt): string =>
-    (debt.kind === 'collected' ? debt.plans[0]?.from : debt.rates[0]?.from) ??
-    '';
-
-/** Why a debt takes no older balances, by the rules of the server; null when it does. */
-export function olderRefusal(t: Translate, debt: Debt): string | null {
-    const isNew = t(
-        'The debt is marked as new, so it has no older balances. Change that first.',
-    );
-
-    if (debt.kind !== 'collected') {
-        return debt.is_new === true ? isNew : null;
-    }
-
-    if (loansWithOlder(debt).length > 0) {
-        return null;
-    }
-
-    return debt.loans.some(
-        ({ terms, is_new }) => is_new && terms[0]?.from === firstMonthOf(debt),
-    )
-        ? isNew
-        : t(
-              'This debt has no loan of its own from its first month, so it takes no older balances. What was owed on a debt that was moved here is entered on that debt.',
-          );
-}
-
-/** How many months back an older balance can be, as in the API. */
-export const OLDER_MONTHS_BACK = 120;
-
-/** An older balance as it is typed. */
-export type OlderInput = { key: number; month: string; amount: string };
-
-export type OlderBody = { month: string; amount_minor: number };
-
-/** Older balances as the API takes them; none of them when something is wrong, by the names it has for the fields. */
-export function readOlder(
+/** What to say when there is no history: when it begins, if that is still to come. Not read from the line, where older balances come first. */
+export const beginsText = (
     t: Translate,
-    rows: OlderInput[],
-    currency: string,
-): { balances: OlderBody[]; errors: Record<string, string> } {
-    const errors: Record<string, string> = {};
-    const balances = rows.map(({ month, amount }, index): OlderBody => {
-        const minor = parseMoneyInput(amount, currency);
-
-        if (!isMonthKey(month)) {
-            errors[`balances.${index}.month`] = t('Choose a month.');
-        } else if (rows.findIndex((row) => row.month === month) < index) {
-            errors[`balances.${index}.month`] = t(
-                'The month is there already.',
-            );
-        }
-
-        if (minor === null) {
-            errors[`balances.${index}.amount_minor`] = amountError(t);
-        }
-
-        return { month, amount_minor: minor ?? 0 };
-    });
-
-    return {
-        balances: Object.keys(errors).length > 0 ? [] : balances,
-        errors,
-    };
-}
-
-/** The month before the first one that has a balance or a row, to suggest for the next. */
-export const nextOlderMonth = (firstMonth: string, taken: string[]): string => {
-    let month = shiftMonth(firstMonth, -1);
-
-    while (taken.includes(month)) {
-        month = shiftMonth(month, -1);
-    }
-
-    return month;
-};
-
-/** When the history of what has not begun yet starts, for the empty section; null when that is not known. */
-export function beginsText(t: Translate, { line }: DebtHistory): string | null {
-    const first = line?.find(({ kind }) => kind === 'coming');
-
-    return first === undefined
-        ? null
+    firstMonth: string | null,
+    currentMonth: string,
+): string =>
+    firstMonth === null || firstMonth <= currentMonth
+        ? t('There is no history yet.')
         : t('There is no history yet. It begins in :month.', {
-              month: formatMonth(first.month),
+              month: formatMonth(firstMonth),
           });
-}

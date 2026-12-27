@@ -13,6 +13,7 @@ import {
     expectedWord,
     formatChange,
     historyColumns,
+    overpaidText,
     planWord,
 } from '@/lib/debtHistory';
 import type {
@@ -68,14 +69,9 @@ const wordOf = (month: HistoryMonth, { key }: HistoryColumn): string | null => {
 
 /** What there is to say about a month besides its figures. */
 const notesOf = (month: HistoryMonth): string[] =>
-    [
-        belowPlanText(t, month, props.belowPlan),
-        month.overpaid.minor > 0
-            ? t('Paid too much: :amount', {
-                  amount: formatMoney(month.overpaid),
-              })
-            : null,
-    ].filter((note) => note !== null);
+    [belowPlanText(t, month, props.belowPlan), overpaidText(t, month)].filter(
+        (note) => note !== null,
+    );
 
 const writeOlder = (
     { amount, change }: OlderBalance,
@@ -239,7 +235,11 @@ const writeOlder = (
                             class="px-3 pb-1.5 text-xs"
                         >
                             <div class="flex min-h-8 items-center gap-2">
-                                {{ t('Only the balance is known') }}
+                                {{
+                                    t(
+                                        "Only the balance is known: the one before that month's payment",
+                                    )
+                                }}
                                 <Button
                                     v-if="canChange"
                                     variant="ghost"
