@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import VisAxis from '@unovis/vue/components/axis';
 import VisCrosshair from '@unovis/vue/components/crosshair';
+import VisPlotline from '@unovis/vue/components/plotline';
 import VisStackedBar from '@unovis/vue/components/stacked-bar';
 import VisTooltip from '@unovis/vue/components/tooltip';
 import VisXYContainer from '@unovis/vue/containers/xy-container';
@@ -29,6 +30,8 @@ import { useTranslate } from '@/composables/useTranslate';
  *   added into one series, `otherLabel`, whose members the legend names. The table keeps a column for every series.
  * - A point with `faded` is drawn lighter (a figure that is not final); the legend says so with `fadedLabel` and the table
  *   writes it after the figure, so the difference is never colour alone.
+ *   A point with a `note` has its own words there instead.
+ * - A series with `below` is drawn below zero, though its values are positive and written so.
  * - A series with `muted` is grey, for the rest beside the one that is looked at.
  * - It fills the width of its container and never widens the page; the table scrolls inside its own box.
  */
@@ -99,8 +102,8 @@ type Row = {
     label: string;
     /** What each series has at the label: the exact value, null where it has none. */
     values: (number | null)[];
-    /** Whether the series' figure at the label is faded. */
-    faded: boolean[];
+    /** What there is to say after each figure: its note, or that it is faded; null for nothing. */
+    notes: (string | null)[];
     /** What each drawn series has at the label, 0 where it has none. */
     bars: number[];
     /** Whether each drawn series' bar at the label is faded. */
@@ -121,7 +124,11 @@ const rows = computed<Row[]>(() => {
             index,
             label,
             values: points.map((point) => point?.y ?? null),
-            faded: points.map((point) => point?.faded === true),
+            notes: points.map(
+                (point) =>
+                    point?.note ??
+                    (point?.faded === true ? (props.fadedLabel ?? null) : null),
+            ),
             bars: drawnLookup.map((map) => map.get(label)?.y ?? 0),
             fadedBars: drawnLookup.map((map) => map.get(label)?.faded === true),
             total: props.unknownTotals.includes(label)
@@ -135,8 +142,13 @@ const colors = computed<string[]>(() =>
     drawn.value.map((series, index) => seriesColor(series, index)),
 );
 
+/** With something below zero both ways are amounts, as they are written in the table. */
+const hasBelow = computed(() => drawn.value.some(({ below }) => below));
+
 const writeAxis = (value: number): string =>
-    (props.formatAxis ?? props.formatValue)(value);
+    (props.formatAxis ?? props.formatValue)(
+        hasBelow.value ? Math.abs(value) : value,
+    );
 
 const writeValue = (value: number | null): string =>
     value === null ? '' : props.formatValue(value);
@@ -174,7 +186,11 @@ const tooltip = (row: Row): string => {
 
 const x = (row: Row): number => row.index;
 const y = computed(() =>
-    drawn.value.map((_series, index) => (row: Row) => row.bars[index] ?? 0),
+    drawn.value.map(
+        ({ below }, index) =>
+            (row: Row) =>
+                (row.bars[index] ?? 0) * (below === true ? -1 : 1),
+    ),
 );
 const barColor = (row: Row, index: number): string => {
     const color = colors.value[index] ?? 'var(--chart-1)';
@@ -201,6 +217,13 @@ const barColor = (row: Row, index: number): string => {
                     :y="y"
                     :color="barColor"
                     :bar-padding="0.25"
+                    :bar-max-width="hasBelow ? 96 : undefined"
+                />
+                <VisPlotline
+                    v-if="hasBelow"
+                    :value="0"
+                    color="var(--muted-foreground)"
+                    :line-width="1"
                 />
                 <VisAxis
                     type="x"
@@ -322,13 +345,10 @@ const barColor = (row: Row, index: number): string => {
                                 <template v-else
                                     >{{ writeValue(row.values[index] ?? null)
                                     }}<span
-                                        v-if="
-                                            row.faded[index] &&
-                                            fadedLabel !== undefined
-                                        "
+                                        v-if="row.notes[index]"
                                         class="text-xs text-muted-foreground"
                                     >
-                                        ({{ fadedLabel }})</span
+                                        ({{ row.notes[index] }})</span
                                     ></template
                                 >
                             </td>

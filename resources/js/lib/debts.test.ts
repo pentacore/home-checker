@@ -5,6 +5,7 @@ import {
     dueSuggestion,
     endedOwingText,
     endSuggestion,
+    forecastFor,
     monthBeside,
     outcomeOf,
     owedAtStart,
@@ -658,5 +659,45 @@ describe('what was paid', () => {
     it('names the year of a month only when it is another one', () => {
         expect(monthBeside('2026-12', '2026-01')).toBe('December');
         expect(monthBeside('2026-12', '2027-01')).toBe('December 2026');
+    });
+});
+
+describe('forecastFor', () => {
+    const debt = {
+        currency: 'SEK',
+        next_from: null,
+        balances: [{ month: '2026-10' }],
+        forecast: { outcome: 'paid_off' as const },
+        months: [
+            { month: '2026-10', owed: sek(300000), left: sek(200000) },
+            { month: '2026-11', owed: sek(200000), left: sek(100000) },
+            { month: '2026-12', owed: sek(100000), left: sek(0) },
+        ],
+    };
+
+    it('is what is owed before the payment of the month', () => {
+        expect(forecastFor(debt, '2026-11')).toEqual(sek(200000));
+        expect(forecastFor(debt, '2027-05')).toEqual(sek(0));
+    });
+
+    it('is not the balance entered for the month itself', () => {
+        const entered = {
+            ...debt,
+            balances: [{ month: '2026-10' }, { month: '2026-12' }],
+            months: [
+                ...debt.months.slice(0, 2),
+                { month: '2026-12', owed: sek(900000), left: sek(800000) },
+            ],
+        };
+
+        expect(forecastFor(entered, '2026-12')).toEqual(sek(100000));
+    });
+
+    it('is not known in the first month, nor after the months the page has', () => {
+        expect(forecastFor(debt, '2026-10')).toBeNull();
+        expect(forecastFor(debt, '')).toBeNull();
+        expect(
+            forecastFor({ ...debt, next_from: '2027-01' }, '2027-05'),
+        ).toBeNull();
     });
 });

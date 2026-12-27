@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     forecastIn,
     loanDifferences,
+    loanForecastFor,
     markMoved,
     minimumsOf,
     moveProblem,
@@ -32,6 +33,7 @@ const row = (changes: Partial<LoanInput> = {}): LoanInput => ({
     percent: '14',
     minimum: '900',
     cameWithMove: false,
+    isNew: false,
     ...changes,
 });
 
@@ -76,7 +78,9 @@ describe('readLoans', () => {
                         name: 'Lån B',
                         balance: '15000,50',
                         cameWithMove: true,
+                        isNew: true,
                     }),
+                    row({ name: 'Lån C', isNew: true }),
                 ],
                 'SEK',
             ),
@@ -89,6 +93,7 @@ describe('readLoans', () => {
                     percent: '14.25',
                     minimum_minor: 90000,
                     came_with_move: false,
+                    is_new: false,
                 },
                 {
                     name: 'Lån B',
@@ -96,6 +101,16 @@ describe('readLoans', () => {
                     percent: '14',
                     minimum_minor: 90000,
                     came_with_move: true,
+                    // What was a debt before is not new, whatever was chosen.
+                    is_new: false,
+                },
+                {
+                    name: 'Lån C',
+                    balance_minor: 4000000,
+                    percent: '14',
+                    minimum_minor: 90000,
+                    came_with_move: false,
+                    is_new: true,
                 },
             ],
         });
@@ -189,6 +204,22 @@ describe('readBalances', () => {
                 { loan_id: 'c', balance_minor: 0 },
             ],
         });
+    });
+
+    it('takes what is borrowed with it, and says when that is no amount', () => {
+        const rows = (borrowed: string) => [
+            { id: 'a', balance: '39 000', borrowed },
+        ];
+
+        expect(readBalances(t, rows('500'), 'SEK').balances).toEqual([
+            { loan_id: 'a', balance_minor: 3900000, borrowed_minor: 50000 },
+        ]);
+        expect(readBalances(t, rows(' '), 'SEK').balances).toEqual([
+            { loan_id: 'a', balance_minor: 3900000 },
+        ]);
+        expect(Object.keys(readBalances(t, rows('5x'), 'SEK').errors)).toEqual([
+            'borrowed.a',
+        ]);
     });
 
     it('names the loan with a wrong amount, and gives nothing to save', () => {
@@ -295,6 +326,42 @@ describe('forecastIn', () => {
         expect(forecastIn(debt, loan(), '')).toBeNull();
         expect(forecastIn(more, loan(), '2030-01')).toBeNull();
         expect(forecastIn(never, loan(), '2030-01')).toBeNull();
+    });
+});
+
+describe('loanForecastFor', () => {
+    const at = (month: string, owed: number, left: number) => ({
+        month,
+        loans: [
+            {
+                id: 'a',
+                owed: sek(owed),
+                interest: sek(0),
+                paid: sek(0),
+                left: sek(left),
+            },
+        ],
+    });
+    const debt = {
+        currency: 'SEK',
+        months: [at('2027-01', 4000000, 3900000), at('2027-02', 5000000, 1)],
+        next_from: null,
+        forecast: { outcome: 'paid_off' as const },
+    };
+    const [first] = loan().balances;
+
+    it('is the forecast, and not a balance entered for the month itself', () => {
+        const entered = loan({
+            balances: [first!, { ...first!, month: '2027-02' }],
+        });
+
+        expect(loanForecastFor(debt, loan(), '2027-02')).toEqual(sek(5000000));
+        expect(loanForecastFor(debt, entered, '2027-02')).toEqual(sek(3900000));
+    });
+
+    it('is not known in the first month of the loan', () => {
+        expect(loanForecastFor(debt, loan(), first!.month)).toBeNull();
+        expect(loanForecastFor(debt, loan(), '')).toBeNull();
     });
 });
 

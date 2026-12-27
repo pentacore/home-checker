@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import TextField from '@/components/mortgage/TextField.vue';
+import BorrowedField from '@/components/personal/debts/BorrowedField.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -14,6 +15,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useApiAction } from '@/composables/useApiAction';
+import type { MoneyAmount } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
 import { amountError } from '@/lib/debts';
@@ -33,6 +35,8 @@ const props = defineProps<{
     } | null;
     /** The month to suggest. */
     suggested: string;
+    /** What the forecast has in a month, for a debt on which more can be borrowed. */
+    forecastFor?: (month: string) => MoneyAmount | null;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -53,6 +57,22 @@ const errorOf = (field: string): string | undefined =>
 
 const month = ref('');
 const balance = ref('');
+const borrowed = ref('');
+
+/** What a balance above the forecast is compared with; null when there is nothing to ask. */
+const above = computed(() => {
+    const { debt } = props;
+    const forecast = props.forecastFor?.(month.value) ?? null;
+    const minor =
+        debt === null ? null : parseMoneyInput(balance.value, debt.currency);
+
+    return debt?.isCard !== false ||
+        forecast === null ||
+        minor === null ||
+        minor <= forecast.minor
+        ? null
+        : { forecast, balance: minor };
+});
 
 watch(open, (isOpen) => {
     if (!isOpen) {
@@ -61,6 +81,7 @@ watch(open, (isOpen) => {
 
     month.value = props.suggested;
     balance.value = '';
+    borrowed.value = '';
     localErrors.value = {};
     form.clearErrors();
     clear();
@@ -74,8 +95,14 @@ async function save(): Promise<void> {
     }
 
     const minor = parseMoneyInput(balance.value, debt.currency);
+    const asksBorrowed = above.value !== null;
+    const added =
+        asksBorrowed && borrowed.value.trim() !== ''
+            ? parseMoneyInput(borrowed.value, debt.currency)
+            : undefined;
     const errors: Record<string, string> = {
         ...(minor === null ? { balance_minor: amountError(t) } : {}),
+        ...(added === null ? { borrowed_minor: amountError(t) } : {}),
         ...(isMonthKey(month.value) ? {} : { month: t('Choose a month.') }),
     };
 
@@ -87,10 +114,18 @@ async function save(): Promise<void> {
         return;
     }
 
-    body = { month: month.value, balance_minor: minor };
+    body = {
+        month: month.value,
+        balance_minor: minor,
+        ...(added === undefined ? {} : { borrowed_minor: added }),
+    };
 
     const saved = await run(() => form.submit(store({ debt: debt.id })), {
-        fields: ['month', 'balance_minor'],
+        fields: [
+            'month',
+            'balance_minor',
+            ...(asksBorrowed ? ['borrowed_minor'] : []),
+        ],
         onSuccess: () => {
             open.value = false;
             // The button that was used may be gone by then.
@@ -142,6 +177,14 @@ async function save(): Promise<void> {
                     "
                     inputmode="decimal"
                     :error="errorOf('balance_minor')"
+                />
+                <BorrowedField
+                    v-if="above"
+                    id="balance-borrowed"
+                    v-model="borrowed"
+                    :forecast="above.forecast"
+                    :balance="above.balance"
+                    :error="errorOf('borrowed_minor')"
                 />
                 <div class="space-y-2">
                     <MonthField

@@ -3,6 +3,7 @@ import { Plus, Trash2 } from '@lucide/vue';
 import { nextTick } from 'vue';
 import TextField from '@/components/mortgage/TextField.vue';
 import InstalmentDialog from '@/components/personal/debts/InstalmentDialog.vue';
+import NewDebtField from '@/components/personal/debts/NewDebtField.vue';
 import { Button } from '@/components/ui/button';
 import { useTranslate } from '@/composables/useTranslate';
 import { emptyLoan } from '@/lib/loans';
@@ -17,6 +18,8 @@ const props = defineProps<{
     /** How many there can be. */
     max: number;
     currency: string;
+    /** Whether debts move here: a loan that came with one of them is not asked whether it is new. */
+    hasMoves: boolean;
 }>();
 
 const rows = defineModel<LoanInput[]>({ required: true });
@@ -29,11 +32,9 @@ const fieldId = (key: number, field: string): string =>
 const focus = (id: string): void =>
     void nextTick(() => document.getElementById(id)?.focus());
 
-function set(
-    index: number,
-    field: 'name' | 'balance' | 'percent' | 'minimum',
-    value: string,
-): void {
+function set<
+    Field extends 'name' | 'balance' | 'percent' | 'minimum' | 'isNew',
+>(index: number, field: Field, value: LoanInput[Field]): void {
     rows.value = rows.value.map((row, place) =>
         place === index ? { ...row, [field]: value } : row,
     );
@@ -141,6 +142,13 @@ function remove(index: number): void {
                     />
                 </div>
             </div>
+            <NewDebtField
+                v-if="!(hasMoves && row.cameWithMove)"
+                :id="fieldId(row.key, 'is-new')"
+                :model-value="row.isNew"
+                :error="errors[`loans.${index}.is_new`]"
+                @update:model-value="set(index, 'isNew', $event)"
+            />
         </div>
         <Button
             v-if="rows.length < max"

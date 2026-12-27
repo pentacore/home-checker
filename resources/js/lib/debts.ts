@@ -321,6 +321,39 @@ export function balanceFromPayments(
     return Number.isSafeInteger(balance) ? balance : null;
 }
 
+/**
+ * What a debt that is no card owes before the payment of a month by the forecast, which a new balance is compared with. A
+ * balance entered for the month itself is no forecast, so it is left out: what the month before ended with is there. Null
+ * when it is not known, and in the first month, which has nothing before it.
+ */
+export function forecastFor(
+    debt: Pick<Debt, 'currency' | 'next_from'> & {
+        balances: Pick<Debt['balances'][number], 'month'>[];
+        forecast: Pick<DebtForecast, 'outcome'>;
+        months: Pick<Debt['months'][number], 'month' | 'owed' | 'left'>[];
+    },
+    month: string,
+): MoneyAmount | null {
+    const first = debt.balances[0]?.month;
+
+    if (!isMonthKey(month) || first === undefined || month <= first) {
+        return null;
+    }
+
+    const at = (key: string) => debt.months.find((one) => one.month === key);
+    const isEntered = debt.balances.some((one) => one.month === month);
+    const isAfterAll =
+        debt.next_from === null &&
+        debt.forecast.outcome === 'paid_off' &&
+        debt.months.every((one) => one.month < month);
+
+    return (
+        (isEntered ? at(shiftMonth(month, -1))?.left : undefined) ??
+        at(month)?.owed ??
+        (isAfterAll ? { minor: 0, currency: debt.currency } : null)
+    );
+}
+
 /** What is in force in a month: the latest that has started by then, else the first. */
 export const inForce = <T extends { from: string }>(
     all: T[],

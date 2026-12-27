@@ -3,6 +3,7 @@ import { Head, setLayoutProps } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 import CollectedDialog from '@/components/personal/debts/CollectedDialog.vue';
 import DebtDialog from '@/components/personal/debts/DebtDialog.vue';
+import DebtHistory from '@/components/personal/debts/DebtHistory.vue';
 import DebtList from '@/components/personal/debts/DebtList.vue';
 import PaidDialog from '@/components/personal/debts/PaidDialog.vue';
 import OwnerHeader from '@/components/personal/OwnerHeader.vue';
@@ -41,6 +42,9 @@ setLayoutProps({
 });
 
 const all = computed(() => props.overview.data);
+
+/** Those that are paid off have a history too. */
+const everyDebt = computed(() => [...all.value.debts, ...all.value.paid_off]);
 
 const hrefOf = (debt: DebtSummary) =>
     props.owner === null
@@ -256,6 +260,16 @@ const focusIfLost = useFocusIfLost(heading);
                 @pay="pay"
             />
         </details>
+
+        <DebtHistory
+            v-if="everyDebt.length > 0"
+            class="border-t pt-6"
+            :history="history"
+            :debts="everyDebt"
+            is-all
+            :current-month="currentMonth"
+            :owner="owner"
+        />
 
         <PaidDialog
             v-if="!readOnly"

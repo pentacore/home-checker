@@ -143,4 +143,81 @@ describe('LineChart', () => {
         expect(swatches).toHaveLength(6);
         expect(new Set(swatches).size).toBe(6);
     });
+
+    const cells = (wrapper: ReturnType<typeof mount>): string[][] =>
+        wrapper
+            .findAll('tbody tr')
+            .map((tr) => tr.findAll('th, td').map((cell) => cell.text()));
+
+    it('tells a point that only joins two lines nowhere, and a note after its figure', () => {
+        const wrapper = mount(LineChart, {
+            props: {
+                series: [
+                    { name: 'Known', points: [{ x: '2027', y: 3 }] },
+                    {
+                        name: 'Partial',
+                        dotted: true,
+                        points: [
+                            { x: '2026', y: 2, note: 'without A' },
+                            { x: '2027', y: 3, isJoint: true },
+                        ],
+                    },
+                ],
+                labels: ['2026', '2027'],
+                label: 'Joined',
+            },
+        });
+
+        expect(cells(wrapper)).toEqual([
+            ['2026', '–', '2 (without A)'],
+            ['2027', '3', '–'],
+        ]);
+    });
+
+    it('shows in the legend how each line is drawn', () => {
+        const wrapper = mount(LineChart, {
+            props: {
+                series: [
+                    { name: 'Known', points: [{ x: '2026', y: 1 }] },
+                    {
+                        name: 'Forecast',
+                        dashed: true,
+                        points: [{ x: '2027', y: 1 }],
+                    },
+                    {
+                        name: 'Partial',
+                        dotted: true,
+                        points: [{ x: '2028', y: 1 }],
+                    },
+                ],
+                label: 'Three',
+            },
+        });
+        const dashes = wrapper
+            .findAll('[data-testid="line-chart-legend"] line')
+            .map((line) => line.attributes('stroke-dasharray'));
+
+        expect(dashes[0]).toBeUndefined();
+        expect(new Set(dashes).size).toBe(3);
+    });
+
+    it('tells in words what is marked, for the labels it has', () => {
+        const wrapper = mount(LineChart, {
+            props: {
+                series: [series[0]!],
+                label: 'Marked',
+                marks: [
+                    { x: '2027', text: 'A joined' },
+                    { x: '1999', text: 'Long ago' },
+                ],
+                formatX: (label: string) => `år ${label}`,
+            },
+        });
+
+        expect(
+            wrapper
+                .findAll('[data-testid="line-chart-marks"] li')
+                .map((li) => li.text()),
+        ).toEqual(['år 2027: A joined']);
+    });
 });

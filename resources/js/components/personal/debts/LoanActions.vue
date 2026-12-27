@@ -42,7 +42,7 @@ const { t } = useTranslate();
                 data-testid="loan-rename"
                 @select="$emit('rename')"
             >
-                {{ t('Rename') }}
+                {{ t('Edit') }}
             </DropdownMenuItem>
             <DropdownMenuItem
                 v-if="canRemove"

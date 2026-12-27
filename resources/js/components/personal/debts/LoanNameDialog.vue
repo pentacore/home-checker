@@ -3,6 +3,7 @@ import { router, useHttp } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import TextField from '@/components/mortgage/TextField.vue';
+import NewDebtField from '@/components/personal/debts/NewDebtField.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -14,13 +15,14 @@ import {
 } from '@/components/ui/dialog';
 import { useApiAction } from '@/composables/useApiAction';
 import { useTranslate } from '@/composables/useTranslate';
+import type { Loan } from '@/lib/loans';
 import { showFieldError } from '@/lib/showFieldError';
 import { update } from '@/routes/personal-debt-loans';
 
-/** Another name for a loan of a collected debt. */
+/** Another name for a loan of a collected debt, and whether it was new. One that came with a move was not. */
 const props = defineProps<{
     debtId: string;
-    loan: { id: string; name: string } | null;
+    loan: Pick<Loan, 'id' | 'name' | 'is_new' | 'came_with_move'> | null;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -29,6 +31,7 @@ const { t } = useTranslate();
 const { message, run, clear } = useApiAction();
 
 const name = ref('');
+const isNew = ref(false);
 const localError = ref<string | undefined>();
 const formElement = ref<HTMLFormElement | null>(null);
 
@@ -41,6 +44,7 @@ watch(open, (isOpen) => {
     }
 
     name.value = props.loan?.name ?? '';
+    isNew.value = props.loan?.is_new ?? false;
     localError.value = undefined;
     form.clearErrors();
     clear();
@@ -62,11 +66,14 @@ async function save(): Promise<void> {
         return;
     }
 
-    body = { name: typed };
+    body = {
+        name: typed,
+        ...(isNew.value === loan.is_new ? {} : { is_new: isNew.value }),
+    };
 
     const target = update({ debt: debtId, debtLoan: loan.id });
     const saved = await run(() => form.submit(target), {
-        fields: ['name'],
+        fields: ['name', ...(loan.came_with_move ? [] : ['is_new'])],
         onSuccess: () => {
             open.value = false;
             router.reload();
@@ -90,7 +97,7 @@ async function save(): Promise<void> {
             >
                 <DialogHeader>
                     <DialogTitle class="px-4 break-words sm:px-0">
-                        {{ t('Rename :name', { name: loan.name }) }}
+                        {{ t('Edit :name', { name: loan.name }) }}
                     </DialogTitle>
                     <DialogDescription class="sr-only">
                         {{ t('Name of the loan') }}
@@ -106,6 +113,16 @@ async function save(): Promise<void> {
                     :error="
                         localError ??
                         (form.errors as Record<string, string | undefined>).name
+                    "
+                />
+
+                <NewDebtField
+                    v-if="!loan.came_with_move"
+                    id="loan-is-new"
+                    v-model="isNew"
+                    :error="
+                        (form.errors as Record<string, string | undefined>)
+                            .is_new
                     "
                 />
 

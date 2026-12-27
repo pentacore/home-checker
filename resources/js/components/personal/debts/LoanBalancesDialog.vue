@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import ApiActionAlert from '@/components/ApiActionAlert.vue';
 import MonthField from '@/components/costs/MonthField.vue';
 import InputError from '@/components/InputError.vue';
+import BorrowedField from '@/components/personal/debts/BorrowedField.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -20,8 +21,14 @@ import { formatMoney, formatMonth } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
 import { isMonthKey } from '@/lib/costs';
 import type { Debt } from '@/lib/debts';
-import { forecastIn, readBalances, startOf } from '@/lib/loans';
+import {
+    forecastIn,
+    loanForecastFor,
+    readBalances,
+    startOf,
+} from '@/lib/loans';
 import type { LoanBalanceBody } from '@/lib/loans';
+import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import { showFieldError } from '@/lib/showFieldError';
 import { store } from '@/routes/personal-debt-loan-balances';
 
@@ -43,6 +50,8 @@ const { message, run, clear } = useApiAction();
 const month = ref('');
 /** What is typed, by the id of the loan. */
 const typed = ref<Record<string, string>>({});
+/** What is typed as newly borrowed, by the id of the loan. */
+const borrowed = ref<Record<string, string>>({});
 const showsCleared = ref(false);
 
 const localErrors = ref<Record<string, string>>({});
@@ -68,11 +77,23 @@ const rows = computed(() =>
                 ? formatMonth(startOf(loan))
                 : null;
         const isTyped = (typed.value[loan.id] ?? '').trim() !== '';
+        const balance = parseMoneyInput(
+            typed.value[loan.id] ?? '',
+            props.debt.currency,
+        );
+        const compared = loanForecastFor(props.debt, loan, month.value);
 
         return {
             id: loan.id,
             name: loan.name,
             forecast: forecastIn(props.debt, loan, month.value),
+            /** What a balance above the forecast is compared with; null when there is nothing to ask. */
+            above:
+                balance !== null &&
+                compared !== null &&
+                balance > compared.minor
+                    ? { forecast: compared, balance }
+                    : null,
             /** Null once it has started. */
             startsIn,
             /** What is typed for a loan that has not started is not dropped without a word, and can be cleared. */
@@ -94,9 +115,12 @@ const errors = computed<Record<string, string | undefined>>(() => {
         month: given.month,
         balances: given.balances,
         ...Object.fromEntries(
-            body.balances.map(({ loan_id }, index) => [
-                loan_id,
-                given[`balances.${index}.balance_minor`],
+            body.balances.flatMap(({ loan_id }, index) => [
+                [loan_id, given[`balances.${index}.balance_minor`]],
+                [
+                    `borrowed.${loan_id}`,
+                    given[`balances.${index}.borrowed_minor`],
+                ],
             ]),
         ),
         ...localErrors.value,
@@ -120,6 +144,7 @@ watch(open, (isOpen) => {
 
     month.value = props.suggested;
     typed.value = {};
+    borrowed.value = {};
     // With nothing left on any of them, they are what there is to correct.
     showsCleared.value = cleared.value.length === props.debt.loans.length;
     localErrors.value = {};
@@ -145,7 +170,11 @@ async function save(): Promise<void> {
 
     const read = readBalances(
         t,
-        rows.value.map(({ id }) => ({ id, balance: typed.value[id] ?? '' })),
+        rows.value.map(({ id, above }) => ({
+            id,
+            balance: typed.value[id] ?? '',
+            borrowed: above === null ? '' : (borrowed.value[id] ?? ''),
+        })),
         props.debt.currency,
     );
 
@@ -169,9 +198,10 @@ async function save(): Promise<void> {
         fields: [
             'month',
             'balances',
-            ...read.balances.map(
-                (_balance, index) => `balances.${index}.balance_minor`,
-            ),
+            ...read.balances.flatMap((_balance, index) => [
+                `balances.${index}.balance_minor`,
+                `balances.${index}.borrowed_minor`,
+            ]),
         ],
         onSuccess: () => {
             open.value = false;
@@ -294,6 +324,16 @@ async function save(): Promise<void> {
                                 :message="errors[row.id]"
                             />
                         </div>
+                        <BorrowedField
+                            v-if="row.above"
+                            :id="`${fieldId(row.id)}-borrowed`"
+                            class="sm:col-span-2"
+                            :model-value="borrowed[row.id] ?? ''"
+                            :forecast="row.above.forecast"
+                            :balance="row.above.balance"
+                            :error="errors[`borrowed.${row.id}`]"
+                            @update:model-value="borrowed[row.id] = $event"
+                        />
                     </div>
                     <InputError :message="errors.balances" role="alert" />
                     <Button
