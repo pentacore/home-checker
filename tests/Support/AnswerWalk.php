@@ -57,7 +57,7 @@ final class AnswerWalk
     private array $tokens = [];
 
     /**
-     * @param  array<string, list<int|string>>  $parameters  The values of each parameter, or of `route name:parameter`.
+     * @param  array<string, list<int|string>>  $parameters  The values of each parameter, or of `route name:parameter`. A `route name?parameter` is one of the query, which the route is asked with too.
      * @param  array<string, list<array<string, mixed>>>  $queries  The queries a route is asked with, by its name, when one without a query does not show everything or is refused.
      * @param  list<string>|null  $abilities  Those of the tokens it asks the API and the MCP server with; null for every one there is.
      */
@@ -127,7 +127,7 @@ final class AnswerWalk
             }
 
             foreach ($this->paths($route) as $path) {
-                foreach ($this->queries[(string) $route->getName()] ?? [[]] as $query) {
+                foreach ($this->queriesOf((string) $route->getName()) as $query) {
                     $address = $path.($query === [] ? '' : '?'.http_build_query($query));
                     $answers = [...$answers, ...($this->isApi($route)
                         ? [$this->answer($route, 'api', 'GET '.$address, $this->call($viewer, 'GET', $address))]
@@ -212,7 +212,7 @@ final class AnswerWalk
             $route = Route::getRoutes()->getByName($tool['route']) ?? throw new InvalidArgumentException('No route for '.$tool['name']);
 
             foreach ($this->values($route) as $values) {
-                foreach ($this->queries[$tool['route']] ?? [[]] as $query) {
+                foreach ($this->queriesOf($tool['route']) as $query) {
                     $arguments = [...array_map(strval(...), $values), ...$query];
                     $response = $this->call($viewer, 'POST', '/mcp', [
                         'jsonrpc' => '2.0',
@@ -300,6 +300,22 @@ final class AnswerWalk
     private function isApi(RoutingRoute $route): bool
     {
         return str_starts_with($route->uri(), 'api/');
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function queriesOf(string $name): array
+    {
+        $queries = $this->queries[$name] ?? [[]];
+
+        foreach ($this->parameters as $parameter => $values) {
+            if (str_starts_with($parameter, $name.'?')) {
+                $queries = [...$queries, ...array_map(fn (int|string $value): array => [Str::after($parameter, '?') => $value], $values)];
+            }
+        }
+
+        return $queries;
     }
 
     /**

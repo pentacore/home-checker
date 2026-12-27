@@ -270,6 +270,14 @@ final class PersonalChangeRefused extends RuntimeException
     }
 
     /**
+     * Of loans that are collected some may be new and others not.
+     */
+    public static function collectedIsNotNew(): self
+    {
+        return new self(__('This debt is made of loans. Say for each loan whether it is new.'), 'is_new');
+    }
+
+    /**
      * It was a debt before, which the history already has.
      *
      * @param  int|null  $place  that of the loan among those entered together; null for one by itself
@@ -292,18 +300,22 @@ final class PersonalChangeRefused extends RuntimeException
 
     /**
      * From its first month the debt has balances that count.
+     *
+     * @param  int  $place  that of the balance among those entered together
      */
-    public static function olderNotBefore(): self
+    public static function olderNotBefore(int $place): self
     {
-        return new self(__('An older balance must be from a month before the first month of the debt.'), 'balances');
+        return new self(__('An older balance must be from a month before the first month of the debt.'), "balances.{$place}.month");
     }
 
     /**
      * Enough for a history, and few enough to show it all.
+     *
+     * @param  int  $place  that of the balance among those entered together
      */
-    public static function olderTooFarBack(): self
+    public static function olderTooFarBack(int $place): self
     {
-        return new self(__('An older balance can be from at most 10 years back.'), 'balances');
+        return new self(__('An older balance can be from at most 10 years back.'), "balances.{$place}.month");
     }
 
     /**

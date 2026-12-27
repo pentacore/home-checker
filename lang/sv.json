@@ -1611,6 +1611,7 @@
     "This cost is not a utility, so it takes no readings.": "Den här kostnaden är ingen förbrukningskostnad och har därför inga avläsningar.",
     "This debt has no loan of its own from its first month, so it takes no older balances. What was owed on a debt that was moved here is entered on that debt.": "Skulden har inget eget lån från sin första månad, så den tar inga äldre saldon. Vad du var skyldig på en skuld som har flyttats hit lägger du in på den skulden.",
     "This debt is made of loans. Enter balances and rates on each loan.": "Den här skulden består av lån. Lägg in saldon och räntor på varje lån.",
+    "This debt is made of loans. Say for each loan whether it is new.": "Den här skulden består av lån. Ange för varje lån om det är nytt.",
     "This entry already exists.": "Posten finns redan.",
     "This invoice has already been confirmed.": "Den här fakturan är redan bekräftad.",
     "This invoice looks like one that is already confirmed (import :id): the same supplier, invoice number and period. Confirm with allow_duplicate set to book it anyway.": "Den här fakturan ser ut som en som redan är bekräftad (import :id): samma leverantör, fakturanummer och period. Bekräfta med allow_duplicate satt för att bokföra den ändå.",

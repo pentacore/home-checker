@@ -7,6 +7,7 @@ use App\Money\Money;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtLoan;
+use App\Personal\Debts\LoanDraft;
 use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\OlderBalance;
 use App\Personal\Debts\OlderBalances;
@@ -416,11 +417,11 @@ it('says beside the field why the history cannot be changed so', function (Closu
     $loan = ['name' => 'Lån D', 'balance_minor' => 100000, 'percent' => '12', 'minimum_minor' => 10000];
 
     yield 'older balances of a new debt' => [fn (stdClass $ids): array => $older($ids->new, '2026-08'), 'balances', 'The debt is marked as new, so it has no older balances. Change that first.'];
-    yield 'an older balance from the first month' => [fn (stdClass $ids): array => $older($ids->old, '2026-10'), 'balances', 'An older balance must be from a month before the first month of the debt.'];
-    yield 'an older balance too far back' => [fn (stdClass $ids): array => $older($ids->old, '2016-11'), 'balances', 'An older balance can be from at most 10 years back.'];
+    yield 'an older balance from the first month' => [fn (stdClass $ids): array => $older($ids->old, '2026-10'), 'balances.1.month', 'An older balance must be from a month before the first month of the debt.'];
+    yield 'an older balance too far back' => [fn (stdClass $ids): array => $older($ids->old, '2016-11'), 'balances.1.month', 'An older balance can be from at most 10 years back.'];
     yield 'older balances of a debt that all moved' => [fn (stdClass $ids): array => $older($ids->moved, '2026-08'), 'balances', 'This debt has no loan of its own from its first month, so it takes no older balances. What was owed on a debt that was moved here is entered on that debt.'];
     yield 'a debt with older balances as new' => [fn (stdClass $ids): array => ['PATCH', "/debts/{$ids->old}", ['name' => 'Bilen', 'is_new' => true]], 'is_new', $isNew];
-    yield 'a collected debt as new' => [fn (stdClass $ids): array => ['PATCH', "/debts/{$ids->collected}", ['is_new' => true]], null, 'This debt is made of loans. Enter balances and rates on each loan.'];
+    yield 'a collected debt as new' => [fn (stdClass $ids): array => ['PATCH', "/debts/{$ids->collected}", ['is_new' => true]], 'is_new', 'This debt is made of loans. Say for each loan whether it is new.'];
     yield 'a loan with older balances as new, also with its name' => [fn (stdClass $ids): array => ['PATCH', "/debts/{$ids->collected}/loans/{$ids->a}", ['name' => 'Annat', 'is_new' => true]], 'is_new', $isNew];
     yield 'a loan that came with a move as new' => [fn (stdClass $ids): array => ['PATCH', "/debts/{$ids->moved}/loans/{$ids->c}", ['is_new' => true]], 'is_new', $cameWithMove];
     yield 'an added loan that comes with a move as new' => [fn (stdClass $ids): array => ['POST', "/debts/{$ids->collected}/loans", ['month' => '2026-12', 'loans' => [$loan, [...$loan, 'came_with_move' => true, 'is_new' => true]], 'move_debt_ids' => [$ids->old]]], 'loans.1.is_new', $cameWithMove];
@@ -550,32 +551,69 @@ it('shows the whole history to someone who sees the whole page, and lets them ch
 });
 
 it('tells those who see picked payments nothing of a history, nor that there is one', function (?ShareLevel $level): void {
-    $debt = followedLoan();
+    $debt = PersonalHome::collected($this->sam, from: '2026-10');
+    $loan = $debt->loans()->firstOrFail()->id;
     $this->debts->change($debt, ['shared' => true]);
     PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
-    historyCall($this->kim, 'GET', "/shared/{$this->sam->id}/debts/history")->assertOk();
+
+    foreach (['/debts/history', "/debts/{$debt->id}/history", "/debts/{$debt->id}/history?loan={$loan}"] as $path) {
+        historyCall($this->kim, 'GET', "/shared/{$this->sam->id}{$path}")->assertOk();
+    }
+
     PersonalShares::set($this->sam, $this->kim, $level);
     $ask = fn (): array => array_map(function (string $path): string {
         $answer = historyCall($this->kim, 'GET', '/shared'.$path);
 
         return $answer->getStatusCode().' '.$answer->getContent();
-    }, ['', "/{$this->sam->id}/payments", "/{$this->sam->id}/debts/history", "/{$this->sam->id}/debts/{$debt->id}/history", "/{$this->sam->id}/debts/{$debt->id}/history?loan=01942f1e-7c1b-7000-8000-000000000000", "/{$this->sam->id}/debts/{$debt->id}"]);
+    }, ['', "/{$this->sam->id}/payments", "/{$this->sam->id}/debts/history", "/{$this->sam->id}/debts/{$debt->id}/history", "/{$this->sam->id}/debts/{$debt->id}/history?loan={$loan}", "/{$this->sam->id}/debts/{$debt->id}"]);
     $before = $ask();
 
     $this->older->put($debt, ['2026-06' => Money::of(7654321, 'SEK')]);
     // The payment goes on as it was, whatever is owed.
-    $this->debts->setBalance($debt, PersonalHome::month('2026-12'), Money::of(8765432, 'SEK'), Money::of(1234567, 'SEK'));
+    $this->loans->setBalances($debt, PersonalHome::month('2026-12'), [$loan => Money::of(8765432, 'SEK')], [$loan => Money::of(1234567, 'SEK')]);
 
     expect($ask())->toBe($before)
         ->and(array_slice($before, 2))->toBe(array_fill(0, 4, '404 {"message":"Not found."}'));
 
     if ($level === ShareLevel::Picked) {
         expect(json_decode(Str::after($before[1], ' '), true)['data'])->toBe([
-            'payments' => [['name' => 'Billånet', 'amount' => historyMoney(100000), 'interval' => 'month', 'next_month' => '2026-12', 'last_payment' => null, 'comment' => null]],
-            'sum' => historyMoney(100000),
+            'payments' => [['name' => 'Samlingslånet', 'amount' => historyMoney(180000), 'interval' => 'month', 'next_month' => '2026-12', 'last_payment' => null, 'comment' => null]],
+            'sum' => historyMoney(180000),
         ]);
     }
 })->with(['picked payments' => ShareLevel::Picked, 'nothing' => null]);
+
+it('asks the database as often for many debts, loans and months as for one', function (): void {
+    $enter = function (string $name, int $loans, string ...$paid): PersonalDebt {
+        $debt = PersonalHome::collected($this->sam, array_map(fn (int $number): LoanDraft => PersonalHome::loan('Lån '.$number, 1000000), range(1, $loans)), from: '2026-10', name: $name);
+        $this->older->put($debt, array_fill_keys(['2026-06', ...$paid], Money::of(2000000, 'SEK')));
+
+        return $debt;
+    };
+    $count = function (string $path): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        historyCall($this->sam, 'GET', $path)->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $debt = $enter('Samlingslånet', 1);
+    paidInMonth($debt, '2026-10', 200000);
+    $paths = ['/debts/history', "/debts/{$debt->id}/history", "/debts/{$debt->id}/history?loan=".$debt->loans()->sole()->id];
+    $before = array_map($count, $paths);
+
+    foreach (['Andra', 'Tredje', 'Fjärde'] as $name) {
+        $more = $enter($name, 3, '2026-05', '2026-07');
+        paidInMonth($more, '2026-10', 210000);
+        paidInMonth($more, '2026-11', 190000);
+    }
+
+    $this->loans->add($debt, PersonalHome::month('2026-12'), [PersonalHome::loan('Lån 2', 1000000)]);
+
+    expect($before[0])->toBeGreaterThan(3)
+        ->and(array_map($count, $paths))->toBe($before);
+});
 
 it('needs the personal ability on every route of the history', function (string $method, string $path, string $ability): void {
     $debt = followedLoan();

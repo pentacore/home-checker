@@ -1611,6 +1611,7 @@
     "This cost is not a utility, so it takes no readings.": "This cost is not a utility, so it takes no readings.",
     "This debt has no loan of its own from its first month, so it takes no older balances. What was owed on a debt that was moved here is entered on that debt.": "This debt has no loan of its own from its first month, so it takes no older balances. What was owed on a debt that was moved here is entered on that debt.",
     "This debt is made of loans. Enter balances and rates on each loan.": "This debt is made of loans. Enter balances and rates on each loan.",
+    "This debt is made of loans. Say for each loan whether it is new.": "This debt is made of loans. Say for each loan whether it is new.",
     "This entry already exists.": "This entry already exists.",
     "This invoice has already been confirmed.": "This invoice has already been confirmed.",
     "This invoice looks like one that is already confirmed (import :id): the same supplier, invoice number and period. Confirm with allow_duplicate set to book it anyway.": "This invoice looks like one that is already confirmed (import :id): the same supplier, invoice number and period. Confirm with allow_duplicate set to book it anyway.",
