@@ -45,7 +45,15 @@ const loan = (changes: Partial<Loan> = {}): Loan => ({
     payoff_month: '2029-11',
     cleared_in: null,
     is_cleared: false,
-    balances: [{ id: 'balance', month: '2027-01', amount: sek(4000000) }],
+    is_new: false,
+    balances: [
+        {
+            id: 'balance',
+            month: '2027-01',
+            amount: sek(4000000),
+            borrowed: sek(0),
+        },
+    ],
     terms: [
         {
             id: 'terms',

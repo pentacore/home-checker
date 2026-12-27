@@ -17,6 +17,7 @@ export type PersonalDebtLoanResource = {
   cleared_in: string | null;
   is_cleared: boolean;
   came_with_move?: boolean;
-  balances: { id: string; month: string; amount: MoneyResource }[];
+  is_new: boolean;
+  balances: { id: string; month: string; amount: MoneyResource; borrowed: MoneyResource }[];
   terms: { id: string; from: string; percent: string; minimum: MoneyResource }[];
 };

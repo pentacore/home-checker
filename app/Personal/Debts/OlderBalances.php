@@ -31,12 +31,13 @@ final readonly class OlderBalances
      * Sets what was owed in some months, in place of what was entered for the same ones. All are stored, or none.
      *
      * @param  non-empty-array<string, Money>  $balances  by month (`Y-m`)
+     * @return bool whether any was added, and not only put in place of another
      *
      * @throws CurrencyMismatch when an amount is not in the currency of the debt
      * @throws PersonalChangeRefused when the debt is new, no loan of a collected one can have been owed before, or a month is not before the debt or too far back
      * @throws ModelNotFoundException when the debt is gone by now
      */
-    public function put(PersonalDebt $debt, #[SensitiveParameter] array $balances): void
+    public function put(PersonalDebt $debt, #[SensitiveParameter] array $balances): bool
     {
         $months = [];
 
@@ -46,7 +47,7 @@ final readonly class OlderBalances
             PersonalLimits::assertAmount($balance);
         }
 
-        DB::transaction(function () use ($debt, $balances, $months): void {
+        return DB::transaction(function () use ($debt, $balances, $months): bool {
             $current = $this->changes->lock($debt->id);
             $this->refuseUnlessTakesOlder($current);
             $first = $current->startsFrom();
@@ -60,7 +61,10 @@ final readonly class OlderBalances
                 $rows[] = ['month' => $months[$key]->toDateString(), 'balance_minor' => $balance->minor];
             }
 
+            $isAdded = $current->olderBalances()->whereIn('month', array_column($rows, 'month'))->count() < count($rows);
             $current->olderBalances()->upsert($rows, ['personal_debt_id', 'month'], ['balance_minor']);
+
+            return $isAdded;
         });
     }
 

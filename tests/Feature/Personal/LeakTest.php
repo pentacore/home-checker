@@ -90,17 +90,20 @@ it('finds all of it in what the owner gets, on the pages, in the API and through
     expect(foundBy($answers, $all))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $all))
         ->and(leaks($answers, [...NEVER_SHOWN, PICKED_SUM]))->toBe([]);
 
+    $history = historySecrets($this->sam);
+    expect(array_intersect_key(foundBy($answers, $history), array_flip(HISTORY_CHANNELS)))->toBe(array_fill_keys(HISTORY_CHANNELS, $history));
+
     // By these names someone else must not find them.
-    $debts = array_values(array_filter($answers, fn (array $answer): bool => in_array($answer['route'], ['personal-debts.show', 'personal-months.show'], true) && $answer['by'] !== 'html'));
+    $debts = array_values(array_filter($answers, fn (array $answer): bool => in_array($answer['route'], ['personal-debts.show', 'personal-debt-history.show', 'personal-months.show'], true) && $answer['by'] !== 'html'));
     expect($debts)->not->toBe([]);
 
-    foreach ([...OWN_FIELDS, ...DEBT_FIELDS] as $field) {
+    foreach ([...OWN_FIELDS, ...DEBT_FIELDS, ...HISTORY_FIELDS] as $field) {
         expect(implode("\n", fieldsOf($debts, [$field])))->toContain(': '.$field);
     }
 
     // And only on the personal pages: not on those of the household, for the owner either.
     $household = array_values(array_filter($answers, fn (array $answer): bool => ! str_starts_with($answer['route'], 'personal-')));
-    expect(leaks($household, array_values(array_diff($all, [PART]))))->toBe([]);
+    expect(leaks($household, [...array_values(array_diff($all, [PART])), ...$history]))->toBe([]);
 });
 
 it('gives someone else only what is shared with them', function (string $viewer): void {
@@ -111,7 +114,8 @@ it('gives someone else only what is shared with them', function (string $viewer)
     $own = [...OWN_ONLY, ...$this->sam->personalPays()->pluck('id')->all()];
     // A manager sees Sam's part of the household on the household's pages: only for a contributor does it tell anything.
     $part = $viewer->isManager() ? [] : [PART];
-    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...NEVER_SHOWN, ...$own, ...$ids, ...$part];
+    $history = historySecrets($this->sam);
+    $secrets = [...PICKED, PICKED_SUM, ...UNPICKED, ...$history, ...NEVER_SHOWN, ...$own, ...$ids, ...$part];
 
     // Nothing is shared: also when it is with someone else.
     PersonalShares::set($this->sam, $this->robin, ShareLevel::All, true);
@@ -122,15 +126,16 @@ it('gives someone else only what is shared with them', function (string $viewer)
     PersonalShares::set($this->sam, $viewer, ShareLevel::Picked);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
     expect(leaks($answers, $secrets, $picked, only: '*payments'))->toBe([], 'with picked payments')
-        // Nor by a name that one of them is a debt, or made of loans.
-        ->and(fieldsIn($answers, [...OWN_FIELDS, ...DEBT_FIELDS]))->toBe([])
+        // Nor by a name that one of them is a debt, made of loans, or has a history.
+        ->and(fieldsIn($answers, [...OWN_FIELDS, ...DEBT_FIELDS, ...HISTORY_FIELDS]))->toBe([])
         ->and(foundBy($answers, $picked))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $picked));
 
     // The whole page: all that the owner sees of it, on the routes about the owner.
     $whole = [...PICKED, ...UNPICKED, ...$ids, ...$part];
     PersonalShares::set($this->sam, $viewer, ShareLevel::All, true);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
-    expect(leaks($answers, $secrets, $whole))->toBe([], 'with the whole page')
+    expect(leaks($answers, $secrets, [...$whole, ...$history]))->toBe([], 'with the whole page')
+        ->and(array_intersect_key(foundBy($answers, $history), array_flip(HISTORY_CHANNELS)))->toBe(array_fill_keys(HISTORY_CHANNELS, $history))
         ->and(foundBy($answers, $whole))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $whole))
         // What moved, so that a move can be undone, is for the owner.
         ->and(fieldsIn($answers, OWN_FIELDS))->toBe([]);
@@ -139,7 +144,7 @@ it('gives someone else only what is shared with them', function (string $viewer)
     PersonalShares::set($this->sam, $viewer, ShareLevel::Picked);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
     expect(leaks($answers, $secrets, $picked, only: '*payments'))->toBe([], 'after the sharing was lowered')
-        ->and(fieldsIn($answers, [...OWN_FIELDS, ...DEBT_FIELDS]))->toBe([])
+        ->and(fieldsIn($answers, [...OWN_FIELDS, ...DEBT_FIELDS, ...HISTORY_FIELDS]))->toBe([])
         ->and(foundBy($answers, $picked))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $picked));
 
     PersonalShares::set($this->sam, $viewer, null);

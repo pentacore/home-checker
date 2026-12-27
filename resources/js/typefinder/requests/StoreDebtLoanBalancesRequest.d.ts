@@ -9,5 +9,6 @@ export type StoreDebtLoanBalancesRequest = {
   balances: {
     loan_id: string;
     balance_minor: number;
+    borrowed_minor?: number;
   }[];
 };

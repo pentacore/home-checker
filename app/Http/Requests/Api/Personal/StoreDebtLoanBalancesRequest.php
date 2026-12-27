@@ -35,6 +35,25 @@ final class StoreDebtLoanBalancesRequest extends FormRequest
     }
 
     /**
+     * What is new borrowing in the balances it was told for.
+     *
+     * @param  string  $currency  that of the debt
+     * @return array<string, Money> by the loan's id, in small letters
+     */
+    public function borrowed(string $currency): array
+    {
+        $borrowed = [];
+
+        foreach (array_keys(array_values($this->array('balances'))) as $place) {
+            if ($this->has("balances.{$place}.borrowed_minor")) {
+                $borrowed[$this->string("balances.{$place}.loan_id")->lower()->toString()] = Money::of($this->integer("balances.{$place}.borrowed_minor"), $currency);
+            }
+        }
+
+        return $borrowed;
+    }
+
+    /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -48,6 +67,8 @@ final class StoreDebtLoanBalancesRequest extends FormRequest
             'balances.*.loan_id' => ['required', 'uuid', 'distinct:ignore_case'],
             /** What is owed on the loan before the payment of `month`, in minor units of the debt's currency, without interest not yet paid. 0 when it is paid off; above 0 brings a cleared one back. */
             'balances.*.balance_minor' => ['required', ...PersonalRules::amount()],
+            /** How much of the balance is new borrowing since the month before, in minor units; 0 when left out, also in place of one that had some. Only the history goes by it. Not with the first balance of a loan. */
+            'balances.*.borrowed_minor' => ['sometimes', 'required', ...PersonalRules::amount()],
         ];
     }
 }

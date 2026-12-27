@@ -7,4 +7,5 @@
 export type StorePersonalDebtBalanceRequest = {
   month: string;
   balance_minor: number;
+  borrowed_minor?: number;
 };

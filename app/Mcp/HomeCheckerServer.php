@@ -34,6 +34,8 @@ final class HomeCheckerServer extends Server
 
         A debt of the kind `collected` is several loans with one payment for all (`homechecker_personal_collected_debts_create`, `homechecker_personal_debt_loans_*`). Its balances, interest and minimums are on the loans, and it is one line in a month. How a payment is divided among the loans is calculated, and the lender may do it in another way: say so, and correct it with new balances. Say when a fixed payment is below the `minimums`. A debt that has `moved` is part of a collected one and counted there: never add the two.
 
+        Why what is owed has changed is in the history (`homechecker_personal_debts_history`, `homechecker_personal_debt_history_show`). Only `new` is new debt: `started` and `joins` are what began to be followed, and `moved` went from one debt to another. Take what is above or below the plan from `above_plan` and `below_plan`, never from the sums of a month. What was owed before a debt was followed is entered as older balances (`homechecker_personal_debt_older_balances_create`), never as balances. Ask the owner before you mark a debt or loan as new (`is_new`) or tell that something was borrowed (`borrowed_minor`).
+
         A tool's schema lists the fields nested inside a `body` field by name only, and long field descriptions only up to their first part: read the resource `homechecker://schema/tools/{tool}` for the full schema of a tool's body.
         MARKDOWN;
 

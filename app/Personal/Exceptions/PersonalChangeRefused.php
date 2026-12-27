@@ -271,10 +271,12 @@ final class PersonalChangeRefused extends RuntimeException
 
     /**
      * It was a debt before, which the history already has.
+     *
+     * @param  int|null  $place  that of the loan among those entered together; null for one by itself
      */
-    public static function loanCameWithMoveIsNotNew(): self
+    public static function loanCameWithMoveIsNotNew(?int $place = null): self
     {
-        return new self(__('The loan was part of a debt that was moved here, so it cannot be new.'), 'is_new');
+        return new self(__('The loan was part of a debt that was moved here, so it cannot be new.'), $place === null ? 'is_new' : "loans.{$place}.is_new");
     }
 
     /**
@@ -323,10 +325,12 @@ final class PersonalChangeRefused extends RuntimeException
 
     /**
      * A bill tells what was bought on a card, and a first balance is all new or all old. Which it was is not told.
+     *
+     * @param  int|null  $place  that of the balance among those entered together; null for one by itself
      */
-    public static function borrowedNotHere(): self
+    public static function borrowedNotHere(?int $place = null): self
     {
-        return new self(__('New borrowing cannot be entered on a card, with the first balance or as more than the balance.'), 'borrowed_minor');
+        return new self(__('New borrowing cannot be entered on a card, with the first balance or as more than the balance.'), $place === null ? 'borrowed_minor' : "balances.{$place}.borrowed_minor");
     }
 
     /**

@@ -3770,7 +3770,7 @@
                         },
                         "loans": {
                             "type": "array",
-                            "description": "The loans, 1 to 20, and no more than 20 in the debt. Of two at the same interest, the one added first is paid first. Fields: name*, balance_minor*, percent*, minimum_minor, came_with_move.",
+                            "description": "The loans, 1 to 20, and no more than 20 in the debt. Of two at the same interest, the one added first is paid first. Fields: name*, balance_minor*, percent*, minimum_minor, came_with_move, is_new.",
                             "items": {
                                 "type": "object"
                             },
@@ -3878,7 +3878,7 @@
     {
         "name": "homechecker_personal_debt_balances_create",
         "title": "Set Personal Debt Balance",
-        "description": "Set Personal Debt Balance. Sets what is owed on one of the caller's own debts in a `month` (`YYYY-MM`), such as the new bill of a card or what the bank says today: the forecast goes on from the latest balance. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. A balance of the same month is replaced (200), else one is added (201). Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "description": "Set Personal Debt Balance. Sets what is owed on one of the caller's own debts in a `month` (`YYYY-MM`), such as the new bill of a card or what the bank says today: the forecast goes on from the latest balance. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid; for a card it is the bill. `borrowed_minor` tells how much of it is new borrowing, for the history alone: ask the owner when the balance is above the forecast. A balance of the same month is replaced (200), else one is added (201). Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
         "route": "personal-debt-balances.store",
         "method": "POST",
         "uri": "api/v1/me/personal/debts/{debt}/balances",
@@ -3909,6 +3909,12 @@
                         "balance_minor": {
                             "type": "integer",
                             "description": "What is owed before the payment of `month`, in minor units of the debt's currency: what the lender shows as the debt, without interest not yet paid. For a card the bill, which already holds its interest. 0 when nothing is owed any more.",
+                            "minimum": 0,
+                            "maximum": 1000000000000
+                        },
+                        "borrowed_minor": {
+                            "type": "integer",
+                            "description": "How much of the balance is new borrowing since the month before, in minor units; 0 when left out, also in place of one that had some. Only the history goes by it, as far as the balance is above the forecast: the rest of the difference is a correction there. Not for a card, whose bills tell what was bought, nor with the first balance.",
                             "minimum": 0,
                             "maximum": 1000000000000
                         }
@@ -3980,6 +3986,49 @@
         }
     },
     {
+        "name": "homechecker_personal_debt_history_show",
+        "title": "Show Personal Debt History",
+        "description": "Show Personal Debt History. Returns what one of the caller's own debts went through month by month, in its own currency, or with `loan` one loan of a collected debt: what was owed before and after, what was borrowed (`new`), interest and fees (`costs`), what was paid and what was planned, and what differs from what was calculated (`corrections`). Beside them are the change over 12 months and all, the interest and fees of the year, what was paid above the plan, the months below it, `line`, what is owed each month with a forecast for 12 months, and `older`, what was owed before it was followed. A payment with `by_plan` is only what is planned, and `started` is what was owed when it began to be followed, not new debt: say so. A null is not known, not zero. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-debt-history.show",
+        "method": "GET",
+        "uri": "api/v1/me/personal/debts/{debt}/history",
+        "path": [
+            "debt"
+        ],
+        "query": [
+            "loan"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "loan": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the loans of a collected debt, to have its history by itself; the whole debt when left out."
+                }
+            },
+            "required": [
+                "debt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_debt_instalment_show",
         "title": "Work Out Personal Loan Instalment",
         "description": "Work Out Personal Loan Instalment. Works out what a loan costs each month from its original amount, its nominal yearly interest and the whole time it is paid off in, for when the lender does not show the lowest amount, and stores nothing. The payment is the same every month, rounded to the nearest minor unit, so a little can be left when the time is over. With `paid`, the number of payments made, `left` is what is owed after them. It is an estimate: the lender may round in another way or add fees, so say so, and let the owner check it before it is stored as the `minimum_minor` of a loan. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
@@ -4047,7 +4096,7 @@
     {
         "name": "homechecker_personal_debt_loan_balances_create",
         "title": "Set Personal Debt Loan Balances",
-        "description": "Set Personal Debt Loan Balances. Sets what is owed on some or all loans of one of the caller's own collected debts in a `month` (`YYYY-MM`), such as what the latest invoice says. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid. Each loan goes on from its latest balance, and a loan that is left out goes on as it was. All are stored, or none. 0 clears a loan, and more than 0 brings a cleared one back. Balances of the same month are replaced (200); when any is added the answer is 201. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "description": "Set Personal Debt Loan Balances. Sets what is owed on some or all loans of one of the caller's own collected debts in a `month` (`YYYY-MM`), such as what the latest invoice says. A balance is what is owed before that month's payment, as the lender shows it, without interest not yet paid. Each loan goes on from its latest balance, and a loan that is left out goes on as it was. All are stored, or none. 0 clears a loan, and more than 0 brings a cleared one back. `borrowed_minor` tells how much of a balance is new borrowing, for the history alone. Balances of the same month are replaced (200); when any is added the answer is 201. Closed months never change, and the open ones follow but keep what was typed on their lines. The answer is the debt in full. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
         "route": "personal-debt-loan-balances.store",
         "method": "POST",
         "uri": "api/v1/me/personal/debts/{debt}/loan-balances",
@@ -4077,7 +4126,7 @@
                         },
                         "balances": {
                             "type": "array",
-                            "description": "The new balances, 1 to 20 and no loan twice. A loan that is left out goes on as it was. Fields: loan_id*, balance_minor*.",
+                            "description": "The new balances, 1 to 20 and no loan twice. A loan that is left out goes on as it was. Fields: loan_id*, balance_minor*, borrowed_minor.",
                             "items": {
                                 "type": "object"
                             },
@@ -4324,7 +4373,7 @@
                         },
                         "loans": {
                             "type": "array",
-                            "description": "The loans, 1 to 20, and no more than 20 in the debt. Of two at the same interest, the one added first is paid first. Fields: name*, balance_minor*, percent*, minimum_minor, came_with_move.",
+                            "description": "The loans, 1 to 20, and no more than 20 in the debt. Of two at the same interest, the one added first is paid first. Fields: name*, balance_minor*, percent*, minimum_minor, came_with_move, is_new.",
                             "items": {
                                 "type": "object"
                             },
@@ -4365,7 +4414,7 @@
     {
         "name": "homechecker_personal_debt_loans_delete",
         "title": "Delete Personal Debt Loan",
-        "description": "Delete Personal Debt Loan. Deletes a loan of one of the caller's own collected debts that was entered by mistake, with its balances and terms. It is refused (422) for the only loan, for the last one that came with a move, which is undone instead, and when the debt has a closed line or an actual amount in the first month of the loan or later: set the balance of a loan that is paid off to 0. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "description": "Delete Personal Debt Loan. Deletes a loan of one of the caller's own collected debts that was entered by mistake, with its balances and terms. It is refused (422) for the only loan, for the last one that came with a move, which is undone instead, for the last one that the older balances of the debt are about, and when the debt has a closed line or an actual amount in the first month of the loan or later: set the balance of a loan that is paid off to 0. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
         "route": "personal-debt-loans.destroy",
         "method": "DELETE",
         "uri": "api/v1/me/personal/debts/{debt}/loans/{debtLoan}",
@@ -4410,8 +4459,8 @@
     },
     {
         "name": "homechecker_personal_debt_loans_update",
-        "title": "Rename Personal Debt Loan",
-        "description": "Rename Personal Debt Loan. Changes the name of a loan of one of the caller's own collected debts. What is owed on it is changed with new balances, and its interest and minimum with new terms. The answer is the loan. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "title": "Update Personal Debt Loan",
+        "description": "Update Personal Debt Loan. Changes the name of a loan of one of the caller's own collected debts, or `is_new`, whether it was taken in its first month, which only the history goes by. A field left out stays as it is. What is owed on it is changed with new balances, and its interest and minimum with new terms. The answer is the loan. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-debt-loans.update",
         "method": "PATCH",
         "uri": "api/v1/me/personal/debts/{debt}/loans/{debtLoan}",
@@ -4445,20 +4494,20 @@
                     "properties": {
                         "name": {
                             "type": "string",
-                            "description": "The new name.",
+                            "description": "The new name. Required when `is_new` is left out.",
                             "maxLength": 100
+                        },
+                        "is_new": {
+                            "type": "boolean",
+                            "description": "Whether the loan was taken in its first month, and not only followed from then. Only the history goes by it, so it can be changed whatever is closed. Refused as true for a loan that came with a move, and for one the debt began with while the debt has older balances."
                         }
                     },
-                    "required": [
-                        "name"
-                    ],
                     "description": "The JSON request body."
                 }
             },
             "required": [
                 "debt",
-                "debtLoan",
-                "body"
+                "debtLoan"
             ],
             "additionalProperties": false
         },
@@ -4504,6 +4553,107 @@
             "required": [
                 "debt",
                 "moveMonth"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_older_balances_create",
+        "title": "Set Older Personal Debt Balances",
+        "description": "Set Older Personal Debt Balances. Sets what was owed on one of the caller's own debts in months before it was followed, 1 to 120 at once: each before the first month of the debt and at most 10 years back. Only the history goes by them: no month, forecast or payment changes, whatever is closed. All are stored, or none. Those of the same months are replaced (200); when any is added the answer is 201. On a collected debt they are what the loans it began with were owed together, but not those that came with a move, whose debts have their own. A debt with `is_new` takes none. The answer is the history of the debt, with all of them in `older`. It is private to the token's owner. The token needs the `create` and `personal` abilities.",
+        "route": "personal-debt-older-balances.store",
+        "method": "POST",
+        "uri": "api/v1/me/personal/debts/{debt}/older-balances",
+        "path": [
+            "debt"
+        ],
+        "query": [],
+        "has_body": true,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "body": {
+                    "type": "object",
+                    "properties": {
+                        "balances": {
+                            "type": "array",
+                            "description": "What was owed in earlier months, 1 to 120 and no month twice. Those entered before for other months stay. Fields: month*, amount_minor*.",
+                            "items": {
+                                "type": "object"
+                            },
+                            "minItems": 1,
+                            "maxItems": 120
+                        }
+                    },
+                    "required": [
+                        "balances"
+                    ],
+                    "description": "Nested fields are listed by name only (`*` marks a required one) and long descriptions by their first part: read the full schema from the resource `homechecker://schema/tools/homechecker_personal_debt_older_balances_create`."
+                }
+            },
+            "required": [
+                "debt",
+                "body"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debt_older_balances_delete",
+        "title": "Delete Older Personal Debt Balance",
+        "description": "Delete Older Personal Debt Balance. Deletes what was entered as owed on one of the caller's own debts in a month before it was followed, by its `id` in `older` of the history. Only the history goes by it. It is private to the token's owner. The token needs the `delete` and `personal` abilities.",
+        "route": "personal-debt-older-balances.destroy",
+        "method": "DELETE",
+        "uri": "api/v1/me/personal/debts/{debt}/older-balances/{olderBalance}",
+        "path": [
+            "debt",
+            "olderBalance"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the caller's own debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "olderBalance": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of an older balance of that debt.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                }
+            },
+            "required": [
+                "debt",
+                "olderBalance"
             ],
             "additionalProperties": false
         },
@@ -5022,6 +5172,10 @@
                             "description": "A comment, shown wherever the debt is.",
                             "maxLength": 500
                         },
+                        "is_new": {
+                            "type": "boolean",
+                            "description": "Whether the debt was taken in `month`, and not only followed from then: its history then counts the first balance as new debt. Default false."
+                        },
                         "category_id": {
                             "type": [
                                 "integer",
@@ -5101,6 +5255,27 @@
             "readOnlyHint": false,
             "destructiveHint": true,
             "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_debts_history",
+        "title": "Show Personal Debts History",
+        "description": "Show Personal Debts History. Returns what all of the caller's own debts went through month by month, in the household's currency at the rates of today, those that are paid off or moved too: what was owed before and after, what was borrowed (`new`), interest and fees (`costs`), what was paid and what was planned, with the same for each debt in `debts`. Beside them are the change over 12 months and all, the interest and fees of the year, what was paid above the plan, the months below it, and `line`, what they come to each month with a forecast for 12 months. A payment with `by_plan` is only what is planned, and `started` is a debt that began to be followed, not new debt: say so. A null is not known, as an exchange rate is missing or a debt has grown past what can be counted: it is not zero. It is private to the token's owner. The token needs the `read` and `personal` abilities.",
+        "route": "personal-debts.history",
+        "method": "GET",
+        "uri": "api/v1/me/personal/debts/history",
+        "path": [],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
             "openWorldHint": false
         }
     },
@@ -5270,7 +5445,7 @@
     {
         "name": "homechecker_personal_debts_update",
         "title": "Update Personal Debt",
-        "description": "Update Personal Debt. Changes the name, the comment, the category or `shared` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment or the category away or the card up again. A card can only be ended when nothing is owed on it, and `ended_from` is refused, null too, for a debt that has moved into another. What is owed, the rate and the payment are changed with a new balance, rate or plan, and for a collected debt with those of its loans. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
+        "description": "Update Personal Debt. Changes the name, the comment, the category, `shared` or `is_new` of one of the caller's own debts, or ends a card with `ended_from`, the first month it is no longer used; a field left out stays as it is, and null takes the comment or the category away or the card up again. A card can only be ended when nothing is owed on it, and `ended_from` is refused, null too, for a debt that has moved into another. What is owed, the rate and the payment are changed with a new balance, rate or plan, and for a collected debt with those of its loans. `shared` shows the payment to everyone the owner shares picked payments with, so set it only when the owner asks for it. It is private to the token's owner. The token needs the `update` and `personal` abilities.",
         "route": "personal-debts.update",
         "method": "PATCH",
         "uri": "api/v1/me/personal/debts/{debt}",
@@ -5324,6 +5499,10 @@
                                 "null"
                             ],
                             "description": "What the payments go to, one of the household's categories that is not removed, or the one it has; null takes it away. It counts for every month, closed ones too."
+                        },
+                        "is_new": {
+                            "type": "boolean",
+                            "description": "Whether the debt was taken in its first month, and not only followed from then. Only its history goes by it, so it can be changed whatever is closed. Refused as true while the debt has older balances, and for a collected debt, whose loans tell it each."
                         }
                     },
                     "description": "The JSON request body."
@@ -6811,12 +6990,99 @@
         }
     },
     {
+        "name": "homechecker_personal_shared_debt_history",
+        "title": "Show Shared Personal Debt History",
+        "description": "Show Shared Personal Debt History. Returns what one debt of someone who shares their whole page with the caller went through month by month, as the owner sees it, or with `loan` one loan of a collected debt: what was owed, borrowed, paid and cost, a line with a forecast for 12 months, and in `older` what was owed before it was followed. A payment with `by_plan` is only what is planned, `started` is no new debt, and a null is not known, not zero: say so. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.debt-history",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/debts/{sharedDebt}/history",
+        "path": [
+            "owner",
+            "sharedDebt"
+        ],
+        "query": [
+            "loan"
+        ],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                },
+                "sharedDebt": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of their debts.",
+                    "examples": [
+                        "01942f1e-7c1b-7000-8000-000000000000"
+                    ]
+                },
+                "loan": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The id of one of the loans of a collected debt, to have its history by itself; the whole debt when left out."
+                }
+            },
+            "required": [
+                "owner",
+                "sharedDebt"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "homechecker_personal_shared_debts",
         "title": "List Shared Personal Debts",
         "description": "List Shared Personal Debts. Returns the debts of someone who shares their whole page with the caller, as the owner sees them, without `shared`, and without `category_id` when `views` lacks `expenses`: each with what is left, the next payment and a forecast, and what they come to. A total of null is not known, not zero. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
         "route": "personal-shared.debts",
         "method": "GET",
         "uri": "api/v1/me/personal/shared/{owner}/debts",
+        "path": [
+            "owner"
+        ],
+        "query": [],
+        "has_body": false,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "owner": {
+                    "type": "integer",
+                    "description": "The `owner_id` of someone who shares with the caller.",
+                    "examples": [
+                        1
+                    ]
+                }
+            },
+            "required": [
+                "owner"
+            ],
+            "additionalProperties": false
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+        }
+    },
+    {
+        "name": "homechecker_personal_shared_debts_history",
+        "title": "Show Shared Personal Debts History",
+        "description": "Show Shared Personal Debts History. Returns what all debts of someone who shares their whole page with the caller went through month by month, as the owner sees it: what was owed, borrowed, paid and cost, and the line of what they come to with a forecast for 12 months. A payment with `by_plan` is only what is planned, `started` is a debt that began to be followed and no new debt, and a null is not known, not zero: say so. It is private to the two of them, so do not pass it on. The token needs the `read` and `personal` abilities.",
+        "route": "personal-shared.debts-history",
+        "method": "GET",
+        "uri": "api/v1/me/personal/shared/{owner}/debts/history",
         "path": [
             "owner"
         ],

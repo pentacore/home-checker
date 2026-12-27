@@ -41,6 +41,7 @@ final class StorePersonalDebtRequest extends FormRequest
             $this->boolean('shared'),
             $this->categoryId(),
             choosesCategory: $this->has('category_id'),
+            isNew: $this->boolean('is_new'),
         );
     }
 
@@ -86,6 +87,8 @@ final class StorePersonalDebtRequest extends FormRequest
             'purchases_minor' => ['required_if:kind,card', ...PersonalRules::amount()],
             /** A comment, shown wherever the debt is. */
             'comment' => ['sometimes', ...PersonalRules::comment()],
+            /** Whether the debt was taken in `month`, and not only followed from then: its history then counts the first balance as new debt. Default false. */
+            'is_new' => ['sometimes', 'required', 'boolean'],
             /** What the payments go to, one of the household's categories that is not removed; null for none. Left out, the debt gets the category of debts when the household has it. */
             'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), null)],
             /** Whether those the caller shares picked payments with see the payment of this debt, as any other payment and without the balance. The last payment is what was left, and with straight amortisation the amounts tell roughly what is owed. Default false, and never true for a card. */

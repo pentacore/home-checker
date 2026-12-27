@@ -121,6 +121,7 @@ it('runs a debt from start to paid off through the API', function (): void {
             'currency' => 'SEK',
             'comment' => 'Hos banken',
             'shared' => false,
+            'is_new' => false,
             'ended_from' => null,
             'moved' => null,
             'left' => kronor(2000000),
@@ -145,7 +146,7 @@ it('runs a debt from start to paid off through the API', function (): void {
                 'lowest' => null, 'interest_waits' => false,
             ]],
             'category_id' => null,
-            'balances' => [['id' => $debt->balances->sole()->id, 'month' => '2026-12', 'amount' => kronor(2000000)]],
+            'balances' => [['id' => $debt->balances->sole()->id, 'month' => '2026-12', 'amount' => kronor(2000000), 'borrowed' => kronor(0)]],
             'rates' => [['id' => $debt->rates->sole()->id, 'from' => '2026-12', 'percent' => '12.0000', 'fee' => kronor(0)]],
             'plans' => [[
                 'id' => $debt->plans->sole()->id, 'from' => '2026-12', 'way' => 'same', 'amount' => kronor(100000), 'lowest_percent' => null,

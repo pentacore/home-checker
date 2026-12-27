@@ -51,6 +51,7 @@ use App\Mortgage\PropertyValuation;
 use App\Personal\Debts\DebtLoan;
 use App\Personal\Debts\DebtLoanBalance;
 use App\Personal\Debts\DebtLoanTerms;
+use App\Personal\Debts\OlderBalance;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Debts\PersonalDebtBalance;
 use App\Personal\Debts\PersonalDebtPlan;
@@ -336,6 +337,13 @@ class AppServiceProvider extends ServiceProvider
             throw_unless($debt instanceof PersonalDebt && Str::isUuid($id), ModelNotFoundException::class);
 
             return $debt->balances()->findOrFail($id);
+        });
+
+        Route::bind('olderBalance', function (string $id, RoutingRoute $route): OlderBalance {
+            $debt = $route->parameter('debt');
+            throw_unless($debt instanceof PersonalDebt && Str::isUuid($id), ModelNotFoundException::class);
+
+            return $debt->olderBalances()->findOrFail($id);
         });
 
         Route::bind('debtRate', function (string $id, RoutingRoute $route): PersonalDebtRate {

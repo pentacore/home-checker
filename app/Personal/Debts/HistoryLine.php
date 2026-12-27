@@ -10,8 +10,8 @@ use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
 /**
- * The line of what all debts of one person come to: with the older balances before they were followed, and the forecast after
- * the present month.
+ * The line of what all debts of one person come to, or one of them alone: with the older balances before they were followed,
+ * and the forecast after the present month.
  *
  * Something that is not new was owed before its first figure too, so until then it is missing, and it joins there. That is a
  * debt, or a loan that is added to a collected one after its first month: the older balances of the debt are not about it. A
@@ -36,33 +36,90 @@ final readonly class HistoryLine
      */
     public static function of(DebtForecasts $forecasts, #[SensitiveParameter] array $histories, PersonalRates $rates, string $currency, CarbonImmutable $today): ?self
     {
+        [$months, $entries] = self::months($forecasts, $forecasts->debts(), $histories);
+        $points = [];
+
+        foreach ($months as $month) {
+            $sum = $rates->sum($month['owed'], $currency, $today);
+
+            if (! $sum instanceof Money) {
+                return null;
+            }
+
+            $points[] = new HistoryPoint($month['month'], $sum->minor, $month['kind'], $month['missing']);
+        }
+
+        return new self($points, self::joins($points, $entries));
+    }
+
+    /**
+     * The line of one debt alone, in its own currency.
+     */
+    public static function ofDebt(DebtForecasts $forecasts, PersonalDebt $debt, #[SensitiveParameter] DebtHistory $history): self
+    {
+        [$months, $entries] = self::months($forecasts, [$debt], [$debt->id => $history]);
+        $points = array_map(fn (array $month): HistoryPoint => new HistoryPoint($month['month'], array_sum(array_column($month['owed'], 'minor')), $month['kind'], $month['missing']), $months);
+
+        return new self($points, self::joins($points, $entries));
+    }
+
+    /**
+     * The line of one loan of a collected debt alone. The older balances are not about it by itself, so it starts with the loan,
+     * and nothing is missing from it.
+     */
+    public static function ofLoan(DebtForecasts $forecasts, PersonalDebt $debt, DebtLoan $loan, #[SensitiveParameter] DebtHistory $history): self
+    {
+        $present = $forecasts->now->startOfMonth();
+        $earliest = $present->subMonths(DebtHistory::MAX_MONTHS - 1);
+        $points = [];
+
+        foreach (self::known($forecasts, $debt, $loan->startsFrom(), $history) as $key => $minor) {
+            $month = CarbonImmutable::parse($key.'-01');
+
+            if ($month >= $earliest) {
+                $points[] = new HistoryPoint($month, $minor, $month > $present ? HistoryPointKind::Coming : HistoryPointKind::Known, []);
+            }
+        }
+
+        return new self($points, []);
+    }
+
+    /**
+     * What each debt that has a figure owes after each month, with what is missing, and what joins when.
+     *
+     * @param  list<PersonalDebt>  $debts
+     * @param  array<string, DebtHistory>  $histories  of each of them, by its id
+     * @return array{list<array{month: CarbonImmutable, owed: list<Money>, kind: HistoryPointKind, missing: list<string>}>, list<array{name: string, from: string}>}
+     */
+    private static function months(DebtForecasts $forecasts, #[SensitiveParameter] array $debts, #[SensitiveParameter] array $histories): array
+    {
         $present = $forecasts->now->startOfMonth();
         $owed = [];
         $entries = [];
         $starts = [];
 
-        foreach ($forecasts->debts() as $debt) {
+        foreach ($debts as $debt) {
             $older = $histories[$debt->id]->older();
             $starts[$debt->id] = array_key_first($older) ?? $debt->firstMonth()->format('Y-m');
-            $owed[$debt->id] = [self::known($forecasts, $debt, $histories[$debt->id]), self::between($debt, $older)];
+            $owed[$debt->id] = [self::known($forecasts, $debt, $debt->firstMonth(), $histories[$debt->id]), self::between($debt, $older)];
             $entries = [...$entries, ...self::entries($debt, $starts[$debt->id])];
         }
 
         if ($starts === []) {
-            return new self([], []);
+            return [[], []];
         }
 
         // As far back as the table goes at most.
         $first = max(CarbonImmutable::parse(min($starts).'-01'), $present->subMonths(DebtHistory::MAX_MONTHS - 1));
         $last = $present->addMonths(DebtHistory::MONTHS_TO_COME);
-        $points = [];
+        $months = [];
 
         for ($month = $first; $month <= $last; $month = $month->addMonth()) {
             $key = $month->format('Y-m');
             $amounts = [];
             $isBetween = false;
 
-            foreach ($forecasts->debts() as $debt) {
+            foreach ($debts as $debt) {
                 if ($key < $starts[$debt->id]) {
                     continue;
                 }
@@ -78,22 +135,16 @@ final readonly class HistoryLine
                 $isBetween = $isBetween || ! isset($known[$key]);
             }
 
-            $sum = $rates->sum($amounts, $currency, $today);
-
-            if (! $sum instanceof Money) {
-                return null;
-            }
-
             $missing = array_column(array_filter($entries, fn (array $entry): bool => $entry['from'] > $key), 'name');
-            $points[] = new HistoryPoint($month, $sum->minor, match (true) {
+            $months[] = ['month' => $month, 'owed' => $amounts, 'missing' => $missing, 'kind' => match (true) {
                 $month > $present => HistoryPointKind::Coming,
                 $missing !== [] => HistoryPointKind::Partial,
                 $isBetween => HistoryPointKind::Between,
                 default => HistoryPointKind::Known,
-            }, $missing);
+            }];
         }
 
-        return new self($points, self::joins($points, $entries));
+        return [$months, $entries];
     }
 
     /**
@@ -101,7 +152,7 @@ final readonly class HistoryLine
      *
      * @return array<string, int> by month (`Y-m`)
      */
-    private static function known(DebtForecasts $forecasts, PersonalDebt $debt, #[SensitiveParameter] DebtHistory $history): array
+    private static function known(DebtForecasts $forecasts, PersonalDebt $debt, CarbonImmutable $first, #[SensitiveParameter] DebtHistory $history): array
     {
         $known = $history->older();
         $after = [];
@@ -112,7 +163,7 @@ final readonly class HistoryLine
 
         $unknown = $forecasts->unknownFrom($debt);
 
-        for ($month = $debt->firstMonth(); $month <= $forecasts->now && (! $unknown instanceof CarbonImmutable || $month < $unknown); $month = $month->addMonth()) {
+        for ($month = $first; $month <= $forecasts->now && (! $unknown instanceof CarbonImmutable || $month < $unknown); $month = $month->addMonth()) {
             // The history leaves out the months in which nothing was owed and nothing happened.
             $known[$month->format('Y-m')] = $after[$month->format('Y-m')] ?? 0;
         }

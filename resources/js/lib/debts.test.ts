@@ -83,7 +83,14 @@ const trial = (changes: Partial<DebtTrial> = {}): DebtTrial => ({
 
 const debt = (changes: Partial<Pick<Debt, 'plans' | 'balances'>> = {}) => ({
     plans: [plan()],
-    balances: [{ id: 'balance', month: '2026-12', amount: sek(2000000) }],
+    balances: [
+        {
+            id: 'balance',
+            month: '2026-12',
+            amount: sek(2000000),
+            borrowed: sek(0),
+        },
+    ],
     ...changes,
 });
 
@@ -339,8 +346,8 @@ describe('the months suggested', () => {
     it('ends a card after its latest balance', () => {
         const card = debt({
             balances: [
-                { id: 'a', month: '2026-10', amount: sek(1) },
-                { id: 'b', month: '2026-12', amount: sek(0) },
+                { id: 'a', month: '2026-10', amount: sek(1), borrowed: sek(0) },
+                { id: 'b', month: '2026-12', amount: sek(0), borrowed: sek(0) },
             ],
         });
 

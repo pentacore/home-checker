@@ -11,6 +11,7 @@ export type { ContributionKind } from './ContributionKind';
 export type { DebtKind } from './DebtKind';
 export type { DebtOutcome } from './DebtOutcome';
 export type { EntryKind } from './EntryKind';
+export type { HistoryPointKind } from './HistoryPointKind';
 export type { HouseholdPartState } from './HouseholdPartState';
 export type { InvoiceImportStatus } from './InvoiceImportStatus';
 export type { LineSource } from './LineSource';

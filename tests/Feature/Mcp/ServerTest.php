@@ -34,6 +34,7 @@ it('answers initialize with the server info and the instructions', function (): 
     expect($response->json('result.instructions'))->toContain('homechecker_<group>_<verb>')->toContain('403')
         ->toContain('one household of one or more people')
         ->toContain('`personal`')->toContain('homechecker_personal_*')->toContain('private')
+        ->toContain('homechecker_personal_debts_history')->toContain('older balances')
         ->toContain("A balance is what is owed before that month's payment, without interest not yet paid")->toContain('stores nothing')
         ->toContain('one payment for all')->toContain('the lender may do it in another way');
 });
@@ -158,6 +159,6 @@ it('says in every personal tool that it is private and needs the personal abilit
     $tools = collect($this->postJson('/mcp', rpc('tools/list'), $this->headers)->assertOk()->json('result.tools'))
         ->filter(fn (array $tool): bool => str_starts_with((string) $tool['name'], 'homechecker_personal_'));
 
-    expect($tools)->toHaveCount(62)
+    expect($tools)->toHaveCount(68)
         ->and($tools->reject(fn (array $tool): bool => str_contains((string) $tool['description'], '`personal` abilities') && str_contains(mb_strtolower((string) $tool['description']), 'private'))->pluck('name')->all())->toBe([]);
 });

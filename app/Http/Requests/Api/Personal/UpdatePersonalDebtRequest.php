@@ -19,7 +19,7 @@ final class UpdatePersonalDebtRequest extends FormRequest
     /**
      * Only the fields that were sent, as the debt editor takes them.
      *
-     * @return array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null, category_id?: int|null}
+     * @return array{name?: string, comment?: string|null, shared?: bool, ended_from?: CarbonImmutable|null, category_id?: int|null, is_new?: bool}
      */
     public function changes(): array
     {
@@ -45,6 +45,10 @@ final class UpdatePersonalDebtRequest extends FormRequest
             $changes['category_id'] = $this->categoryId();
         }
 
+        if ($this->has('is_new')) {
+            $changes['is_new'] = $this->boolean('is_new');
+        }
+
         return $changes;
     }
 
@@ -64,6 +68,8 @@ final class UpdatePersonalDebtRequest extends FormRequest
             'ended_from' => ['sometimes', 'nullable', ...PersonalRules::month()],
             /** What the payments go to, one of the household's categories that is not removed, or the one it has; null takes it away. It counts for every month, closed ones too. */
             'category_id' => ['sometimes', 'nullable', 'integer', new UsableCategory($this->user(), $this->currentCategoryId())],
+            /** Whether the debt was taken in its first month, and not only followed from then. Only its history goes by it, so it can be changed whatever is closed. Refused as true while the debt has older balances, and for a collected debt, whose loans tell it each. */
+            'is_new' => ['sometimes', 'required', 'boolean'],
         ];
     }
 

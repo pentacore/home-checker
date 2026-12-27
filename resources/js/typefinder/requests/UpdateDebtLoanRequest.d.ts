@@ -5,5 +5,6 @@
 // ───────────────────────────────────────────────────────────────────────
 
 export type UpdateDebtLoanRequest = {
-  name: string;
+  name?: string;
+  is_new?: boolean;
 };
