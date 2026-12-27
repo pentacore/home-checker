@@ -498,18 +498,19 @@ it('says by plan only where a payment is guessed', function (): void {
     expect(historyMonthOf('2026-10')->lines()->where('personal_debt_id', $quarterly->id)->doesntExist())->toBeTrue()
         ->and($byPlan($quarterly))->toBe(['2026-10' => false, '2026-11' => false, '2026-12' => true]);
 
-    // These have no line in October either, as it was closed when they were added.
+    // These have no line in October either, as it was closed when they were added: nobody entered what is planned then.
     $late = historyDebt(name: 'Sent lån');
     $collected = PersonalHome::collected($this->sam, from: '2026-10');
-    $expected = ['2026-10' => false, '2026-11' => true, '2026-12' => true];
+    $expected = ['2026-10' => true, '2026-11' => true, '2026-12' => true];
     expect($byPlan($late))->toBe($expected)
         ->and(historyOf($late)->belowPlan())->toBe([])
+        ->and(historyOf($late)->abovePlan())->toBe(0)
         ->and($byPlan($collected))->toBe($expected)
         ->and($byPlan(historyLoanNamed($collected, 'Lån A')))->toBe($expected);
 
     // With a line that the closed month has frozen.
     $this->months->close(historyMonthOf('2026-11'), true);
-    $expected = ['2026-10' => false, '2026-11' => false, '2026-12' => true];
+    $expected = ['2026-10' => true, '2026-11' => false, '2026-12' => true];
     expect($byPlan($collected))->toBe($expected)
         ->and($byPlan(historyLoanNamed($collected, 'Lån A')))->toBe($expected);
 });

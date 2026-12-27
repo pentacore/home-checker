@@ -25,7 +25,7 @@ final readonly class HistoryMonth
      * @param  int  $overpaidMinor  what was paid beyond that
      * @param  int  $afterMinor  owed after the payment; for a card the next bill
      * @param  int  $plannedMinor  what was to be paid by the plan, as a closed month froze it; for a loan alone the same as `paidMinor`
-     * @param  bool  $byPlan  whether the payment is only what is planned: something is, nothing was entered and the month is not closed
+     * @param  bool  $byPlan  whether the payment is only what is planned: something is, nothing was entered, and no line of it was closed
      * @param  bool  $isExpected  whether what was bought on a card is what is expected, as the next bill is not entered
      */
     public function __construct(

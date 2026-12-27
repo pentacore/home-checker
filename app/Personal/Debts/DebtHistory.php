@@ -454,11 +454,12 @@ final readonly class DebtHistory
     }
 
     /**
-     * Whether a payment is only guessed by the plan. In a closed month nothing is, also when the debt has no line in it.
+     * Whether a payment is only guessed by the plan. In a closed month it is when the debt has no line in it: nobody entered
+     * anything then. One with a line is as it was closed.
      */
     private static function goesByPlan(DebtForecasts $forecasts, PersonalDebt $debt, CarbonImmutable $month, #[SensitiveParameter] int $plannedMinor): bool
     {
-        return $plannedMinor > 0 && ! isset($forecasts->paidOn($debt)[$month->format('Y-m')]) && ! $forecasts->isClosed($month);
+        return $plannedMinor > 0 && ! isset($forecasts->paidOn($debt)[$month->format('Y-m')]);
     }
 
     private static function month(
