@@ -8,6 +8,10 @@ export type ChartPoint = {
     y: number;
     /** Drawn lighter, for a figure that is not final (a projection); a bar chart only. */
     faded?: boolean;
+    /** What there is to say about the figure, after it in the table and the tooltip. */
+    note?: string;
+    /** Only there to join the line to that of another series, which has the figure; a line chart only. */
+    isJoint?: boolean;
 };
 
 export type ChartSeries = {
@@ -16,8 +20,16 @@ export type ChartSeries = {
     color?: string;
     /** Drawn in a light grey, for what is only there to compare with. */
     muted?: boolean;
+    /** Drawn with dashes or dots, for what is not as sure as the rest; a line chart only. */
+    dashed?: boolean;
+    dotted?: boolean;
+    /** Drawn below zero, for what takes away from the rest: its values are positive and written so; a bar chart only. */
+    below?: boolean;
     points: ChartPoint[];
 };
+
+/** A place on the x axis with something to say about it; a line chart only. */
+export type ChartMark = { x: string; text: string };
 
 /** The Tailwind chart tokens, in the order a series without a colour takes them. */
 export const TOKENS = [
@@ -46,6 +58,10 @@ export const seriesColor = (series: ChartSeries, index: number): string =>
 export const fadedColor = (color: string): string =>
     `color-mix(in srgb, ${color} 38%, transparent)`;
 
+/** How the line of a series is dashed; none for a full one. */
+export const dashOf = ({ dashed, dotted }: ChartSeries): number[] | undefined =>
+    dotted === true ? [2, 4] : dashed === true ? [7, 5] : undefined;
+
 /** The x labels of every series, in the order they first appear. */
 export const labelsOf = (series: ChartSeries[]): string[] => {
     const seen = new Set<string>();
@@ -72,11 +88,14 @@ export const tickIndexes = (
         return labels.map((_label, index) => index);
     }
 
-    const step = (count - 1) / (most - 1);
+    // With few to label a rounded distance is seen, so then every other one where that ends with the last.
+    const isEveryOther = count < 2 * most && count % 2 === 1;
+    const shown = isEveryOther ? (count + 1) / 2 : most;
+    const step = (count - 1) / (shown - 1);
 
     return [
         ...new Set(
-            Array.from({ length: most }, (_v, i) => Math.round(i * step)),
+            Array.from({ length: shown }, (_v, i) => Math.round(i * step)),
         ),
     ];
 };

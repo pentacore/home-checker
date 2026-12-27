@@ -329,6 +329,36 @@ In a month when no payment is due, what you pay is an extra payment, and there i
 
 You can choose any open month that the debt is in, and the present one comes first. If the present month isn't opened or is closed, and there is no other to choose, the page of the debt says so with a link to My month. **Take away the amount entered** goes back to the plan. An extra payment without a comment then goes away.
 
+#### History
+
+**History** is last on My debts, for all debts together, and on the page of each debt. Choose **12 months** or **All of it**; the browser remembers which. On a collected debt you can choose one of its loans too.
+
+At the top is what you owe after this month's payment, and how much that differs from the start of the period. **Left to pay** at the top of the page is *before* the payment until you have entered it, so the two differ by it. If nothing is entered the history goes by the plan and says so.
+
+- **The line** is what was owed after each month, and the dashed part is the forecast. It is dotted where a debt has no figure, with its name: "Without Credit card".
+- **The bars** are what you paid, below the line, and new debt and interest, above it.
+- **The table** has the latest month first. Open a month to see the debts in it.
+
+| | What it is |
+|---|---|
+| **Owed after** | What is left after the month's payment. For a card it is the next bill |
+| **Amount paid** | What you entered as paid, otherwise the plan. What you paid beyond the debt is named apart, as paid too much |
+| **Interest** | Interest and fees |
+| **New debt** | A debt you have marked as new, purchases on a card, and what you say that you have borrowed more. On a card without its next bill it is what you expect to buy |
+| **Correction** | Any other difference between a balance you entered and the forecast |
+| **Began to be followed** | What was owed on a debt you already had when you added it. It is never called new debt |
+| **Net change** | How much more or less was owed. What began to be followed is not in it |
+
+- **Is it a new debt?** is a question in the form for a debt, and for each loan of a collected debt. It is no unless you say otherwise. You can change it later with **Edit**.
+- **Have you borrowed more?** is asked when a new balance is higher than the forecast. Enter how much of the difference is new. The rest is a correction. It isn't asked for a card.
+- **Paid beyond the plan** and **Less than planned** only count months where you entered an amount or that are closed. They are not set off against each other.
+- Everything is in the household's currency at today's rate, also for earlier months. The page of one debt uses its own currency. If a rate is missing there is a dash, and the page says for which currency.
+
+**Add older balances** on the page of a debt is for what you owed before you began to follow it here, up to 10 years back. You can enter several months at once. Only the history uses them. Such a month has no payment, interest or new debt, and the line between two of them is only a guess. Among all debts they are in the line and not in the table.
+
+- A debt marked as new takes none, and a debt that has some can't be marked as new.
+- On a collected debt they are the sum of the loans it began with, without those that came with a move or are new. If you add or remove loans, or change whether one was new, look over the older balances.
+
 #### Collected loans
 
 If you pay several loans with one payment, choose **Collected loans** when you add a debt. Each loan has its own balance, interest and lowest amount, but there is one payment and one line in My month. Enter at least one loan and at most 20, all in the same currency.
@@ -388,7 +418,7 @@ Under **Sharing** on My payments you choose what each of the others may see:
 |---|---|
 | **Nothing** | Nothing. This is how it starts |
 | **Picked payments** | The payments with **Show to others** turned on: name, planned amount, how often, next and last payment and comment, and what they add up to this month. A debt can be one of them, without its last payment |
-| **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest and forecasts. That includes your pay and your part of the household's costs, and your expenses unless you leave them out |
+| **The whole page** | My month, with earlier and coming months, all your payments and comments, and My debts with balances, interest, forecasts and history. That includes your pay and your part of the household's costs, and your expenses unless you leave them out |
 
 - With picked payments nothing tells that there are others. What you really paid, comments on a month and extra incomes are never included.
 - A debt that is picked is shown as a payment: the next one planned, without the balance, the interest, the fee or when it is paid off. Usually that does not tell what you owe, but the last payment is whatever is left, and after it the debt is gone from the list. With straight amortisation the amounts get smaller as the interest does, so someone who follows them can work out roughly what you owe. Collected loans are shown as one payment, and the page doesn't say that there are several loans. But when you pay the lowest amounts, the payment falls each time a loan is paid off, so someone who follows it can work out that there are. A card can't be picked, because what is paid often tells what is owed.

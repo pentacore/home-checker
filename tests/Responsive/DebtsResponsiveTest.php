@@ -37,8 +37,8 @@ const DEBT_DIALOG_FITS = <<<'JS'
     })()
     JS;
 
-/** The buttons and fields in the page itself, besides those that only show more of it. */
-const DEBT_CONTROLS = "[...document.querySelectorAll('main button:not([data-sidebar]):not([data-testid=\"more-months\"]), main input, main form')].length";
+/** The buttons and fields in the page itself, besides those that only show more of it, such as the period of the history. */
+const DEBT_CONTROLS = "[...document.querySelectorAll('main button:not([data-sidebar], [data-testid=\"more-months\"], [data-history-open]), main input:not([name=\"history-period\"]), main form')].length";
 
 dataset('debt screens', [
     'phone, Swedish' => [375, 'sv'],
@@ -895,7 +895,7 @@ it('shows the debts of someone else without a way to change them', function (int
     debtsShot($page, 'shared-debt', $width, $locale);
     expect(debtsText($page))->toContain('Till köket', $sv ? 'Klart oktober 2028' : 'Paid off in October 2028')
         ->and($page->script("document.querySelectorAll('[data-testid=\"try\"]').length"))->toBe(0)
-        ->and($page->script("[...document.querySelectorAll('main input, main form, main [data-testid^=\"new-\"], main [data-testid=\"edit-debt\"], main [data-testid=\"delete-debt\"]')].length"))->toBe(0)
+        ->and($page->script("[...document.querySelectorAll('main input:not([name=\"history-period\"]), main form, main [data-testid^=\"new-\"], main [data-testid=\"edit-debt\"], main [data-testid=\"delete-debt\"]')].length"))->toBe(0)
         ->and($page->script(DEBTS_FIT))->toBeTrue()
         ->and($debt->plans()->count())->toBe(1);
 })->with('debt screens');

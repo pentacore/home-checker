@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Money\Money;
 use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\OlderBalances;
 use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PaymentDirection;
@@ -213,6 +214,37 @@ it('shows shared debts without a way to change them', function (): void {
         expect((string) $response->getContent())->not->toContain('Robin')
             ->not->toContain($this->sam->email)
             ->not->toContain('household_id');
+    }
+});
+
+it('gives the history after the page itself, to the owner and to those who see the whole page', function (): void {
+    $debt = PersonalHome::debt($this->sam, from: '2026-11', plan: PersonalHome::plan('2026-11'));
+    resolve(OlderBalances::class)->put($debt, ['2026-08' => Money::of(2500000, 'SEK')]);
+    PersonalShares::set($this->sam, $this->kim, ShareLevel::All, true);
+    PersonalShares::set($this->sam, $this->robin, ShareLevel::Picked);
+    $shared = '/personal/shared/'.$this->sam->id.'/debts';
+
+    foreach ([[$this->sam, '/personal/debts'], [$this->kim, $shared]] as [$reader, $path]) {
+        $this->actingAs($reader)->get($path)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+            ->missing('history')
+            ->loadDeferredProps(fn (Assert $reload): Assert => $reload
+                ->has('history.data.months', 2)
+                ->where('history.data.months.1.month', '2026-12')
+                ->where('history.data.months.0.owed_after', ['minor' => 1920000, 'currency' => 'SEK'])));
+        $this->get($path.'/'.$debt->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+            ->missing('history')
+            ->loadDeferredProps(fn (Assert $reload): Assert => $reload
+                ->has('history.data.months', 2)
+                ->where('history.data.older.0.month', '2026-08')
+                ->where('history.data.older.0.amount', ['minor' => 2500000, 'currency' => 'SEK'])));
+    }
+
+    $version = $this->get($shared)->viewData('page')['version'];
+
+    // Who sees picked payments has no such page, whatever they ask it for.
+    foreach ([$shared, $shared.'/'.$debt->id] as $path) {
+        $this->actingAs($this->robin)->get($path)->assertNotFound();
+        $this->get($path, ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Data' => 'history', 'X-Inertia-Partial-Component' => 'personal/Debts'])->assertNotFound();
     }
 });
 

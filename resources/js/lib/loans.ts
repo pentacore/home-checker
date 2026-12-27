@@ -5,6 +5,7 @@ import { isMonthKey } from '@/lib/costs';
 import { RATE_LIMITS, amountError, rateError } from '@/lib/debts';
 import type { Debt, DebtTrial } from '@/lib/debts';
 import { parseDecimalInput } from '@/lib/decimalInput';
+import { shiftMonth } from '@/lib/months';
 import { parseMoneyInput } from '@/lib/parseMoneyInput';
 import type { PersonalDebtLoanResource } from '@/typefinder/resources';
 
@@ -27,6 +28,8 @@ export type LoanInput = {
     minimum: string;
     /** Whether it was, or was part of, a debt that moves. */
     cameWithMove: boolean;
+    /** Whether it was taken in its first month; one that came with a move never was. */
+    isNew: boolean;
 };
 
 export type LoanBody = {
@@ -35,9 +38,14 @@ export type LoanBody = {
     percent: string;
     minimum_minor: number;
     came_with_move: boolean;
+    is_new: boolean;
 };
 
-export type LoanBalanceBody = { loan_id: string; balance_minor: number };
+export type LoanBalanceBody = {
+    loan_id: string;
+    balance_minor: number;
+    borrowed_minor?: number;
+};
 
 /** A debt that can move, with the first month it can. */
 export type MovableDebt = {
@@ -55,6 +63,7 @@ export const emptyLoan = (key: number): LoanInput => ({
     percent: '',
     minimum: '',
     cameWithMove: true,
+    isNew: false,
 });
 
 /** A minimum may be left out: there is none then. */
@@ -105,6 +114,7 @@ export function readLoans(
             percent: percent ?? '',
             minimum_minor: minimum ?? 0,
             came_with_move: row.cameWithMove,
+            is_new: row.isNew && !row.cameWithMove,
         };
     });
 
@@ -212,7 +222,7 @@ export function readInstalment(
 /** The names the API has for the fields of so many new loans. */
 export const loanFields = (count: number): string[] =>
     Array.from({ length: count }, (_value, index) =>
-        ['name', 'balance_minor', 'percent', 'minimum_minor'].map(
+        ['name', 'balance_minor', 'percent', 'minimum_minor', 'is_new'].map(
             (field) => `loans.${index}.${field}`,
         ),
     ).flat();
@@ -227,27 +237,42 @@ export const markMoved = (rows: LoanInput[], moves: string[]): LoanInput[] =>
 
 /**
  * New balances as the API takes them, without the loans whose field is empty. Or none of them with what is wrong, by the id of
- * the loan, and under `balances` when all are empty.
+ * the loan (`borrowed.` before it for what is borrowed), and under `balances` when all are empty.
  */
 export function readBalances(
     t: Translate,
-    rows: { id: string; balance: string }[],
+    rows: {
+        id: string;
+        balance: string;
+        /** What is said to be borrowed; left out where it is not asked. */
+        borrowed?: string;
+    }[],
     currency: string,
 ): { balances: LoanBalanceBody[]; errors: Record<string, string> } {
     const errors: Record<string, string> = {};
     const balances: LoanBalanceBody[] = [];
 
-    for (const { id, balance } of rows) {
+    for (const { id, balance, borrowed = '' } of rows) {
         if (balance.trim() === '') {
             continue;
         }
 
         const minor = parseMoneyInput(balance, currency);
+        const isBorrowed = borrowed.trim() !== '';
+        const added = isBorrowed ? parseMoneyInput(borrowed, currency) : 0;
+
+        if (added === null) {
+            errors[`borrowed.${id}`] = amountError(t);
+        }
 
         if (minor === null) {
             errors[id] = amountError(t);
-        } else {
-            balances.push({ loan_id: id, balance_minor: minor });
+        } else if (added !== null) {
+            balances.push({
+                loan_id: id,
+                balance_minor: minor,
+                ...(isBorrowed ? { borrowed_minor: added } : {}),
+            });
         }
     }
 
@@ -342,6 +367,31 @@ export function forecastIn(
             currency: debt.currency,
         }
     );
+}
+
+/**
+ * What a new balance of a loan is compared with, as `forecastFor` has it for a debt: a balance entered for the month itself is
+ * no forecast, so what the month before ended with is there instead.
+ */
+export function loanForecastFor(
+    debt: Parameters<typeof forecastIn>[0],
+    loan: Parameters<typeof forecastIn>[1],
+    month: string,
+): MoneyAmount | null {
+    if (!isMonthKey(month) || month <= startOf(loan)) {
+        return null;
+    }
+
+    const before = loan.balances.some((balance) => balance.month === month)
+        ? debt.months.find((one) => one.month === shiftMonth(month, -1))
+        : undefined;
+
+    return before === undefined
+        ? forecastIn(debt, loan, month)
+        : (before.loans?.find(({ id }) => id === loan.id)?.left ?? {
+              minor: 0,
+              currency: debt.currency,
+          });
 }
 
 /** Why a debt cannot move to loans in a currency from a month on; null when it can. A month that is not one says so itself. */

@@ -9,6 +9,7 @@ import AmountFields from '@/components/personal/AmountFields.vue';
 import ChoiceField from '@/components/personal/ChoiceField.vue';
 import CommentField from '@/components/personal/CommentField.vue';
 import DebtSharedField from '@/components/personal/debts/DebtSharedField.vue';
+import NewDebtField from '@/components/personal/debts/NewDebtField.vue';
 import PlanFields from '@/components/personal/debts/PlanFields.vue';
 import ReplacesField from '@/components/personal/debts/ReplacesField.vue';
 import { Button } from '@/components/ui/button';
@@ -48,8 +49,8 @@ import type { DebtKind } from '@/typefinder/enums';
 import type { CategoryResource } from '@/typefinder/resources';
 
 /**
- * Adds a debt: first what it is, then only the questions that kind has. Of one there is, only the name, the comment and
- * who sees it are changed here, and only what changed is sent; the rest has a month it counts from, and its own dialogs.
+ * Adds a debt: first what it is, then only the questions that kind has. Of one there is, only the name, the comment, whether
+ * it was new and who sees it are changed here, and only what changed is sent; the rest has a month it counts from, and its own dialogs.
  * Collected loans are added in a dialog of their own, which this one leads to.
  */
 const props = defineProps<{
@@ -90,6 +91,8 @@ const plan = ref<PlanInput>(emptyPlan());
 const asksInterval = ref(false);
 const replaces = ref<string | null>(null);
 const comment = ref('');
+/** Whether the money was borrowed in the first month. Null for a collected debt, where each loan tells it. */
+const wasNew = ref<boolean | null>(false);
 const category = ref<number | null>(null);
 const shared = ref(false);
 /** Whether the switch was touched while the dialog was open: else it is not sent. */
@@ -178,6 +181,7 @@ watch(open, (isOpen) => {
     plan.value = emptyPlan();
     replaces.value = null;
     comment.value = props.debt?.comment ?? '';
+    wasNew.value = props.debt === null ? false : props.debt.is_new;
     category.value = categoryBefore();
     shared.value = props.debt?.shared ?? false;
     sharedChanged.value = false;
@@ -262,6 +266,9 @@ function read(): Record<string, unknown> | null {
                   ...(typedComment === debt.comment
                       ? {}
                       : { comment: typedComment }),
+                  ...(wasNew.value === debt.is_new
+                      ? {}
+                      : { is_new: wasNew.value }),
                   ...chosen,
                   ...(sharedChanged.value && shared.value !== debt.shared
                       ? { shared: shared.value }
@@ -328,6 +335,7 @@ function read(): Record<string, unknown> | null {
         fee_minor: feeMinor.value,
         ...readPayment.body,
         comment: typedComment,
+        ...(wasNew.value === true ? { is_new: true } : {}),
         ...chosen,
         ...(sharedChanged.value && kind.value !== 'card'
             ? { shared: shared.value }
@@ -343,6 +351,7 @@ const fields = computed(() => [
     'name',
     'comment',
     'category_id',
+    ...(wasNew.value === null ? [] : ['is_new']),
     ...(shownKind.value === 'card' ? ['purchases_minor'] : ['shared']),
     ...(isNew.value
         ? [
@@ -637,6 +646,13 @@ async function save(): Promise<void> {
                             "
                         />
                     </template>
+
+                    <NewDebtField
+                        v-if="wasNew !== null"
+                        id="debt-is-new"
+                        v-model="wasNew"
+                        :error="errorOf('is_new')"
+                    />
 
                     <CategorySelect
                         id="debt-category"

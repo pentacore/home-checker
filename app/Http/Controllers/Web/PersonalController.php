@@ -10,7 +10,9 @@ use App\Costs\MonthStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CategoryResource;
 use App\Http\Resources\PartyResource;
+use App\Http\Resources\PersonalDebtHistoryResource;
 use App\Http\Resources\PersonalDebtResource;
+use App\Http\Resources\PersonalDebtsHistoryResource;
 use App\Http\Resources\PersonalDebtsResource;
 use App\Http\Resources\PersonalExpensesResource;
 use App\Http\Resources\PersonalMonthResource;
@@ -25,11 +27,13 @@ use App\Http\Resources\SharedPageResource;
 use App\Http\Resources\SharedPaymentsResource;
 use App\Models\User;
 use App\Personal\Debts\DebtForecasts;
+use App\Personal\Debts\DebtHistoryView;
 use App\Personal\Debts\DebtKind;
 use App\Personal\Debts\DebtMonth;
 use App\Personal\Debts\DebtMoves;
 use App\Personal\Debts\DebtOverview;
 use App\Personal\Debts\DebtView;
+use App\Personal\Debts\HistoryOverview;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Expenses\CategorySuggestions;
 use App\Personal\Expenses\ExpenseList;
@@ -222,6 +226,7 @@ final class PersonalController extends Controller
         component: 'personal/Debts',
         props: [
             'overview' => PersonalDebtsResource::class,
+            'history' => PersonalDebtsHistoryResource::class,
             'replaceable' => 'list<array{id: string, name: string, currency: string}>',
             'seenBy' => 'list<string>',
             'categories' => 'list<'.CategoryResource::class.'>',
@@ -232,6 +237,7 @@ final class PersonalController extends Controller
             'readOnly' => 'bool',
             'owner' => '?array{id: int, name: string, expenses: bool}',
         ],
+        optional: ['history'],
     )]
     public function debts(Request $request): Response
     {
@@ -256,6 +262,7 @@ final class PersonalController extends Controller
         component: 'personal/Debt',
         props: [
             'debt' => PersonalDebtResource::class,
+            'history' => PersonalDebtHistoryResource::class,
             'presentMonth' => MonthStatus::class.'|null',
             'movable' => 'list<array{id: string, name: string, currency: string, from: string}>',
             'categories' => 'list<'.CategoryResource::class.'>',
@@ -263,6 +270,7 @@ final class PersonalController extends Controller
             'readOnly' => 'bool',
             'owner' => '?array{id: int, name: string, expenses: bool}',
         ],
+        optional: ['history'],
     )]
     public function debt(Request $request, PersonalDebt $debt): Response
     {
@@ -382,6 +390,8 @@ final class PersonalController extends Controller
 
         return Inertia::render('personal/Debts', [
             'overview' => PersonalDebtsResource::make($overview),
+            // Worked out from all months there are, so the page does not wait for it.
+            'history' => Inertia::defer(fn (): PersonalDebtsHistoryResource => PersonalDebtsHistoryResource::make(HistoryOverview::of($owner)), rescue: true),
             ...$forForm,
             'movable' => $share instanceof PersonalShare ? [] : $this->movable($overview->debts),
             'currentMonth' => MonthKey::format(CarbonImmutable::now()),
@@ -403,6 +413,7 @@ final class PersonalController extends Controller
 
         return Inertia::render('personal/Debt', [
             'debt' => PersonalDebtResource::make($view),
+            'history' => Inertia::defer(fn (): PersonalDebtHistoryResource => PersonalDebtHistoryResource::make(DebtHistoryView::find($owner, $id)), rescue: true),
             'presentMonth' => $share instanceof PersonalShare ? null : $owner->personalMonths()->where('month', CarbonImmutable::now()->startOfMonth()->toDateString())->first()?->status,
             'movable' => $share instanceof PersonalShare || $view->debt->kind !== DebtKind::Collected ? [] : $this->movable($this->viewsOf($owner)),
             'categories' => $categories,

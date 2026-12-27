@@ -187,8 +187,14 @@ const DEBTS = [
 /** What only the history of the debts tells: older balances, a correction, what is new, what it cost, what is owed, what is above the plan, and how a loan by itself changed. */
 const HISTORY = [4581736, 3328614, 135466, 9055300, 200142, 20394431, 7386, 5218];
 
-/** Where the history is given: no page has it yet. */
-const HISTORY_CHANNELS = ['api', 'mcp'];
+/** Of those, what is told of a loan by itself: a page asks the API for it, and has it not in its own answers. */
+const HISTORY_OF_LOAN = [5218];
+
+/**
+ * Where the history is given. A page reads it by a second request, which AnswerWalk makes too and counts as `json`: the first
+ * answer, `html`, never has any of it.
+ */
+const HISTORY_CHANNELS = ['json', 'api', 'mcp'];
 
 /** The rest of what is seen with the whole page. */
 const UNPICKED = [
@@ -487,6 +493,20 @@ function enterHistory(User $sam): void
 function historySecrets(User $sam): array
 {
     return [...HISTORY, ...OlderBalance::query()->whereIn('personal_debt_id', $sam->personalDebts()->select('id'))->pluck('id')->all()];
+}
+
+/**
+ * What of it each channel that gives the history has to have.
+ *
+ * @param  list<int|string>  $history
+ * @return array<string, list<int|string>>
+ */
+function historyByChannel(array $history): array
+{
+    return array_combine(HISTORY_CHANNELS, array_map(
+        fn (string $channel): array => array_values($channel === 'json' ? array_diff($history, HISTORY_OF_LOAN) : $history),
+        HISTORY_CHANNELS,
+    ));
 }
 
 /**

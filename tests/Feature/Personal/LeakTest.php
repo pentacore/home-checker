@@ -91,7 +91,7 @@ it('finds all of it in what the owner gets, on the pages, in the API and through
         ->and(leaks($answers, [...NEVER_SHOWN, PICKED_SUM]))->toBe([]);
 
     $history = historySecrets($this->sam);
-    expect(array_intersect_key(foundBy($answers, $history), array_flip(HISTORY_CHANNELS)))->toBe(array_fill_keys(HISTORY_CHANNELS, $history));
+    expect(array_intersect_key(foundBy($answers, $history), array_flip(HISTORY_CHANNELS)))->toBe(historyByChannel($history));
 
     // By these names someone else must not find them.
     $debts = array_values(array_filter($answers, fn (array $answer): bool => in_array($answer['route'], ['personal-debts.show', 'personal-debt-history.show', 'personal-months.show'], true) && $answer['by'] !== 'html'));
@@ -135,7 +135,7 @@ it('gives someone else only what is shared with them', function (string $viewer)
     PersonalShares::set($this->sam, $viewer, ShareLevel::All, true);
     $answers = [...$walk->reads($viewer), ...$walk->writes($viewer)];
     expect(leaks($answers, $secrets, [...$whole, ...$history]))->toBe([], 'with the whole page')
-        ->and(array_intersect_key(foundBy($answers, $history), array_flip(HISTORY_CHANNELS)))->toBe(array_fill_keys(HISTORY_CHANNELS, $history))
+        ->and(array_intersect_key(foundBy($answers, $history), array_flip(HISTORY_CHANNELS)))->toBe(historyByChannel($history))
         ->and(foundBy($answers, $whole))->toBe(array_fill_keys(AnswerWalk::CHANNELS, $whole))
         // What moved, so that a move can be undone, is for the owner.
         ->and(fieldsIn($answers, OWN_FIELDS))->toBe([]);

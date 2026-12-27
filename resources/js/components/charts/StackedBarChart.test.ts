@@ -97,6 +97,32 @@ describe('StackedBarChart', () => {
         ]);
     });
 
+    it('writes what is drawn below zero as an amount, and a note before the common word for faded', () => {
+        const wrapper = mount(StackedBarChart, {
+            props: {
+                series: [
+                    series[0]!,
+                    {
+                        name: 'Paid',
+                        below: true,
+                        points: [
+                            { x: '2026-10', y: 1000, faded: true, note: 'n' },
+                            { x: '2026-11', y: 1000, faded: true },
+                        ],
+                    },
+                ],
+                label: 'Both ways',
+                formatValue: money,
+                fadedLabel: 'common',
+            },
+        });
+
+        expect(cells(wrapper).map((row) => row[2])).toEqual([
+            '10.00 kr (n)',
+            '10.00 kr (common)',
+        ]);
+    });
+
     it('leaves the total out unless asked, and a dash where a series has no value', () => {
         const wrapper = mount(StackedBarChart, {
             props: {

@@ -7,6 +7,7 @@ import BalanceDialog from '@/components/personal/debts/BalanceDialog.vue';
 import DebtCurve from '@/components/personal/debts/DebtCurve.vue';
 import DebtDialog from '@/components/personal/debts/DebtDialog.vue';
 import DebtEntries from '@/components/personal/debts/DebtEntries.vue';
+import DebtHistory from '@/components/personal/debts/DebtHistory.vue';
 import DebtMonths from '@/components/personal/debts/DebtMonths.vue';
 import EndCardDialog from '@/components/personal/debts/EndCardDialog.vue';
 import LoanBalancesDialog from '@/components/personal/debts/LoanBalancesDialog.vue';
@@ -14,6 +15,7 @@ import LoanNameDialog from '@/components/personal/debts/LoanNameDialog.vue';
 import LoansDialog from '@/components/personal/debts/LoansDialog.vue';
 import LoanTable from '@/components/personal/debts/LoanTable.vue';
 import LoanTermsDialog from '@/components/personal/debts/LoanTermsDialog.vue';
+import OlderBalancesDialog from '@/components/personal/debts/OlderBalancesDialog.vue';
 import PaidDialog from '@/components/personal/debts/PaidDialog.vue';
 import PlanDialog from '@/components/personal/debts/PlanDialog.vue';
 import RateDialog from '@/components/personal/debts/RateDialog.vue';
@@ -29,7 +31,10 @@ import {
     formatMonth,
 } from '@/composables/useFormat';
 import { useTranslate } from '@/composables/useTranslate';
+import { olderRefusal } from '@/lib/debtHistory';
+import type { OlderBalance } from '@/lib/debtHistory';
 import {
+    forecastFor,
     kindLabel,
     monthBeside,
     owesAfterEnd,
@@ -40,6 +45,7 @@ import type { DebtTrial, Removal } from '@/lib/debts';
 import type { Loan } from '@/lib/loans';
 import { shiftMonth } from '@/lib/months';
 import { destroy as destroyLoan } from '@/routes/personal-debt-loans';
+import { destroy as destroyOlder } from '@/routes/personal-debt-older-balances';
 import { destroy as destroyDebt, update } from '@/routes/personal-debts';
 import {
     debts as ownDebts,
@@ -253,6 +259,31 @@ function add(what: 'rates' | 'plans'): void {
         rateOpen.value = true;
     }
 }
+
+const olderOpen = ref(false);
+const historySection = ref<InstanceType<typeof DebtHistory> | null>(null);
+/** One that has moved takes older balances still: they are of its own time. */
+const refusesOlder = computed(() => olderRefusal(t, debt.value));
+/** Nobody knows of the loans before they were entered here, so what is said is always so. */
+const olderNote = computed(() =>
+    isCollected.value && !props.readOnly
+        ? t(
+              'If you add or remove loans, or change whether one was new, look over the older balances: they are the sum of the loans that were owed before.',
+          )
+        : null,
+);
+
+const removeOlder = ({ id, month }: OlderBalance): void =>
+    ask({
+        title: t('Remove the older balance of :month?', {
+            month: formatMonth(month),
+        }),
+        description: t(
+            'Only the history changes: no month and no forecast does.',
+        ),
+        target: destroyOlder({ debt: debt.value.id, olderBalance: id }),
+        focus: 'debt-history',
+    });
 
 const resumeForm = useHttp({ ended_from: null });
 const { message, run } = useApiAction();
@@ -539,6 +570,35 @@ function resume(): void {
 
         <DebtCurve v-if="isPaidOn && hasAmounts" :debt="debt" :trial="trial" />
 
+        <DebtHistory
+            ref="historySection"
+            :history="history"
+            :debts="[debt]"
+            :is-all="false"
+            :loans="debt.loans"
+            :current-month="currentMonth"
+            :owner="owner"
+            :can-change="!readOnly"
+            :older-note="olderNote"
+            @remove="removeOlder"
+        >
+            <template v-if="!readOnly && refusesOlder === null" #actions>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="add-older"
+                    @click="olderOpen = true"
+                >
+                    {{ t('Add older balances') }}
+                </Button>
+            </template>
+            <template v-if="!readOnly && refusesOlder !== null" #about>
+                <p class="text-sm text-muted-foreground" data-testid="no-older">
+                    {{ refusesOlder }}
+                </p>
+            </template>
+        </DebtHistory>
+
         <DebtMonths
             v-if="hasAmounts"
             :debt="debt"
@@ -637,6 +697,7 @@ function resume(): void {
                     isCard,
                 }"
                 :suggested="balanceMonth"
+                :forecast-for="(month) => forecastFor(debt, month)"
             />
             <RateDialog
                 v-if="!isCollected"
@@ -654,6 +715,17 @@ function resume(): void {
                 v-model:open="endOpen"
                 :debt="debt"
                 @saved="focusHeading"
+            />
+        </template>
+
+        <template v-if="!readOnly">
+            <OlderBalancesDialog
+                v-if="refusesOlder === null"
+                v-model:open="olderOpen"
+                :debt="debt"
+                :entered="(history?.data.older ?? []).map(({ month }) => month)"
+                :note="olderNote"
+                @saved="historySection?.showAll()"
             />
             <DeleteDialog
                 v-model:open="removeOpen"
