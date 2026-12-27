@@ -88,6 +88,28 @@ final readonly class Projection
     }
 
     /**
+     * What is owed on each part at the start of a month, before anything is paid in it, by the id of the part and in the
+     * order of the parts: zero for a part paid off before, and no entry for a part that has not opened (or is not projected).
+     *
+     * @return array<int, Money>
+     */
+    public function balancesAtStartOf(CarbonImmutable $month): array
+    {
+        $month = $month->startOfMonth();
+        $balances = [];
+
+        foreach ($this->months as $row) {
+            if ($row->month->lessThan($month)) {
+                $balances[$row->partId] = $row->balanceEnd;
+            } elseif ($row->month->equalTo($month)) {
+                $balances[$row->partId] = $row->balanceStart;
+            }
+        }
+
+        return $balances;
+    }
+
+    /**
      * The interest of every month of the projection, the bank's figure for a month that has one.
      */
     public function totalInterest(): Money

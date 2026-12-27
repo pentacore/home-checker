@@ -103,6 +103,7 @@ const figures = computed(() =>
         <template v-else>
             <PartsPanel
                 :parts="mortgage.parts"
+                :remaining="remaining"
                 :currency="baseCurrency"
                 :today="today"
                 :current-month="currentMonth"

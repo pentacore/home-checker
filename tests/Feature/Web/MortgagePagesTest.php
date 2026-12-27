@@ -9,6 +9,7 @@ use App\Households\Household;
 use App\Models\User;
 use App\Mortgage\AmortisationRuleDefaults;
 use App\Mortgage\Mortgage;
+use App\Mortgage\MortgageActual;
 use App\Mortgage\MortgagePart;
 use App\Mortgage\MortgagePartTerm;
 use App\Mortgage\MortgagePayments;
@@ -165,6 +166,45 @@ it('reconciles every year of a baseline with a lump sum, line by line', function
         });
 });
 
+it('says what is left to pay on each part and in all, as the credit now', function (): void {
+    $mortgage = mortgagePageSetup($this->household);
+    [$bound, $variable] = $mortgage->parts()->orderBy('sort_order')->get()->all();
+    // The bank reported another amortisation than planned for October, and a lump sum was paid off in November.
+    MortgageActual::factory()->for($bound, 'part')->create(['month' => '2026-10-01', 'interest_minor' => 600000, 'amortisation_minor' => 500000]);
+    $mortgage->ensureBaseline()->update(['assumptions' => [
+        ['type' => 'lump_sum', 'part_id' => $variable->id, 'month' => '2026-11-01', 'amount_minor' => 1000000],
+    ]]);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use ($bound, $variable): void {
+            // Four months are paid before December: 3 x 4 750 + 5 000 kr, and 4 x 1 000 + 10 000 kr.
+            $page->where('remaining.parts', [
+                ['part_id' => $bound->id, 'balance' => ['minor' => 247000000 - 1925000, 'currency' => 'SEK']],
+                ['part_id' => $variable->id, 'balance' => ['minor' => 50000000 - 1400000, 'currency' => 'SEK']],
+            ])->where('remaining.total', ['minor' => 297000000 - 1925000 - 1400000, 'currency' => 'SEK']);
+
+            $props = $page->toArray()['props'];
+            expect($props['remaining']['total'])->toBe($props['amortisation']['data']['current_credit']);
+        });
+});
+
+it('has nothing left on a part that is paid off, and no balance for one that has not opened', function (): void {
+    $mortgage = Mortgage::factory()->for($this->household)->create();
+    $paid = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Paid', 'opening_month' => '2026-08-01', 'opening_balance_minor' => 200000, 'sort_order' => 1]);
+    MortgagePartTerm::factory()->for($paid, 'part')->create(['valid_from' => '2026-08-01', 'rate' => '3.0000', 'monthly_amortisation_minor' => 100000]);
+    $coming = MortgagePart::factory()->for($mortgage, 'mortgage')->create(['name' => 'Coming', 'opening_month' => '2027-02-01', 'opening_balance_minor' => 5000000, 'sort_order' => 2]);
+    MortgagePartTerm::factory()->for($coming, 'part')->create(['valid_from' => '2027-02-01', 'rate' => '3.0000', 'monthly_amortisation_minor' => 100000]);
+
+    $this->actingAs($this->sam)
+        ->get('/mortgage')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('remaining.parts', [['part_id' => $paid->id, 'balance' => ['minor' => 0, 'currency' => 'SEK']]])
+            ->where('remaining.total', ['minor' => 0, 'currency' => 'SEK']));
+});
+
 it('keeps the payload bounded for a loan that never amortises', function (): void {
     $mortgage = Mortgage::factory()->for($this->household)->create();
     $mortgage->ensureBaseline();
@@ -198,6 +238,7 @@ it('renders an empty state before a mortgage exists', function (): void {
             ->where('scenarios', [])
             ->where('amortisation', null)
             ->where('projection', null)
+            ->where('remaining', null)
             ->where('loanLine', null)
             ->where('costItems', [])
             ->has('rules', 6)
@@ -226,6 +267,7 @@ it('renders a home with its valuations before a mortgage exists', function (): v
             ->where('scenarios', [])
             ->where('amortisation', null)
             ->where('projection', null)
+            ->where('remaining', null)
             ->where('loanLine', null)
             ->where('costItems', [])
             ->has('rules', 6));
