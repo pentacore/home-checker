@@ -9,6 +9,7 @@ use App\Personal\Debts\DebtEditor;
 use App\Personal\Debts\DebtForecasts;
 use App\Personal\Debts\DebtHistory;
 use App\Personal\Debts\DebtKind;
+use App\Personal\Debts\DebtOverview;
 use App\Personal\Debts\DebtRate;
 use App\Personal\Debts\HistoryMonth;
 use App\Personal\Debts\HistoryOverview;
@@ -16,6 +17,7 @@ use App\Personal\Debts\HistoryPoint;
 use App\Personal\Debts\LoanDraft;
 use App\Personal\Debts\LoanEditor;
 use App\Personal\Debts\OlderBalances;
+use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
@@ -477,6 +479,27 @@ it('keeps the history of debts that are paid off', function (): void {
     $this->travelTo('2028-12-17 10:00:00');
     expect(historyOfAll()->period(12))->toEqual(['from' => PersonalHome::month('2027-12'), 'change' => 0])
         ->and(historyOfAll()->months())->toHaveCount(3);
+});
+
+it('counts an ended card that still owes in every month, as the debts do', function (): void {
+    $october = PersonalHome::month('2026-10');
+    $card = $this->debts->create($this->sam, new DebtDraft('Kreditkort', DebtKind::Card, Money::of(500000, 'SEK'), $october, new DebtRate($october, '24', 0), PersonalHome::plan('2026-10', way: PaymentWay::Full, purchases: 50000), null, false));
+    payOfAll($card, '2026-10', 500000);
+    payOfAll($card, '2026-11', 50000);
+    $this->debts->end($card, PersonalHome::month('2026-12'));
+    // The last bill was not paid after all.
+    payOfAll($card, '2026-11', 0);
+
+    $history = historyOfAll();
+    $line = array_column(array_map(fn (HistoryPoint $point): array => [$point->month->format('Y-m'), $point->minor], $history->line()), 1, 0);
+    $totals = totalsOf($history);
+    $left = DebtOverview::of($this->sam)->left;
+
+    expect($left->minor)->toBe(50000)
+        ->and(array_key_last($totals))->toBe('2026-12')
+        ->and($totals['2026-12'])->toBe(['before' => $left->minor, 'after' => $left->minor])
+        ->and($line['2026-12'])->toBe($left->minor)
+        ->and($line['2027-12'])->toBe($left->minor);
 });
 
 it('counts a debt that owes nothing between a pay-off and a new balance as nothing', function (): void {
