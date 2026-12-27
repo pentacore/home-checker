@@ -95,8 +95,9 @@ it('moves open, closed, overridden and received months without changing a figure
     $open = monthOf120('2026-12', [[784550, 0, null, null]], ['transfer_override_minor' => 0, 'transfer_override_reason' => 'Nothing this month']);
     $months = DB::table('cost_months')->orderBy('id')->get()->all();
     $lines = DB::table('cost_month_lines')->orderBy('id')->get()->all();
-    $instant = fn (string $table, string $column): array => DB::table($table)->whereNotNull($column)->orderBy('id')->selectRaw(sprintf('extract(epoch from %s) as at', $column))->pluck('at')->all();
-    $receivedAt = $instant('cost_months', 'transfer_received_at');
+    // By month: the ids of the new rows need not follow the order of the months.
+    $instants = fn (string $table, string $monthId, string $column): array => DB::table($table)->whereNotNull($column)->orderBy($monthId)->selectRaw(sprintf('%s as month_id, extract(epoch from %s) as at', $monthId, $column))->pluck('at', 'month_id')->all();
+    $receivedAt = $instants('cost_months', 'id', 'transfer_received_at');
 
     $this->migration->up();
 
@@ -108,7 +109,7 @@ it('moves open, closed, overridden and received months without changing a figure
         [$received, $this->alex->id, 'share', null, null, null, null, true],
         [$open, $this->alex->id, 'share', null, null, 0, 'Nothing this month', false],
     ])
-        ->and($instant('cost_month_members', 'received_at'))->toBe($receivedAt)
+        ->and($instants('cost_month_members', 'cost_month_id', 'received_at'))->toBe($receivedAt)
         ->and(DB::table('cost_month_line_shares as s')->join('cost_month_lines as l', 'l.id', '=', 's.cost_month_line_id')->orderBy('l.id')->get(['l.cost_month_id', 's.user_id', 's.ratio', 's.part_minor'])->map(fn (object $row): array => array_values((array) $row))->all())->toBe([
             [$closed, $this->alex->id, '0.4052287582', 317922],
             [$closed, $this->alex->id, '0.5000000000', 14950],
