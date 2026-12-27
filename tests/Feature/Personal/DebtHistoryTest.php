@@ -318,7 +318,19 @@ it('adds no costs to an ended card that still owes', function (): void {
 
     $history = historyOf($card);
 
-    expect(toldIn($history))->toBe(['2026-10' => ['started' => 500000, 'paid' => 100000, 'after' => 400000]])
+    // What is left stays, month after month, and nothing is planned or guessed.
+    expect(toldIn($history))->toBe([
+        '2026-10' => ['started' => 500000, 'paid' => 100000, 'after' => 400000],
+        '2026-11' => ['before' => 400000, 'after' => 400000],
+        '2026-12' => ['before' => 400000, 'after' => 400000],
+    ])
+        ->and(eachMonth($history, fn (HistoryMonth $month): array => [$month->plannedMinor, $month->byPlan, $month->isExpected]))->toBe([
+            '2026-10' => [100000, true, false],
+            '2026-11' => [0, false, false],
+            '2026-12' => [0, false, false],
+        ])
+        ->and($history->belowPlan())->toBe([])
+        ->and($history->coming())->toHaveCount(12)
         ->and(array_unique($history->coming()))->toBe(['2027-01' => 400000]);
 });
 

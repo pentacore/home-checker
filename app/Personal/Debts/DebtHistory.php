@@ -176,7 +176,7 @@ final readonly class DebtHistory
 
     /**
      * Every month of a debt from its first one, none left out, up to the last one to come; and after its end the one it moved
-     * in, and those in which something was paid all the same.
+     * in, those in which something was paid all the same, and every month of a card that ended and still owes.
      *
      * @return array<string, HistoryMonth> by month (`Y-m`)
      */
@@ -230,6 +230,27 @@ final readonly class DebtHistory
                     overpaidMinor: $paid,
                     afterMinor: $owed,
                     plannedMinor: $forecasts->plannedOn($debt)[$key] ?? 0,
+                    byPlan: false,
+                    isExpected: false,
+                );
+            }
+        }
+
+        // What is left on an ended card stays, and nothing more is known to happen to it.
+        if ($owed > 0 && $debt->ended_from?->equalTo($last->month->addMonth()) === true) {
+            for ($month = $debt->ended_from; $month <= self::horizon($forecasts); $month = $month->addMonth()) {
+                $months[$month->format('Y-m')] ??= new HistoryMonth(
+                    month: $month,
+                    beforeMinor: $owed,
+                    startedMinor: 0,
+                    movedMinor: 0,
+                    newMinor: 0,
+                    correctionMinor: 0,
+                    costsMinor: 0,
+                    paidMinor: 0,
+                    overpaidMinor: 0,
+                    afterMinor: $owed,
+                    plannedMinor: 0,
                     byPlan: false,
                     isExpected: false,
                 );

@@ -18,6 +18,7 @@ use App\Personal\Debts\PaymentWay;
 use App\Personal\Debts\PersonalDebt;
 use App\Personal\Exceptions\PersonalChangeRefused;
 use App\Personal\PaymentInterval;
+use App\Personal\PersonalMonth;
 use App\Personal\PersonalMonthEditor;
 use Closure;
 use Random\Engine\Mt19937;
@@ -46,6 +47,7 @@ final readonly class RandomDebts
         $debts->collected();
         $debts->entries();
         $debts->payments();
+        $debts->endedOwing();
     }
 
     private function single(): void
@@ -140,6 +142,24 @@ final readonly class RandomDebts
                 $this->unlessRefused(fn () => $months->close($month, true));
             }
         }
+    }
+
+    /**
+     * A card that ended and still owes, as nothing was paid in its only month: seldom made by the others, as a bill that is paid in
+     * full makes up for it. Only where a month before the present one is open.
+     */
+    private function endedOwing(): void
+    {
+        $open = $this->owner->personalMonths()->where('status', 'open')->where('month', '<', '2026-12-01')->orderByDesc('month')->first();
+
+        if (! $open instanceof PersonalMonth) {
+            return;
+        }
+
+        $debts = resolve(DebtEditor::class);
+        $card = $debts->create($this->owner, new DebtDraft('Kort 4', DebtKind::Card, $this->money(123400), $open->month, new DebtRate($open->month, '18', 0), PersonalHome::plan($open->month->format('Y-m'), way: PaymentWay::Full), null, false));
+        $debts->end($card, $open->month->addMonth());
+        resolve(PersonalMonthEditor::class)->payDebt($open, $card, ['amount' => $this->money(0)]);
     }
 
     private function loan(string $name, bool $cameWithMove): LoanDraft

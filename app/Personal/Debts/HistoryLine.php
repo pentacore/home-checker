@@ -164,7 +164,7 @@ final readonly class HistoryLine
         $unknown = $forecasts->unknownFrom($debt);
 
         for ($month = $first; $month <= $forecasts->now && (! $unknown instanceof CarbonImmutable || $month < $unknown); $month = $month->addMonth()) {
-            // The history leaves out the months in which nothing was owed and nothing happened.
+            // Nothing was owed in a month the history leaves out: a card that ended and still owes has every one.
             $known[$month->format('Y-m')] = $after[$month->format('Y-m')] ?? 0;
         }
 
