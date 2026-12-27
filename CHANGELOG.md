@@ -1,3 +1,9 @@
+# [2.10.0](https://github.com/pentacore/home-checker/compare/v2.9.0...v2.10.0) (2026-12-27)
+
+### Features
+
+* show what is left to pay on the mortgage page ([c0da6cf](https://github.com/pentacore/home-checker/commit/c0da6cfac8cb4117d605962a217801b753e3f886))
+
 # [2.9.0](https://github.com/pentacore/home-checker/compare/v2.8.0...v2.9.0) (2026-12-27)
 
 ### Bug Fixes
