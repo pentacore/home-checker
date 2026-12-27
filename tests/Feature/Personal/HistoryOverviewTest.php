@@ -108,7 +108,7 @@ function lineOf(HistoryOverview $history, string $until = '2026-12'): array
 {
     $told = [];
 
-    foreach ($history->line() as $point) {
+    foreach ($history->line() ?? [] as $point) {
         $key = $point->month->format('Y-m');
 
         if ($key <= $until) {
@@ -362,8 +362,8 @@ it('shows nothing that lacks a debt when a rate is missing', function (): void {
 
     expect($history->currency)->toBe('SEK')
         ->and($history->months())->toBeNull()
-        ->and($history->line())->toBe([])
-        ->and($history->joins())->toBe([])
+        ->and($history->line())->toBeNull()
+        ->and($history->joins())->toBeNull()
         ->and($history->period(null))->toBeNull()
         ->and($history->period(12))->toBeNull()
         ->and($history->costsThisYear())->toBeNull()
@@ -393,6 +393,38 @@ it('shows no total when a debt has outgrown what can be counted', function (): v
         ->and(historyOfAll()->months())->toBeNull()
         ->and(historyOfAll()->costsThisYear())->toBeNull()
         ->and(array_last($line)->month->equalTo($last))->toBeTrue();
+});
+
+it('shows no total when a debt had outgrown what can be counted before it moved or ended', function (Closure $leave): void {
+    owedByAll('Studielån');
+    $leave();
+    $history = historyOfAll();
+
+    expect($history->months())->toBeNull()
+        ->and($history->period(null))->toBeNull()
+        ->and($history->costsThisYear())->toBeNull()
+        ->and($history->abovePlan())->toBeNull()
+        ->and(array_last($history->line())->month->format('Y-m'))->toBe('2026-10');
+})->with([
+    // Unknown from November.
+    'moved' => [function (): void {
+        $debt = PersonalHome::debt(test()->sam, balance: 900000000000, from: '2026-09', plan: PersonalHome::plan('2026-09', 0), percent: '100');
+        PersonalHome::collected(test()->sam, [PersonalHome::loan(cameWithMove: true)], from: '2026-12', moves: [$debt]);
+    }],
+    // The editor refuses to end a card that owes, so what is stored is changed here.
+    'ended' => [function (): void {
+        PersonalHome::debt(test()->sam, kind: DebtKind::Card, balance: 900000000000, from: '2026-09', plan: PersonalHome::plan('2026-09', 0), percent: '100')->update(['ended_from' => '2026-12-01']);
+    }],
+]);
+
+it('has months but no line when only a debt to come lacks a rate', function (): void {
+    owedByAll();
+    owedByAll('Resan', from: '2027-02', currency: 'EUR');
+    $history = historyOfAll();
+
+    expect($history->months())->toHaveCount(3)
+        ->and($history->line())->toBeNull()
+        ->and($history->joins())->toBeNull();
 });
 
 it('has an empty history without debts', function (): void {

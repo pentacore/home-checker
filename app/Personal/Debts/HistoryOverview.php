@@ -18,8 +18,8 @@ use SensitiveParameter;
  *
  * All is in the currency of the household at the rates of today, also what happened long ago. When a rate is missing, or a
  * debt has outgrown what can be counted, there is no sum that lacks it: `months()`, `period()`, `costsThisYear()` and
- * `abovePlan()` are null. Without a rate there is no line either; one that lacks only the outgrown debt ends before that.
- * `belowPlan()` needs no sum, so it is always there.
+ * `abovePlan()` are null. Without a rate `line()` and `joins()` are null as well, also when only a debt that is still to come
+ * needs it; with an outgrown debt the line ends before that. `belowPlan()` needs no sum, so it is always there.
  */
 final readonly class HistoryOverview
 {
@@ -43,6 +43,7 @@ final readonly class HistoryOverview
     {
         $currency = $owner->householdOrFail()->base_currency;
         $rates = new PersonalRates(resolve(CurrencyConverter::class));
+        $today = CarbonImmutable::today();
         $forecasts = DebtForecasts::for($owner);
         $histories = [];
 
@@ -50,14 +51,14 @@ final readonly class HistoryOverview
             $histories[$debt->id] = DebtHistory::of($forecasts, $debt);
         }
 
-        $months = self::added($forecasts, $histories, $rates, $currency);
+        $months = self::added($forecasts, $histories, $rates, $currency, $today);
 
         return new self(
             $currency,
             $forecasts->now->startOfMonth(),
             $months,
-            HistoryLine::of($forecasts, $histories, $rates, $currency),
-            $months === null ? null : self::sumAbovePlan($forecasts, $histories, $rates, $currency),
+            HistoryLine::of($forecasts, $histories, $rates, $currency, $today),
+            $months === null ? null : $rates->sum(array_map(fn (PersonalDebt $debt): Money => Money::of($histories[$debt->id]->abovePlan(), $debt->currency), $forecasts->debts()), $currency, $today)?->minor,
             self::allBelowPlan($histories),
         );
     }
@@ -78,21 +79,21 @@ final readonly class HistoryOverview
     }
 
     /**
-     * @return list<HistoryPoint> one for every month, from the first one with a figure of any debt to the last one to come
+     * @return list<HistoryPoint>|null one for every month, from the first one with a figure of any debt to the last one to come; empty without debts
      */
-    public function line(): array
+    public function line(): ?array
     {
-        return $this->line->points ?? [];
+        return $this->line?->points;
     }
 
     /**
      * Where the line rises only because a debt, or a loan that is added to a collected one, gets its first figure.
      *
-     * @return list<array{month: CarbonImmutable, name: string}> the earliest first
+     * @return list<array{month: CarbonImmutable, name: string}>|null the earliest first
      */
-    public function joins(): array
+    public function joins(): ?array
     {
-        return $this->line->joins ?? [];
+        return $this->line?->joins;
     }
 
     /**
@@ -159,7 +160,7 @@ final readonly class HistoryOverview
      * @param  array<string, DebtHistory>  $histories  by debt id
      * @return list<array{total: HistoryMonth, debts: list<array{PersonalDebt, HistoryMonth}>}>|null
      */
-    private static function added(DebtForecasts $forecasts, #[SensitiveParameter] array $histories, PersonalRates $rates, string $currency): ?array
+    private static function added(DebtForecasts $forecasts, #[SensitiveParameter] array $histories, PersonalRates $rates, string $currency, CarbonImmutable $today): ?array
     {
         $rows = [];
         $movedInto = [];
@@ -167,13 +168,15 @@ final readonly class HistoryOverview
 
         // Those that moved first, as what they left with is what comes into the collected debt, to the öre.
         foreach ([...array_filter($debts, fn (PersonalDebt $debt): bool => $debt->isMoved()), ...array_filter($debts, fn (PersonalDebt $debt): bool => ! $debt->isMoved())] as $debt) {
-            if ($forecasts->isUnknownIn($debt, $forecasts->now->startOfMonth())) {
+            $unknown = $forecasts->unknownFrom($debt);
+
+            if ($unknown instanceof CarbonImmutable && $unknown <= $forecasts->now) {
                 return null;
             }
 
             foreach ($histories[$debt->id]->months() as $month) {
                 $key = $month->month->format('Y-m');
-                $counted = self::counted($month, $debt->currency, $movedInto[$debt->id][$key] ?? null, $rates, $currency);
+                $counted = self::counted($month, $debt->currency, $movedInto[$debt->id][$key] ?? null, $rates, $currency, $today);
 
                 if (! $counted instanceof HistoryMonth) {
                     return null;
@@ -212,16 +215,18 @@ final readonly class HistoryOverview
      *
      * @param  int|null  $movedMinor  what came with debts that moved in, in the other currency; null when none did
      */
-    private static function counted(#[SensitiveParameter] HistoryMonth $month, #[SensitiveParameter] string $from, #[SensitiveParameter] ?int $movedMinor, PersonalRates $rates, string $currency): ?HistoryMonth
+    private static function counted(#[SensitiveParameter] HistoryMonth $month, #[SensitiveParameter] string $from, #[SensitiveParameter] ?int $movedMinor, PersonalRates $rates, string $currency, CarbonImmutable $today): ?HistoryMonth
     {
         if ($from === $currency) {
             return $month;
         }
 
+        $nothing = Money::zero($currency);
         $counted = [];
 
         foreach ([$month->beforeMinor, $month->startedMinor, $month->movedMinor, $month->newMinor, $month->correctionMinor, $month->paidMinor, $month->overpaidMinor, $month->afterMinor, $month->plannedMinor] as $minor) {
-            $amount = $rates->count(Money::of($minor, $from), $currency, CarbonImmutable::today());
+            // Most of them are 0, and there are many.
+            $amount = $minor === 0 ? $nothing : $rates->count(Money::of($minor, $from), $currency, $today);
 
             if (! $amount instanceof Money) {
                 return null;
@@ -270,26 +275,6 @@ final readonly class HistoryOverview
             byPlan: array_any($months, fn (HistoryMonth $month): bool => $month->byPlan),
             isExpected: array_any($months, fn (HistoryMonth $month): bool => $month->isExpected),
         );
-    }
-
-    /**
-     * @param  array<string, DebtHistory>  $histories  by debt id
-     */
-    private static function sumAbovePlan(DebtForecasts $forecasts, #[SensitiveParameter] array $histories, PersonalRates $rates, string $currency): ?int
-    {
-        $sum = 0;
-
-        foreach ($forecasts->debts() as $debt) {
-            $counted = $rates->count(Money::of($histories[$debt->id]->abovePlan(), $debt->currency), $currency, CarbonImmutable::today());
-
-            if (! $counted instanceof Money) {
-                return null;
-            }
-
-            $sum += $counted->minor;
-        }
-
-        return $sum;
     }
 
     /**
