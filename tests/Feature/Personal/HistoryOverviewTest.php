@@ -502,6 +502,40 @@ it('counts an ended card that still owes in every month, as the debts do', funct
         ->and($line['2027-12'])->toBe($left->minor);
 });
 
+it('counts an ended card that still owes once when it is moved', function (string $moved, array $totals, array $line): void {
+    $october = PersonalHome::month('2026-10');
+    $card = $this->debts->create($this->sam, new DebtDraft('Kreditkort', DebtKind::Card, Money::of(50000, 'SEK'), $october, new DebtRate($october, '18', 0), PersonalHome::plan('2026-10', way: PaymentWay::Full), null, false));
+    payOfAll($card, '2026-10', 50000);
+    $this->debts->end($card, PersonalHome::month('2026-11'));
+    payOfAll($card, '2026-10', 0);
+    $collected = PersonalHome::collected($this->sam, [PersonalHome::loan(balance: 50000, percent: '0', minimum: 1000, cameWithMove: true)], PersonalHome::plan($moved, 1000), $moved, moves: [$card]);
+
+    if ($moved <= '2026-12') {
+        // What is left is told before the payment until it is entered.
+        payOfAll($collected, '2026-12', 1000);
+    }
+
+    $history = historyOfAll();
+    $points = array_column(array_map(fn (HistoryPoint $point): array => [$point->month->format('Y-m'), $point->minor], $history->line()), 1, 0);
+
+    expect(totalsOf($history))->toBe(['2026-10' => ['started' => 50000, 'after' => 50000, 'planned' => 50000], ...$totals])
+        ->and(array_intersect_key($points, $line))->toBe($line)
+        ->and($points['2026-12'])->toBe(DebtOverview::of($this->sam)->left->minor);
+})->with([
+    'the month it ends' => ['2026-11', [
+        '2026-11' => ['before' => 50000, 'paid' => 1000, 'after' => 49000, 'planned' => 1000],
+        '2026-12' => ['before' => 49000, 'paid' => 1000, 'after' => 48000, 'planned' => 1000],
+    ], ['2026-12' => 48000, '2027-01' => 47000]],
+    'a month later' => ['2026-12', [
+        '2026-11' => ['before' => 50000, 'after' => 50000],
+        '2026-12' => ['before' => 50000, 'paid' => 1000, 'after' => 49000, 'planned' => 1000],
+    ], ['2026-12' => 49000, '2027-01' => 48000]],
+    'a month to come' => ['2027-02', [
+        '2026-11' => ['before' => 50000, 'after' => 50000],
+        '2026-12' => ['before' => 50000, 'after' => 50000],
+    ], ['2026-12' => 50000, '2027-01' => 50000, '2027-02' => 49000]],
+]);
+
 it('counts a debt that owes nothing between a pay-off and a new balance as nothing', function (): void {
     owedByAll();
     $again = owedByAll('Kreditkort', 100000, '2026-10');
