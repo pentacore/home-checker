@@ -270,6 +270,17 @@ final class DebtForecasts
     }
 
     /**
+     * The first month in which nothing is known of the debt, as of `isUnknownIn()`; null when there is none. It stays unknown
+     * after that, also when the debt has moved or ended since.
+     */
+    public function unknownFrom(PersonalDebt $debt): ?CarbonImmutable
+    {
+        $next = array_last($this->of($debt)->rows())?->month->addMonth();
+
+        return $next instanceof CarbonImmutable && $this->isUnknownIn($debt, $next) ? $next : null;
+    }
+
+    /**
      * @return list<DebtPayable>
      */
     private function payableOf(PersonalDebt $debt): array

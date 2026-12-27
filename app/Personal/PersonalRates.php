@@ -68,6 +68,28 @@ final class PersonalRates
     }
 
     /**
+     * What amounts count together in a currency at the rates of a day; null when one of them needs a rate that cannot be had.
+     *
+     * @param  array<int, Money|null>  $amounts  null for one there is nothing of
+     */
+    public function sum(#[SensitiveParameter] array $amounts, #[SensitiveParameter] string $to, CarbonImmutable $day): ?Money
+    {
+        $sum = Money::zero($to);
+
+        foreach (array_filter($amounts) as $amount) {
+            $counted = $this->count($amount, $to, $day);
+
+            if (! $counted instanceof Money) {
+                return null;
+            }
+
+            $sum = $sum->plus($counted);
+        }
+
+        return $sum;
+    }
+
+    /**
      * The amount in another currency at the rate of a day; null when there is no rate, or when it comes to more than a line
      * may count for (`LineConverter::MAX_BASE_MINOR`).
      */

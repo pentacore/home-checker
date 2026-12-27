@@ -57,13 +57,14 @@ final readonly class DebtOverview
         $inUse = array_filter($debts, fn (DebtView $view): bool => $view->isInUse());
         $names = fn (array $views): array => array_values(array_map(fn (DebtView $view): string => $view->debt->name, $views));
         $month = CarbonImmutable::now()->startOfMonth();
+        $today = CarbonImmutable::today();
 
         return new self(
             $debts,
             array_values(array_filter($views, fn (DebtView $view): bool => $view->isOver())),
-            self::sum(array_map(fn (DebtView $view): Money => $view->left(), $debts), $rates, $base),
+            $rates->sum(array_map(fn (DebtView $view): Money => $view->left(), $debts), $base, $today),
             // Something may have been paid this month on one that is over too.
-            self::sum(array_map(fn (DebtView $view): ?Money => $forecasts->countedIn($view->debt, $month), $views), $rates, $base),
+            $rates->sum(array_map(fn (DebtView $view): ?Money => $forecasts->countedIn($view->debt, $month), $views), $base, $today),
             $never === [] ? self::lastPayment(array_filter($debts, fn (DebtView $view): bool => ! $view->isInUse()), $month) : null,
             $names($never),
             $names($inUse),
@@ -87,25 +88,5 @@ final readonly class DebtOverview
         }
 
         return $last;
-    }
-
-    /**
-     * @param  array<int, Money|null>  $amounts  null for one there is nothing of
-     */
-    private static function sum(#[SensitiveParameter] array $amounts, PersonalRates $rates, #[SensitiveParameter] string $base): ?Money
-    {
-        $sum = Money::zero($base);
-
-        foreach (array_filter($amounts) as $amount) {
-            $counted = $rates->count($amount, $base, CarbonImmutable::today());
-
-            if (! $counted instanceof Money) {
-                return null;
-            }
-
-            $sum = $sum->plus($counted);
-        }
-
-        return $sum;
     }
 }

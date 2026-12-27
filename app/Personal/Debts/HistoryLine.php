@@ -34,7 +34,7 @@ final readonly class HistoryLine
      * @param  array<string, DebtHistory>  $histories  of every debt, by its id
      * @return self|null null when an amount cannot be counted in the currency
      */
-    public static function of(DebtForecasts $forecasts, #[SensitiveParameter] array $histories, PersonalRates $rates, string $currency): ?self
+    public static function of(DebtForecasts $forecasts, #[SensitiveParameter] array $histories, PersonalRates $rates, string $currency, CarbonImmutable $today): ?self
     {
         $present = $forecasts->now->startOfMonth();
         $owed = [];
@@ -59,7 +59,7 @@ final readonly class HistoryLine
 
         for ($month = $first; $month <= $last; $month = $month->addMonth()) {
             $key = $month->format('Y-m');
-            $sum = 0;
+            $amounts = [];
             $isBetween = false;
 
             foreach ($forecasts->debts() as $debt) {
@@ -74,18 +74,18 @@ final readonly class HistoryLine
                     break 2;
                 }
 
-                $counted = $rates->count(Money::of($minor, $debt->currency), $currency, CarbonImmutable::today());
-
-                if (! $counted instanceof Money) {
-                    return null;
-                }
-
-                $sum += $counted->minor;
+                $amounts[] = Money::of($minor, $debt->currency);
                 $isBetween = $isBetween || ! isset($known[$key]);
             }
 
+            $sum = $rates->sum($amounts, $currency, $today);
+
+            if (! $sum instanceof Money) {
+                return null;
+            }
+
             $missing = array_column(array_filter($entries, fn (array $entry): bool => $entry['from'] > $key), 'name');
-            $points[] = new HistoryPoint($month, $sum, match (true) {
+            $points[] = new HistoryPoint($month, $sum->minor, match (true) {
                 $month > $present => HistoryPointKind::Coming,
                 $missing !== [] => HistoryPointKind::Partial,
                 $isBetween => HistoryPointKind::Between,
@@ -110,7 +110,9 @@ final readonly class HistoryLine
             $after[$month->month->format('Y-m')] = $month->afterMinor;
         }
 
-        for ($month = $debt->firstMonth(); $month <= $forecasts->now && ! $forecasts->isUnknownIn($debt, $month); $month = $month->addMonth()) {
+        $unknown = $forecasts->unknownFrom($debt);
+
+        for ($month = $debt->firstMonth(); $month <= $forecasts->now && (! $unknown instanceof CarbonImmutable || $month < $unknown); $month = $month->addMonth()) {
             // The history leaves out the months in which nothing was owed and nothing happened.
             $known[$month->format('Y-m')] = $after[$month->format('Y-m')] ?? 0;
         }
